@@ -110,6 +110,25 @@ if grep -F -q 'context=' "$release_workflow"; then
   fail "semantic-release.yml posts a commit status; the relay in build.yml owns that"
 fi
 
+# main no longer starts semantic-release automatically. Its ordinary build push
+# must therefore upload coverage itself, or Codecov compares release PRs with a
+# stale main baseline.
+build_step_condition() {
+  awk -v step="$1" '
+    $0 == "    - name: " step { found = 1; next }
+    found && /^    - / { exit }
+    found && /^      if: / { sub(/^      if: /, ""); print; exit }
+  ' "$build_workflow"
+}
+
+coverage_events="(github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')"
+if [[ $(build_step_condition 'Upload coverage reports to Codecov') != "always() && steps.coverage_gate.outputs.coverage_files != '' && $coverage_events" ]]; then
+  fail "the Codecov upload step must run for PRs and pushes to develop and main when coverage exists"
+fi
+if [[ $(build_step_condition 'Post coverage/threshold status') != "always() && $coverage_events" ]]; then
+  fail "the coverage/threshold step must run for PRs and pushes to develop and main"
+fi
+
 if ! grep -F -q '| `develop` | Yes | `build`; `coverage/threshold` (GitHub Actions) | Yes |' "$contributing"; then
   fail "CONTRIBUTING.md branch-protection table does not require coverage/threshold on develop"
 fi

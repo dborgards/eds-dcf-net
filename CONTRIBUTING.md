@@ -515,6 +515,26 @@ for NuGet Trusted Publishing. It installs the release tooling with
 `npm ci --ignore-scripts` and restores in locked mode before semantic-release packs.
 Both jobs refuse to run on any other branch.
 
+### Rehearsing a semantic-release major upgrade
+
+Commit the candidate dependency and lock-file changes on the upgrade branch.
+Use the Node version configured in the candidate release workflow, then run
+`bash tools/semantic-release-major-upgrade.sh` from that commit.
+
+The script copies the committed tree into a temporary repository with a local
+Git remote. It checks the locked npm install and the expected release plan on
+`main`, `develop`, and an ineligible branch. It also runs the production pack
+commands in pack-only mode and checks both NuGet package versions and the
+tracked files after a locked restore. The fixture uses no publishing credentials.
+
+Keep the Renovate major-update hold while validating the upgrade. If the
+rehearsal fails, keep the current toolchain and update the candidate. The first
+manual release after merging still exercises GitHub and NuGet integration. If
+it fails before publishing, revert the upgrade and rerun with the previous
+toolchain. If it leaves a tag or a package, inspect the GitHub and NuGet release
+state before retrying. The manual workflow has an incomplete-release repair path
+in `tools/semantic-release-run.sh`.
+
 ### Two packages, one version
 
 Every release publishes two NuGet packages with the same version:
