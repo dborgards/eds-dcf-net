@@ -2,8 +2,8 @@
 set -euo pipefail
 
 next_version="${1:-}"
-if [[ -z "$next_version" ]]; then
-  echo "Usage: $0 <next-version>" >&2
+if [[ -z "$next_version" || $# -gt 2 || ( $# -eq 2 && "$2" != '--pack-only' ) ]]; then
+  echo "Usage: $0 <next-version> [--pack-only]" >&2
   exit 1
 fi
 
@@ -124,6 +124,10 @@ tool_project="src/EdsDcfNet.Checker/EdsDcfNet.Checker.csproj"
 pack src/EdsDcfNet/EdsDcfNet.csproj
 if [[ -f "$tool_project" ]]; then
   pack "$tool_project"
+fi
+
+if [[ "${2:-}" == '--pack-only' ]]; then
+  exit 0
 fi
 
 push EdsDcfNet

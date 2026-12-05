@@ -330,6 +330,12 @@ jobs:
     - name: Check release PRs still run PR gates
       run: bash tools/release-pr-gates.test.sh
 
+    # ApiCompat needs two MSBuild trees: the base checkout must not inherit
+    # central package settings from the PR head, and test-level props must
+    # merge the root settings rather than shadow them.
+    - name: Check ApiCompat workspace isolation
+      run: bash tools/apicompat-workspace.test.sh
+
     # The coverage gate reads only the fresh results directory. A
     # coverage.cobertura.xml in the checkout must not change the result.
     - name: Check coverage gate scope
