@@ -17,13 +17,13 @@
   },
   "overrides": {
     "@actions/http-client": {
-      "undici": "8.13.1"
+      "undici": "8.14.1"
     },
     "@semantic-release/github": {
-      "undici": "8.13.1"
+      "undici": "8.14.1"
     },
     "node-gyp": {
-      "undici": "8.13.1"
+      "undici": "8.14.1"
     },
     "npm": "$eds-npm-cli-stub"
   },
@@ -36,6 +36,7 @@
     "@semantic-release/release-notes-generator": "^14.1.1",
     "conventional-changelog-conventionalcommits": "^9.3.1",
     "eds-npm-cli-stub": "file:tools/npm-cli-stub",
+    "npm": "file:tools/npm-cli-stub",
     "semantic-release": "^25.0.8"
   }
 }
