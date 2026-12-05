@@ -280,7 +280,7 @@ jobs:
         persist-credentials: false
 
     - name: Setup Node.js
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         # Keep in sync with semantic-release.yml — this job exists to reproduce
         # that workflow's install step.
@@ -329,6 +329,12 @@ jobs:
     # guard must keep pull_request gates (including this job) scheduled.
     - name: Check release PRs still run PR gates
       run: bash tools/release-pr-gates.test.sh
+
+    # ApiCompat needs two MSBuild trees: the base checkout must not inherit
+    # central package settings from the PR head, and test-level props must
+    # merge the root settings rather than shadow them.
+    - name: Check ApiCompat workspace isolation
+      run: bash tools/apicompat-workspace.test.sh
 
     # The coverage gate reads only the fresh results directory. A
     # coverage.cobertura.xml in the checkout must not change the result.
