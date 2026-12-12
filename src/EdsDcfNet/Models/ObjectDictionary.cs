@@ -266,8 +266,27 @@ public class CanOpenObject
 
     /// <summary>
     /// Whether the object can be mapped into an SRDO (Boolean, 0 = not mappable, 1 = mappable).
+    /// Assigning either value marks <see cref="SrdoMappingSpecified"/> as true.
     /// </summary>
-    public bool SrdoMapping { get; set; }
+    public bool SrdoMapping
+    {
+        get => DeclaredSrdoMapping.GetValueOrDefault();
+        set => DeclaredSrdoMapping = value;
+    }
+
+    /// <summary>
+    /// Gets or sets whether an SRDO mapping permission was explicitly supplied.
+    /// Setting false clears the declaration and resets <see cref="SrdoMapping"/> to false.
+    /// Setting true retains the current permission (false for a previously absent declaration).
+    /// </summary>
+    public bool SrdoMappingSpecified
+    {
+        get => DeclaredSrdoMapping.HasValue;
+        set => DeclaredSrdoMapping = value ? SrdoMapping : null;
+    }
+
+    /// <summary>The declared permission, or null when no SRDOMapping key was supplied.</summary>
+    internal bool? DeclaredSrdoMapping { get; set; }
 
     /// <summary>
     /// Index and sub-index of the inverted SRAD (hex string, e.g. "0x610101").
@@ -496,8 +515,28 @@ public class CanOpenSubObject
 
     /// <summary>
     /// Whether the sub-object can be mapped into an SRDO (Boolean, 0 = not mappable, 1 = mappable).
+    /// Assigning either value marks <see cref="SrdoMappingSpecified"/> as true.
     /// </summary>
-    public bool SrdoMapping { get; set; }
+    public bool SrdoMapping
+    {
+        get => DeclaredSrdoMapping.GetValueOrDefault();
+        set => DeclaredSrdoMapping = value;
+    }
+
+    /// <summary>
+    /// Gets or sets whether an SRDO mapping permission was explicitly supplied, including by
+    /// a compact parent template. Setting false clears the declaration and resets
+    /// <see cref="SrdoMapping"/> to false. Setting true retains the current permission
+    /// (false for a previously absent declaration).
+    /// </summary>
+    public bool SrdoMappingSpecified
+    {
+        get => DeclaredSrdoMapping.HasValue;
+        set => DeclaredSrdoMapping = value ? SrdoMapping : null;
+    }
+
+    /// <summary>The declared permission, or null when no SRDOMapping key was supplied.</summary>
+    internal bool? DeclaredSrdoMapping { get; set; }
 
     /// <summary>
     /// Index and sub-index of the inverted SRAD (hex string, e.g. "0x610101").

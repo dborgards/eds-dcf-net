@@ -371,6 +371,11 @@ var memoryIssues = CanOpenIniValidator.ValidateString(
 Each issue contains its stable rule code, severity, source name, optional line, section,
 key and raw value. `ToDisplayString()` produces a compiler-style diagnostic.
 
+Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` (CLI: `--profiles`) for
+the opt-in static device-profile pass for CiA 401 and the CiA 408 core/process objects. `ProfileNumberOverride` (CLI:
+`--profile 401`) enables explicit selection. See [profile checking](docs/profile-checking.md)
+for the version baseline, rules, compact/logical-device handling and coverage limits.
+
 `CanOpenValidationRuleCatalog.All` lists every rule code with its default severity, title and
 CiA reference. Severities can be changed per rule; `null` turns a rule off:
 
@@ -457,6 +462,12 @@ bool set = dcf.ObjectDictionary.SetParameterValue(0x1000, "0x00000191");
 // Browse PDO objects
 var tpdos = dcf.ObjectDictionary.GetPdoCommunicationParameters(transmit: true);
 ```
+
+`CanOpenObject` and `CanOpenSubObject` expose `SrdoMappingSpecified` alongside
+`SrdoMapping`: omission differs from an explicit `SRDOMapping=0`. Assigning either
+boolean value marks it as specified; setting `SrdoMappingSpecified = false` clears
+the declaration. EDS/DCF readers, writers and EDS-to-DCF conversion preserve this
+distinction, including compact templates. See [SRDO mapping presence](docs/srdo-mapping-presence.md).
 
 ## API Overview
 

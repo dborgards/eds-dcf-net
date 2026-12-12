@@ -735,7 +735,7 @@ internal static class CanOpenSectionParsers
             LowLimit = IniParser.GetValue(sections, sectionName, "LowLimit"),
             HighLimit = IniParser.GetValue(sections, sectionName, "HighLimit"),
             PdoMapping = IniKeyTokens.ParseBoolean(sections, sectionName, "PDOMapping"),
-            SrdoMapping = IniKeyTokens.ParseBoolean(sections, sectionName, "SRDOMapping"),
+            DeclaredSrdoMapping = IniKeyTokens.ParseOptionalBoolean(sections, sectionName, "SRDOMapping"),
             InvertedSrad = IniParser.GetValue(sections, sectionName, "InvertedSRAD"),
             ObjFlags = LenientIniNumber.ParseObjFlags(
                 sections,
@@ -832,7 +832,7 @@ internal static class CanOpenSectionParsers
             LowLimit = IniParser.GetValue(sections, sectionName, "LowLimit"),
             HighLimit = IniParser.GetValue(sections, sectionName, "HighLimit"),
             PdoMapping = IniKeyTokens.ParseBoolean(sections, sectionName, "PDOMapping"),
-            SrdoMapping = IniKeyTokens.ParseBoolean(sections, sectionName, "SRDOMapping"),
+            DeclaredSrdoMapping = IniKeyTokens.ParseOptionalBoolean(sections, sectionName, "SRDOMapping"),
             InvertedSrad = IniParser.GetValue(sections, sectionName, "InvertedSRAD"),
             ObjFlags = LenientIniNumber.ParseObjFlags(
                 sections,
@@ -1122,7 +1122,7 @@ internal static class CanOpenSectionParsers
     }
 
     internal static List<ToolInfo> ParseTools(Dictionary<string, Dictionary<string, string>> sections)
-        =>ParseTools(sections, new Dictionary<string, OrderedStringDictionary>(StringComparer.OrdinalIgnoreCase));
+        => ParseTools(sections, new Dictionary<string, OrderedStringDictionary>(StringComparer.OrdinalIgnoreCase));
 
     /// <summary>
     /// Parses <c>[Tools]</c> and <c>[Tool{n}]</c>. Unmapped <c>[Tools]</c> entries go to

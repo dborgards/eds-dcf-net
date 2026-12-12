@@ -374,10 +374,10 @@ public class EdsWriterTests
     [InlineData("AccessType")]
     [InlineData("DefaultValue")]
     [InlineData("PdoMapping")]
+    [InlineData("SrdoMapping")]
     [InlineData("LowLimit")]
     [InlineData("HighLimit")]
     // …and fields no compact list can carry (HasNonCompactExclusiveFields).
-    [InlineData("SrdoMapping")]
     [InlineData("InvertedSrad")]
     [InlineData("ParamRefd")]
     public void GenerateString_CompactSubObj_ExpandsElementDeviatingFromTemplate(string deviation)
@@ -499,18 +499,27 @@ public class EdsWriterTests
         };
         obj.SubObjects[1] = new CanOpenSubObject
         {
-            SubIndex = 1, ParameterName = "Elem1", ObjectType = 0x7,
-            DataType = 0x0007, AccessType = AccessType.ReadWrite,
+            SubIndex = 1,
+            ParameterName = "Elem1",
+            ObjectType = 0x7,
+            DataType = 0x0007,
+            AccessType = AccessType.ReadWrite,
         };
         obj.SubObjects[2] = new CanOpenSubObject
         {
-            SubIndex = 2, ParameterName = "Elem2", ObjectType = 0x7,
-            DataType = 0x0007, AccessType = AccessType.ReadWrite,
+            SubIndex = 2,
+            ParameterName = "Elem2",
+            ObjectType = 0x7,
+            DataType = 0x0007,
+            AccessType = AccessType.ReadWrite,
         };
         obj.SubObjects[3] = new CanOpenSubObject
         {
-            SubIndex = 3, ParameterName = "Elem3", ObjectType = 0x7,
-            DataType = 0x0007, AccessType = AccessType.ReadWrite,
+            SubIndex = 3,
+            ParameterName = "Elem3",
+            ObjectType = 0x7,
+            DataType = 0x0007,
+            AccessType = AccessType.ReadWrite,
         };
         eds.ObjectDictionary.Objects[0x2000] = obj;
         eds.ObjectDictionary.ManufacturerObjects.Add(0x2000);
@@ -536,8 +545,12 @@ public class EdsWriterTests
         };
         obj.SubObjects[0] = new CanOpenSubObject
         {
-            SubIndex = 0, ParameterName = "Number of Entries", ObjectType = 0x7,
-            DataType = 0x0005, AccessType = AccessType.ReadOnly, DefaultValue = "0",
+            SubIndex = 0,
+            ParameterName = "Number of Entries",
+            ObjectType = 0x7,
+            DataType = 0x0005,
+            AccessType = AccessType.ReadOnly,
+            DefaultValue = "0",
         };
         eds.ObjectDictionary.Objects[0x2001] = obj;
         eds.ObjectDictionary.ManufacturerObjects.Add(0x2001);

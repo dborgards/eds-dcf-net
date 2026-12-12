@@ -10,6 +10,15 @@ using EdsDcfNet.Utilities;
 /// </summary>
 internal static class IniKeyTokens
 {
+    /// <summary>Reads a boolean while retaining whether its key was supplied.</summary>
+    internal static bool? ParseOptionalBoolean(
+        Dictionary<string, Dictionary<string, string>> sections,
+        string sectionName,
+        string keyName)
+        => sections.TryGetValue(sectionName, out var section) && section.ContainsKey(keyName)
+            ? ParseBoolean(sections, sectionName, keyName)
+            : null;
+
     /// <summary>Reads <paramref name="keyName"/> as a boolean (absent: <see langword="false"/>).</summary>
     internal static bool ParseBoolean(
         Dictionary<string, Dictionary<string, string>> sections,
