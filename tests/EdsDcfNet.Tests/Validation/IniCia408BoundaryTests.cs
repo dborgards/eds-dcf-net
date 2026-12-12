@@ -10,6 +10,41 @@ using static EdsDcfNet.Tests.IniProfileValidationTests;
 public sealed class IniCia408BoundaryTests
 {
     [Theory]
+    [InlineData("6300", "4", "PRF003")]
+    [InlineData("6300", "255", "PRF003")]
+    [InlineData("1029", "3", "PRF002")]
+    [InlineData("1029", "255", "PRF002")]
+    public void ValidateString_ExplicitCount_DoesNotMaskExcessCompactMembers(string section, string compact, string code)
+    {
+        var entries = Core();
+        if (section == "1029")
+        {
+            entries[section] = "[1029]\nObjectType=8\nDataType=5\nAccessType=rw\nDefaultValue=1\n";
+            Add(entries, "1029sub0", 5, "ro", "2", 0);
+        }
+        Set(entries, section, "CompactSubObj", compact);
+        foreach (var format in new[] { CanOpenIniFormat.Eds, CanOpenIniFormat.Dcf })
+        {
+            var issue = Check(Text(entries), format)
+                .Should().ContainSingle(i => i.Code == code && i.Section == section && i.Key == "CompactSubObj").Which;
+            issue.Value.Should().Be(compact);
+            issue.Line.Should().BeGreaterThan(0);
+        }
+    }
+
+    [Fact]
+    public void ValidateString_PartiallyCompactErrorArray_AllowsExplicitCompletion()
+    {
+        var entries = Core();
+        entries["1029"] = "[1029]\nObjectType=8\nCompactSubObj=1\nDataType=5\nAccessType=rw\nDefaultValue=1\n";
+        Add(entries, "1029sub0", 5, "ro", "2", 0);
+        Add(entries, "1029sub2", 5, "rw", "1", 0);
+        Check(Text(entries)).Should().BeEmpty();
+        Set(entries, "1029sub0", "DefaultValue", "3");
+        Check(Text(entries)).Should().Contain(i => i.Code == "PRF003" && i.Section == "1029sub0");
+    }
+
+    [Theory]
     [InlineData(CanOpenIniFormat.Eds)]
     [InlineData(CanOpenIniFormat.Dcf)]
     public void ValidateString_CompactIdentity_ResolvesRequiredMembersAndOverrides(CanOpenIniFormat format)

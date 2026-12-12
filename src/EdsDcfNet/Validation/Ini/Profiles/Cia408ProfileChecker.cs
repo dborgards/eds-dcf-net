@@ -152,9 +152,11 @@ internal sealed class Cia408ProfileChecker
         _context.CheckListing(0x1029, error);
         _context.CheckNumber(error, "ObjectType", 8, 7);
         var compact = Number(error.GetValue("CompactSubObj")) ?? 0;
-        if (compact > 0 && _context.Document.Get("1029sub0") is null)
+        var generatedCount = compact > 0 && _context.Document.Get("1029sub0") is null;
+        // An explicit sub0 overrides the count value, not the synthesized member range.
+        if (generatedCount || compact > 2)
             _context.CheckNumber(error, "CompactSubObj", 2);
-        else
+        if (!generatedCount)
         {
             var count = CheckMember(error, 0, new(5, "ro", 0, "2"), true);
             CheckCount(count, 2, 2, "CiA 408 error behaviour highest sub-index must be 2.");
@@ -192,12 +194,9 @@ internal sealed class Cia408ProfileChecker
         _context.CheckNumber(section, "ObjectType", 9, 7);
         // Chapter-9 object entries permit 1..3, unlike the type definitions' fixed 3 in §8.7.1.
         var compact = Number(section.GetValue("CompactSubObj")) ?? 0;
-        if (compact > 0 && _context.Document.Get(section.Name + "sub0") is null)
-        {
-            if (compact > 3)
-                _context.Add("PRF003", section, "CompactSubObj", "CiA 408 process record highest sub-index must be in 1..3.");
-        }
-        else
+        if (compact > 3)
+            _context.Add("PRF003", section, "CompactSubObj", "CiA 408 process record highest sub-index must be in 1..3.");
+        if (compact == 0 || _context.Document.Get(section.Name + "sub0") is not null)
         {
             var count = CheckMember(section, 0, new(5, "ro", 0), true);
             CheckCount(count, 1, 3, "CiA 408 process record highest sub-index must be in 1..3.");
