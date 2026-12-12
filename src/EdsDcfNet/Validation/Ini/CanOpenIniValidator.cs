@@ -115,6 +115,9 @@ public static class CanOpenIniValidator
         new RawObjectChecker(sourceName, document, isDcf, findings, cancellationToken).Run();
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (options.IncludeProfileValidation || options.ProfileNumberOverride.HasValue)
+            new ProfileChecker(sourceName, document, isDcf, findings, cancellationToken).Run(options.ProfileNumberOverride);
+
         if (options.IncludeReaderDiagnostics || options.IncludeModelValidation)
         {
             LibraryPass.Run(libraryRead, sourceName, options, findings);

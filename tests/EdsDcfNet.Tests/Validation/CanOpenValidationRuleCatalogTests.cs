@@ -23,7 +23,7 @@ public class CanOpenValidationRuleCatalogTests
     public void All_MatchesEveryCodeTheIniValidatorEmits()
     {
         var source = Path.Combine(FindRepoRoot(), "src", "EdsDcfNet", "Validation", "Ini");
-        var emitted = Directory.GetFiles(source, "*.cs")
+        var emitted = Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories)
             .SelectMany(file => RuleCode.Matches(File.ReadAllText(file)).Cast<Match>())
             .Select(m => m.Groups[1].Value)
             .Concat(IniReaderCodes().Values)

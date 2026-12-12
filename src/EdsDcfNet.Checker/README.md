@@ -6,7 +6,7 @@ XDD/XDC are out of scope) and prints every problem with file, line, section, key
 Rules follow CiA 306-1 v1.4 ("If not otherwise specified, all sections and entries in this
 document are mandatory") and CiA 301 for the data types of well-known objects.
 
-It combines two passes:
+It combines two default passes:
 
 1. **Raw pass** — a line-aware INI scan that never aborts on bad values, so *all* problems in
    a file are reported with their line numbers. Values are checked with
@@ -17,6 +17,11 @@ It combines two passes:
    `INVALID_NODE_ID`), a reader abort is `LIB002`. Model issues use their code, or `LIB003`
    when they have none; `ObjectDictionary.*` model issues are left out because the raw pass
    covers them with line numbers.
+
+`--profiles` adds opt-in static device-profile checks, initially CiA 401. `--profile 401`
+enables the pass with an explicit profile number. See the
+[profile-checking guide](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md)
+for the CiA 312-2 edition baseline and limits. These checks do not require a CAN device.
 
 ## Usage
 
@@ -129,6 +134,10 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FRM004 | error | Formula result out of range (EDS: checked for node-ID 1 and 127, DCF: configured NodeID) |
 | FRM005 | warning | `$NODEID-n` — subtraction is not part of the CiA 306 syntax |
 | STD001 | error | Well-known CiA 301 entry (0x1000, 0x1018, PDO parameters, …) has the wrong `DataType` |
+| PRF001 | warning | Opt-in profile pass: required profile object or sub-index is missing |
+| PRF002 | warning | Opt-in profile pass: incorrect known profile attribute or object-list placement |
+| PRF003 | warning | Opt-in profile pass: inconsistent function bits, logical-device identity or related channel counts |
+| PRF004 | warning | Opt-in profile pass: unresolved or unsupported device profile |
 | LST001 | error | `SupportedObjects` missing or not matching the number of entries |
 | LST002 | error | Object list references a missing section. The section name must be the unpadded hex index EdsDcfNet reads (`[20]`, not `[0020]`) |
 | LST003 | error | Object section not listed in any object list |

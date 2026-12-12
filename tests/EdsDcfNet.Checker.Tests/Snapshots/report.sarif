@@ -349,6 +349,51 @@
               }
             },
             {
+              "id": "PRF001",
+              "shortDescription": {
+                "text": "Required device-profile object or sub-index is missing"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "specReference": "CiA 312-2 v1.0.0 clauses 4, 5.2.1–5.2.4"
+              }
+            },
+            {
+              "id": "PRF002",
+              "shortDescription": {
+                "text": "Device-profile object attribute or listing is incorrect"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "specReference": "CiA 312-2 v1.0.0 Tables 2, 5, 8, 11"
+              }
+            },
+            {
+              "id": "PRF003",
+              "shortDescription": {
+                "text": "Device-profile declarations or related channel counts disagree"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "specReference": "CiA 312-2 v1.0.0 clause 6.2.1; static coherence checks"
+              }
+            },
+            {
+              "id": "PRF004",
+              "shortDescription": {
+                "text": "Device profile is unresolved or has no implemented rule set"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
               "id": "LST001",
               "shortDescription": {
                 "text": "SupportedObjects is missing or does not match the number of entries"
@@ -1044,7 +1089,7 @@
         },
         {
           "ruleId": "LST003",
-          "ruleIndex": 31,
+          "ruleIndex": 35,
           "level": "error",
           "message": {
             "text": "Object is not listed in [MandatoryObjects], [OptionalObjects] or [ManufacturerObjects]; EdsDcfNet and other list-driven tools ignore it."
@@ -1098,7 +1143,7 @@
         },
         {
           "ruleId": "LST003",
-          "ruleIndex": 31,
+          "ruleIndex": 35,
           "level": "error",
           "message": {
             "text": "Object is not listed in [MandatoryObjects], [OptionalObjects] or [ManufacturerObjects]; EdsDcfNet and other list-driven tools ignore it."

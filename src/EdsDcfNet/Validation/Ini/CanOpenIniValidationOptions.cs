@@ -3,6 +3,19 @@ namespace EdsDcfNet.Validation;
 /// <summary>Options for <see cref="CanOpenIniValidator"/>.</summary>
 public sealed class CanOpenIniValidationOptions
 {
+    /// <summary>
+    /// Gets whether to check supported device-profile declarations in EDS/DCF source text.
+    /// Default <see langword="false"/>; this does not change model or validated-write rules.
+    /// </summary>
+    public bool IncludeProfileValidation { get; init; }
+
+    /// <summary>
+    /// Gets an explicit profile number to check instead of the detected number. A value enables
+    /// profile validation even when <see cref="IncludeProfileValidation"/> is false.
+    /// The declared function bits are retained and a conflicting declaration is reported.
+    /// </summary>
+    public ushort? ProfileNumberOverride { get; init; }
+
     /// <summary>Gets options without overrides; validation reports what the overloads without options report.</summary>
     public static CanOpenIniValidationOptions Default { get; } = new();
 
