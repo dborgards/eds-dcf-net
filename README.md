@@ -463,6 +463,12 @@ bool set = dcf.ObjectDictionary.SetParameterValue(0x1000, "0x00000191");
 var tpdos = dcf.ObjectDictionary.GetPdoCommunicationParameters(transmit: true);
 ```
 
+`CanOpenObject` and `CanOpenSubObject` expose `SrdoMappingSpecified` alongside
+`SrdoMapping`: omission differs from an explicit `SRDOMapping=0`. Assigning either
+boolean value marks it as specified; setting `SrdoMappingSpecified = false` clears
+the declaration. EDS/DCF readers, writers and EDS-to-DCF conversion preserve this
+distinction, including compact templates. See [SRDO mapping presence](docs/srdo-mapping-presence.md).
+
 ## API Overview
 
 ### Main Class: `CanOpenFile`

@@ -111,7 +111,7 @@ internal static class ModelCloner
             Denotation = source.Denotation,
             UploadFile = source.UploadFile,
             DownloadFile = source.DownloadFile,
-            SrdoMapping = source.SrdoMapping,
+            DeclaredSrdoMapping = source.DeclaredSrdoMapping,
             InvertedSrad = source.InvertedSrad,
             ParamRefd = source.ParamRefd
         };
@@ -150,7 +150,7 @@ internal static class ModelCloner
             PdoMappingMode = source.PdoMappingMode,
             ParameterValue = source.ParameterValue,
             Denotation = source.Denotation,
-            SrdoMapping = source.SrdoMapping,
+            DeclaredSrdoMapping = source.DeclaredSrdoMapping,
             InvertedSrad = source.InvertedSrad,
             ParamRefd = source.ParamRefd,
             XddPreservedAttributes = XddPreservedContent.CloneAttributes(source.XddPreservedAttributes)
