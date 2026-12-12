@@ -52,6 +52,35 @@ internal sealed class ProfileCheckContext
             Add("PRF002", section, key, string.Format(CultureInfo.InvariantCulture, "Profile expects {0}={1}.", key, expected));
     }
 
+    /// <summary>
+    /// Checks a PDO mapping flag with the boolean spellings the EDS/DCF reader accepts
+    /// (0, 1, true, false, yes, no, 0x0, 0x1). An absent or empty entry uses
+    /// <paramref name="absentDefault"/>; any other token is reported as a mismatch.
+    /// </summary>
+    internal void CheckBoolean(RawSection section, string key, bool expected, bool absentDefault = false)
+    {
+        var value = section.GetValue(key);
+        bool? actual = value is null ? absentDefault : Boolean(value);
+        if (actual != expected)
+            Add("PRF002", section, key, string.Format(CultureInfo.InvariantCulture, "Profile expects {0}={1}.", key, expected ? 1 : 0));
+    }
+
+    internal static bool? Boolean(string value)
+    {
+        value = value.Trim();
+        if (value == "1" ||
+            value.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("yes", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("0x1", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (value == "0" ||
+            value.Equals("false", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("no", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("0x0", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return null;
+    }
+
     internal void CheckAccess(RawSection section, string expected)
     {
         if (!string.Equals(section.GetValue("AccessType"), expected, StringComparison.OrdinalIgnoreCase))
