@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.1](https://github.com/dborgards/eds-dcf-net/compare/v1.17.0...v1.17.1) (2026-12-12)
+
+### 🐛 Bug Fixes
+
+* **deps:** patch undici in release tooling ([#721](https://github.com/dborgards/eds-dcf-net/issues/721)) ([ab39837](https://github.com/dborgards/eds-dcf-net/commit/ab39837610b33cd3e679ea8965e72f7e36eea184))
+* pack LICENSE with an empty PackagePath ([#724](https://github.com/dborgards/eds-dcf-net/issues/724)) ([307dba9](https://github.com/dborgards/eds-dcf-net/commit/307dba993a7dc87475fb03a5c4ee0fcdf467f2eb))
+
 ## [1.17.0](https://github.com/dborgards/eds-dcf-net/compare/v1.16.0...v1.17.0) (2026-11-26)
 
 ### ✨ Features
