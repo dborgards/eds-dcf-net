@@ -65,7 +65,7 @@ internal sealed class Cia401ProfileChecker
             _context.CheckNumber(countSection, "ObjectType", 7, 7);
             _context.CheckNumber(countSection, "DataType", 5);
             _context.CheckAccess(countSection, "ro");
-            _context.CheckNumber(countSection, "PDOMapping", 0, 0);
+            _context.CheckBoolean(countSection, "PDOMapping", false);
         }
 
         if (count is { } actualCount && (actualCount == 0 || actualCount > definition.MaximumCount))
@@ -96,9 +96,9 @@ internal sealed class Cia401ProfileChecker
             _context.CheckNumber(section, "DataType", dataType);
         _context.CheckAccess(section, definition.Access);
         if (definition.Mapping is { } mapping)
-            _context.CheckNumber(section, "PDOMapping", (uint)mapping, 0);
+            _context.CheckBoolean(section, "PDOMapping", mapping != 0);
         else if (subIndex > 0 && subIndex <= definition.RequiredMappingThrough)
-            _context.CheckNumber(section, "PDOMapping", 1, 0);
+            _context.CheckBoolean(section, "PDOMapping", true);
         var defaultEntry = section.Get("DefaultValue");
         if (defaultEntry is not null && definition.Default is not null && definition.DataType is { } type
             && !SameValue(defaultEntry.Value, definition.Default, type))
