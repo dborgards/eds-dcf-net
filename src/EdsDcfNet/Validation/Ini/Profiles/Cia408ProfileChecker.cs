@@ -2,6 +2,7 @@ namespace EdsDcfNet.Validation;
 
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
+using EdsDcfNet.Utilities;
 using static ProfileCheckContext;
 
 /// <summary>Static CiA 408 v2.2.0 core and process-value checks; no device behaviour claims.</summary>
@@ -21,11 +22,12 @@ internal sealed class Cia408ProfileChecker
             _nodeChecked = true;
         }
 
-        var resolution = functions.HasValue ? (functions.Value >> 13) & 3 : (uint?)null;
+        var flags = functions.GetValueOrDefault();
+        var resolution = (flags >> 13) & 3;
         var modeSection = _context.Document.Get(Hex(0x6043 + offset));
         var mode = Mode(modeSection);
-        CheckSelection(functions, resolution, source, modeSection, mode);
-        var required = RequiredObjects(functions, resolution, mode);
+        CheckSelection(flags, resolution, source, modeSection, mode);
+        var required = RequiredObjects(flags, resolution, mode);
 
         foreach (var definition in Cia408Profile.Scalars)
         {
@@ -35,9 +37,9 @@ internal sealed class Cia408ProfileChecker
             if (definition.Index == 0x6042 && section.GetValue("AccessType")?.Equals("rw", StringComparison.OrdinalIgnoreCase) == true)
                 value = value with { Default = "1" }; // §9.3.4, Table 81: ro has no fixed default.
             if (definition.Index == 0x604F)
-                value = value with { Default = LocalDefault(functions, resolution) };
+                value = value with { Default = LocalDefault(flags, resolution) };
             CheckValue(section, value);
-            if (definition.Index == 0x6042) CheckModeRange(section, resolution == 1 || LocalDefault(functions, resolution) == "0" ? 2 : 6);
+            if (definition.Index == 0x6042) CheckModeRange(section, resolution == 1 || LocalDefault(flags, resolution) == "0" ? 2 : 6);
             if (definition.Index == 0x604F) CheckModeRange(section, 1);
         }
 
@@ -49,34 +51,35 @@ internal sealed class Cia408ProfileChecker
         }
     }
 
-    private void CheckSelection(uint? functions, uint? resolution, RawSection? source, RawSection? modeSection, int? mode)
+    private void CheckSelection(uint flags, uint resolution, RawSection? source, RawSection? modeSection, int? mode)
     {
         // §8.6.2, Figure 3/Table 53. At dtprs=01b the drive capability bits are don't-care.
-        if (functions is { } flags && (flags & 0x8000) != 0)
+        if ((flags & 0x8000) != 0)
             Conflict(source, "CiA 408 reserves bit 31 of the device type.");
-        if (resolution is null or 0)
+        if (resolution == 0)
             Gap(source, "CiA 408 parameter resolution cannot be determined (Table 53 reserves dtprs=00b).");
         if (mode is null or <= 0)
             Gap(modeSection ?? source, "CiA 408 control mode is unknown or manufacturer-specific; mode-dependent conditions were not fully checked.");
         else if (mode > 15)
             Conflict(modeSection, "CiA 408 reserves control modes 16..127 (Table 82).");
-        else if (functions is { } capabilities && resolution is > 0)
+        else if (resolution > 0)
         {
-            var bit = mode.Value switch { 1 or 2 => 7, 3 or 4 => 8, 5 => 9, >= 6 and <= 12 => mode.Value - 6, _ => mode.Value - 3 };
-            if ((resolution == 1 && mode is >= 6 and <= 12) || (capabilities & (1u << bit)) == 0)
+            var selectedMode = mode.Value;
+            var bit = selectedMode switch { 1 or 2 => 7, 3 or 4 => 8, 5 => 9, >= 6 and <= 12 => selectedMode - 6, _ => selectedMode - 3 };
+            if ((resolution == 1 && selectedMode is >= 6 and <= 12) || (flags & (1u << bit)) == 0)
                 Conflict(modeSection, "CiA 408 control mode disagrees with the device type capabilities/resolution.");
         }
-        if (resolution == 2 && functions is { } f && (f & (1u << 9)) != 0)
+        if (resolution == 2 && (flags & (1u << 9)) != 0)
             Gap(source, "CiA 408 32-bit pQ requirements conflict between chapter 9 and the PDO tables; no additional pQ objects were inferred.");
     }
 
-    private static HashSet<ushort> RequiredObjects(uint? functions, uint? resolution, int? mode)
+    private static HashSet<ushort> RequiredObjects(uint flags, uint resolution, int? mode)
     {
         var result = new HashSet<ushort> { 0x6040, 0x6041, 0x6042 };
         // Tables 86/89 say mandatory; Table 53 NOTE 2 ties words to the resolution.
         // Keep the 16-bit pair and require the additional pair for dtprs=10b/11b.
         if (resolution is 2 or 3) result.UnionWith(new ushort[] { 0x6044, 0x6045 });
-        if (functions is not { } flags || resolution is null or 0) return result;
+        if (resolution == 0) return result;
         var wide = resolution == 2;
         if ((flags & (1u << 7)) != 0)
         {
@@ -101,9 +104,9 @@ internal sealed class Cia408ProfileChecker
         return result;
     }
 
-    private static string? LocalDefault(uint? functions, uint? resolution)
+    private static string? LocalDefault(uint flags, uint resolution)
     {
-        if (functions is not { } flags || resolution is null or 0) return null;
+        if (resolution == 0) return null;
         var valve = (flags & 0x1F80) != 0;
         var drive = resolution != 1 && (flags & 0x7F) != 0;
         return (valve, drive) switch { (true, false) => "0", (false, true) => "1", _ => null };
@@ -175,12 +178,21 @@ internal sealed class Cia408ProfileChecker
     {
         _context.CheckNumber(section, "ObjectType", 9, 7);
         // Chapter-9 object entries permit 1..3, unlike the type definitions' fixed 3 in §8.7.1.
-        var count = CheckMember(section, 0, new(5, "ro", 0), true);
-        if (count is not null && Number(_context.Value(count)) is { } highest && (highest < 1 || highest > 3))
-            Conflict(count, "CiA 408 process record highest sub-index must be in 1..3.");
-        CheckMember(section, 1, definition.Value, true);
-        CheckMember(section, 2, new(5, "rw|ro", definition.UnitMappable ? null : 0, definition.Unit), false);
-        CheckMember(section, 3, new(2, "rw|ro", 0, definition.Prefix), false);
+        var compact = Number(section.GetValue("CompactSubObj")) ?? 0;
+        if (compact > 0 && _context.Document.Get(section.Name + "sub0") is null)
+        {
+            if (compact > 3)
+                _context.Add("PRF003", section, "CompactSubObj", "CiA 408 process record highest sub-index must be in 1..3.");
+        }
+        else
+        {
+            var count = CheckMember(section, 0, new(5, "ro", 0), true);
+            if (count is not null && Number(_context.Value(count)) is { } highest && (highest < 1 || highest > 3))
+                Conflict(count, "CiA 408 process record highest sub-index must be in 1..3.");
+        }
+        CheckMember(section, 1, definition.Value, true, compact >= 1);
+        CheckMember(section, 2, new(5, "rw|ro", definition.UnitMappable ? null : 0, definition.Unit), false, compact >= 2);
+        CheckMember(section, 3, new(2, "rw|ro", 0, definition.Prefix), false, compact >= 3);
     }
 
     private RawSection? CheckMember(RawSection parent, int subIndex, Cia408Value value, bool required, bool generated = false)
@@ -216,7 +228,7 @@ internal sealed class Cia408ProfileChecker
     {
         var value = _context.Value(section);
         if (value is null) return null;
-        try { return (int?)ValueSupport.ParseLiteral(value, 2)?.Integer; }
+        try { return (sbyte)CanOpenValueConverter.Parse(value, 2); }
         catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException or ArgumentException) { return null; }
     }
 

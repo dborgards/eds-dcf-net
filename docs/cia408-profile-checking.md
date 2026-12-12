@@ -24,7 +24,8 @@ writers do not enable profile validation. No dependency on CanKit is introduced.
 | §9.31.2/.3 | 6780h/6781h power-limit/power-actual records when mode 15 is supported. |
 | §9.32.2, §9.37.2, §9.42.2, §9.47.2 | 6480h/6500h/6580h/6600h drive setpoints for capabilities 6/7/8/9. |
 
-All 19 covered process records require RECORD, count and value members. Count is in 1..3;
+All 19 covered process records require RECORD, count and value members. Expanded sections
+and compact templates are checked alike; explicit members override their template. Count is in 1..3;
 optional unit/prefix members have their own types, access, mapping and declared fixed
 defaults. Sub-index types follow the individual chapter-9 entries. A generic DEFSTRUCT
 declaration is not required in the EDS. Numeric values are compared semantically, including

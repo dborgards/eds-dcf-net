@@ -10,6 +10,75 @@ using static EdsDcfNet.Tests.IniProfileValidationTests;
 public sealed class IniCia408BoundaryTests
 {
     [Fact]
+    public void ValidateString_AbsentAccessAndOptionalValues_ReportOnlyTheMissingAccess()
+    {
+        var entries = Core();
+        Set(entries, "6042", "AccessType", null);
+        Set(entries, "6042", "DefaultValue", null);
+        Set(entries, "6300sub0", "DefaultValue", null);
+        var issue = Check(Text(entries)).Should().ContainSingle().Which;
+        issue.Section.Should().Be("6042");
+        issue.Key.Should().Be("AccessType");
+    }
+
+    [Fact]
+    public void ValidateString_ErrorMembersWithoutOptionalDefaults_DoNotInventConfiguredValues()
+    {
+        var entries = Core();
+        entries["1029"] = "[1029]\nObjectType=8\nSubNumber=3\n";
+        Add(entries, "1029sub0", 5, "ro", null, 0);
+        Add(entries, "1029sub1", 5, "rw", null, 0);
+        Add(entries, "1029sub2", 5, "rw", null, 0);
+        Check(Text(entries)).Should().BeEmpty();
+        entries.Remove("1029sub0");
+        Check(Text(entries)).Should().ContainSingle().Which.Code.Should().Be("PRF001");
+    }
+
+    [Theory]
+    [InlineData("0x60810198")]
+    [InlineData("0x20000198")]
+    public void ValidateString_MixedOrUnspecifiedDeviceKind_HasNoInventedLocalSourceDefault(string type)
+    {
+        var entries = Core();
+        Set(entries, "1000", "DefaultValue", type);
+        Add(entries, "6044", 7, "rw", "0", 1);
+        Add(entries, "6045", 7, "ro", null, 1);
+        Add(entries, "604F", 2, "ro", "1", 0);
+        IniCia408ProcessTests.AddProcess(entries, "6480");
+        Check(Text(entries)).Should().NotContain(i => i.Code == "PRF002" && i.Section == "604F");
+    }
+
+    [Fact]
+    public void ValidateString_CompactProcessRecord_ChecksGeneratedMembersAndExplicitOverrides()
+    {
+        var entries = Core();
+        Drop(entries, "6300");
+        entries["6300"] = "[6300]\nObjectType=9\nCompactSubObj=1\nDataType=3\nAccessType=rw\nPDOMapping=0\nDefaultValue=0\n";
+        Check(Text(entries)).Should().BeEmpty();
+        Set(entries, "6300", "CompactSubObj", "2");
+        Check(Text(entries)).Should().ContainSingle().Which.Key.Should().Be("DataType");
+        Add(entries, "6300sub2", 5, "ro", null, 0);
+        Check(Text(entries)).Should().BeEmpty();
+        Set(entries, "6300", "CompactSubObj", "3");
+        Check(Text(entries)).Should().ContainSingle().Which.Key.Should().Be("DataType");
+        Add(entries, "6300sub3", 2, "rw", "0", 0);
+        Check(Text(entries)).Should().BeEmpty();
+        Set(entries, "6300sub3", "DefaultValue", "1");
+        Check(Text(entries)).Should().ContainSingle().Which.Section.Should().Be("6300sub3");
+    }
+
+    [Theory]
+    [InlineData("4")]
+    [InlineData("255")]
+    public void ValidateString_CompactProcessCountAboveThree_ReportsTemplateLocation(string count)
+    {
+        var entries = Core();
+        Drop(entries, "6300");
+        entries["6300"] = "[6300]\nObjectType=9\nCompactSubObj=" + count + "\nDataType=3\nAccessType=rw\nDefaultValue=0\n";
+        Check(Text(entries)).Should().Contain(i => i.Code == "PRF003" && i.Section == "6300" && i.Key == "CompactSubObj");
+    }
+
+    [Fact]
     public void ValidateString_ConfiguredErrorCount_MustRemainTwo()
     {
         var entries = Core();

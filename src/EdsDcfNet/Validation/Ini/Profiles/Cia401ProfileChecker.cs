@@ -68,7 +68,7 @@ internal sealed class Cia401ProfileChecker
             _context.CheckNumber(countSection, "PDOMapping", 0, 0);
         }
 
-        if (count.HasValue && (count == 0 || count > definition.MaximumCount))
+        if (count is { } actualCount && (actualCount == 0 || actualCount > definition.MaximumCount))
             _context.Add("PRF003", countSection ?? section, countSection is null ? "CompactSubObj" : _context.ValueKey(countSection),
                 "Profile array count is outside its supported channel range.");
 
