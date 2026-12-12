@@ -357,7 +357,7 @@
                 "level": "warning"
               },
               "properties": {
-                "specReference": "CiA 312-2 v1.0.0 clauses 4, 5.2.1–5.2.4"
+                "specReference": "CiA 312-2 v1.0.0 clauses 4, 5.2.1–5.2.4; CiA 408 v2.2.0 clauses 8.6, 9 (covered core/process objects)"
               }
             },
             {
@@ -369,7 +369,7 @@
                 "level": "warning"
               },
               "properties": {
-                "specReference": "CiA 312-2 v1.0.0 Tables 2, 5, 8, 11"
+                "specReference": "CiA 312-2 v1.0.0 Tables 2, 5, 8, 11; CiA 408 v2.2.0 clauses 8.6, 9 (covered core/process objects)"
               }
             },
             {
@@ -381,7 +381,7 @@
                 "level": "warning"
               },
               "properties": {
-                "specReference": "CiA 312-2 v1.0.0 clause 6.2.1; static coherence checks"
+                "specReference": "CiA 312-2 v1.0.0 clause 6.2.1; CiA 408 v2.2.0 Tables 53, 56, 79, 82, 93; static coherence checks"
               }
             },
             {

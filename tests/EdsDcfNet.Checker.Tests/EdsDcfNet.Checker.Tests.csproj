@@ -29,6 +29,7 @@
   <ItemGroup>
     <!-- SARIF 2.1.0 schema (json.schemastore.org) and the expected reports. -->
     <None Include="Schemas\**;Snapshots\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia408-valve.eds" Link="Fixtures\cia408-valve.eds" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

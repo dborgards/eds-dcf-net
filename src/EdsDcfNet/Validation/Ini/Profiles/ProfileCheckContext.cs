@@ -1,0 +1,100 @@
+namespace EdsDcfNet.Validation;
+
+using System.Globalization;
+using EdsDcfNet.Exceptions;
+using EdsDcfNet.Utilities;
+
+/// <summary>Source access and diagnostics shared by independent profile rule sets.</summary>
+internal sealed class ProfileCheckContext
+{
+    private readonly string _file;
+    private readonly List<IniValidationIssue> _issues;
+    private readonly HashSet<uint> _optional = new();
+    private readonly bool _isDcf;
+
+    internal ProfileCheckContext(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token)
+    {
+        _file = file;
+        Document = document;
+        _isDcf = isDcf;
+        _issues = issues;
+        Token = token;
+    }
+
+    internal void ReadObjectLists()
+    {
+        if (Document.Get("OptionalObjects") is { } optional)
+        {
+            foreach (var entry in optional.Entries.Values)
+            {
+                Token.ThrowIfCancellationRequested();
+                if (!entry.Key.Equals("SupportedObjects", StringComparison.OrdinalIgnoreCase) && Number(entry.Value) is { } index)
+                    _optional.Add(index);
+            }
+        }
+    }
+
+    internal RawIniDocument Document { get; }
+    internal CancellationToken Token { get; }
+    internal bool IsDcf => _isDcf;
+
+    internal void CheckListing(int index, RawSection section)
+    {
+        if (!_optional.Contains((uint)index))
+            Add("PRF002", section, null, "Profile object " + Hex(index) + "h must be listed in [OptionalObjects] (including conditionally required profile objects).");
+    }
+
+    internal void CheckNumber(RawSection section, string key, uint expected, uint? absentDefault = null)
+    {
+        var value = section.GetValue(key);
+        var actual = value is null ? absentDefault : Number(value);
+        if (actual != expected)
+            Add("PRF002", section, key, string.Format(CultureInfo.InvariantCulture, "Profile expects {0}={1}.", key, expected));
+    }
+
+    internal void CheckAccess(RawSection section, string expected)
+    {
+        if (!string.Equals(section.GetValue("AccessType"), expected, StringComparison.OrdinalIgnoreCase))
+            Add("PRF002", section, "AccessType", "Profile expects AccessType=" + expected + ".");
+    }
+
+    internal string? Value(RawSection? section) => section?.GetValue(ValueKey(section));
+
+    internal string ValueKey(RawSection? section)
+        => _isDcf && section?.GetValue("ParameterValue") is not null ? "ParameterValue" : "DefaultValue";
+
+    internal void Missing(int index, RawSection? source)
+        => Add("PRF001", source, null, "Required profile object " + Hex(index) + "h is missing.");
+
+    internal void Add(string code, RawSection? section, string? key, string message)
+    {
+        var entry = key is null ? null : section?.Get(key);
+        _issues.Add(new(IniValidationSeverity.Warning, code, _file, entry?.Line ?? section?.Line,
+            section?.Name, key, entry?.Value, message));
+    }
+
+    internal static string Hex(int number) => number.ToString("X", CultureInfo.InvariantCulture);
+
+    internal static uint? Number(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        try { return ValueConverter.ParseInteger(value!); }
+        catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException) { return null; }
+    }
+
+    internal static bool SameValue(string actual, string expected, ushort type)
+    {
+        if (string.IsNullOrWhiteSpace(actual))
+            return false;
+        try
+        {
+            return ValueSupport.ParseLiteral(actual, type) is { } a && ValueSupport.ParseLiteral(expected, type) is { } e
+                && a.CompareTo(e) == 0;
+        }
+        catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
+    }
+}

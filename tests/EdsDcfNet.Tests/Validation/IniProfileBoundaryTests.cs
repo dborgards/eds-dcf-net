@@ -154,7 +154,7 @@ public sealed class IniProfileBoundaryTests
     [Fact]
     public void ValidateString_DcfDeviceType_UsesConfiguredValue()
     {
-        var text = Device("408") + "\n[1000]\nParameterValue=0x00010191\n";
+        var text = Device("402") + "\n[1000]\nParameterValue=0x00010191\n";
         Check(text, CanOpenIniFormat.Dcf).Should().Contain(i => i.Code == "PRF001");
         Check(text).Should().Contain(i => i.Code == "PRF004").And.NotContain(i => i.Code == "PRF001");
     }

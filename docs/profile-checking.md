@@ -18,7 +18,8 @@ checks. All `PRF` diagnostics participate in severity overrides, quiet mode, JSO
 
 ## Selection and diagnostics
 
-Detection reads the low 16 bits of object `1000h`; its high 16 bits identify the function set.
+Detection reads the low 16 bits of object `1000h`; the selected profile interprets its high
+16 bits (I/O functions for 401, capabilities and parameter resolution for 408).
 DCF uses `ParameterValue` when available, otherwise `DefaultValue`. An additional-information
 value of `FFFFh` selects the logical-device type objects `67FFh` through `9FFFh`, applying
 `0800h` per slot to profile objects. Missing, malformed and non-contiguous descriptions are
@@ -70,7 +71,15 @@ does not assert equivalence. In particular, Table 8 gives `6430h` type UNSIGNED3
 signed limits; the checker follows the listed type and does not infer a profile limit rule.
 Review such draft/edition differences before interpreting warnings as a device defect.
 
-CiA 408, 402 and other profiles report `PRF004`; they do not inherit CiA 401 requirements.
+## CiA 408 core and process objects
+
+The second rule set targets **CiA 408 v2.2.0 (2024-09-12)**. It checks device-type fields,
+core objects, identity/error behaviour and selected process-value records with conditions
+based on declared capabilities, resolution and control mode. See the
+[408 coverage and interpretation record](cia408-profile-checking.md) for exact objects,
+source clauses, ambiguities and remaining work. `--profile 408` also selects this pass.
+
+CiA 402 and other unimplemented profiles report `PRF004`; they do not inherit CiA 401 requirements.
 XDD/XDC and runtime checks remain outside this pass. The complementary runtime strategy is
 [CanKit.Pro #653](https://github.com/dborgards/CanKit.Pro/pull/653).
 
@@ -87,11 +96,14 @@ var issues = CanOpenIniValidator.ValidateFile("device.eds", CanOpenIniFormat.Eds
 
 The validator retains cancellation and line/section/key diagnostics. The pass reads source
 text without modifying the model or file. `Cia401Profile` holds typed declarative constraints;
-`ProfileChecker` performs selection and evaluation. No JSON runtime dependency or public
+`ProfileChecker` selects logical devices, separate `Cia401ProfileChecker` and
+`Cia408ProfileChecker` classes evaluate their rules, and `ProfileCheckContext` shares source
+access and diagnostics. No JSON runtime dependency or public
 plugin API is needed for the initial suite. Add another versioned profile definition and its
 selection branch with independently authored good/bad fixtures, source references and tests.
 Keep profile-specific coherence separate from shared attribute checks.
 
 The fixtures under `tests/EdsDcfNet.Tests/Fixtures/Profiles/` are original synthetic examples:
-one valid digital-input EDS and the same declaration missing its required input object.
+a valid digital-input EDS, the same declaration missing its required input object, and a
+clean CiA 408 valve EDS.
 No CiA specification text or vendor file is redistributed.

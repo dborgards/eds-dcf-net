@@ -18,7 +18,7 @@ It combines two default passes:
    when they have none; `ObjectDictionary.*` model issues are left out because the raw pass
    covers them with line numbers.
 
-`--profiles` adds opt-in static device-profile checks, initially CiA 401. `--profile 401`
+`--profiles` adds opt-in static checks for CiA 401 and the CiA 408 core/process objects. `--profile 401`
 enables the pass with an explicit profile number. See the
 [profile-checking guide](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md)
 for the CiA 312-2 edition baseline and limits. These checks do not require a CAN device.
