@@ -9,6 +9,23 @@ using static EdsDcfNet.Tests.IniProfileValidationTests;
 
 public sealed class IniCia408BoundaryTests
 {
+    [Theory]
+    [InlineData(CanOpenIniFormat.Eds)]
+    [InlineData(CanOpenIniFormat.Dcf)]
+    public void ValidateString_CompactIdentity_ResolvesRequiredMembersAndOverrides(CanOpenIniFormat format)
+    {
+        var entries = Core();
+        Drop(entries, "1018");
+        entries["1018"] = "[1018]\nObjectType=9\nCompactSubObj=3\nDataType=7\nAccessType=ro\nDefaultValue=0\n";
+        Check(Text(entries), format).Should().BeEmpty();
+        Set(entries, "1018", "CompactSubObj", "2");
+        Check(Text(entries), format).Should().ContainSingle().Which.Message.Should().Contain("sub-index 3");
+        Add(entries, "1018sub3", 7, "ro", "0", 0);
+        Check(Text(entries), format).Should().BeEmpty();
+        Set(entries, "1018sub3", "DataType", "5");
+        Check(Text(entries), format).Should().ContainSingle().Which.Section.Should().Be("1018sub3");
+    }
+
     [Fact]
     public void ValidateString_AbsentAccessAndOptionalValues_ReportOnlyTheMissingAccess()
     {

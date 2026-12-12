@@ -14,7 +14,7 @@ writers do not enable profile validation. No dependency on CanKit is introduced.
 | Source in CiA 408 v2.2.0 | Implemented check |
 | --- | --- |
 | §8.6.2, Figure 3/Table 53 | Profile 408, reserved bit 31, parameter-resolution selector, and declared control mode versus capabilities. Drive capability bits are ignored at selector 01b as NOTE 1 requires. Selector 00b produces PRF004; no resolution-dependent objects are inferred. |
-| §8.6.7 | 1018h product code and revision members are required. Communication objects remain node-wide on mixed/multiple logical devices. |
+| §8.6.7 | 1018h product code and revision members are required, including compact templates and explicit overrides. Communication objects remain node-wide on mixed/multiple logical devices. |
 | §8.6.8/Table 56 | Optional 1029h must provide count 2 and error members 1/2, their types/access, fixed declared defaults and configured values in 0..2. Expanded/compact arrays and DCF value-list overrides are supported. |
 | §9.3.2–§9.3.9, Tables 74–95 | 6040h/6041h/6042h required; 6044h/6045h required at selectors 10b/11b. All eight known objects are checked when present, including optional 6043h, 604Eh and 604Fh. Types, allowed access alternatives, fixed mapping permissions, explicit fixed defaults and reserved mode/source values are checked. |
 | §9.8.2/.3/.5/.6 | 6300h, 6301h, 6308h, 6309h: spool-position setpoint/actual-value records. |
@@ -39,8 +39,9 @@ default PDO layouts are outside this first 408 pass.
 
 - Capability bits require the unambiguous common process objects. Bit 23 cannot distinguish
   open/closed spool-position control; bit 24 cannot distinguish open/closed pressure control.
-  The declared 6043h value adds the closed-loop condition. DCF prefers ParameterValue over
-  DefaultValue, including for the device type. A missing, undefined, malformed or
+  Declared 6043h factory and configured values both add their closed-loop conditions and
+  are checked against the capabilities. Device-type selection prefers DCF ParameterValue
+  over DefaultValue. A missing, undefined, malformed or
   manufacturer-specific control mode produces PRF004 for incomplete condition coverage.
   The pass cannot establish every supported mode from a single selected mode.
 - Tables 74/77/86/89 label both word pairs mandatory while Table 53 NOTE 2 ties words to
@@ -57,7 +58,9 @@ default PDO layouts are outside this first 408 pass.
   variant has no prescribed default. 604Fh's default is checked only when the device type
   identifies a valve-only or drive-only device, not for mixed capabilities.
 - Omitted DefaultValue is allowed; an explicitly incorrect fixed DefaultValue is reported.
-  DCF ParameterValue never substitutes for the factory default comparison.
+  DCF ParameterValue never substitutes for the factory default comparison. Reserved modes
+  and record-count ranges are checked separately for both declarations, with findings
+  located at the offending key; a valid configured value cannot mask an invalid default.
 
 [CanKit.Pro #568](https://github.com/dborgards/CanKit.Pro/issues/568), including its correcting
 comments, is a useful interpretation cross-check. The checker uses independently authored
