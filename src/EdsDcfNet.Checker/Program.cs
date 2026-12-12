@@ -37,6 +37,8 @@ public static class Program
           -q, --quiet                  Only report errors (hide warnings).
           --warnings-as-errors         Exit with code 1 when warnings are found.
           --no-library                 Skip the EdsDcfNet reader/model validation pass.
+          --profiles                   Check supported device profiles (initially CiA 401).
+          --profile <number>           Override profile number (1..65535); enables --profiles.
           -h, --help                   Show this help.
 
         Exit codes: 0 = valid, 1 = errors found, 2 = usage or I/O problem.
@@ -54,6 +56,8 @@ public static class Program
         var quiet = false;
         var warningsAsErrors = false;
         var runLibrary = true;
+        var profiles = false;
+        ushort? profileNumber = null;
         var inputs = new List<string>();
 
         for (var i = 0; i < args.Length; i++)
@@ -62,7 +66,7 @@ public static class Program
             switch (arg)
             {
                 case "--json": format = "json"; break;
-                case "--format" or "-o" or "--output" or "--severity" or "--config":
+                case "--format" or "-o" or "--output" or "--severity" or "--config" or "--profile":
                     if (i + 1 >= args.Length)
                     {
                         return UsageError("Option '" + arg + "' needs a value.");
@@ -81,6 +85,11 @@ public static class Program
                             break;
                         case "--severity": severities.Add(value); break;
                         case "--config": configPath = value; break;
+                        case "--profile":
+                            if (!ushort.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number == 0)
+                                return UsageError("Profile number must be a decimal integer in 1..65535.");
+                            profileNumber = number;
+                            break;
                         default: output = value; break;
                     }
 
@@ -89,6 +98,7 @@ public static class Program
                 case "-q" or "--quiet": quiet = true; break;
                 case "--warnings-as-errors": warningsAsErrors = true; break;
                 case "--no-library": runLibrary = false; break;
+                case "--profiles": profiles = true; break;
                 case "-h" or "--help" or "/?":
                     Console.WriteLine(Usage);
                     return 0;
@@ -181,7 +191,7 @@ public static class Program
 
             try
             {
-                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary))));
+                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary, profiles, profileNumber))));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

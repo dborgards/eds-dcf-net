@@ -371,6 +371,11 @@ var memoryIssues = CanOpenIniValidator.ValidateString(
 Each issue contains its stable rule code, severity, source name, optional line, section,
 key and raw value. `ToDisplayString()` produces a compiler-style diagnostic.
 
+Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` (CLI: `--profiles`) for
+the opt-in static device-profile pass, initially CiA 401. `ProfileNumberOverride` (CLI:
+`--profile 401`) enables explicit selection. See [profile checking](docs/profile-checking.md)
+for the version baseline, rules, compact/logical-device handling and coverage limits.
+
 `CanOpenValidationRuleCatalog.All` lists every rule code with its default severity, title and
 CiA reference. Severities can be changed per rule; `null` turns a rule off:
 

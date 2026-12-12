@@ -97,6 +97,10 @@ public sealed class CheckerConfig
 
     /// <summary>The validation options for one file, with every override that applies to it.</summary>
     public CanOpenIniValidationOptions OptionsFor(string file, bool runLibrary)
+        => OptionsFor(file, runLibrary, false, null);
+
+    /// <summary>Builds file-specific options, including the explicitly selected profile pass.</summary>
+    public CanOpenIniValidationOptions OptionsFor(string file, bool runLibrary, bool profiles, ushort? profileNumber)
     {
         var merged = new Dictionary<string, IniValidationSeverity?>(_severity, StringComparer.OrdinalIgnoreCase);
         foreach (var (files, severity) in _overrides)
@@ -120,6 +124,8 @@ public sealed class CheckerConfig
             SeverityOverrides = merged,
             IncludeReaderDiagnostics = runLibrary,
             IncludeModelValidation = runLibrary,
+            IncludeProfileValidation = profiles,
+            ProfileNumberOverride = profileNumber,
         };
     }
 
