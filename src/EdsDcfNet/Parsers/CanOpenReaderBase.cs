@@ -766,7 +766,7 @@ public abstract class CanOpenReaderBase
         obj.LowLimit = IniParser.GetValue(sections, sectionName, "LowLimit");
         obj.HighLimit = IniParser.GetValue(sections, sectionName, "HighLimit");
         obj.PdoMapping = IniKeyTokens.ParseBoolean(sections, sectionName, "PDOMapping");
-        obj.SrdoMapping = IniKeyTokens.ParseBoolean(sections, sectionName, "SRDOMapping");
+        obj.DeclaredSrdoMapping = IniKeyTokens.ParseOptionalBoolean(sections, sectionName, "SRDOMapping");
         obj.InvertedSrad = IniParser.GetValue(sections, sectionName, "InvertedSRAD");
         obj.ObjFlags = LenientIniNumber.ParseObjFlags(
             sections,
@@ -901,7 +901,8 @@ public abstract class CanOpenReaderBase
             ObjectType = CanOpenObjectType.Var,
             DataType = parent.DataType ?? 0,
             DefaultValue = parent.DefaultValue,
-            PdoMapping = parent.PdoMapping
+            PdoMapping = parent.PdoMapping,
+            DeclaredSrdoMapping = parent.DeclaredSrdoMapping
         };
         sub.SetAccessTypeFromProfile(parent.AccessType);
         return sub;
@@ -1010,7 +1011,7 @@ public abstract class CanOpenReaderBase
                 sectionName,
                 IniParser.GetValue(sections, sectionName, "ObjFlags", "0")),
             PdoMapping = IniKeyTokens.ParseBoolean(sections, sectionName, "PDOMapping"),
-            SrdoMapping = IniKeyTokens.ParseBoolean(sections, sectionName, "SRDOMapping"),
+            DeclaredSrdoMapping = IniKeyTokens.ParseOptionalBoolean(sections, sectionName, "SRDOMapping"),
             InvertedSrad = IniParser.GetValue(sections, sectionName, "InvertedSRAD")
         };
         subObj.SetDataTypeFromSection(dataType, suppliedDefault);

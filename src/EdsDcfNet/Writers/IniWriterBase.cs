@@ -241,7 +241,7 @@ public abstract class IniWriterBase
             WriteKeyValue(sb, "PDOMapping", ValueConverter.FormatBoolean(obj.PdoMapping));
         }
 
-        if (obj.SrdoMapping)
+        if (obj.SrdoMappingSpecified)
         {
             WriteKeyValue(sb, "SRDOMapping", ValueConverter.FormatBoolean(obj.SrdoMapping));
         }
@@ -470,6 +470,7 @@ public abstract class IniWriterBase
                    parent.CompactSubObj!.Value.ToString(CultureInfo.InvariantCulture),
                    StringComparison.Ordinal)
                && !subObj.PdoMapping
+               && !subObj.SrdoMappingSpecified
                && string.IsNullOrEmpty(subObj.LowLimit)
                && string.IsNullOrEmpty(subObj.HighLimit)
                && string.IsNullOrEmpty(subObj.ParameterValue)
@@ -487,13 +488,13 @@ public abstract class IniWriterBase
                && subObj.AccessType == parent.AccessType
                && string.Equals(subObj.DefaultValue, parent.DefaultValue, StringComparison.Ordinal)
                && subObj.PdoMapping == parent.PdoMapping
+               && subObj.DeclaredSrdoMapping == parent.DeclaredSrdoMapping
                && string.IsNullOrEmpty(subObj.LowLimit)
                && string.IsNullOrEmpty(subObj.HighLimit);
     }
 
     private static bool HasNonCompactExclusiveFields(CanOpenSubObject subObj)
-        => subObj.SrdoMapping
-           || subObj.ObjFlags > 0
+        => subObj.ObjFlags > 0
            || !string.IsNullOrEmpty(subObj.InvertedSrad)
            || !string.IsNullOrEmpty(subObj.ParamRefd)
            || subObj.RemainingEntries.Count > 0;
@@ -601,7 +602,7 @@ public abstract class IniWriterBase
             WriteKeyValue(sb, "PDOMapping", ValueConverter.FormatBoolean(subObj.PdoMapping));
         }
 
-        if (subObj.SrdoMapping)
+        if (subObj.SrdoMappingSpecified)
         {
             WriteKeyValue(sb, "SRDOMapping", ValueConverter.FormatBoolean(subObj.SrdoMapping));
         }
@@ -1108,7 +1109,7 @@ public abstract class IniWriterBase
             WriteKeyValue(sb, "PDOMapping", ValueConverter.FormatBoolean(obj.PdoMapping));
         }
 
-        if (obj.SrdoMapping)
+        if (obj.SrdoMappingSpecified)
         {
             WriteKeyValue(sb, "SRDOMapping", ValueConverter.FormatBoolean(obj.SrdoMapping));
         }
@@ -1229,7 +1230,7 @@ public abstract class IniWriterBase
             WriteKeyValue(sb, "PDOMapping", ValueConverter.FormatBoolean(subObj.PdoMapping));
         }
 
-        if (subObj.SrdoMapping)
+        if (subObj.SrdoMappingSpecified)
         {
             WriteKeyValue(sb, "SRDOMapping", ValueConverter.FormatBoolean(subObj.SrdoMapping));
         }
