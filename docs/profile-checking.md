@@ -50,7 +50,7 @@ The initial numeric baseline is CiA 312-2 **v1.0.0 (2008-04-11)**, referencing C
   and 11. Check present objects and mandatory sub-indices; absence of optional objects is
   allowed. Expanded and compact arrays use the same attribute rules; generated compact
   entries retain the template's source location, explicit entries take precedence.
-- Check object/data type, access type, fixed mapping flags and fixed defaults. Numeric defaults
+- Check object/data type, access type, fixed mapping flags and explicitly declared fixed defaults. Numeric defaults
   are compared semantically, including Boolean spellings and real numbers. Manufacturer-specific
   types/defaults and unspecified defaults are left to the generic validator, not invented.
 - Compare counts of related arrays of the same representation as a static coherence warning.
@@ -58,6 +58,9 @@ The initial numeric baseline is CiA 312-2 **v1.0.0 (2008-04-11)**, referencing C
   the same channel set. Review intentional partial-channel descriptions before making it fatal.
 - DCF configured values are not compared to profile factory defaults. Profile defaults are
   checked against `DefaultValue`; configured values still undergo the generic value checks.
+  An omitted `DefaultValue` is not a mismatch: EDS/DCF permits this optional field to be absent.
+  Its absence supplies no evidence of the device's actual factory default. Explicit empty or
+  incompatible values are still reported.
 
 This is a **CiA 312-style static pass**, not a complete CiA 312 test implementation. Reserved
 profile indices, full communication/PDO-default tables (§5.2.5), physical/device behaviour,

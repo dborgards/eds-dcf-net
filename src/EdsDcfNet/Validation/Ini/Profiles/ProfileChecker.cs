@@ -193,8 +193,9 @@ internal sealed class ProfileChecker
             CheckNumber(section, "PDOMapping", (uint)mapping, 0);
         else if (subIndex > 0 && subIndex <= definition.RequiredMappingThrough)
             CheckNumber(section, "PDOMapping", 1, 0);
-        if (definition.Default is not null && definition.DataType is { } type
-            && !SameValue(section.GetValue("DefaultValue"), definition.Default, type))
+        var defaultEntry = section.Get("DefaultValue");
+        if (defaultEntry is not null && definition.Default is not null && definition.DataType is { } type
+            && !SameValue(defaultEntry.Value, definition.Default, type))
             Add("PRF002", section, "DefaultValue", "Profile fixes DefaultValue to " + definition.Default + ". Configured ParameterValue is checked separately.");
     }
 
@@ -253,13 +254,13 @@ internal sealed class ProfileChecker
         catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException) { return null; }
     }
 
-    private static bool SameValue(string? actual, string expected, ushort type)
+    private static bool SameValue(string actual, string expected, ushort type)
     {
         if (string.IsNullOrWhiteSpace(actual))
             return false;
         try
         {
-            return ValueSupport.ParseLiteral(actual!, type) is { } a && ValueSupport.ParseLiteral(expected, type) is { } e
+            return ValueSupport.ParseLiteral(actual, type) is { } a && ValueSupport.ParseLiteral(expected, type) is { } e
                 && a.CompareTo(e) == 0;
         }
         catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException or ArgumentException)

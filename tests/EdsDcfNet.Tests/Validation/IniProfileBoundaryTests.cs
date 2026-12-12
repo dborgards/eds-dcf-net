@@ -167,6 +167,22 @@ public sealed class IniProfileBoundaryTests
         => Check(Device("0x00020191", Array("6200", 5, "rw", value)))
             .Should().Contain(i => i.Code == "PRF002" && i.Key == "DefaultValue");
 
+    [Theory]
+    [InlineData(CanOpenIniFormat.Eds)]
+    [InlineData(CanOpenIniFormat.Dcf)]
+    public void ValidateString_OmittedDefault_IsNotAnIncorrectDefault(CanOpenIniFormat format)
+    {
+        Check(Device("0x00020191", Array("6200", 5, "rw")), format).Should().BeEmpty();
+        Check(Device("0x00010191", Array("6000", 5, "ro"), Scalar("6005", 1, "rw", null, 0)), format).Should().BeEmpty();
+        const string compact = "[6200]\nObjectType=8\nCompactSubObj=1\nDataType=5\nAccessType=rw\nPDOMapping=1\n";
+        Check(Device("0x00020191", compact), format).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ValidateString_EmptyExplicitDefault_IsStillInvalid()
+        => Check(Device("0x00020191", Array("6200", 5, "rw", "")))
+            .Should().ContainSingle(i => i.Code == "PRF002" && i.Key == "DefaultValue");
+
     [Fact]
     public void ValidateString_ManufacturerSpecificDataType_IsNotInvented()
         => Check(Device("0x00080191", Array("6411", 3, "rw", "0"), Array("6414", 6, "rw", "9"))).Should().BeEmpty();
