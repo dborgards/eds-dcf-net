@@ -372,7 +372,7 @@ Each issue contains its stable rule code, severity, source name, optional line, 
 key and raw value. `ToDisplayString()` produces a compiler-style diagnostic.
 
 Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` (CLI: `--profiles`) for
-the opt-in static device-profile pass, initially CiA 401. `ProfileNumberOverride` (CLI:
+the opt-in static device-profile pass for CiA 401 and the CiA 408 core/process objects. `ProfileNumberOverride` (CLI:
 `--profile 401`) enables explicit selection. See [profile checking](docs/profile-checking.md)
 for the version baseline, rules, compact/logical-device handling and coverage limits.
 

@@ -37,7 +37,7 @@ public static class Program
           -q, --quiet                  Only report errors (hide warnings).
           --warnings-as-errors         Exit with code 1 when warnings are found.
           --no-library                 Skip the EdsDcfNet reader/model validation pass.
-          --profiles                   Check supported device profiles (initially CiA 401).
+          --profiles                   Check supported device profiles (CiA 401 and CiA 408).
           --profile <number>           Override profile number (1..65535); enables --profiles.
           -h, --help                   Show this help.
 

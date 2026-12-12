@@ -70,8 +70,28 @@ public sealed class ProfileOptionTests : IDisposable
     [Fact]
     public void Main_UnsupportedProfile_ReportsCoverageGap()
     {
-        var result = Cli.Run("--profile", "408", WriteDeclaredInputs());
-        result.Stdout.Should().Contain("PRF004").And.Contain("408");
+        var result = Cli.Run("--profile", "402", WriteDeclaredInputs());
+        result.Stdout.Should().Contain("PRF004").And.Contain("402");
+    }
+
+    [Theory]
+    [InlineData("json")]
+    [InlineData("sarif")]
+    public void Main_Cia408FixtureAndMissingControlWord_ReportProfileInStructuredOutput(string format)
+    {
+        var path = Path.Combine(_directory, "valve.eds");
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "cia408-valve.eds");
+        File.Copy(fixture, path);
+        Cli.Run("--profiles", "--warnings-as-errors", path).ExitCode.Should().Be(0);
+        var eds = CanOpenFile.Eds.ReadFile(path);
+        eds.ObjectDictionary.Objects.Remove(0x6040);
+        eds.ObjectDictionary.OptionalObjects.Remove(0x6040);
+        File.WriteAllText(path, CanOpenFile.Eds.WriteToString(eds, CanOpenWriteOptions.Validated));
+        Cli.Run(path).ExitCode.Should().Be(0);
+        var result = Cli.Run("--profile", "408", "--severity", "PRF001=error", "--format", format, path);
+        result.ExitCode.Should().Be(1);
+        using var json = System.Text.Json.JsonDocument.Parse(result.Stdout);
+        result.Stdout.Should().Contain("PRF001").And.Contain("6040").And.NotContain("Profile 408 has no implemented");
     }
 
     [Fact]
