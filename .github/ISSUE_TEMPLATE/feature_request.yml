@@ -1,0 +1,58 @@
+name: Feature request
+description: Propose new behavior for EdsDcfNet or edsdcf-check.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the situation you are in, not the API you have in mind. The design follows from the problem.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part is concerned?
+      options:
+        - Reading files
+        - Writing files
+        - Conversion (EDS, DCF, XDD, XDC)
+        - Model or validation
+        - edsdcf-check (new rule or option)
+        - Documentation or examples
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: format
+    attributes:
+      label: File format(s)
+      multiple: true
+      options:
+        - EDS
+        - DCF
+        - CPJ
+        - XDD
+        - XDC
+        - Not file related
+
+  - type: input
+    id: spec
+    attributes:
+      label: Specification reference (optional)
+      description: The clause that defines the behavior, if there is one.
+      placeholder: "CiA 306-1 v1.4, section 4.3"
+
+  - type: textarea
+    id: sketch
+    attributes:
+      label: How would it be used?
+      description: A short usage sketch (code or command line), if you have one in mind.
+      render: csharp
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What are you doing today instead?
