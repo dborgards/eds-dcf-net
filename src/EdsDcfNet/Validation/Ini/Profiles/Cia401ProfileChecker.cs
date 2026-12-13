@@ -44,6 +44,33 @@ internal sealed class Cia401ProfileChecker
             CheckObject(definition, index, section);
             CheckCountCoherence(definition, offset, section);
         }
+
+        // CiA 401-1 v3.1.0 Table 2: bit 23 selects a manufacturer-specific layout.
+        if (FactoryFunctions(source, functions) is { } capabilities && (capabilities & 0x80) == 0)
+            CheckGenericMappings(capabilities, offset);
+    }
+
+    private void CheckGenericMappings(uint functions, int offset)
+    {
+        // CiA 312-2 Tables 14/17/19 and CiA 401-1 Tables 8, 12, 16, 20, 24, 28, 32, 36.
+        foreach (var layout in Cia401Profile.Mappings)
+        {
+            if ((functions & (1u << layout.Function)) == 0)
+                continue;
+            var index = layout.Index + FactoryPdoMapping.PdoOffset(offset);
+            var mapping = FactoryPdoMapping.Find(_context, index);
+            if (mapping?.Count is not { } count)
+                continue;
+
+            var maximum = 64 / layout.Width;
+            mapping.CheckCount(maximum, "CiA 401");
+            var target = (uint)(PrimaryObjects[layout.Function] + offset);
+            for (var sub = 1; sub <= count && sub <= maximum; sub++)
+            {
+                var channel = (uint)(layout.FirstChannel + sub - 1);
+                mapping.CheckWord(sub, (target << 16) | (channel << 8) | layout.Width, "CiA 401");
+            }
+        }
     }
 
     private void CheckObject(ProfileObject definition, int index, RawSection section)

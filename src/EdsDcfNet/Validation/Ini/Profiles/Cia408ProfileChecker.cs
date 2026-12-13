@@ -28,6 +28,12 @@ internal sealed class Cia408ProfileChecker
         CheckSelection(flags, resolution, source);
         var required = CheckControlModes(flags, resolution, source, modeSection);
 
+        // Table 53: selectors 01b and 11b support 16-bit valves. The DCF may select
+        // another operating mode without changing the mapping supplied by the factory.
+        if (FactoryFunctions(source, functions) is { } factory && (factory & (1u << 9)) != 0
+            && ((factory >> 13) & 3) is 1 or 3 && Number(modeSection?.GetValue("DefaultValue")) == 5)
+            CheckPqMappings(offset, multipleDevices: source?.Name != "1000");
+
         foreach (var definition in Cia408Profile.Scalars)
         {
             _context.Token.ThrowIfCancellationRequested();
@@ -48,6 +54,50 @@ internal sealed class Cia408ProfileChecker
             if (Find(definition.Index, offset, required, source) is { } section)
                 CheckRecord(section, definition);
         }
+    }
+
+    private void CheckPqMappings(int offset, bool multipleDevices)
+    {
+        // §§8.4.1 and 8.5.1 leave the PDO number to the manufacturer. A single
+        // logical device may use all 512 PDOs. Modular TPDOs have a custom layout.
+        var start = FactoryPdoMapping.PdoOffset(offset);
+        var slots = multipleDevices ? 0x40 : 0x200;
+        for (var slot = start; slot < start + slots; slot++)
+        {
+            CheckPqMapping(0x1600 + slot, offset, transmit: false);
+            if (!multipleDevices)
+                CheckPqMapping(0x1A00 + slot, offset, transmit: true);
+        }
+    }
+
+    private void CheckPqMapping(int index, int offset, bool transmit)
+    {
+        if (FactoryPdoMapping.Find(_context, index) is not { Count: 3 } mapping)
+            return;
+
+        // Identify mapping 4 by its three object families, independently of order,
+        // direction, sub-index and width. A pFlow mapping also has three entries.
+        var targets = new HashSet<uint>();
+        for (var sub = 1; sub <= 3; sub++)
+        {
+            if (mapping.Word(sub) is not { } word)
+                return;
+            targets.Add((word >> 16) & 0xFFFEu);
+        }
+
+        var control = (uint)(0x6040 + offset);
+        var spool = (uint)(0x6300 + offset);
+        var pressure = (uint)(0x6380 + offset);
+        if (!targets.Contains(control) || !targets.Contains(spool) || !targets.Contains(pressure))
+            return;
+
+        // Tables 21 and 40. Status and actual values follow the corresponding
+        // control word and setpoints at the next object index.
+        var direction = transmit ? 1u : 0u;
+        const string profile = "CiA 408 pQ mapping 4";
+        mapping.CheckWord(1, ((control + direction) << 16) | 0x0010, profile);
+        mapping.CheckWord(2, ((spool + direction) << 16) | 0x0110, profile);
+        mapping.CheckWord(3, ((pressure + direction) << 16) | 0x0110, profile);
     }
 
     private void CheckSelection(uint flags, uint resolution, RawSection? source)

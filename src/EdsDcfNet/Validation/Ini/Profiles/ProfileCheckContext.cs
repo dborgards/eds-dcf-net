@@ -89,6 +89,11 @@ internal sealed class ProfileCheckContext
 
     internal string? Value(RawSection? section) => section?.GetValue(ValueKey(section));
 
+    // Keep profile selection unchanged, but never let a DCF's configured function bits
+    // override explicitly declared factory capabilities when checking PDO defaults.
+    internal static uint? FactoryFunctions(RawSection? type, uint? selectedFunctions)
+        => type?.Get("DefaultValue") is { } entry ? Number(entry.Value) >> 16 : selectedFunctions;
+
     internal string ValueKey(RawSection? section)
         => _isDcf && section?.GetValue("ParameterValue") is not null ? "ParameterValue" : "DefaultValue";
 
