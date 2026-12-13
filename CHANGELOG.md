@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.18.0](https://github.com/dborgards/eds-dcf-net/compare/v1.17.1...v1.18.0) (2026-12-13)
+
+### ✨ Features
+
+* **checker:** add opt-in CiA 401 profile validation ([#732](https://github.com/dborgards/eds-dcf-net/issues/732)) ([bee829d](https://github.com/dborgards/eds-dcf-net/commit/bee829d52cc73de1f6d5686aa24573a38b118de0))
+* **checker:** validate CiA 408 core and process objects ([#734](https://github.com/dborgards/eds-dcf-net/issues/734)) ([28e6863](https://github.com/dborgards/eds-dcf-net/commit/28e6863e21ecb2c86568ec15179b78234458ce08))
+* **models:** preserve explicit SRDO mapping declarations ([#733](https://github.com/dborgards/eds-dcf-net/issues/733)) ([8fe65c3](https://github.com/dborgards/eds-dcf-net/commit/8fe65c34361d741798f8fcbc967f014e9991258e))
+
+### 🐛 Bug Fixes
+
+* **checker:** accept boolean PDOMapping spellings in the CiA 401 profile check ([#736](https://github.com/dborgards/eds-dcf-net/issues/736)) ([09cd8da](https://github.com/dborgards/eds-dcf-net/commit/09cd8da23cfdca890f6e5d8b0d4073b8eac1bc0a))
+
 ## [1.17.1](https://github.com/dborgards/eds-dcf-net/compare/v1.17.0...v1.17.1) (2026-12-12)
 
 ### 🐛 Bug Fixes
