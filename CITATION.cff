@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use EdsDcfNet in your work, please cite it using the metadata from this file."
+type: software
+title: "EdsDcfNet"
+abstract: "C# .NET library for reading, writing and validating CANopen EDS, DCF, CPJ, XDD and XDC device description files (CiA 306 / CiA 311), with the edsdcf-check command-line checker."
+authors:
+  - family-names: Borgards
+    given-names: Dietmar
+repository-code: "https://github.com/dborgards/eds-dcf-net"
+url: "https://eds-dcf.net"
+license: MIT
+version: v1.18.0
+date-released: 2026-12-13
+keywords:
+  - CANopen
+  - EDS
+  - DCF
+  - XDD
+  - XDC
+  - CiA 306
+  - CiA 311
+  - .NET

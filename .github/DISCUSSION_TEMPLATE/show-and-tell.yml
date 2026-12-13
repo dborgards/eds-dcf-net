@@ -1,0 +1,64 @@
+title: "[Showcase] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing! Use this form to **show how you use EdsDcfNet or `edsdcf-check`** (a project, a tool integration, a CI setup), or to **report how it behaves with real-world files** from a device or a vendor tool.
+        Confirmed bugs with reproduction steps belong in [Issues](https://github.com/dborgards/eds-dcf-net/issues).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type of post
+      options:
+        - Project showcase
+        - Tool integration (editor, configurator, CI)
+        - File-format report (real-world files)
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: File format(s)
+      multiple: true
+      options:
+        - EDS
+        - DCF
+        - CPJ
+        - XDD
+        - XDC
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Tool, vendor or device
+      description: The tool that wrote or reads the files, or the device the files describe.
+      placeholder: "e.g. OpenPLC Editor fork, vendor configuration tool, CANopen I/O module"
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: "e.g. EdsDcfNet 1.18.0, EdsDcfNet.Checker 1.18.0, .NET 10"
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works as expected
+        - Works with workarounds
+        - Does not work
+        - Not applicable (showcase)
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What did you do, what worked, what didn't? For a showcase, describe your project.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Checker output or code (optional)
+      description: "`edsdcf-check` report lines, log output or code snippets. Please remove confidential data."
+      render: text

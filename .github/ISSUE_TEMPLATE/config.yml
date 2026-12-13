@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or usage help
+    url: https://github.com/dborgards/eds-dcf-net/discussions/categories/q-a
+    about: Ask a question about using EdsDcfNet or edsdcf-check in Discussions (Q&A).
+  - name: Show and tell
+    url: https://github.com/dborgards/eds-dcf-net/discussions/categories/show-and-tell
+    about: Tell us how you use EdsDcfNet or edsdcf-check, or share results with real-world files.
+  - name: Security vulnerability
+    url: https://github.com/dborgards/eds-dcf-net/security/policy
+    about: Please do not open a public issue. Report vulnerabilities privately, see the security policy.
