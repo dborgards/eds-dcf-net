@@ -63,13 +63,41 @@ The initial numeric baseline is CiA 312-2 **v1.0.0 (2008-04-11)**, referencing C
   Its absence supplies no evidence of the device's actual factory default. Explicit empty or
   incompatible values are still reported.
 
-This is a **CiA 312-style static pass**, not a complete CiA 312 test implementation. Reserved
-profile indices, full communication/PDO-default tables (§5.2.5), physical/device behaviour,
-state machines and dynamic/upper tests are not covered by this pass. Existing generic PDO
-rules still check mapping validity. CiA 401-1 v3.1.0 is a different edition: this initial pass
-does not assert equivalence. In particular, Table 8 gives `6430h` type UNSIGNED32 alongside
+Coverage remains partial. Reserved profile indices, the remaining communication attributes
+in §5.2.5, physical behaviour, state machines and dynamic/upper tests remain open. The
+selected mapping checks below use CiA 401-1 v3.1.0 without assuming both editions agree
+on all attributes. In particular, Table 8 of CiA 312-2 gives `6430h` type UNSIGNED32 alongside
 signed limits; the checker follows the listed type and does not infer a profile limit rule.
 Review such draft/edition differences before interpreting warnings as a device defect.
+
+## Factory PDO mappings
+
+A mapping can reference a valid, mappable object of the correct width and still use the
+wrong process data. For example, a digital input TPDO that maps polarity instead of the
+second input group can pass the generic PDO checks. With `--profiles`, `PRF002` identifies
+the offending `DefaultValue` and gives the expected mapping word at `1A00h:02h`.
+
+The profile pass reads the factory count from sub-index 0 and checks only active slots
+with explicit factory defaults. A compact template supplies generated members and the
+count unless an explicit section overrides it. An omitted default gives no evidence for
+that entry. The factory device type supplies the mapping flags when present. DCF
+`ParameterValue` and `[xxxxValue]` lists never replace the mapping defaults in this pass.
+The generic PDO rules still evaluate the configured mapping independently.
+
+For **CiA 401**, CiA 312-2 Tables 14, 17 and 19 and CiA 401-1 v3.1.0 Tables 2, 8, 12, 16,
+20, 24, 28, 32 and 36 define the selected checks. Each declared I/O function with
+generic mapping uses the following defaults where the mapping records exist.
+
+| PDO | RPDO target | TPDO target | Active count and order |
+| --- | --- | --- | --- |
+| 1 | `6200h` | `6000h` | 1–8 byte groups starting at sub-index 1 |
+| 2–4 | `6411h` | `6401h` | 1–4 sixteen-bit channels per PDO starting at sub-index 1, 5 or 9 |
+
+Bit 23 of the device type exempts manufacturer-specific layouts. Each logical slot
+advances the mapping record by `40h` and the target by `800h`. No particular layout is
+required of later PDOs. The checker does not infer missing hardware channels.
+
+For **CiA 408**, see [pQ mapping recognition](cia408-profile-checking.md#pq-mapping-recognition).
 
 ## CiA 408 core and process objects
 

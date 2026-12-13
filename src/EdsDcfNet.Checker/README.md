@@ -18,8 +18,9 @@ It combines two default passes:
    when they have none; `ObjectDictionary.*` model issues are left out because the raw pass
    covers them with line numbers.
 
-`--profiles` adds opt-in static checks for CiA 401 and the CiA 408 core/process objects. `--profile 401`
-enables the pass with an explicit profile number. See the
+`--profiles` checks CiA 401 and CiA 408 objects, including generic I/O and 16-bit pQ valve
+PDO defaults. A wrong factory mapping produces a `PRF002` warning at its source line.
+`--profile 401` enables the pass with an explicit profile number. See the
 [profile-checking guide](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md)
 for the CiA 312-2 edition baseline and limits. These checks do not require a CAN device.
 

@@ -32,8 +32,23 @@ declaration is not required in the EDS. Numeric values are compared semantically
 negative prefixes encoded as decimal or two's-complement hexadecimal.
 
 All covered entries forbid SRDO mapping: an explicit permission is reported. Omission does
-not invent permission or a PDO fallback. EDS PDOMapping is only a boolean; direction and
-default PDO layouts are outside this first 408 pass.
+not invent permission or a PDO fallback. EDS PDOMapping is a boolean. Direction can be
+checked separately in a recognised mapping record.
+
+## pQ mapping recognition
+
+The opt-in check compares [factory PDO defaults](profile-checking.md#factory-pdo-mappings)
+for a valve with pQ capability, 16-bit valve parameters (Table 53 selectors 01b or 11b)
+and factory control mode 5 at `6043h`. CiA 408 §§8.4 and 8.5 let the manufacturer assign
+the PDO number. The checker looks for a three-entry mapping containing the control/status,
+spool-position and pressure object pairs, in any order. That combination distinguishes
+mapping 4 from a pFlow mapping, which also has three entries.
+
+Tables 21 and 40 determine the expected order, direction, sub-indices and widths. Each
+incorrect word gets a `PRF002` finding at its own source entry. The check leaves unrelated
+or incomplete combinations alone. It never requires mapping 4 in a particular slot.
+For multiple logical devices, the checker considers the slot's RPDO range and skips TPDO
+layouts because §8.4.1 allows manufacturer-defined mappings on modular devices.
 
 ## Conditions and interpretations
 
@@ -69,8 +84,8 @@ norm-derived constraints and fixtures, not CanKit's catalogue as its expected re
 ## Remaining work under #730
 
 Further increments can add the other conditioning, controller, monitoring and information
-objects from chapter 9; complex type declarations; reserved ranges; and profile PDO defaults,
-mapping direction and capability coherence across all supported modes. Unit/transducer-
+objects from chapter 9, complex type declarations, reserved ranges and PDO defaults
+outside the pQ case, including capability coherence across supported modes. Unit/transducer-
 dependent rules need their own conditions. Modes 10–12 do not gain setpoint requirements by
 analogy with mode 9. Generic CiA 306/CiA 301 checks continue to run independently.
 

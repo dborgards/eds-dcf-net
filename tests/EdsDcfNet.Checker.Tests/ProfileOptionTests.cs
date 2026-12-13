@@ -95,6 +95,23 @@ public sealed class ProfileOptionTests : IDisposable
     }
 
     [Fact]
+    public void Main_WrongDigitalMapping_OnlyReportsProfileFindingWhenRequested()
+    {
+        var path = Path.Combine(_directory, "a.eds");
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "cia401-digital.eds");
+        var eds = CanOpenFile.Eds.ReadFile(fixture);
+        eds.ObjectDictionary.Objects[0x1A00].SubObjects[1].DefaultValue = "0x60020108";
+        File.WriteAllText(path, CanOpenFile.Eds.WriteToString(eds, CanOpenWriteOptions.Validated));
+
+        Cli.Run("--warnings-as-errors", path).ExitCode.Should().Be(0);
+        var report = Cli.Run("--profiles", "--warnings-as-errors", "--format", "json", path);
+        report.ExitCode.Should().Be(1);
+        report.Stdout.Should().Contain("PRF002").And.Contain("1A00sub1").And.Contain("0x60000108");
+        Cli.Run("--profile", "401", "--severity", "PRF002=none", "--warnings-as-errors", path)
+            .ExitCode.Should().Be(0);
+    }
+
+    [Fact]
     public void Main_ListRules_IncludesProfileRules()
     {
         var text = Cli.Run("--list-rules").Stdout;
