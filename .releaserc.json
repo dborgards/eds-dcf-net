@@ -79,8 +79,7 @@
       "@semantic-release/git",
       {
         "assets": [
-          "CHANGELOG.md",
-          "CITATION.cff"
+          "CHANGELOG.md"
         ],
         "message": "chore(release): ${nextRelease.version}"
       }

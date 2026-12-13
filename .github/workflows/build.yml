@@ -325,11 +325,6 @@ jobs:
     - name: Check GitHub release interactions are disabled
       run: bash tools/release-github-config.test.sh
 
-    # CITATION.cff must follow stable releases only: a beta from develop leaves
-    # it unchanged, a stable release on main sets version and date-released.
-    - name: Check CITATION.cff follows stable releases only
-      run: bash tools/update-citation.test.sh
-
     # Release commits must not carry a skip directive, and the push-only job
     # guard must keep pull_request gates (including this job) scheduled.
     - name: Check release PRs still run PR gates

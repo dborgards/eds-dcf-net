@@ -29,10 +29,3 @@ fi
 # would change the version the next restore sees, and packages.lock.json records
 # the version of every referenced project, so the release commit would leave the
 # committed lock files stale.
-
-# CITATION.cff follows stable releases only. tools/update-citation.sh skips a
-# prerelease version (develop publishes 1.x.y-beta.n) and a release prepared on
-# a branch other than main, and fails a stable release if the file lost its
-# version or date-released field. @semantic-release/git commits the file with
-# CHANGELOG.md; on a beta it is unchanged, which the git plugin ignores.
-bash "$(dirname "$0")/update-citation.sh" "$next_version"

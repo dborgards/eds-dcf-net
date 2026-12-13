@@ -9,8 +9,6 @@ authors:
 repository-code: "https://github.com/dborgards/eds-dcf-net"
 url: "https://eds-dcf.net"
 license: MIT
-version: v1.18.0
-date-released: 2026-12-13
 keywords:
   - CANopen
   - EDS
