@@ -32,7 +32,7 @@ Granularity=8
 DynamicChannelsSupported=0
 GroupMessaging=0
 NrOfRXPDO=0
-NrOfTXPDO=0
+NrOfTXPDO=1
 LSS_Supported=0
 
 [MandatoryObjects]
@@ -96,8 +96,51 @@ PDOMapping=0
 
 
 [OptionalObjects]
-SupportedObjects=1
-1=0x6000
+SupportedObjects=4
+1=0x1800
+2=0x1A00
+3=0x6000
+4=0x6002
+
+[1800]
+ParameterName=TPDO communication
+ObjectType=9
+SubNumber=3
+
+[1800sub0]
+ParameterName=Highest sub-index
+DataType=5
+AccessType=ro
+DefaultValue=2
+
+[1800sub1]
+ParameterName=COB-ID
+DataType=7
+AccessType=rw
+DefaultValue=$NODEID+0x180
+
+[1800sub2]
+ParameterName=Transmission type
+DataType=5
+AccessType=rw
+DefaultValue=255
+
+[1A00]
+ParameterName=TPDO mapping
+ObjectType=9
+SubNumber=2
+
+[1A00sub0]
+ParameterName=Active entries
+DataType=5
+AccessType=rw
+DefaultValue=1
+
+[1A00sub1]
+ParameterName=Mapped input group
+DataType=7
+AccessType=rw
+DefaultValue=0x60000108
 
 [6000]
 ParameterName=Digital inputs
@@ -117,4 +160,22 @@ ParameterName=Inputs
 ObjectType=7
 DataType=5
 AccessType=ro
+PDOMapping=1
+
+[6002]
+ParameterName=Polarity
+ObjectType=8
+SubNumber=2
+
+[6002sub0]
+ParameterName=Groups
+DataType=5
+AccessType=ro
+DefaultValue=1
+
+[6002sub1]
+ParameterName=Input polarity
+DataType=5
+AccessType=rw
+DefaultValue=0
 PDOMapping=1

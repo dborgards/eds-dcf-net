@@ -371,9 +371,9 @@ var memoryIssues = CanOpenIniValidator.ValidateString(
 Each issue contains its stable rule code, severity, source name, optional line, section,
 key and raw value. `ToDisplayString()` produces a compiler-style diagnostic.
 
-Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` (CLI: `--profiles`) for
-the opt-in static device-profile pass for CiA 401 and the CiA 408 core/process objects. `ProfileNumberOverride` (CLI:
-`--profile 401`) enables explicit selection. See [profile checking](docs/profile-checking.md)
+Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` or use `--profiles` to
+check CiA 401 and CiA 408 objects, including generic I/O and 16-bit pQ valve PDO defaults.
+`ProfileNumberOverride` or `--profile 401` enables explicit selection. See [profile checking](docs/profile-checking.md)
 for the version baseline, rules, compact/logical-device handling and coverage limits.
 
 `CanOpenValidationRuleCatalog.All` lists every rule code with its default severity, title and
