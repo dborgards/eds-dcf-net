@@ -30,9 +30,10 @@ internal sealed class Cia408ProfileChecker
 
         // Table 53: selectors 01b and 11b support 16-bit valves. The DCF may select
         // another operating mode without changing the mapping supplied by the factory.
-        if (FactoryFunctions(source, functions) is { } factory && (factory & (1u << 9)) != 0
-            && ((factory >> 13) & 3) is 1 or 3 && Number(modeSection?.GetValue("DefaultValue")) == 5)
-            CheckPqMappings(offset, multipleDevices: source?.Name != "1000");
+        if (source is not null && FactoryFunctions(source, functions) is { } factory
+            && (factory & (1u << 9)) != 0 && ((factory >> 13) & 3) is 1 or 3
+            && Number(modeSection?.GetValue("DefaultValue")) == 5)
+            CheckPqMappings(offset, multipleDevices: source.Name != "1000");
 
         foreach (var definition in Cia408Profile.Scalars)
         {

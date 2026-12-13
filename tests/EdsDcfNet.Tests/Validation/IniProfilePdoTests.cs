@@ -85,12 +85,55 @@ public sealed class IniProfilePdoTests
     }
 
     [Fact]
+    public void ValidateString_OversizedAnalogMapping_OnlyChecksWordsThatFitInThePdo()
+    {
+        var mapping = Mapping("1601", "0x64110110", "0x64110210", "0x64110310", "0x64110110", "0x64110110");
+        var text = Device("0x00080191", Array("6411", 3, "rw", "0", 5), mapping);
+
+        Check(text).Select(i => i.Section).Should().Equal("1601sub0", "1601sub4");
+    }
+
+    [Fact]
     public void ValidateString_OnlyActiveFactoryEntriesOfGenericPdos_AreCompared()
     {
         var active = Mapping("1A00", "0x60000108", "0x60020108").Replace("DefaultValue=2\n", "DefaultValue=1\n");
         Check(Digital(active)).Should().BeEmpty();
         Check(Digital(Mapping("1604", "0x62020108"))).Should().BeEmpty();
         Check(Digital(Mapping("1A00", "0x60020108").Replace("DefaultValue=1\n", ""))).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(401)]
+    [InlineData(408)]
+    public void ValidateString_ProfileOverrideWithoutDeviceType_DoesNotInferMappingCapabilities(ushort profile)
+    {
+        var mapping = profile == 401
+            ? Mapping("1600", "0x62020108")
+            : Scalar("6043", 2, "ro", "5", 0) + Mapping("1600", "0x60400010", "0x63800110", "0x63000110");
+        var options = new CanOpenIniValidationOptions { ProfileNumberOverride = profile };
+
+        var issues = CanOpenIniValidator.ValidateString(mapping, CanOpenIniFormat.Eds, "profile.eds", options);
+
+        issues.Should().Contain(i => i.Code == "PRF004" && i.Message.Contains("1000h", StringComparison.Ordinal));
+        issues.Should().NotContain(i => i.Code == "PRF002" && i.Section != null && i.Section.StartsWith("1600", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateString_DcfWithoutFactoryDeviceType_UsesDeclaredFunctionsForMapping()
+    {
+        var text = Digital(Mapping("1600", "0x62020108"))
+            .Replace("DefaultValue=0x00030191", "ParameterValue=0x00030191");
+
+        var issue = Check(text, CanOpenIniFormat.Dcf).Should().ContainSingle().Which;
+        AssertWord(issue, text, "1600sub1", "0x62000108", "0x62020108");
+    }
+
+    [Fact]
+    public void ValidateString_InvalidFactoryDeviceType_DoesNotInheritConfiguredMappingFlags()
+    {
+        var text = Digital(Mapping("1600", "0x62020108"), "invalid\nParameterValue=0x00030191");
+
+        Check(text, CanOpenIniFormat.Dcf).Should().BeEmpty();
     }
 
     [Fact]
@@ -197,7 +240,39 @@ public sealed class IniProfilePdoTests
     {
         Check(Valve(Mapping("1601", "0x60400010"))).Should().BeEmpty();
         Check(Valve(Mapping("1601", "0x60400010", "0x67000110", "0x63800110"))).Should().BeEmpty();
+        Check(Valve(Mapping("1601", "0x60400010", "0x63000110", "0x67000110"))).Should().BeEmpty();
+        Check(Valve(Mapping("1601", "0x67000110", "0x63000110", "0x63800110"))).Should().BeEmpty();
         Check(Valve(Mapping("1A01", "0x60410010", null, "0x63010110"))).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ValidateString_PqCapabilityWithoutControlMode_ReportsGapAndSkipsMapping()
+    {
+        var text = Valve(Mapping("1601", "0x60400010", "0x63800110", "0x63000110"), mode: null);
+
+        var gap = Check(text).Should().ContainSingle().Which;
+        gap.Code.Should().Be("PRF004");
+        gap.Section.Should().Be("1000");
+    }
+
+    [Fact]
+    public void ValidateString_MappingWithoutSubZero_DoesNotAssumeActiveEntries()
+    {
+        var digital = Mapping("1600", "0x62020108").Replace(Scalar("1600sub0", 5, "rw", "1", 0), "");
+        var valve = Mapping("1601", "0x60400010", "0x63800110", "0x63000110")
+            .Replace(Scalar("1601sub0", 5, "rw", "3", 0), "");
+
+        Check(Digital(digital)).Should().BeEmpty();
+        Check(Valve(valve)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ValidateString_PqMappingMissingMemberSection_DoesNotInferMappingFour()
+    {
+        var incomplete = Mapping("1601", "0x60400010", "0x63800110", "0x63000110")
+            .Replace(Scalar("1601sub3", 7, "rw", "0x63000110", 0), "");
+
+        Check(Valve(incomplete)).Should().BeEmpty();
     }
 
     [Fact]
@@ -260,12 +335,17 @@ public sealed class IniProfilePdoTests
         => Device(type, Array("6000", 5, "ro", count: 2), Array("6002", 5, "rw", "0", 2),
             Array("6200", 5, "rw", "0"), Array("6202", 5, "rw", "0"), mapping);
 
-    private static string Valve(string mapping, string type = "0x22000198", string mode = "5", string? configuredMode = null)
+    private static string Valve(string mapping, string type = "0x22000198", string? mode = "5", string? configuredMode = null)
     {
         var entries = Core();
         Set(entries, "1000", "DefaultValue", type);
-        Set(entries, "6043", "DefaultValue", mode);
-        if (configuredMode is not null) Set(entries, "6043", "ParameterValue", configuredMode);
+        if (mode is null)
+            Drop(entries, "6043");
+        else
+        {
+            Set(entries, "6043", "DefaultValue", mode);
+            if (configuredMode is not null) Set(entries, "6043", "ParameterValue", configuredMode);
+        }
         Add(entries, "6044", 7, "rw", "0", 1);
         Add(entries, "6045", 7, "ro", null, 1);
         Record(entries, "6301", 3, "ro", null);

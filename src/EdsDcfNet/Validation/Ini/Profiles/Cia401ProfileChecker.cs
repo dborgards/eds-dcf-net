@@ -46,7 +46,7 @@ internal sealed class Cia401ProfileChecker
         }
 
         // CiA 401-1 v3.1.0 Table 2: bit 23 selects a manufacturer-specific layout.
-        if (FactoryFunctions(source, functions) is { } capabilities && (capabilities & 0x80) == 0)
+        if (source is not null && FactoryFunctions(source, functions) is { } capabilities && (capabilities & 0x80) == 0)
             CheckGenericMappings(capabilities, offset);
     }
 
@@ -58,14 +58,12 @@ internal sealed class Cia401ProfileChecker
             if ((functions & (1u << layout.Function)) == 0)
                 continue;
             var index = layout.Index + FactoryPdoMapping.PdoOffset(offset);
-            var mapping = FactoryPdoMapping.Find(_context, index);
-            if (mapping?.Count is not { } count)
+            if (FactoryPdoMapping.Find(_context, index) is not { } mapping)
                 continue;
 
-            var maximum = 64 / layout.Width;
-            mapping.CheckCount(maximum, "CiA 401");
+            var count = mapping.ActiveCount(64 / layout.Width, "CiA 401");
             var target = (uint)(PrimaryObjects[layout.Function] + offset);
-            for (var sub = 1; sub <= count && sub <= maximum; sub++)
+            for (var sub = 1; sub <= count; sub++)
             {
                 var channel = (uint)(layout.FirstChannel + sub - 1);
                 mapping.CheckWord(sub, (target << 16) | (channel << 8) | layout.Width, "CiA 401");

@@ -32,12 +32,16 @@ internal sealed class FactoryPdoMapping
     // CiA 301 §7.2.2.1 and CiA 312-2 Table 1: the two address spaces have different strides.
     internal static int PdoOffset(int profileOffset) => profileOffset / 0x800 * 0x40;
 
-    internal void CheckCount(int maximum, string profile)
+    /// <summary>Report invalid counts and limit comparisons to slots that fit in this PDO.</summary>
+    internal int ActiveCount(int maximum, string profile)
     {
-        if (Count is { } count && (count == 0 || count > maximum))
+        if (Count is not { } count)
+            return 0;
+        if (count == 0 || count > maximum)
             _context.Add("PRF002", _subZero ?? _record, _subZero is null ? "CompactSubObj" : "DefaultValue",
                 string.Format(CultureInfo.InvariantCulture, "{0} expects 1 to {1} entries in the default mapping of {2}h.",
                     profile, maximum, _record.Name));
+        return (int)Math.Min(count, (uint)maximum);
     }
 
     private RawSection? Member(int sub)
