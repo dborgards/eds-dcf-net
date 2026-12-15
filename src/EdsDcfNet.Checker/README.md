@@ -18,8 +18,9 @@ It combines two default passes:
    when they have none; `ObjectDictionary.*` model issues are left out because the raw pass
    covers them with line numbers.
 
-`--profiles` checks CiA 401 and CiA 408 objects, including generic I/O and 16-bit pQ valve
-PDO defaults. A wrong factory mapping produces a `PRF002` warning at its source line.
+`--profiles` checks CiA 401 I/O, CiA 402 drives and CiA 408 hydraulic devices. It compares
+selected drive modes with the declared capabilities and checks selected factory PDO mappings
+for I/O and valves. A wrong factory mapping produces a `PRF002` warning at its source line.
 `--profile 401` enables the pass with an explicit profile number. See the
 [profile-checking guide](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md)
 for the CiA 312-2 edition baseline and limits. These checks do not require a CAN device.
@@ -35,6 +36,7 @@ edsdcf-check --quiet path/to/folder
 edsdcf-check --format json --output report.json device.dcf
 edsdcf-check --format sarif --output edsdcf.sarif devices/
 edsdcf-check --list-rules
+edsdcf-check --profiles drive.eds
 ```
 
 From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- device.eds`.
@@ -50,7 +52,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
-| `--profiles` | Detect and [check device profiles](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md) in EDS/DCF files (CiA 401 I/O and CiA 408 core and process objects) |
+| `--profiles` | Detect and [check device profiles](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md) in EDS/DCF files (CiA 401 I/O, CiA 402 drives and CiA 408 core and process objects) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
 | `--version` | Print the checker version and exit |
 | `-h`, `--help` | Show help and exit |

@@ -19,7 +19,8 @@ checks. All `PRF` diagnostics participate in severity overrides, quiet mode, JSO
 ## Selection and diagnostics
 
 Detection reads the low 16 bits of object `1000h`; the selected profile interprets its high
-16 bits (I/O functions for 401, capabilities and parameter resolution for 408).
+16 bits (I/O functions for 401, capabilities and parameter resolution for 408). The drive
+checks use the CiA 402 objects directly and leave the high bits uninterpreted.
 DCF uses `ParameterValue` when available, otherwise `DefaultValue`. An additional-information
 value of `FFFFh` selects the logical-device type objects `67FFh` through `9FFFh`, applying
 `0800h` per slot to profile objects. Missing, malformed and non-contiguous descriptions are
@@ -99,15 +100,41 @@ required of later PDOs. The checker does not infer missing hardware channels.
 
 For **CiA 408**, see [pQ mapping recognition](cia408-profile-checking.md#pq-mapping-recognition).
 
+## CiA 402 drives
+
+Use `edsdcf-check --profile 402 drive.eds` to select the drive checks explicitly.
+Each logical drive requires a controlword (`6040h`) and a statusword (`6041h`).
+The checker verifies VAR, data type, access and object listing for these and the following
+entries when present.
+
+| Group | Objects |
+| --- | --- |
+| Error and operating mode | `603Fh`, `6060h`, `6061h`, `6502h` |
+| Velocity and torque | `6042h`–`6044h`, `606Ch`, `6071h`, `6077h`, `60FFh` |
+| Position, profile parameters and homing | `6064h`, `607Ah`, `6081h`, `6083h`, `6084h`, `6098h` |
+
+For example, mode 3 in `6060h` with only bit 0 set in `6502h` gives `PRF003` at
+the mode declaration. For modes 1 through 15 the corresponding bit is the mode number
+minus one. Factory values are compared independently of DCF settings. A configured mode
+uses the configured mask if present, otherwise the factory mask. Zero, negative modes and
+missing masks do not establish a conflict. The display value is a runtime observation.
+
+This is a static subset. It accepts `rww` for drive commands, `const` for the supported
+mode mask and signed 32- or 64-bit position values. It does not infer a drive class,
+require a particular PDO set or test the drive state machine. See the
+[CiA 402 overview](https://www.can-cia.org/can-knowledge/cia-402-series-canopen-device-profile-for-drives-and-motion-control),
+[drive object examples](https://doc.synapticon.com/node/sw5.4/object_dict/profile_area.html)
+and [mode mask examples](https://www.sieb-meyer.cn/fileadmin/04_Downloads/Downloads/SD4/software-documentation/English/SD4x_POWERLINK-Connection.pdf#page=24).
+
 ## CiA 408 core and process objects
 
-The second rule set targets **CiA 408 v2.2.0 (2024-09-12)**. It checks device-type fields,
+The hydraulic device checks target **CiA 408 v2.2.0 (2024-09-12)**. They check device-type fields,
 core objects, identity/error behaviour and selected process-value records with conditions
 based on declared capabilities, resolution and control mode. See the
 [408 coverage and interpretation record](cia408-profile-checking.md) for exact objects,
 source clauses, ambiguities and remaining work. `--profile 408` also selects this pass.
 
-CiA 402 and other unimplemented profiles report `PRF004`; they do not inherit CiA 401 requirements.
+Unimplemented profiles report `PRF004` and do not inherit CiA 401 requirements.
 XDD/XDC and runtime checks remain outside this pass. The complementary runtime strategy is
 [CanKit.Pro #653](https://github.com/dborgards/CanKit.Pro/pull/653).
 
@@ -124,14 +151,14 @@ var issues = CanOpenIniValidator.ValidateFile("device.eds", CanOpenIniFormat.Eds
 
 The validator retains cancellation and line/section/key diagnostics. The pass reads source
 text without modifying the model or file. `Cia401Profile` holds typed declarative constraints;
-`ProfileChecker` selects logical devices, separate `Cia401ProfileChecker` and
-`Cia408ProfileChecker` classes evaluate their rules, and `ProfileCheckContext` shares source
+`ProfileChecker` selects logical devices, separate `Cia401ProfileChecker`, `Cia402ProfileChecker`
+and `Cia408ProfileChecker` classes evaluate their rules, and `ProfileCheckContext` shares source
 access and diagnostics. No JSON runtime dependency or public
 plugin API is needed for the initial suite. Add another versioned profile definition and its
 selection branch with independently authored good/bad fixtures, source references and tests.
 Keep profile-specific coherence separate from shared attribute checks.
 
 The fixtures under `tests/EdsDcfNet.Tests/Fixtures/Profiles/` are original synthetic examples:
-a valid digital-input EDS, the same declaration missing its required input object, and a
-clean CiA 408 valve EDS.
+a valid digital-input EDS, the same declaration missing its required input object, a
+CiA 402 drive EDS and a CiA 408 valve EDS.
 No CiA specification text or vendor file is redistributed.

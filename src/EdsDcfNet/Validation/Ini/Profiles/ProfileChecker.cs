@@ -8,12 +8,14 @@ internal sealed class ProfileChecker
 {
     private readonly ProfileCheckContext _context;
     private readonly Cia401ProfileChecker _cia401;
+    private readonly Cia402ProfileChecker _cia402;
     private readonly Cia408ProfileChecker _cia408;
 
     internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token)
     {
         _context = new(file, document, isDcf, issues, token);
         _cia401 = new(_context);
+        _cia402 = new(_context);
         _cia408 = new(_context);
     }
 
@@ -85,6 +87,7 @@ internal sealed class ProfileChecker
         switch (profile)
         {
             case 401: _cia401.Check(functions, offset, source); break;
+            case 402: _cia402.Check(offset, source); break;
             case 408: _cia408.Check(functions, offset, source); break;
             default:
                 _context.Add("PRF004", source, _context.ValueKey(source), string.Format(CultureInfo.InvariantCulture,

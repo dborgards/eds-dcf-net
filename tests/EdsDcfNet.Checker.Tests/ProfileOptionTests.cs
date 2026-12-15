@@ -70,8 +70,27 @@ public sealed class ProfileOptionTests : IDisposable
     [Fact]
     public void Main_UnsupportedProfile_ReportsCoverageGap()
     {
-        var result = Cli.Run("--profile", "402", WriteDeclaredInputs());
-        result.Stdout.Should().Contain("PRF004").And.Contain("402");
+        var result = Cli.Run("--profile", "499", WriteDeclaredInputs());
+        result.Stdout.Should().Contain("PRF004").And.Contain("499");
+    }
+
+    [Theory]
+    [InlineData("json")]
+    [InlineData("sarif")]
+    public void Main_Cia402DetectsUnsupportedDriveMode_OnlyWhenEnabled(string format)
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "cia402-drive.eds");
+        Cli.Run("--profiles", "--warnings-as-errors", fixture).ExitCode.Should().Be(0);
+        var path = Path.Combine(_directory, "drive.eds");
+        var eds = CanOpenFile.Eds.ReadFile(fixture);
+        eds.ObjectDictionary.Objects[0x6060].DefaultValue = "3";
+        File.WriteAllText(path, CanOpenFile.Eds.WriteToString(eds, CanOpenWriteOptions.Validated));
+        Cli.Run("--warnings-as-errors", path).ExitCode.Should().Be(0);
+
+        var result = Cli.Run("--profile", "402", "--format", format, "--severity", "PRF003=error", path);
+        result.ExitCode.Should().Be(1);
+        using var report = System.Text.Json.JsonDocument.Parse(result.Stdout);
+        result.Stdout.Should().Contain("PRF003").And.Contain("6060").And.Contain("6502");
     }
 
     [Theory]

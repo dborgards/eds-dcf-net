@@ -372,7 +372,8 @@ Each issue contains its stable rule code, severity, source name, optional line, 
 key and raw value. `ToDisplayString()` produces a compiler-style diagnostic.
 
 Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` or use `--profiles` to
-check CiA 401 and CiA 408 objects, including generic I/O and 16-bit pQ valve PDO defaults.
+check CiA 401 I/O objects, CiA 402 drive objects and CiA 408 hydraulic device objects.
+The checks include drive mode consistency and selected factory PDO mappings for I/O and valves.
 `ProfileNumberOverride` or `--profile 401` enables explicit selection. See [profile checking](docs/profile-checking.md)
 for the version baseline, rules, compact/logical-device handling and coverage limits.
 
