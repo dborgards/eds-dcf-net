@@ -28,9 +28,9 @@ reported, not silently treated as a successful profile check.
 
 | Rule | Default | Meaning |
 | --- | --- | --- |
-| PRF001 | warning | Required profile object or array sub-index is missing |
-| PRF002 | warning | Known profile object has an incorrect type, access, mapping flag, fixed default or object-list placement |
-| PRF003 | warning | Function bits, logical-device identity or related channel counts disagree |
+| PRF001 | warning | Required profile object or sub-index is missing |
+| PRF002 | warning | Reserved index or incorrect type, access, mapping flag, fixed default or object-list placement |
+| PRF003 | warning | Conflicting declarations, reserved values or inconsistent channel counts |
 | PRF004 | warning | Profile/function selection cannot be resolved, or the selected profile has no implemented rule set |
 
 Warnings allow inspection of existing vendor files without changing the default exit contract.
@@ -42,9 +42,9 @@ the profile conditionally requires them. This is distinct from the communication
 `1000h`, `1001h`, `1018h` in `[MandatoryObjects]`. Existing raw rules continue to check list
 counts, duplicate entries and sub-index structure (`SubNumber`/`CompactSubObj`).
 
-## Initial CiA 401 rule set
+## CiA 401 generic I/O
 
-The initial numeric baseline is CiA 312-2 **v1.0.0 (2008-04-11)**, referencing CiA 401 v3.0:
+The static EDS tests follow CiA 312-2 **v1.0.0 (2008-04-11)**, referencing CiA 401 v3.0:
 
 - Function bits require the corresponding `6000h`, `6200h`, `6401h`, `6411h` objects.
   Analogue inputs additionally require `6423h` (§5.2.3.2.1/Table 9).
@@ -64,12 +64,18 @@ The initial numeric baseline is CiA 312-2 **v1.0.0 (2008-04-11)**, referencing C
   Its absence supplies no evidence of the device's actual factory default. Explicit empty or
   incompatible values are still reported.
 
-Coverage remains partial. Reserved profile indices, the remaining communication attributes
-in §5.2.5, physical behaviour, state machines and dynamic/upper tests remain open. The
-selected mapping checks below use CiA 401-1 v3.1.0 without assuming both editions agree
-on all attributes. In particular, Table 8 of CiA 312-2 gives `6430h` type UNSIGNED32 alongside
-signed limits; the checker follows the listed type and does not infer a profile limit rule.
-Review such draft/edition differences before interpreting warnings as a device defect.
+- Tables 3, 6, 9 and 12 reserve gaps in the generic I/O catalogue from `6000h` through
+  `67FDh`. The checker reports reserved function bits and limits the index test to generic
+  modules. A joystick or operator interface gets a coverage warning for its additional functions.
+- CiA 401-1 **v3.1.0** §§6.2, 8.6 and 8.7 add checks for the error register, SYNC counter,
+  input and output error behaviour (`1029h:02h` and `:03h`), analogue interrupt triggers,
+  output error modes and the reserved byte in SI units. Node-wide I/O rules apply once on
+  homogeneous nodes. Mixed-profile devices can assign different meanings to `1029h`.
+  DCF ranges apply to explicit members and numbered entries in `[xxxxValue]`.
+
+CiA 312-2 Table 8 gives `6430h` type UNSIGNED32 alongside signed limits. The checker
+follows the listed type and leaves those limits unspecified. The checks cover static
+declarations. Electrical behaviour, interrupts on the bus and dynamic tests need a device.
 
 ## Factory PDO mappings
 
@@ -94,9 +100,19 @@ generic mapping uses the following defaults where the mapping records exist.
 | 1 | `6200h` | `6000h` | 1–8 byte groups starting at sub-index 1 |
 | 2–4 | `6411h` | `6401h` | 1–4 sixteen-bit channels per PDO starting at sub-index 1, 5 or 9 |
 
-Bit 23 of the device type exempts manufacturer-specific layouts. Each logical slot
-advances the mapping record by `40h` and the target by `800h`. No particular layout is
-required of later PDOs. The checker does not infer missing hardware channels.
+CiA 312-2 §5.2.5 treats the communication objects as optional and defines their required
+members. For descriptions declaring the PDO counts in `[DeviceInfo]`, CiA 401-1 §6.2 also
+requires the corresponding communication records for each declared function. Analogue
+PDOs 3 and 4 start at five and nine channels. A nonzero `CompactPDO` allows implicit
+records. Present records are checked for structure, access, mapping flags, mandatory
+members and declared defaults, including transmission type, inhibit time and event timer.
+The first logical device uses the predefined COB-ID bases. Both node-ID formulas and
+absolute IDs for nodes 1–127 are accepted. TPDO sub-index 4 is reserved. The newer
+definition allows SYNC start at sub-index 6.
+
+Bit 23 exempts manufacturer-specific layouts from the generic defaults. Each logical slot
+advances the mapping record by `40h` and the target by `800h`. Additional PDOs from number
+5 must start disabled. Their mapping contents are manufacturer-specific.
 
 For **CiA 408**, see [factory PDO mapping recognition](cia408-profile-checking.md#factory-pdo-mapping-recognition).
 

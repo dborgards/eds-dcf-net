@@ -262,7 +262,7 @@ public sealed class IniProfilePdoTests
         var valve = Mapping("1601", "0x60400010", "0x63800110", "0x63000110")
             .Replace(Scalar("1601sub0", 5, "rw", "3", 0), "");
 
-        Check(Digital(digital)).Should().BeEmpty();
+        Check(Digital(digital)).Should().ContainSingle().Which.Message.Should().Contain("sub-index 0");
         Check(Valve(valve)).Should().BeEmpty();
     }
 

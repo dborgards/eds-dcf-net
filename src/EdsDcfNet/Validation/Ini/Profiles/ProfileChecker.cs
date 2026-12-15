@@ -36,11 +36,14 @@ internal sealed class ProfileChecker
         if (type.Value >> 16 != 0xFFFF)
         {
             Select(type.Value, profileOverride, 0, root);
+            if ((profileOverride ?? (ushort)type.Value) == 401)
+                _cia401.CheckNode();
             return;
         }
 
         var found = 0;
         var gap = false;
+        var onlyIo = true;
         for (var slot = 0; slot < 8; slot++)
         {
             _context.Token.ThrowIfCancellationRequested();
@@ -63,11 +66,15 @@ internal sealed class ProfileChecker
             }
 
             found++;
+            onlyIo &= (profileOverride ?? (ushort)logicalType.Value) == 401;
             if (slot == 0 && (logicalType.Value & 0xFFFF) != (type.Value & 0xFFFF))
                 _context.Add("PRF003", section, _context.ValueKey(section), "The first logical device disagrees with the profile number in 1000h.");
             Select(logicalType.Value, profileOverride, slot * 0x800, section);
         }
 
+        // 1029h is node-wide. Its sub-index 2 has different meanings in 401 and 408.
+        if (onlyIo && found > 0)
+            _cia401.CheckNode();
         if (found == 0)
             _context.Add("PRF004", root, _context.ValueKey(root), "No usable logical-device profile description was found.");
         else if (found == 1)
