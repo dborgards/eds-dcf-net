@@ -18,6 +18,37 @@ public sealed class IniProfileSelectionTests
         issues.Should().NotContain(i => i.Code == "PRF001" || i.Code == "PRF003");
     }
 
+    [Theory]
+    [InlineData(401, true)]
+    [InlineData(402, false)]
+    [InlineData(null, false)]
+    public void UnreadableDeviceType_OnlyForced401ChecksIoNodeValues(int? profile, bool checksNode)
+    {
+        var options = new CanOpenIniValidationOptions
+        {
+            IncludeProfileValidation = true,
+            ProfileNumberOverride = (ushort?)profile
+        };
+        var text = Device("invalid", Scalar("1001", 5, "ro", "32", 0),
+            Scalar("1019", 5, "rw", "241", 0));
+        var findings = CanOpenIniValidator.ValidateString(text, CanOpenIniFormat.Eds, null, options);
+        var nodeFindings = findings.Where(i => i.Code == "PRF003" && i.Key == "DefaultValue").Select(i => i.Section);
+        nodeFindings.Should().Equal(checksNode ? new[] { "1001", "1019" } : System.Array.Empty<string>());
+    }
+
+    [Fact]
+    public void MultipleIoModules_WithExplicit401Override_ValidateNodeOnce()
+    {
+        var text = Device("0xFFFF0191",
+            Scalar("67FF", 7, "ro", "0x00010191", 0), Array("6000", 5, "ro"),
+            Scalar("6FFF", 7, "ro", "0x00010191", 0), Array("6800", 5, "ro"),
+            Scalar("1001", 5, "ro", "32", 0));
+        var options = new CanOpenIniValidationOptions { ProfileNumberOverride = 401 };
+        CanOpenIniValidator.ValidateString(text, CanOpenIniFormat.Eds, null, options)
+            .Where(i => i.Code.StartsWith("PRF", StringComparison.Ordinal))
+            .Should().ContainSingle().Which.Section.Should().Be("1001");
+    }
+
     [Fact]
     public void ValidateString_MatchingOverride_IsNotAConflict()
     {

@@ -21,6 +21,17 @@ public sealed class CliOptionTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
+    [Fact]
+    public void Main_VersionWithoutInput_PrintsOnlyTheToolVersion()
+    {
+        var (exitCode, stdout, stderr) = Cli.Run("--version");
+
+        exitCode.Should().Be(0);
+        stderr.Should().BeEmpty();
+        stdout.Should().Be(Reports.ToolVersion + Environment.NewLine).And.NotContain("+");
+        Cli.Run("--help").Stdout.Should().Contain("--version");
+    }
+
     public static TheoryData<string, string[], int> ExitCodes => new()
     {
         { "clean", Array.Empty<string>(), 0 },
