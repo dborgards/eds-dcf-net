@@ -42,20 +42,20 @@
         },
         "presetConfig": {
           "types": [
-            { "type": "breaking", "section": "💥 Breaking Changes", "hidden": false },
-            { "type": "major", "section": "💥 Breaking Changes", "hidden": false },
-            { "type": "feat", "section": "✨ Features", "hidden": false },
-            { "type": "feature", "section": "✨ Features", "hidden": false },
-            { "type": "fix", "section": "🐛 Bug Fixes", "hidden": false },
-            { "type": "perf", "section": "⚡ Performance Improvements", "hidden": false },
-            { "type": "revert", "section": "⏪ Reverts", "hidden": false },
-            { "type": "docs", "section": "📚 Documentation", "hidden": false },
-            { "type": "style", "section": "💎 Styles", "hidden": true },
-            { "type": "chore", "section": "🔧 Miscellaneous Chores", "hidden": true },
-            { "type": "refactor", "section": "♻️ Code Refactoring", "hidden": true },
-            { "type": "test", "section": "✅ Tests", "hidden": true },
-            { "type": "build", "section": "🛢 Build System", "hidden": true },
-            { "type": "ci", "section": "⚙️ Continuous Integration", "hidden": true }
+            { "type": "breaking", "section": "💥 Breaking Changes", "effect": "bump" },
+            { "type": "major", "section": "💥 Breaking Changes", "effect": "bump" },
+            { "type": "feat", "section": "✨ Features", "effect": "bump" },
+            { "type": "feature", "section": "✨ Features", "effect": "bump" },
+            { "type": "fix", "section": "🐛 Bug Fixes", "effect": "bump" },
+            { "type": "perf", "section": "⚡ Performance Improvements", "effect": "bump" },
+            { "type": "revert", "section": "⏪ Reverts", "effect": "bump" },
+            { "type": "docs", "section": "📚 Documentation", "effect": "changelog" },
+            { "type": "style", "section": "💎 Styles", "effect": "hidden" },
+            { "type": "chore", "section": "🔧 Miscellaneous Chores", "effect": "hidden" },
+            { "type": "refactor", "section": "♻️ Code Refactoring", "effect": "hidden" },
+            { "type": "test", "section": "✅ Tests", "effect": "hidden" },
+            { "type": "build", "section": "🛢 Build System", "effect": "hidden" },
+            { "type": "ci", "section": "⚙️ Continuous Integration", "effect": "hidden" }
           ]
         }
       }

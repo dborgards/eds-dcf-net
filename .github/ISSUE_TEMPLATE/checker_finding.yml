@@ -1,0 +1,96 @@
+name: EDS/DCF file checked incorrectly
+description: edsdcf-check reports a false positive, misses a real problem, or its message is wrong or unclear.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping to make the checker more accurate. A small example file and the exact
+        command line let us reproduce a finding fastest.
+
+        Please check `edsdcf-check --list-rules` first: a rule can be turned down or off with
+        `--severity <ID>=warning|none` or a `--config` file, which is the intended way to
+        handle a rule you disagree with. If you believe the rule itself is wrong, this is the right place.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong?
+      options:
+        - False positive (valid file is reported)
+        - False negative (a real problem is not reported)
+        - Wrong or misleading message, line number or severity
+        - Crash or unexpected exit code
+    validations:
+      required: true
+
+  - type: input
+    id: rule
+    attributes:
+      label: Rule ID
+      description: The code in the report, e.g. `VAL001`, `OBJ006`, `PDO002`, `LST003` or `PRF001`. Leave empty for a missing finding or a crash.
+      placeholder: "VAL001"
+
+  - type: input
+    id: version
+    attributes:
+      label: edsdcf-check version
+      description: Output of `dotnet tool list --global` (or `--local`) for `EdsDcfNet.Checker`.
+      placeholder: "1.18.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Command line
+      description: The exact command, including options and any `--config` file content (e.g. `--profiles`, `--no-library`, `--severity ...`).
+      render: shell
+      placeholder: "edsdcf-check --profiles device.eds"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: format
+    attributes:
+      label: File type
+      options:
+        - EDS
+        - DCF
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should the checker report, and which clause of CiA 306 (or CiA 301 / the profile) says so?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Paste the report lines (text output is fine; for a crash, the full error output).
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: file
+    attributes:
+      label: Example file
+      description: >
+        Drag and drop the file here (GitHub accepts `.zip` and `.txt`, so zip it or rename it
+        to `.eds.txt` / `.dcf.txt` if needed). Please cut it down to the smallest file that still
+        shows the problem and remove confidential data. If you cannot share the file, paste the
+        affected sections of it instead.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: OS and .NET runtime
+      placeholder: "Windows 11, .NET 10.0.1"

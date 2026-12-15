@@ -28,6 +28,11 @@ internal sealed class Cia408ProfileChecker
         CheckSelection(flags, resolution, source);
         var required = CheckControlModes(flags, resolution, source, modeSection);
 
+        _context.CheckReserved(Cia408Profile.Reserved, offset, "CiA 408");
+        if (source is not null && FactoryFunctions(source, functions) is { } factory
+            && Number(modeSection?.GetValue("DefaultValue")) is { } mode && mode is >= 1 and <= 15)
+            Cia408PdoMappings.Check(_context, offset, source.Name != "1000", factory, (int)mode);
+
         foreach (var definition in Cia408Profile.Scalars)
         {
             _context.Token.ThrowIfCancellationRequested();
@@ -78,12 +83,17 @@ internal sealed class Cia408ProfileChecker
             else if (resolution > 0)
             {
                 var selectedMode = mode.Value;
-                var bit = selectedMode switch { 1 or 2 => 7, 3 or 4 => 8, 5 => 9, >= 6 and <= 12 => selectedMode - 6, _ => selectedMode - 3 };
-                if ((resolution == 1 && selectedMode is >= 6 and <= 12) || (flags & (1u << bit)) == 0)
+                if (!SupportsMode(flags, resolution, selectedMode))
                     _context.Add("PRF003", section, entry.Key, "CiA 408 control mode disagrees with the device type capabilities/resolution.");
             }
         }
         return required;
+    }
+
+    internal static bool SupportsMode(uint flags, uint resolution, int mode)
+    {
+        var bit = mode switch { 1 or 2 => 7, 3 or 4 => 8, 5 => 9, >= 6 and <= 12 => mode - 6, _ => mode - 3 };
+        return !(resolution == 1 && mode is >= 6 and <= 12) && (flags & (1u << bit)) != 0;
     }
 
     private static HashSet<ushort> RequiredObjects(uint flags, uint resolution, int? mode)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs semantic-release and recovers when GitHub rejects the git-notes push.
 #
-# semantic-release 25 lifecycle (index.js): prepare (changelog + git commit) →
+# semantic-release 26 lifecycle (@semantic-release/core index.js): prepare (changelog + git commit) →
 # tag → addNote → push tags → pushNotes → publish plugins. NuGet
 # (tools/semantic-release-publish.sh) and the GitHub release therefore have not
 # run when pushNotes fails. Recovery must finish that publish, not treat the
@@ -66,8 +66,8 @@ tag_commit() {
 # Prints the note semantic-release itself would have written for VERSION:
 # `{"channels":[<channel>]}`, byte for byte as JSON.stringify produces it.
 #
-# The channel is not the prerelease id. semantic-release 25 (lib/branches/
-# normalize.js) gives a prerelease branch `channel: isNil(channel) ? name :
+# The channel is not the prerelease id. semantic-release 26 (@semantic-release/core
+# lib/branches/normalize.js) gives a prerelease branch `channel: isNil(channel) ? name :
 # channel` and the first release branch its configured channel as-is; index.js
 # then records `context.branch.channel || null`. With .releaserc.json's
 # `{"name": "develop", "prerelease": "beta"}` that is "develop", and for main

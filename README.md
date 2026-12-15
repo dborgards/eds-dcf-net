@@ -371,9 +371,10 @@ var memoryIssues = CanOpenIniValidator.ValidateString(
 Each issue contains its stable rule code, severity, source name, optional line, section,
 key and raw value. `ToDisplayString()` produces a compiler-style diagnostic.
 
-Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` (CLI: `--profiles`) for
-the opt-in static device-profile pass for CiA 401 and the CiA 408 core/process objects. `ProfileNumberOverride` (CLI:
-`--profile 401`) enables explicit selection. See [profile checking](docs/profile-checking.md)
+Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` or use `--profiles` to
+check CiA 401 I/O objects, CiA 402 drive objects and CiA 408 hydraulic device objects.
+The checks include mode-dependent drive objects and selected factory PDO mappings for all three profiles.
+`ProfileNumberOverride` or `--profile 401` enables explicit selection. See [profile checking](docs/profile-checking.md)
 for the version baseline, rules, compact/logical-device handling and coverage limits.
 
 `CanOpenValidationRuleCatalog.All` lists every rule code with its default severity, title and
@@ -784,6 +785,10 @@ unsigned assembly should see the [1.13.0 migration note](docs/migration.md#stron
 
 - .NET SDK 11.0 or higher
 - C# (`LangVersion latest`, as provided by the .NET 11 SDK)
+
+## Used by
+
+- [openplc-editor-canopen](https://github.com/tonihoohoo/openplc-editor-canopen): OpenPLC Editor, CANopen edition: its CI cross-checks EDS/DCF/XDD/XDC import and export with `edsdcf-check` and EdsDcfNet.
 
 ## License
 

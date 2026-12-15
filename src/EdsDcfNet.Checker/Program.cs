@@ -37,8 +37,9 @@ public static class Program
           -q, --quiet                  Only report errors (hide warnings).
           --warnings-as-errors         Exit with code 1 when warnings are found.
           --no-library                 Skip the EdsDcfNet reader/model validation pass.
-          --profiles                   Check supported device profiles (CiA 401 and CiA 408).
+          --profiles                   Check supported device profiles (CiA 401, 402 and 408).
           --profile <number>           Override profile number (1..65535); enables --profiles.
+          --version                    Print the checker version and exit.
           -h, --help                   Show this help.
 
         Exit codes: 0 = valid, 1 = errors found, 2 = usage or I/O problem.
@@ -99,6 +100,9 @@ public static class Program
                 case "--warnings-as-errors": warningsAsErrors = true; break;
                 case "--no-library": runLibrary = false; break;
                 case "--profiles": profiles = true; break;
+                case "--version":
+                    Console.WriteLine(Reports.ToolVersion);
+                    return 0;
                 case "-h" or "--help" or "/?":
                     Console.WriteLine(Usage);
                     return 0;

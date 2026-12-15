@@ -1,0 +1,89 @@
+name: Bug report
+description: EdsDcfNet reads, writes, converts or validates a file differently than documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for bugs in the **EdsDcfNet library** (reader, writer, converter, model validation).
+        If the **`edsdcf-check` tool** reports something wrong about a file, please use
+        "EDS/DCF file checked incorrectly" instead. Questions belong in
+        [Discussions](https://github.com/dborgards/eds-dcf-net/discussions/categories/q-a).
+
+  - type: input
+    id: version
+    attributes:
+      label: EdsDcfNet version
+      placeholder: "1.18.0"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: .NET version and OS
+      description: Target framework as well, if it matters (e.g. `net48` or `netstandard2.0` consumers).
+      placeholder: ".NET 10.0.1, Windows 11 / Ubuntu 24.04"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: format
+    attributes:
+      label: File format
+      multiple: true
+      options:
+        - EDS
+        - DCF
+        - CPJ
+        - XDD
+        - XDC
+        - Not file related
+    validations:
+      required: true
+
+  - type: dropdown
+    id: operation
+    attributes:
+      label: What were you doing?
+      options:
+        - Reading
+        - Writing
+        - Round trip (read, write, read)
+        - Conversion (e.g. EDS to DCF, EDS to XDD)
+        - Validation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include the exception and stack trace, or the diagnostics, if there were any.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: >
+        The smallest code that shows the problem. If a file is needed, attach a minimal one below
+        (rename it to `.txt` if GitHub refuses the extension) and remove confidential data.
+      render: csharp
+    validations:
+      required: true
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Example file (optional)
+      description: Drag and drop a minimal EDS/DCF/CPJ/XDD/XDC file here. Please make sure you may share it.

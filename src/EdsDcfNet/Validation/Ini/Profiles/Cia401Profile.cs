@@ -6,6 +6,16 @@ internal static class Cia401Profile
 {
     internal static readonly IReadOnlyList<ProfileObject> Objects = CreateObjects();
 
+    // Function is the I/O bit in the device type's additional information.
+    internal static readonly IReadOnlyList<(int Index, int Function, int FirstChannel, byte Width)> Mappings =
+        new (int, int, int, byte)[]
+        {
+            (0x1600, 1, 1, 8), (0x1A00, 0, 1, 8),
+            (0x1601, 3, 1, 16), (0x1A01, 2, 1, 16),
+            (0x1602, 3, 5, 16), (0x1A02, 2, 5, 16),
+            (0x1603, 3, 9, 16), (0x1A03, 2, 9, 16),
+        };
+
     private static List<ProfileObject> CreateObjects()
     {
         var objects = new List<ProfileObject>();
