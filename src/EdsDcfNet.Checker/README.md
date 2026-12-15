@@ -50,6 +50,9 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
+| `--profiles` | Detect and [check device profiles](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md) in EDS/DCF files (CiA 401 I/O and CiA 408 core and process objects) |
+| `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
+| `-h`, `--help` | Show help and exit |
 
 Exit codes: `0` valid, `1` errors found (after overrides), `2` usage or I/O problem. Exit code `2` is also used when every given file is skipped because it is not `.eds` or `.dcf`. An unreadable file or inaccessible directory is reported on stderr and skipped (never silently); the remaining files are still checked, and exit code `2` is returned at the end (it takes precedence over `1`). Unknown rule ids in `--severity` or `--config` are a usage error, so a typo never turns a rule off silently.
 
