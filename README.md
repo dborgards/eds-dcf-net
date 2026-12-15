@@ -786,6 +786,10 @@ unsigned assembly should see the [1.13.0 migration note](docs/migration.md#stron
 - .NET SDK 11.0 or higher
 - C# (`LangVersion latest`, as provided by the .NET 11 SDK)
 
+## Used by
+
+- [openplc-editor-canopen](https://github.com/tonihoohoo/openplc-editor-canopen): OpenPLC Editor, CANopen edition: its CI cross-checks EDS/DCF/XDD/XDC import and export with `edsdcf-check` and EdsDcfNet.
+
 ## License
 
 MIT License - see [LICENSE](LICENSE) file
