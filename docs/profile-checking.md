@@ -19,10 +19,10 @@ checks. All `PRF` diagnostics participate in severity overrides, quiet mode, JSO
 ## Selection and diagnostics
 
 Detection reads the low 16 bits of object `1000h`; the selected profile interprets its high
-16 bits (I/O functions for 401, capabilities and parameter resolution for 408). The drive
-checks use the CiA 402 objects directly and leave the high bits uninterpreted.
+16 bits (I/O functions for 401, drive type and mapping variant for 402, capabilities and
+parameter resolution for 408).
 DCF uses `ParameterValue` when available, otherwise `DefaultValue`. An additional-information
-value of `FFFFh` selects the logical-device type objects `67FFh` through `9FFFh`, applying
+value of `FFFFh` (also legacy `0FFFh` for 402) selects the logical-device type objects `67FFh` through `9FFFh`, applying
 `0800h` per slot to profile objects. Missing, malformed and non-contiguous descriptions are
 reported, not silently treated as a successful profile check.
 
@@ -63,7 +63,6 @@ The static EDS tests follow CiA 312-2 **v1.0.0 (2008-04-11)**, referencing CiA 4
   An omitted `DefaultValue` is not a mismatch: EDS/DCF permits this optional field to be absent.
   Its absence supplies no evidence of the device's actual factory default. Explicit empty or
   incompatible values are still reported.
-
 - Tables 3, 6, 9 and 12 reserve gaps in the generic I/O catalogue from `6000h` through
   `67FDh`. The checker reports reserved function bits and limits the index test to generic
   modules. A joystick or operator interface gets a coverage warning for its additional functions.
@@ -119,28 +118,56 @@ For **CiA 408**, see [factory PDO mapping recognition](cia408-profile-checking.m
 ## CiA 402 drives
 
 Use `edsdcf-check --profile 402 drive.eds` to select the drive checks explicitly.
-Each logical drive requires a controlword (`6040h`) and a statusword (`6041h`).
-The checker verifies VAR, data type, access and object listing for these and the following
-entries when present.
+The rules target **CiA 402-2 and CiA 402-3 v5.0.0**. Each logical drive requires a
+controlword (`6040h`), statusword (`6041h`) and supported drive modes (`6502h`).
+The checker validates object-list placement, object and data type and access.
+More than one supported mode also requires `6060h` and `6061h`.
 
-| Group | Objects |
+### Drive modes and object requirements
+
+The capability mask determines the following requirements, independently of the currently
+selected mode (CiA 402-2 §§9.4, 11–18 and the commutation angle definition).
+
+| Capability | Required objects checked |
 | --- | --- |
-| Error and operating mode | `603Fh`, `6060h`, `6061h`, `6502h` |
-| Velocity and torque | `6042h`–`6044h`, `606Ch`, `6071h`, `6077h`, `60FFh` |
-| Position, profile parameters and homing | `6064h`, `607Ah`, `6081h`, `6083h`, `6084h`, `6098h` |
+| Profile position | `6064h`, `607Ah`, `6081h`, `6083h` |
+| Velocity (vl) | `6042h`–`6044h`, `6046h`, `6048h` |
+| Profile velocity | `606Ch`, `6083h`, `60FFh` |
+| Torque | `6071h`, `6087h` |
+| Homing | `6098h`, `6099h` |
+| Interpolated position | `6064h`, `60C2h` |
+| Cyclic synchronous position | `6064h`, `607Ah`, `60C2h` |
+| Cyclic synchronous velocity | `606Ch`, `60C2h`, `60FFh` |
+| Cyclic synchronous torque | `6071h`, `6077h`, `60C2h` |
+| Cyclic synchronous torque with commutation angle | `60EAh` |
 
 For example, mode 3 in `6060h` with only bit 0 set in `6502h` gives `PRF003` at
-the mode declaration. For modes 1 through 15 the corresponding bit is the mode number
-minus one. Factory values are compared independently of DCF settings. A configured mode
-uses the configured mask if present, otherwise the factory mask. Zero, negative modes and
-missing masks do not establish a conflict. The display value is a runtime observation.
+the mode declaration. Tables 54 and 59 assign modes 1–4 and 6–13 to bit number
+mode minus one. Modes 14, 15 and 16 use bits 4, 13 and 14 respectively. Mode 5,
+modes 17–127 and mask bit 15 are reserved. Zero and negative modes do not identify
+a standard capability. The checker compares explicit factory and configured values
+of `6060h` and `6061h` separately. A configured mode uses the configured mask if
+present, otherwise the factory mask. The factory mask takes precedence for required
+objects. Additional-feedback modes have mask checks only.
 
-This is a static subset. It accepts `rww` for drive commands, `const` for the supported
-mode mask and signed 32- or 64-bit position values. It does not infer a drive class,
-require a particular PDO set or test the drive state machine. See the
-[CiA 402 overview](https://www.can-cia.org/can-knowledge/cia-402-series-canopen-device-profile-for-drives-and-motion-control),
-[drive object examples](https://doc.synapticon.com/node/sw5.4/object_dict/profile_area.html)
-and [mode mask examples](https://www.sieb-meyer.cn/fileadmin/04_Downloads/Downloads/SD4/software-documentation/English/SD4x_POWERLINK-Connection.pdf#page=24).
+### PDOs and compatibility
+
+CiA 402-3 §5.2.1 distinguishes frequency converters, servo drives and stepper motors.
+For generic layouts, §6.2 defines the first eight RPDO and TPDO mappings. The checker
+compares factory counts and active mapping words where declared, including the 64-bit
+TPDO 8. The first RPDO and TPDO are required when PDO counts are declared, unless
+`CompactPDO` supplies implicit records. Type-specific layouts (bit 22 set) are outside
+these mapping checks. Custom defaults declared as generic can produce warnings.
+
+- The checker also validates `603Fh`, `6084h`, `6112h`, `67FEh` and `67FFh` when present.
+  `6064h` and `607Ah` are INTEGER32. The 64-bit feedback object is `6112h`. The checker
+  does not infer a 64-bit implementation from the mode mask alone.
+- §31.1.1 Table 380 marks `67FEh` mandatory, while the object overview lists it as
+  optional. The checker validates its reserved byte without forcing a version number.
+- Drive commands accept directional `rww`. The capability mask also accepts `const`.
+  For delta time at `6048h:02h`, both INTEGER16 (Table 5) and legacy UNSIGNED16 are accepted.
+
+This subset does not test the drive state machine, transitions, timing or physical behaviour.
 
 ## CiA 408 core and process objects
 

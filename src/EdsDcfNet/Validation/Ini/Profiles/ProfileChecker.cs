@@ -33,7 +33,7 @@ internal sealed class ProfileChecker
             return;
         }
 
-        if (type.Value >> 16 != 0xFFFF)
+        if (!IsMultiple(type.Value))
         {
             Select(type.Value, profileOverride, 0, root);
             if ((profileOverride ?? (ushort)type.Value) == 401)
@@ -59,7 +59,7 @@ internal sealed class ProfileChecker
             if (gap)
                 _context.Add("PRF003", section, null, "Logical-device descriptions are not contiguous.");
             var logicalType = Number(_context.Value(section));
-            if (logicalType is null || logicalType.Value >> 16 == 0xFFFF)
+            if (logicalType is null || IsMultiple(logicalType.Value))
             {
                 _context.Add("PRF004", section, _context.ValueKey(section), "Cannot determine this logical device's function bits.");
                 continue;
@@ -81,6 +81,9 @@ internal sealed class ProfileChecker
             _context.Add("PRF003", root, _context.ValueKey(root), "Multiple-device declaration describes only one usable logical device.");
     }
 
+    // CiA 402-2 §7.1 also permits the legacy 0FFFh marker for drives.
+    private static bool IsMultiple(uint type) => type >> 16 == 0xFFFF || type == 0x0FFF0192;
+
     private void Select(uint type, ushort? profileOverride, int offset, RawSection? source)
     {
         var declared = (ushort)(type & 0xFFFF);
@@ -94,7 +97,7 @@ internal sealed class ProfileChecker
         switch (profile)
         {
             case 401: _cia401.Check(functions, offset, source); break;
-            case 402: _cia402.Check(offset, source); break;
+            case 402: _cia402.Check(functions, offset, source); break;
             case 408: _cia408.Check(functions, offset, source); break;
             default:
                 _context.Add("PRF004", source, _context.ValueKey(source), string.Format(CultureInfo.InvariantCulture,

@@ -44,6 +44,14 @@ internal sealed class FactoryPdoMapping
         return (int)Math.Min(count, (uint)maximum);
     }
 
+    internal void CheckFixedCount(int expected, string profile)
+    {
+        if (Count.HasValue && Count != expected)
+            _context.Add("PRF002", _subZero ?? _record, _subZero is null ? "CompactSubObj" : "DefaultValue",
+                string.Format(CultureInfo.InvariantCulture, "{0} expects a default mapping count of {1} in {2}h.",
+                    profile, expected, _record.Name));
+    }
+
     private RawSection? Member(int sub)
         => _context.Document.Get(_record.Name + "sub" + Hex(sub)) ?? (sub <= _compact ? _record : null);
 

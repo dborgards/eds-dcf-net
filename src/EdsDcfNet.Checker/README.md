@@ -20,7 +20,7 @@ It combines two default passes:
 
 `--profiles` checks CiA 401 I/O, CiA 402 drives and CiA 408 hydraulic devices. It compares
 selected drive modes with the declared capabilities and checks selected factory PDO mappings
-for I/O and valves. A wrong factory mapping produces a `PRF002` warning at its source line.
+for all three profiles. A wrong factory mapping produces a `PRF002` warning at its source line.
 `--profile 401` enables the pass with an explicit profile number. See the
 [profile-checking guide](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md)
 for the CiA 312-2 edition baseline and limits. These checks do not require a CAN device.
@@ -141,10 +141,10 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FRM004 | error | Formula result out of range (EDS: checked for node-ID 1 and 127, DCF: configured NodeID) |
 | FRM005 | warning | `$NODEID-n` — subtraction is not part of the CiA 306 syntax |
 | STD001 | error | Well-known CiA 301 entry (0x1000, 0x1018, PDO parameters, …) has the wrong `DataType` |
-| PRF001 | warning | Opt-in profile pass: required profile object or sub-index is missing |
-| PRF002 | warning | Opt-in profile pass: incorrect known profile attribute or object-list placement |
-| PRF003 | warning | Opt-in profile pass: inconsistent function bits, logical-device identity or related channel counts |
-| PRF004 | warning | Opt-in profile pass: unresolved or unsupported device profile |
+| PRF001 | warning | Required profile object or sub-index is missing |
+| PRF002 | warning | Reserved index or incorrect profile attribute, factory mapping or object-list placement |
+| PRF003 | warning | Reserved value or inconsistent function bits, drive mode, logical-device identity or channel counts |
+| PRF004 | warning | Unresolved or unsupported device profile or function |
 | LST001 | error | `SupportedObjects` missing or not matching the number of entries |
 | LST002 | error | Object list references a missing section. The section name must be the unpadded hex index EdsDcfNet reads (`[20]`, not `[0020]`) |
 | LST003 | error | Object section not listed in any object list |

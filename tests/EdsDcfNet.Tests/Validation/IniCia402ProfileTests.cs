@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using EdsDcfNet.Validation;
 using Xunit;
 using static EdsDcfNet.Tests.IniProfileValidationTests;
+using static EdsDcfNet.Tests.IniProfilePdoTests;
 
 public sealed class IniCia402ProfileTests
 {
@@ -12,24 +13,28 @@ public sealed class IniCia402ProfileTests
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Corpus", "python-canopen", "e35.eds");
         var text = File.ReadAllText(path);
-        Check(text).Should().BeEmpty();
+        // This legacy file uses custom PDOs despite a generic device type.
+        Check(text).Should().NotBeEmpty().And.OnlyContain(i => i.Code == "PRF002" && i.Key == "DefaultValue"
+            && i.Section != null && (i.Section.StartsWith("16", StringComparison.Ordinal) || i.Section.StartsWith("1A", StringComparison.Ordinal)));
         Check(text.Replace("DefaultValue=0x303EF", "DefaultValue=0x303EE"))
-            .Should().ContainSingle().Which.Section.Should().Be("6060");
+            .Should().ContainSingle(i => i.Code == "PRF003").Which.Section.Should().Be("6060");
     }
 
     [Fact]
-    public void ValidateString_DeclaredDriveWithoutWords_ReportsOnlyTheMissingPair()
+    public void ValidateString_DeclaredDriveWithoutObjects_ReportsMissingWordsAndMask()
     {
-        var issues = Check(Device("402"));
-        issues.Should().HaveCount(2).And.OnlyContain(i => i.Code == "PRF001" && i.Section == "1000");
+        var issues = Check(Device("0x00020192"));
+        issues.Should().HaveCount(3).And.OnlyContain(i => i.Code == "PRF001" && i.Section == "1000");
         issues[0].Message.Should().Contain("6040");
         issues[1].Message.Should().Contain("6041");
+        issues[2].Message.Should().Contain("6502");
     }
 
     [Theory]
     [InlineData("6040", "DataType=6", "DataType=3")]
     [InlineData("6040", "AccessType=rw", "AccessType=ro")]
     [InlineData("6041", "AccessType=ro", "AccessType=rww")]
+    [InlineData("6041", "AccessType=ro", "AccessType=const")]
     [InlineData("6041", "ObjectType=7", "ObjectType=8")]
     [InlineData("6060", "DataType=2", "DataType=5")]
     [InlineData("6502", "AccessType=ro", "AccessType=rw")]
@@ -49,8 +54,11 @@ public sealed class IniCia402ProfileTests
     [InlineData("-1", "0")]
     [InlineData("0xFF", "0")]
     [InlineData("1", "1")]
-    [InlineData("15", "0x4000")]
-    [InlineData("16", "0")]
+    [InlineData("12", "0x0800")]
+    [InlineData("13", "0x1000")]
+    [InlineData("14", "0x10")]
+    [InlineData("15", "0x2000")]
+    [InlineData("16", "0x4000")]
     [InlineData("3", null)]
     [InlineData(null, "0")]
     public void ValidateString_SupportedOrIndeterminateModes_AreNotRejected(string? mode, string? mask)
@@ -77,8 +85,8 @@ public sealed class IniCia402ProfileTests
             entries.Add(Scalar(ProfileCheckContext.Hex(0x67FF + slot * 0x800), 7, "ro", "0x00010191", 0));
             entries.Add(Array(ProfileCheckContext.Hex(0x6000 + slot * 0x800), 5, "ro"));
         }
-        entries.AddRange(new[] { Scalar("9FFF", 7, "ro", "402", 0), Scalar("9840", 6, "rww", "0", 1),
-            Scalar("9841", 6, "ro", null, 1), Scalar("9860", 2, "rw", "15", 1), Scalar("9D02", 7, "const", "1", 0) });
+        entries.AddRange(new[] { Scalar("9FFF", 7, "ro", "0x00020192", 0), Scalar("9840", 6, "rww", "0", 1),
+            Scalar("9841", 6, "ro", null, 1), Scalar("9860", 2, "rw", "15", 1), Scalar("9D02", 7, "const", "0x10", 0) });
         var issue = Check(Device("0xFFFF0191", entries.ToArray())).Should().ContainSingle().Which;
         issue.Section.Should().Be("9860");
         issue.Message.Should().Contain("9D02");
@@ -87,9 +95,11 @@ public sealed class IniCia402ProfileTests
     [Fact]
     public void ValidateString_OptionalWidePositionsAndLegacyVelocity_KeepTheirWidthsSeparate()
     {
-        var text = Device("402", Scalar("6040", 6, "RWW", null, 1), Scalar("6041", 6, "ro", null, 1),
-            Scalar("6064", 21, "ro", null, 1), Scalar("607A", 21, "rw", "0", 1), Scalar("6042", 3, "rw", "0", 1));
+        var text = Device("0x00040192", Scalar("6040", 6, "RWW", null, 1), Scalar("6041", 6, "ro", null, 1),
+            Scalar("6502", 7, "ro", "0", 0), Scalar("6112", 21, "ro", null, 1),
+            Scalar("6064", 4, "ro", null, 1), Scalar("607A", 4, "rw", "0", 1), Scalar("6042", 3, "rw", "0", 1));
         Check(text).Should().BeEmpty();
+        Check(text.Replace("DataType=4", "DataType=21")).Select(i => i.Section).Should().Equal("6064", "607A");
         Check(text.Replace("DataType=3", "DataType=4")).Should().ContainSingle().Which.Section.Should().Be("6042");
     }
 
@@ -108,7 +118,120 @@ public sealed class IniCia402ProfileTests
         issue.Code.Should().Be("PRF003");
     }
 
+    [Theory]
+    [InlineData("5", "0x10")]
+    [InlineData("17", "0")]
+    [InlineData("127", "0x10000")]
+    [InlineData("14", "0x2000")]
+    [InlineData("15", "0x4000")]
+    [InlineData("16", "0x10")]
+    public void ReservedOrUnsupportedModes_PointToModeEvenForAdditionalFeedback(string mode, string mask)
+        => Check(Drive(mode, mask)).Should().ContainSingle().Which.Section.Should().Be("6060");
+
+    [Fact]
+    public void ModeMask_IgnoresReservedBitForObjectRequirementsAndChecksDcfMask()
+    {
+        var issues = Check(Drive("1", "0x8001\nParameterValue=0x8000"), CanOpenIniFormat.Dcf);
+        issues.Select(i => i.Key).Should().Equal("DefaultValue", "ParameterValue");
+        issues.Should().OnlyContain(i => i.Section == "6502");
+        Check(Drive("1", "0x10001")).Should().ContainSingle().Which.Message.Should().Contain("6061");
+        Check(Drive().Replace("0x00020192", "0xAB420192")).Should().BeEmpty();
+        Check(Drive().Replace("0x00020192", "0x00030192")).Should().ContainSingle().Which.Section.Should().Be("1000");
+    }
+
+    [Theory]
+    [InlineData("1", "6064 607A 6081 6083")]
+    [InlineData("2", "6042 6043 6044 6046 6048")]
+    [InlineData("4", "606C 6083 60FF")]
+    [InlineData("8", "6071 6087")]
+    [InlineData("32", "6098 6099")]
+    [InlineData("64", "6064 60C2")]
+    [InlineData("128", "6064 607A 60C2")]
+    [InlineData("256", "606C 60FF 60C2")]
+    [InlineData("512", "6071 6077 60C2")]
+    [InlineData("1024", "60EA")]
+    [InlineData("0x2010", "6060 6061")]
+    public void ModeRequirements_UseCapabilitiesRegardlessOfSelection(string mask, string expected)
+    {
+        var text = Device("0x00010192", Scalar("6040", 6, "rw", "0", 1), Scalar("6041", 6, "ro", null, 1),
+            Scalar("6502", 7, "const", mask, 0));
+        var issues = Check(text);
+        var indices = expected.Split(' ');
+        issues.Should().HaveCount(indices.Length).And.OnlyContain(i => i.Code == "PRF001" && i.Section == "6502");
+        foreach (var index in indices)
+            issues.Should().ContainSingle(i => i.Message.Contains(index + "h", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void HomingSpeeds_ValidateCompactTemplateOverridesAndDisplay()
+    {
+        const string speeds = "[6099]\nObjectType=8\nCompactSubObj=2\nDataType=7\nAccessType=rw\n";
+        var text = Device("0x00020192", Scalar("6040", 6, "rw", "0", 1), Scalar("6041", 6, "ro", null, 1),
+            Scalar("6502", 7, "const", "0x30", 0), Scalar("6060", 2, "rw", "14", 1),
+            Scalar("6061", 2, "ro", "6", 1), Scalar("6098", 2, "rw", "1", 0), speeds);
+        Check(text).Should().BeEmpty();
+        Check(text + Scalar("6099sub2", 6, "rw", null, 0)).Should().ContainSingle().Which.Section.Should().Be("6099sub2");
+        Check(text.Replace("CompactSubObj=2", "CompactSubObj=1")).Select(i => i.Code).Should().BeEquivalentTo("PRF002", "PRF001");
+        Check(text.Replace("DefaultValue=6\n", "DefaultValue=5\n")).Should().ContainSingle().Which.Section.Should().Be("6061");
+    }
+
+    [Fact]
+    public void VersionObject_RejectsReservedByteWithoutAssumingEdition()
+    {
+        var text = Device("0x00020192", Scalar("6040", 6, "rw", "0", 1), Scalar("6041", 6, "ro", null, 1),
+            Scalar("6502", 7, "const", "0", 0), Scalar("67FE", 7, "const", "0x00050000", 0));
+        Check(text).Should().BeEmpty();
+        Check(text.Replace("0x00050000", "0x01050000")).Should().ContainSingle().Which.Section.Should().Be("67FE");
+    }
+
+    [Theory]
+    [InlineData("0x0FFF0192")]
+    [InlineData("0xFFFF0192")]
+    public void LegacyAndCurrentMultiaxisDeclarations_UseLocalMappingOffsets(string type)
+    {
+        var text = Device(type, Scalar("67FF", 7, "ro", "0x00420192", 0), Scalar("6040", 6, "rw", null, 1),
+            Scalar("6041", 6, "ro", null, 1), Scalar("6502", 7, "const", "0", 0), Mapping("1600", "0x60410010"),
+            Scalar("6FFF", 7, "ro", "0x00020192", 0), Scalar("6840", 6, "rw", null, 1),
+            Scalar("6841", 6, "ro", null, 1), Scalar("6D02", 7, "const", "0", 0),
+            Mapping("1641", "0x68400010", "0x68600008"), Mapping("1A47", "0x69120040"));
+        Check(text).Should().BeEmpty();
+        Check(text.Replace("0x68600008", "0x60600008")).Should().ContainSingle().Which.Section.Should().Be("1641sub2");
+        Check(text.Replace("0x69120040", "0x61120040")).Should().ContainSingle().Which.Section.Should().Be("1A47sub1");
+    }
+
+    [Theory]
+    [InlineData("1602", "0x60400010", "0x607A0020")]
+    [InlineData("1603", "0x60400010", "0x60FF0020")]
+    [InlineData("1604", "0x60400010", "0x60710010")]
+    [InlineData("1605", "0x60400010", "0x60420010")]
+    [InlineData("1606", "0x60400010", "0x60FE0120")]
+    [InlineData("1607", "0x60400010", "0x60600008")]
+    [InlineData("1A01", "0x60410010", "0x60610008")]
+    [InlineData("1A02", "0x60410010", "0x60640020")]
+    [InlineData("1A03", "0x60410010", "0x606C0020")]
+    [InlineData("1A04", "0x60410010", "0x60770010")]
+    [InlineData("1A05", "0x60410010", "0x60440010")]
+    [InlineData("1A06", "0x60410010", "0x60FD0020")]
+    public void GenericMappings_OnlyCheckFactoryDefaults(string index, string first, string second)
+    {
+        var text = Drive() + Mapping(index, first, second) + "ParameterValue=0x20000110\n";
+        Check(text, CanOpenIniFormat.Dcf).Should().BeEmpty();
+        Check(text.Replace(second, "0x20000110")).Should().ContainSingle().Which.Section.Should().Be(index + "sub2");
+        Check(Drive() + Mapping(index, first)).Should().ContainSingle().Which.Section.Should().Be(index + "sub0");
+        Check(text.Replace("0x00020192", "0x00420192").Replace(second, "0x20000110")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void GenericFirstPdos_AcknowledgeImplicitDeclarationsAndMissingMappings()
+    {
+        var text = Drive() + "[DeviceInfo]\nNrOfRXPDO=1\nNrOfTXPDO=1\n";
+        Check(text).Should().HaveCount(2).And.OnlyContain(i => i.Code == "PRF001");
+        Check(text + "CompactPDO=3\n").Should().BeEmpty();
+        Check(text + "[1400]\nObjectType=9\n[1800]\nObjectType=9\n").Select(i => i.Section).Should().Equal("1400", "1800");
+    }
+
     private static string Drive(string? mode = "1", string? mask = "1")
         => Device("0x00020192", Scalar("6040", 6, "rw", "0", 1), Scalar("6041", 6, "ro", null, 1),
-            Scalar("6060", 2, "rw", mode, 1), Scalar("6502", 7, "ro", mask, 0));
+            Scalar("6060", 2, "rw", mode, 1), Scalar("6502", 7, "ro", mask, 0), Scalar("6064", 4, "ro", null, 1),
+            Scalar("607A", 4, "rw", "0", 1), Scalar("6081", 7, "rw", null, 1), Scalar("6083", 7, "rw", null, 1));
 }
