@@ -35,8 +35,11 @@ internal sealed class Cia401ProfileChecker
             var index = PrimaryObjects[function] + offset;
             var primary = _context.Document.Get(Hex(index));
             var declared = functions.HasValue && (functions.Value & (1u << function)) != 0;
-            if (declared && primary is null && missing.Add(function))
+            if (declared && primary is null)
+            {
+                missing.Add(function);
                 _context.Missing(index, source);
+            }
             if (primary is not null && functions.HasValue && !declared)
                 _context.Add("PRF003", primary, null, Hex(index) + "h is present but its I/O function bit is clear.");
         }
@@ -105,8 +108,7 @@ internal sealed class Cia401ProfileChecker
         }
 
         var checkChannel = definition.Index is 0x6421 or 0x6443 or 0x6430 or 0x6450;
-        if (checkChannel)
-            CheckConfiguredList(_context, section, definition.Index);
+        var configured = checkChannel ? ConfiguredValues(_context, section) : default;
 
         var templateChecked = false;
         for (var sub = 1; sub <= 254; sub++)
@@ -121,14 +123,15 @@ internal sealed class Cia401ProfileChecker
                 continue;
             }
 
-            if (generated && templateChecked)
-                continue;
-            CheckValue(definition, child ?? section, sub, generated);
-            templateChecked |= generated;
-            if (definition.Index is 0x6430 or 0x6450)
-                CheckChannelValue(_context, child ?? section, "DefaultValue", definition.Index);
-            if (_context.IsDcf && child is not null && checkChannel)
-                CheckChannelValue(_context, child, "ParameterValue", definition.Index);
+            if (!generated || !templateChecked)
+            {
+                CheckValue(definition, child ?? section, sub, generated);
+                templateChecked |= generated;
+                if (definition.Index is 0x6430 or 0x6450)
+                    CheckChannelValue(_context, child ?? section, "DefaultValue", definition.Index);
+            }
+            if (checkChannel)
+                CheckConfiguredValue(_context, configured, child, (byte)sub, definition.Index);
         }
     }
 
@@ -138,17 +141,39 @@ internal sealed class Cia401ProfileChecker
             _context.Add("PRF003", section, key, "Profile array count is outside its supported channel range.");
     }
 
-    internal static void CheckConfiguredList(ProfileCheckContext context, RawSection section, int index)
+    internal static (RawSection? List, Dictionary<byte, string>? Keys) ConfiguredValues(
+        ProfileCheckContext context, RawSection parent)
     {
-        if (context.IsDcf && context.Document.Get(section.Name + "Value") is { } list)
+        if (!context.IsDcf || context.Document.Get(parent.Name + "Value") is not { } list)
+            return default;
+
+        // Like the DCF reader, take the last nonempty entry for each parsed sub-index.
+        var keys = new Dictionary<byte, string>();
+        foreach (var entry in list.Entries.Values)
         {
-            foreach (var entry in list.Entries.Values)
-            {
-                context.Token.ThrowIfCancellationRequested();
-                if (SectionEntryKeys.TryParseCompactListSubIndex(entry.Key, out var sub) && (index != 0x1029 || sub is 2 or 3))
-                    CheckChannelValue(context, list, entry.Key, index);
-            }
+            context.Token.ThrowIfCancellationRequested();
+            if (SectionEntryKeys.TryParseCompactListSubIndex(entry.Key, out var sub)
+                && !string.IsNullOrEmpty(entry.Value))
+                keys[sub] = entry.Key;
         }
+
+        return (list, keys);
+    }
+
+    internal static void CheckConfiguredValue(
+        ProfileCheckContext context,
+        (RawSection? List, Dictionary<byte, string>? Keys) configured,
+        RawSection? explicitMember,
+        byte sub,
+        int index)
+    {
+        if (!context.IsDcf)
+            return;
+
+        if (configured.Keys?.TryGetValue(sub, out var key) == true)
+            CheckChannelValue(context, configured.List!, key, index);
+        else if (explicitMember is not null)
+            CheckChannelValue(context, explicitMember, "ParameterValue", index);
     }
 
     internal static void CheckChannelValue(ProfileCheckContext context, RawSection section, string key, int index)

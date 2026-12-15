@@ -46,7 +46,7 @@ internal sealed class FactoryPdoMapping
 
     internal void CheckFixedCount(int expected, string profile)
     {
-        if (Count.HasValue && Count != expected)
+        if (Count is { } count && count != expected)
             _context.Add("PRF002", _subZero ?? _record, _subZero is null ? "CompactSubObj" : "DefaultValue",
                 string.Format(CultureInfo.InvariantCulture, "{0} expects a default mapping count of {1} in {2}h.",
                     profile, expected, _record.Name));

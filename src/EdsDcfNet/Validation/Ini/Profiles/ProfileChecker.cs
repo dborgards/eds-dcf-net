@@ -29,7 +29,11 @@ internal sealed class ProfileChecker
         {
             _context.Add("PRF004", root, _context.ValueKey(root), "Cannot determine the device profile/function bits from 1000h.");
             if (profileOverride is { } forced)
+            {
                 CheckDevice(forced, null, 0, root);
+                if (forced == 401)
+                    _cia401.CheckNode();
+            }
             return;
         }
 

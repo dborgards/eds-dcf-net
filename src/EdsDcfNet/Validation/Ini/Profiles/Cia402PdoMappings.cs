@@ -15,8 +15,8 @@ internal static class Cia402PdoMappings
         var info = context.Document.Get("DeviceInfo");
         if (info is not null && !(ProfileCheckContext.Number(info.GetValue("CompactPDO")) > 0))
         {
-            CheckFirst(0x1400 + slot, "NrOfRXPDO");
-            CheckFirst(0x1800 + slot, "NrOfTXPDO");
+            CheckFirst(info, 0x1400 + slot, "NrOfRXPDO");
+            CheckFirst(info, 0x1800 + slot, "NrOfTXPDO");
         }
         for (var pdo = 0; pdo < Receive.Length; pdo++)
         {
@@ -24,11 +24,11 @@ internal static class Cia402PdoMappings
             Compare(0x1A00 + slot + pdo, pdo == 7 ? 0x61120040u : 0x60410010u, Transmit[pdo]);
         }
 
-        void CheckFirst(int index, string countKey)
+        void CheckFirst(RawSection deviceInfo, int index, string countKey)
         {
             if (context.Document.Get(ProfileCheckContext.Hex(index)) is not { } record)
             {
-                if (info?.GetValue(countKey) is not null)
+                if (deviceInfo.GetValue(countKey) is not null)
                     context.Missing(index, source);
             }
             else if (context.Document.Get(ProfileCheckContext.Hex(index + 0x200)) is null)

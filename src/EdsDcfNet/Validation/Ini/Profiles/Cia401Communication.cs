@@ -8,29 +8,47 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
 {
     internal void CheckNode()
     {
-        if (context.Document.Get("1001") is { } register && (Number(context.Value(register)) & 0x20) == 0x20)
-            context.Add("PRF003", register, context.ValueKey(register), "CiA 401 reserves device-specific error register bit 5.");
-        if (context.Document.Get("1019") is { } overflow && Number(context.Value(overflow)) is 1 or > 240)
-            context.Add("PRF003", overflow, context.ValueKey(overflow), "SYNC counter overflow must be 0 or 2 to 240.");
+        CheckNodeValues("1001", static value => (value & 0x20) != 0,
+            "CiA 401 reserves device-specific error register bit 5.");
+        CheckNodeValues("1019", static value => value is 1 or > 240,
+            "SYNC counter overflow must be 0 or 2 to 240.");
 
         if (context.Document.Get("1029") is not { } errors)
             return;
         context.CheckListing(0x1029, errors);
         context.CheckNumber(errors, "ObjectType", 8);
         var compact = Number(errors.GetValue("CompactSubObj")) ?? 0;
+        var configured = Cia401ProfileChecker.ConfiguredValues(context, errors);
         var templateChecked = false;
         for (var sub = 2; sub <= 3; sub++)
         {
             var entry = context.Document.Get("1029sub" + Hex(sub));
-            if (entry is null && (sub > compact || templateChecked))
+            if (entry is null && sub > compact)
                 continue;
-            CheckMember(entry ?? errors, 5, generated: entry is null);
-            CheckDefault(entry ?? errors, 0);
-            templateChecked |= entry is null;
-            if (context.IsDcf && entry is not null)
-                Cia401ProfileChecker.CheckChannelValue(context, entry, "ParameterValue", 0x1029);
+            if (entry is not null || !templateChecked)
+            {
+                CheckMember(entry ?? errors, 5, generated: entry is null);
+                CheckDefault(entry ?? errors, 0);
+                templateChecked |= entry is null;
+            }
+            Cia401ProfileChecker.CheckConfiguredValue(context, configured, entry, (byte)sub, 0x1029);
         }
-        Cia401ProfileChecker.CheckConfiguredList(context, errors, 0x1029);
+    }
+
+    private void CheckNodeValues(string index, Func<uint, bool> isInvalid, string message)
+    {
+        if (context.Document.Get(index) is not { } section)
+            return;
+
+        Check("DefaultValue");
+        if (context.IsDcf)
+            Check("ParameterValue");
+
+        void Check(string key)
+        {
+            if (Number(section.GetValue(key)) is { } value && isInvalid(value))
+                context.Add("PRF003", section, key, message);
+        }
     }
 
     internal void CheckPdos(uint functions, int offset, bool modular, IReadOnlyList<ushort> primaryObjects)
