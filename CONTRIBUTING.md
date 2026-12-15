@@ -527,12 +527,13 @@ Git remote. It checks the locked npm install and the expected release plan on
 commands in pack-only mode and checks both NuGet package versions and the
 tracked files after a locked restore. The fixture uses no publishing credentials.
 
-Keep the Renovate major-update hold while validating the upgrade. If the
-rehearsal fails, keep the current toolchain and update the candidate. The first
-manual release after merging still exercises GitHub and NuGet integration. If
-it fails before publishing, revert the upgrade and rerun with the previous
-toolchain. If it leaves a tag or a package, inspect the GitHub and NuGet release
-state before retrying. The manual workflow has an incomplete-release repair path
+Hold the package's major updates in Renovate while validating the upgrade and
+lift the hold once the rehearsal passes. If the rehearsal fails, keep the
+current toolchain and update the candidate. The first manual release after
+merging still exercises GitHub and NuGet integration. If it fails before
+publishing, revert the upgrade and rerun with the previous toolchain. If it
+leaves a tag or a package, inspect the GitHub and NuGet release state before
+retrying. The manual workflow has an incomplete-release repair path
 in `tools/semantic-release-run.sh`.
 
 ### Two packages, one version
@@ -618,7 +619,7 @@ into package metadata (`PackageReleaseNotes` is unset during `dotnet pack`).
   notes.
 - **Invisible types**: `docs`, `refactor`, `test`, `build`, `ci`, `chore`, and
   `style` never trigger a release, and several of them are hidden from the
-  generated notes (see the `hidden` flags in `.releaserc.json`). Do not rely on
+  generated notes (see the `effect` values in `.releaserc.json`). Do not rely on
   them to communicate anything to consumers.
 
 Quick check before merging: *"Will this note reach consumers?"* — it will only
