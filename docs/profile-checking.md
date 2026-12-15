@@ -110,8 +110,9 @@ absolute IDs for nodes 1–127 are accepted. TPDO sub-index 4 is reserved. The n
 definition allows SYNC start at sub-index 6.
 
 Bit 23 exempts manufacturer-specific layouts from the generic defaults. Each logical slot
-advances the mapping record by `40h` and the target by `800h`. Additional PDOs from number
-5 must start disabled. Their mapping contents are manufacturer-specific.
+advances the mapping record by `40h` and the target by `800h`. A generic PDO for an absent
+I/O function must start disabled (§6.1). Additional PDOs from number 5 must also start
+disabled. Their mapping contents are manufacturer-specific.
 
 For **CiA 408**, see [factory PDO mapping recognition](cia408-profile-checking.md#factory-pdo-mapping-recognition).
 

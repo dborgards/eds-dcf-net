@@ -80,13 +80,13 @@ internal sealed class Cia401ProfileChecker
 
     private void CheckObject(ProfileObject definition, int index, RawSection section)
     {
-        _context.CheckNumber(section, "ObjectType", definition.IsArray ? 8u : 7u, 7);
         if (!definition.IsArray)
         {
             CheckValue(definition, section, 0, false);
             return;
         }
 
+        _context.CheckNumber(section, "ObjectType", 8, 7);
         var compact = Number(section.GetValue("CompactSubObj")) ?? 0;
         var countSection = _context.Document.Get(Hex(index) + "sub0");
         if (compact > definition.MaximumCount)
@@ -104,7 +104,8 @@ internal sealed class Cia401ProfileChecker
                 CheckCount(countSection, "ParameterValue", definition.MaximumCount);
         }
 
-        if (definition.Index is 0x6421 or 0x6443 or 0x6430 or 0x6450)
+        var checkChannel = definition.Index is 0x6421 or 0x6443 or 0x6430 or 0x6450;
+        if (checkChannel)
             CheckConfiguredList(_context, section, definition.Index);
 
         var templateChecked = false;
@@ -126,7 +127,7 @@ internal sealed class Cia401ProfileChecker
             templateChecked |= generated;
             if (definition.Index is 0x6430 or 0x6450)
                 CheckChannelValue(_context, child ?? section, "DefaultValue", definition.Index);
-            if (_context.IsDcf && child is not null && definition.Index is 0x6421 or 0x6443 or 0x6430 or 0x6450)
+            if (_context.IsDcf && child is not null && checkChannel)
                 CheckChannelValue(_context, child, "ParameterValue", definition.Index);
         }
     }

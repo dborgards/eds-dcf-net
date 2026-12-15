@@ -141,6 +141,34 @@ public sealed class IniCia401ProfileTests
             .Select(i => i.Section).Should().Equal("1404sub1", "19FFsub1");
     }
 
+    [Theory]
+    [InlineData("1400", "$NODEID+0x200")]
+    [InlineData("1801", "0x281")]
+    public void MissingFunction_LeavesItsGenericPdoDisabledUntilConfigured(string index, string id)
+    {
+        var text = Device("0x00010191", Array("6000", 5, "ro"), Communication(index, id));
+        Check(text).Should().ContainSingle().Which.Section.Should().Be(index + "sub1");
+        Check(text.Replace(id, "0x80000000\nParameterValue=" + id), CanOpenIniFormat.Dcf).Should().BeEmpty();
+        Check(text.Replace("0x00010191", "0x00810191")).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("$NODEID+invalid")]
+    [InlineData("$NODEID-128")]
+    public void UnresolvedCobId_DoesNotInventADefault(string id)
+    {
+        var text = Device("0x00010191", Array("6000", 5, "ro"), Communication("1800", id), Mapping("1A00", "0x60000108"));
+        Check(text).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ScalarTypeMismatch_ProducesOneDiagnostic()
+    {
+        var text = Device("0x00010191", Array("6000", 5, "ro"),
+            Scalar("6005", 1, "rw", "1", 0).Replace("ObjectType=7", "ObjectType=8"));
+        Check(text).Should().ContainSingle().Which.Key.Should().Be("ObjectType");
+    }
+
     private static string Communication(string index, string id, string count = "2")
         => "[" + index + "]\nObjectType=9\n" + Scalar(index + "sub0", 5, "const", count, 0)
             + Scalar(index + "sub1", 7, "rw", id, 0) + Scalar(index + "sub2", 5, "rw", "255", 0);

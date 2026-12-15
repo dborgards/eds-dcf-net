@@ -45,9 +45,13 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         foreach (var layout in Cia401Profile.Mappings)
         {
             context.Token.ThrowIfCancellationRequested();
-            if ((functions & (1u << layout.Function)) == 0)
-                continue;
             var index = layout.Index + pdoOffset;
+            if ((functions & (1u << layout.Function)) == 0)
+            {
+                // §6.1 leaves unused PDOs available for configuration, but not active at reset.
+                CheckDisabled(Hex(index - 0x200), "CiA 401 requires the PDO for an absent I/O function to start disabled.");
+                continue;
+            }
             var transmit = layout.Index >= 0x1A00;
             var target = primaryObjects[layout.Function] + offset;
             var communication = context.Document.Get(Hex(index - 0x200));
@@ -130,11 +134,16 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
             if (record.Name.Length != 4 || !int.TryParse(record.Name, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var index))
                 continue;
             var ordinal = index - offset - (index >= 0x1800 ? 0x1800 : 0x1400);
-            if (ordinal >= 4 && ordinal < limit && context.Document.Get(record.Name + "sub1") is { } member
-                && member.GetValue("DefaultValue") is { } raw
-                && CobId(raw, out _) < 0x80000000u)
-                context.Add("PRF002", member, "DefaultValue", "CiA 401 requires additional PDOs to be disabled by default.");
+            if (ordinal >= 4 && ordinal < limit)
+                CheckDisabled(record.Name, "CiA 401 requires additional PDOs to be disabled by default.");
         }
+    }
+
+    private void CheckDisabled(string record, string message)
+    {
+        if (context.Document.Get(record + "sub1") is { } member
+            && member.GetValue("DefaultValue") is { } raw && CobId(raw, out _) < 0x80000000u)
+            context.Add("PRF002", member, "DefaultValue", message);
     }
 
     private static uint? CobId(string raw, out bool formula)
