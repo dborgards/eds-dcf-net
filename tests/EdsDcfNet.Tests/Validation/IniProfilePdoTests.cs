@@ -358,7 +358,7 @@ public sealed class IniProfilePdoTests
         return Text(entries) + "\n" + mapping;
     }
 
-    private static string Mapping(string index, params string?[] words)
+    internal static string Mapping(string index, params string?[] words)
     {
         var count = words.Length.ToString(CultureInfo.InvariantCulture);
         var result = "[" + index + "]\nParameterName=Mapping\nObjectType=9\nSubNumber="

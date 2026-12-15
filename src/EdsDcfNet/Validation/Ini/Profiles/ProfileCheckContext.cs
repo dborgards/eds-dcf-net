@@ -38,6 +38,16 @@ internal sealed class ProfileCheckContext
     internal CancellationToken Token { get; }
     internal bool IsDcf => _isDcf;
 
+    internal void CheckReserved(IReadOnlyList<ushort> indices, int offset, string profile)
+    {
+        foreach (var index in indices)
+        {
+            Token.ThrowIfCancellationRequested();
+            if (Document.Get(Hex(index + offset)) is { } section)
+                Add("PRF002", section, null, profile + " reserves object index " + Hex(index) + "h in this logical device.");
+        }
+    }
+
     internal void CheckListing(int index, RawSection section)
     {
         if (!_optional.Contains((uint)index))

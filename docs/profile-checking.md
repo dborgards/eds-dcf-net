@@ -98,7 +98,7 @@ Bit 23 of the device type exempts manufacturer-specific layouts. Each logical sl
 advances the mapping record by `40h` and the target by `800h`. No particular layout is
 required of later PDOs. The checker does not infer missing hardware channels.
 
-For **CiA 408**, see [pQ mapping recognition](cia408-profile-checking.md#pq-mapping-recognition).
+For **CiA 408**, see [factory PDO mapping recognition](cia408-profile-checking.md#factory-pdo-mapping-recognition).
 
 ## CiA 402 drives
 
