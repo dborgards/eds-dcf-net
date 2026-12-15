@@ -512,7 +512,8 @@ read-only permissions and no publishing secret. `release` needs `verify`, runs i
 `release` environment (deployment branches `main` and `develop` only, holding
 `RELEASE_TOKEN`), and is the only job with `contents: write` and `id-token: write`
 for NuGet Trusted Publishing. It installs the release tooling with
-`npm ci --ignore-scripts` and restores in locked mode before semantic-release packs.
+`npm ci --ignore-scripts` on Node.js 26.15 (the release tooling needs Node >=26.13)
+and restores in locked mode before semantic-release packs.
 Both jobs refuse to run on any other branch.
 
 ### Rehearsing a semantic-release major upgrade

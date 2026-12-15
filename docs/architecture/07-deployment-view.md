@@ -89,7 +89,7 @@ flowchart LR
         Setup["verify: dotnet build"]
         Restore["verify: dotnet test<br/>+ coverage gate + Codecov upload"]
         BuildStep["release job<br/>(environment: release,<br/>id-token: write)"]
-        Test["npm ci --ignore-scripts<br/>+ NuGet login (OIDC)"]
+        Test["Node.js 26.15, npm ci --ignore-scripts<br/>+ NuGet login (OIDC)"]
         SR["semantic-release"]
     end
 

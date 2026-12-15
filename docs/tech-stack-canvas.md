@@ -127,7 +127,7 @@ retained non-obsolete shim, and `Validate*` / `EnsureValid*` live directly on `C
 | **Source code** | GitHub ([dborgards/eds-dcf-net](https://github.com/dborgards/eds-dcf-net)) |
 | **CI/CD** | GitHub Actions |
 | **Build workflow** | Build + test on `windows-latest` (SDK from `global.json`; tests run on `net10.0` and `net48`, the latter binds the `netstandard2.0` asset); coverage gate `coverage/threshold` (95 % lines); ApiCompat, breaking-change-intent and npm-lockfile jobs on `ubuntu-latest` |
-| **Release workflow** | semantic-release v25 (Node.js 24, `windows-latest`) → NuGet publish |
+| **Release workflow** | semantic-release v26 (Node.js >=26.13 required, CI uses 26.15, `windows-latest`) → NuGet publish |
 | **Versioning** | Semantic Versioning (automated via conventional commits) |
 | **Dependency updates** | Renovate (NuGet / npm / GitHub Actions → `develop`) |
 
