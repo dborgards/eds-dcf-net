@@ -91,7 +91,7 @@ internal sealed class ProfileObjectChecks(ProfileCheckContext context, string pr
             var member = context.Document.Get(parent.Name + "sub" + Hex(sub));
             if (member is null && sub > compact)
             {
-                if (requireFirst && sub <= Math.Max(1, minimum))
+                if (requireFirst && sub <= minimum)
                     MissingMember(parent, sub);
                 continue;
             }

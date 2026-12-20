@@ -193,7 +193,8 @@ For example, `7130h` contains INTEGER16 process values. Fixed indices such as `6
 keep their own data types. The checker validates ARRAY or VAR, sub-index zero and the first
 required channel, access, prohibited mapping, explicit fixed defaults and selected ranges.
 Channel arrays generally allow 1–199 channels. `C8h`–`FEh` are reserved, and `FFh` is optional
-type information. The PDO check arrays at `6F30h` and `6F31h` have a maximum of 16.
+type information. The PDO check arrays at `6F30h` and `6F31h` allow 0 to 16 entries.
+When sub-index 0 declares zero entries, sub-index 1 is optional.
 The count limit for `61E2h` follows its explicit `80h` upper bound.
 
 The detailed tables take precedence over the informative summary where their categories

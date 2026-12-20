@@ -61,6 +61,28 @@ public sealed class IniCia404ProfileTests
         Check(text.Replace("0100014B", "0100024B")).Should().ContainSingle(i => i.Code == "PRF002" && i.Key == "DefaultValue");
     }
 
+    [Theory]
+    [InlineData("6F30", "wo")]
+    [InlineData("6F31", "ro")]
+    public void ValidateString_PdoCheckArray_AllowsZeroThroughSixteenMembers(string index, string access)
+    {
+        var empty = Device("0x80020194", Array(index, 5, access, count: 0));
+        Check(empty).Should().BeEmpty();
+        Check(empty + "ParameterValue=0\n", CanOpenIniFormat.Dcf).Should().BeEmpty();
+        Check(Device("0x80020194", Array(index, 5, access, count: 16))).Should().BeEmpty();
+        Check(Device("0x80020194", Array(index, 5, access, count: 17)))
+            .Should().ContainSingle(i => i.Code == "PRF003" && i.Section == index + "sub0")
+            .And.ContainSingle(i => i.Code == "PRF003" && i.Section == index + "sub11");
+    }
+
+    [Fact]
+    public void ValidateString_EmptyMeasurementArray_StillRequiresFirstChannel()
+    {
+        var issues = Check(Device("0x80020194", Array("6130", 8, "ro", count: 0)));
+        issues.Should().ContainSingle(i => i.Code == "PRF003" && i.Section == "6130sub0")
+            .And.ContainSingle(i => i.Code == "PRF001" && i.Section == "6130");
+    }
+
     [Fact]
     public void ValidateString_ChannelBoundary_AtMaxValue()
     {
