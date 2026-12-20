@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#ffffff" aria-label="EdsDcfNet">
+  <!-- White, not currentColor: Material embeds this file as an <img>, where currentColor
+       resolves to black, and both the header and the mobile drawer title are dark. -->
+  <!-- An EDS sheet with indexed object-dictionary rows. -->
+  <rect x="12" y="6" width="40" height="52" rx="5" fill="none" stroke="#ffffff" stroke-width="3.5"/>
+  <circle cx="22" cy="22" r="2.6"/>
+  <circle cx="22" cy="32" r="2.6"/>
+  <circle cx="22" cy="42" r="2.6"/>
+  <rect x="28" y="20.4" width="16" height="3.2" rx="1.6"/>
+  <rect x="28" y="30.4" width="16" height="3.2" rx="1.6"/>
+  <rect x="28" y="40.4" width="12" height="3.2" rx="1.6"/>
+</svg>

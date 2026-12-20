@@ -73,7 +73,8 @@ The merge method is enforced by the repository rulesets (see
 - A branch **without an open PR** is not built on push. Open a (draft) PR or
   start `build.yml` manually (Actions tab, "Run workflow") to get a run.
 - **Documentation-only changes** (every changed file is a root `*.md`,
-  under `docs/`, a `.github/*.md`, or `LICENSE*`) in a PR into `develop` or in
+  under `docs/`, a `.github/*.md`, `LICENSE*`, `mkdocs.yml`, `CNAME`, a file
+  under `eng/`, or `.github/workflows/docs.yml`) in a PR into `develop` or in
   a push to `develop` skip restore, build, tests, coverage and the ApiCompat
   steps. The `changes` job decides this with plain `git diff`; any other
   file, a PR into `main`, a manual run, or an unusable diff means a full run.

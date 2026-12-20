@@ -70,7 +70,7 @@ and a representative end-to-end acceptance test.
 ## File-write contract
 
 Required when this PR changes the file-writing pipeline. Update the
-[file-write contract matrix](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/file-write-contract.md)
+[file-write contract matrix](https://www.eds-dcf.net/file-write-contract/)
 and record any required manual platform verification.
 
 - [ ] **n/a** — no file-writing pipeline change

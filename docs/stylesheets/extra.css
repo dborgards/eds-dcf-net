@@ -1,0 +1,325 @@
+/* EdsDcfNet website — theme overrides for MkDocs Material.
+ *
+ * Palette: deep indigo for chrome, one copper accent for links/highlights. Everything else is
+ * Material's default so the docs pages stay readable and boring in the good way.
+ */
+
+:root {
+  --ed-navy-900: #100e1a;
+  --ed-navy-800: #171428;
+  --ed-navy-700: #221d3a;
+  --ed-navy-600: #322a54;
+  --ed-accent: #e0a045;
+  --ed-accent-soft: rgba(224, 160, 69, 0.16);
+  --ed-amber: #5ec8b8;
+}
+
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: var(--ed-navy-700);
+  --md-primary-fg-color--light: var(--ed-navy-600);
+  --md-primary-fg-color--dark: var(--ed-navy-800);
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: rgba(255, 255, 255, 0.7);
+}
+
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: var(--ed-accent);
+  --md-accent-fg-color--transparent: var(--ed-accent-soft);
+  --md-accent-bg-color: #ffffff;
+  --md-accent-bg-color--light: rgba(255, 255, 255, 0.7);
+}
+
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: #9a6410;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 218;
+  --md-typeset-a-color: #f0c27a;
+  --md-default-bg-color: #12101c;
+  --md-code-bg-color: #1a1730;
+}
+
+/* Header: a hairline of accent under the indigo bar reads as a file index. */
+.md-header {
+  box-shadow: inset 0 -2px 0 var(--ed-accent), 0 0 0.2rem rgba(0, 0, 0, 0.2);
+}
+.md-tabs {
+  background-color: var(--ed-navy-800);
+}
+.md-header__button.md-logo img,
+.md-header__button.md-logo svg {
+  height: 1.5rem;
+  width: auto;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Home page                                                                                  */
+/* ------------------------------------------------------------------------------------------ */
+
+.ed-home .md-content__inner {
+  margin-top: 0;
+  padding-top: 0;
+}
+.md-content__inner:has(> .ed-home) > .md-content__button {
+  display: none;
+}
+
+.ed-hero {
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 2.4rem;
+  padding: 3.6rem 2.4rem 3rem;
+  border-radius: 0.6rem;
+  color: #e6edf7;
+  background:
+    radial-gradient(60rem 26rem at 85% -20%, rgba(224, 160, 69, 0.22), transparent 60%),
+    radial-gradient(40rem 20rem at -10% 120%, rgba(94, 200, 184, 0.12), transparent 60%),
+    linear-gradient(135deg, var(--ed-navy-900) 0%, var(--ed-navy-700) 100%);
+}
+.ed-hero::before {
+  /* Faint EDS sections: a file card with indexed rows, drawn as a repeating background. */
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='120' viewBox='0 0 160 120'><g fill='none' stroke='%23ffffff' stroke-width='1.5'><rect x='28' y='18' width='104' height='84' rx='6'/><path d='M44 40H116M44 56H116M44 72H96'/><circle cx='40' cy='40' r='2.5' fill='%23ffffff'/><circle cx='40' cy='56' r='2.5' fill='%23ffffff'/><circle cx='40' cy='72' r='2.5' fill='%23ffffff'/></g></svg>");
+  background-size: 160px 120px;
+  pointer-events: none;
+}
+.ed-hero > * {
+  position: relative;
+}
+.ed-hero__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 2.4rem;
+  align-items: center;
+}
+.ed-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #bcd3ef;
+  background: rgba(255, 255, 255, 0.05);
+}
+.ed-hero__eyebrow::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--ed-accent);
+  box-shadow: 0 0 0 0.25rem var(--ed-accent-soft);
+}
+.md-typeset .ed-hero__title {
+  margin: 0 0 0.8rem;
+  font-size: clamp(1.9rem, 4.2vw, 2.9rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+.md-typeset .ed-hero__title em {
+  font-style: normal;
+  color: var(--ed-accent);
+}
+.md-typeset .ed-hero__lead {
+  margin: 0 0 1.6rem;
+  max-width: 34rem;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #c7d5ea;
+}
+.md-typeset .ed-hero__lead strong {
+  color: #ffffff;
+}
+.ed-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0 0 1.4rem;
+}
+.md-typeset .ed-hero .md-button {
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+.md-typeset .ed-hero .md-button:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  border-color: #ffffff;
+}
+.md-typeset .ed-hero .md-button--primary {
+  background-color: var(--ed-accent);
+  border-color: var(--ed-accent);
+  color: var(--ed-navy-900);
+}
+.md-typeset .ed-hero .md-button--primary:hover {
+  background-color: #f0c27a;
+  border-color: #f0c27a;
+  color: var(--ed-navy-900);
+}
+.ed-hero__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+.ed-hero__badges img {
+  height: 20px;
+}
+.ed-hero__code {
+  margin: 0;
+  min-width: 0;
+  /* The hero code block is always dark, whatever the page scheme: pin the slate token colors. */
+  --md-code-fg-color: #dce6f5;
+  --md-code-hl-number-color: #e6695b;
+  --md-code-hl-special-color: #f06090;
+  --md-code-hl-function-color: #c973d9;
+  --md-code-hl-constant-color: #9383e2;
+  --md-code-hl-keyword-color: #6791e0;
+  --md-code-hl-string-color: #2fb170;
+  --md-code-hl-name-color: #dce6f5;
+  --md-code-hl-operator-color: #9fb0c8;
+  --md-code-hl-punctuation-color: #9fb0c8;
+  --md-code-hl-comment-color: #8a9bb5;
+  --md-code-hl-generic-color: #9fb0c8;
+  --md-code-hl-variable-color: #9fb0c8;
+  --md-default-fg-color--lightest: rgba(255, 255, 255, 0.3);
+}
+.md-typeset .ed-hero__code pre {
+  margin: 0;
+}
+.md-typeset .ed-hero__code pre > code {
+  font-size: 0.66rem;
+}
+.md-typeset .ed-hero__code .highlight,
+.md-typeset .ed-hero__code pre > code {
+  border-radius: 0.4rem;
+  background: rgba(3, 8, 18, 0.72);
+  box-shadow: 0 1.2rem 2.4rem rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.md-typeset .ed-hero__code .highlight span.filename {
+  background: rgba(255, 255, 255, 0.06);
+  color: #bcd3ef;
+  border-radius: 0.4rem 0.4rem 0 0;
+}
+.md-typeset .ed-hero__code .highlight span.filename + pre > code {
+  border-radius: 0 0 0.4rem 0.4rem;
+}
+
+@media screen and (max-width: 76.1875em) {
+  .ed-hero {
+    padding: 2.6rem 1.6rem 2.2rem;
+  }
+  .ed-hero__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media screen and (max-width: 44.9375em) {
+  .ed-hero {
+    margin: 0 -0.8rem 2rem;
+    border-radius: 0;
+    padding: 2.2rem 1rem 1.8rem;
+  }
+}
+
+/* Section headings on the home page get an eyebrow line above them. */
+.md-typeset .ed-section {
+  margin-top: 3rem;
+}
+.md-typeset .ed-section > h2 {
+  margin-top: 0;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.md-typeset .ed-section > h2::before {
+  content: "";
+  display: block;
+  width: 2.4rem;
+  height: 0.2rem;
+  margin-bottom: 0.7rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ed-accent), transparent);
+}
+.md-typeset .ed-section > p.ed-section__lead {
+  max-width: 44rem;
+  font-size: 0.85rem;
+  color: var(--md-default-fg-color--light);
+}
+
+/* Four protocol cards: two per row instead of three plus one. */
+.md-typeset .grid.cards.ed-cards-2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
+/* Grid cards: tighter, with the layer tag in the corner. */
+.md-typeset .grid.cards > ul > li {
+  border-radius: 0.5rem;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--ed-accent);
+  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.12);
+  transform: translateY(-2px);
+}
+.md-typeset .grid.cards > ul > li > hr {
+  margin: 0.8rem 0;
+}
+.md-typeset .ed-tag {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ed-navy-700);
+  background: var(--ed-accent-soft);
+  vertical-align: middle;
+}
+[data-md-color-scheme="slate"] .md-typeset .ed-tag {
+  color: #f6d7a4;
+}
+.md-typeset .ed-std {
+  font-size: 0.7rem;
+  color: var(--md-default-fg-color--light);
+}
+
+/* Layer diagram */
+.md-typeset .ed-diagram .mermaid {
+  display: flex;
+  justify-content: center;
+}
+
+/* Package table on the packages index: keep the badge column from wrapping. */
+.md-typeset .ed-pkg-table td:nth-child(2) {
+  white-space: nowrap;
+}
+.md-typeset .ed-pkg-table img {
+  vertical-align: middle;
+}
+
+/* Buttons outside the hero: Material paints them in the primary colour, which is indigo on indigo in
+ * the dark scheme. */
+[data-md-color-scheme="slate"] .md-typeset .md-button {
+  color: #d6e3f5;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+[data-md-color-scheme="slate"] .md-typeset .md-button:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary,
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary:hover {
+  background-color: var(--ed-accent);
+  border-color: var(--ed-accent);
+  color: var(--ed-navy-900);
+}
