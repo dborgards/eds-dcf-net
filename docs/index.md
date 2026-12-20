@@ -22,7 +22,7 @@ DCF or XDC for a network node — in a single strong-named package with no exter
 
 <div class="ed-hero__actions" markdown>
 [Get started](getting-started.md){ .md-button .md-button--primary }
-[API reference](api-reference.md){ .md-button }
+[API reference](api/index.md){ .md-button }
 [:fontawesome-brands-github: GitHub](https://github.com/dborgards/eds-dcf-net){ .md-button }
 </div>
 

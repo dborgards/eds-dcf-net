@@ -1,6 +1,21 @@
-# API Reference
+# API overview
 
-This reference covers EdsDcfNet v1.18.0. Use the format-specific entry points on the static `CanOpenFile` class for file operations and the typed and string extension methods on `ObjectDictionary` for individual values.
+This page is the usage overview for EdsDcfNet v1.18.0: entry points, options, validation, and the data models. The [API](api/index.md) tab is generated from the XML documentation comments, one page per public type, and is the complete member list.
+
+Use the format-specific entry points on the static `CanOpenFile` class for file operations and the typed and string extension methods on `ObjectDictionary` for individual values.
+
+The generated pages for the types named below are:
+
+| Type | Generated page |
+|------|----------------|
+| `CanOpenFile` | [CanOpenFile](api/EdsDcfNet/CanOpenFile.md) |
+| `CanOpenFileOptions` | [CanOpenFileOptions](api/EdsDcfNet/CanOpenFileOptions.md) |
+| `CanOpenWriteOptions` | [CanOpenWriteOptions](api/EdsDcfNet/CanOpenWriteOptions.md) |
+| `ObjectDictionary` | [ObjectDictionary](api/EdsDcfNet/Models.ObjectDictionary.md) |
+| `ObjectDictionaryExtensions` | [ObjectDictionaryExtensions](api/EdsDcfNet/Extensions.ObjectDictionaryExtensions.md) |
+| `CanOpenValueConverter` | [CanOpenValueConverter](api/EdsDcfNet/Utilities.CanOpenValueConverter.md) |
+| `CanOpenModelValidator` | [CanOpenModelValidator](api/EdsDcfNet/Validation.CanOpenModelValidator.md) |
+| `CanOpenIniValidator` | [CanOpenIniValidator](api/EdsDcfNet/Validation.CanOpenIniValidator.md) |
 
 ---
 
@@ -707,6 +722,7 @@ CanOpenObjectType.Record    // 0x09
 
 ## See Also
 
+- [API](api/index.md) — generated type reference
 - [Getting Started](getting-started.md)
 - [Migration Guide](migration.md)
 - [Reading EDS Files](reading-eds-files.md)

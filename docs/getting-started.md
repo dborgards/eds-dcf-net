@@ -346,4 +346,5 @@ string cpjContent = CanOpenFile.Cpj.WriteToString(project);
 - [Object Dictionary](object-dictionary.md) — access and modify OD entries
 - [EDS to DCF Conversion](eds-to-dcf-conversion.md) — conversion options
 - [Error Handling](error-handling.md) — exceptions, strict parsing, parse diagnostics
-- [API Reference](api-reference.md) — complete method list
+- [API overview](api-reference.md) — entry points, options, and models
+- [API](api/index.md) — generated type reference
