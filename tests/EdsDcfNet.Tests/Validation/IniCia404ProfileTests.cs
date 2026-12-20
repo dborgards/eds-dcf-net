@@ -155,6 +155,10 @@ public sealed class IniCia404ProfileTests
             Compact("6420", "1", "rw", "false"), Compact("6421", "1", "rw", "0x0"), Compact("6422", "1", "rw", "0"),
             Compact("6423", "5", "rw", "0xFF"), Compact("6425", "5", "rw", "0"), Array("6427", 6, "ro"),
             Compact("6434", "7", "rw", "0x30000"), Compact("6459", "5", "rw", "1"), Compact("6500", "8", "rw", "0"),
+            Compact("6404", "8", "rw", "0"), Compact("6405", "8", "rw", "0"), Array("6411", 6, "ro", "0"),
+            Compact("6413", "6", "rw", "0"), Compact("6414", "6", "rw", "0"), Compact("6424", "1", "rw", "0"),
+            Compact("6426", "5", "rw", "0"), Compact("6430", "8", "rw", "0"), Compact("6435", "5", "rw", "0"),
+            Compact("6440", "8", "rw", "0"), Compact("6450", "8", "rw", "0"), Compact("6458", "7", "rw", "0x30000"),
             Compact("650A", "8", "rw", "0"), Array("650D", 1, "ro"), Compact("650E", "1", "wo", "0"),
             Array("6600", 5, "ro"), Scalar("6610", 1, "wo", null, 1));
         Check(text).Should().BeEmpty();
@@ -193,6 +197,16 @@ public sealed class IniCia404ProfileTests
     }
 
     [Fact]
+    public void ValidateString_EuromapAlarmGroup_AllowsMappedCount()
+    {
+        var groups = "[660C]\nObjectType=8\nSubNumber=2\n" + Scalar("660Csub0", 5, "ro", "1", 1)
+            + Scalar("660Csub1", 5, "rw", "0", 0);
+        var text = Device("0x80A20194", Compact("6500", "8", "rw"), Compact("650A", "8", "rw"),
+            Array("6600", 5, "ro"), groups);
+        Check(text).Should().BeEmpty();
+    }
+
+    [Fact]
     public void ValidateString_Euromap66_ChecksAlarmAndSensorExtensions()
     {
         var text = Device("0x80A20194", Compact("611E", "7", "const"), Compact("6162", "6", "ro"),
@@ -224,6 +238,80 @@ public sealed class IniCia404ProfileTests
         Check(text).Should().BeEmpty();
         Check(text.Replace("0x6E000108", "0x66000108")).Should().ContainSingle(i => i.Section == "1A42sub1");
         Check(text.Replace("DefaultValue=3", "DefaultValue=0")).Should().ContainSingle(i => i.Section == "1A42sub0");
+    }
+
+    [Theory]
+    [InlineData("6100 6140", "8", "ro", "0")]
+    [InlineData("6150", "5", "ro", "0")]
+    [InlineData("6120 6121 6320 6321", "8", "rw", "1")]
+    [InlineData("6123 6322 6323", "8", "rw", "2")]
+    [InlineData("6103 6124 6133 6136 6138 6143 6146 6148 6149 6300 6324 6330 6341 6342 6F50 6F51", "8", "rw", "0")]
+    [InlineData("6101 6210 6280 6301 6303 6331", "7", "rw", "0")]
+    [InlineData("6102 6161 6202 6207 6302 6312 6332 6F52 6F53", "5", "rw", "0")]
+    [InlineData("6125 6139 6325", "7", "wo", "0")]
+    [InlineData("6220 6240 6260", "1", "rw", "0")]
+    [InlineData("61B1", "9", "rw", "Temperature")]
+    [InlineData("6310", "6", "rw", "0")]
+    [InlineData("6200", "5", "rw", "0")]
+    [InlineData("6116 6117 6118", "9", "ro", "Probe")]
+    public void ValidateString_OptionalIoArrays_CheckEachTemplate(string indices, string type, string access, string value)
+    {
+        var names = indices.Split(' ');
+        var text = Device("0x800E0194", names.Select(i => Compact(i, type, access, value)).ToArray());
+        Check(text).Should().BeEmpty();
+        var issues = Check(text.Replace("DataType=" + type + "\n", "DataType=0\n"));
+        issues.Should().OnlyContain(i => i.Code == "PRF002" && i.Key == "DataType");
+        issues.Select(i => i.Section).Should().BeEquivalentTo(names);
+    }
+
+    [Fact]
+    public void ValidateString_OptionalControlAndAlarmObjects_AcceptSpecifiedDefaults()
+    {
+        var text = Device("0x80220194", Compact("6500", "8", "rw"), Compact("650A", "8", "rw"),
+            Compact("6503", "7", "rw", "0"), Compact("6504", "8", "rw", "0"), Compact("6505", "7", "rw", "0"),
+            Compact("6506", "5", "rw", "1"), Compact("6507", "1", "rw", "0"), Compact("6508", "5", "rw", "0"),
+            Compact("6509", "5", "rw", "0"), Compact("650B", "8", "rw", "1"), Compact("650C", "5", "rw", "0"),
+            Array("6600", 5, "ro"), Array("6601", 5, "ro"), Scalar("6602", 1, "ro", "0", 1),
+            Scalar("6603", 5, "ro", "0", 1), Compact("6611", "5", "wo"), Compact("6612", "5", "wo"),
+            Compact("6F20", "5", "ro"), Scalar("6F60", 1, "rw", "0", 0), Scalar("1001", 5, "ro", "0", 0));
+        Check(text).Should().BeEmpty();
+        Check(text + "\n[6508Value]\n1=0x17\n", CanOpenIniFormat.Dcf).Should().BeEmpty();
+        Check(text + "\n[6508Value]\n1=0x18\n", CanOpenIniFormat.Dcf)
+            .Should().ContainSingle().Which.Section.Should().Be("6508Value");
+    }
+
+    [Theory]
+    [InlineData("0x0100014A")]
+    [InlineData("0x0100034B")]
+    public void ValidateString_Euromap75_InvalidCodesPointToConfiguredValue(string value)
+    {
+        var text = Device("0x81020194", Scalar("6E00", 7, "ro", "0x0100014B", 0) + "ParameterValue=" + value + "\n");
+        var issue = Check(text, CanOpenIniFormat.Dcf).Should().ContainSingle().Which;
+        issue.Code.Should().Be("PRF003");
+        issue.Key.Should().Be("ParameterValue");
+    }
+
+    [Fact]
+    public void ValidateString_ReservedIndices_ExcludeLogicalDeviceDescriptionsAndUnassignedObjects()
+    {
+        var text = Device("0x80020194", Scalar("6416", 5, "ro", "0", 0), Scalar("67FE", 7, "ro", "0", 0),
+            Scalar("67FF", 7, "ro", "0", 0), Scalar("6FFF", 7, "ro", "0", 0), Scalar("6EFF", 7, "ro", "0", 0),
+            Scalar("6001", 5, "ro", "0", 0), Compact("61E2", "5", "ro"));
+        var issues = Check(text);
+        issues.Where(i => i.Code == "PRF002").Select(i => i.Section).Should().BeEquivalentTo("6416", "6EFF");
+        issues.Should().ContainSingle(i => i.Code == "PRF003" && i.Section == "61E2");
+    }
+
+    [Fact]
+    public void ValidateString_LogicalPdo_SkipsOtherBanksAndChecksOnlyItsOwnSlot()
+    {
+        var text = Device("0xFFFF0194", Scalar("67FF", 7, "ro", "0x00020194", 0),
+            Scalar("6FFF", 7, "ro", "0x00020194", 0),
+            "[1800]\nObjectType=9\n" + Scalar("1800sub2", 5, "rw", null, 0),
+            "[1840]\nObjectType=9\n" + Scalar("1840sub1", 7, "rw", "0x181", 0),
+            "[1A00]\nObjectType=9\n" + Scalar("1A00sub0", 5, "ro", "2", 0)
+            + Scalar("1A00sub1", 7, "rw", "0x61300120", 0) + Scalar("1A00sub2", 7, "rw", "0x61500108", 0));
+        Check(text).Should().ContainSingle().Which.Section.Should().Be("1840sub1");
     }
 
     private static string Compact(string index, string type, string access, string? value = null)

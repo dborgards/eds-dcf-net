@@ -22,7 +22,7 @@ internal static class Cia404PdoMappings
     {
         var slot = FactoryPdoMapping.PdoOffset(offset);
         FactoryPdoMapping.CheckDisabled(context, slot, multiple, 0, "CiA 404");
-        if (factory is null || (factory & 0x8000) != 0)
+        if (factory is not { } flags || (flags & 0x8000) != 0)
             return;
         foreach (var (index, words) in Layouts)
         {

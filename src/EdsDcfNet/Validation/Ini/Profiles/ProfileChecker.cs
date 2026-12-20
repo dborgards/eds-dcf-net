@@ -133,8 +133,7 @@ internal sealed class ProfileChecker
                 _context.Add("PRF003", member, null, "Device description exceeds the number of logical devices.");
             checks.Value(member, new(7, "ro|const", Srdo: false));
             var (owner, valueKey) = _context.EffectiveMember(configured, (byte)sub, member);
-            var value = Number(owner.GetValue(valueKey));
-            if (value is null || (value & 0xFFF) != 406 && profileOverride is null)
+            if (Number(owner.GetValue(valueKey)) is not { } value || (value & 0xFFF) != 406 && profileOverride is null)
             {
                 onlyEncoders = false;
                 _context.Add("PRF004", owner, valueKey, "Unable to check this CANopen FD logical device as an encoder.");

@@ -49,6 +49,32 @@ public sealed class IniProfileSelectionTests
             .Should().ContainSingle().Which.Section.Should().Be("1001");
     }
 
+    [Theory]
+    [InlineData(404, "6130", false)]
+    [InlineData(404, "6130", true)]
+    [InlineData(406, "6004", false)]
+    [InlineData(406, "6004", true)]
+    public void ValidateString_ForcedProfileWithoutUsableType_ChecksKnownAttributes(int profile, string index, bool malformed)
+    {
+        var entry = profile == 404 ? Array(index, 6, "ro") : Scalar(index, 6, "ro", "0", 1);
+        var text = Device("invalid", entry);
+        if (!malformed) text = text[text.IndexOf("[OptionalObjects]", StringComparison.Ordinal)..];
+        var options = new CanOpenIniValidationOptions { ProfileNumberOverride = (ushort)profile };
+        var issues = CanOpenIniValidator.ValidateString(text, CanOpenIniFormat.Eds, null, options);
+        issues.Should().ContainSingle(i => i.Code == "PRF004")
+            .And.ContainSingle(i => i.Code == "PRF002" && i.Key == "DataType")
+            .And.NotContain(i => i.Code == "PRF003");
+    }
+
+    [Fact]
+    public void ValidateString_MixedLogicalDevices_DoNotReenableNodeChecksForThirdDevice()
+    {
+        var text = Device("0xFFFF0194", Scalar("67FF", 7, "ro", "0x00020194", 0),
+            Scalar("6FFF", 7, "ro", "0x00010191", 0), Array("6800", 5, "ro"),
+            Scalar("77FF", 7, "ro", "0x00020194", 0), Scalar("1001", 5, "ro", "32", 0));
+        Check(text).Should().BeEmpty();
+    }
+
     [Fact]
     public void ValidateString_MatchingOverride_IsNotAConflict()
     {
