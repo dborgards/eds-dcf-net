@@ -9,6 +9,8 @@ internal sealed class ProfileChecker
     private readonly ProfileCheckContext _context;
     private readonly Cia401ProfileChecker _cia401;
     private readonly Cia402ProfileChecker _cia402;
+    private readonly Cia404ProfileChecker _cia404;
+    private readonly Cia406ProfileChecker _cia406;
     private readonly Cia408ProfileChecker _cia408;
 
     internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token)
@@ -16,6 +18,8 @@ internal sealed class ProfileChecker
         _context = new(file, document, isDcf, issues, token);
         _cia401 = new(_context);
         _cia402 = new(_context);
+        _cia404 = new(_context);
+        _cia406 = new(_context);
         _cia408 = new(_context);
     }
 
@@ -25,14 +29,15 @@ internal sealed class ProfileChecker
         _context.ReadObjectLists();
         var root = _context.Document.Get("1000");
         var type = Number(_context.Value(root));
+        if (type is null && root is not null && CheckFdEncoders(root, profileOverride))
+            return;
         if (type is null)
         {
             _context.Add("PRF004", root, _context.ValueKey(root), "Cannot determine the device profile/function bits from 1000h.");
             if (profileOverride is { } forced)
             {
                 CheckDevice(forced, null, 0, root);
-                if (forced == 401)
-                    _cia401.CheckNode();
+                CheckNode(forced);
             }
             return;
         }
@@ -40,14 +45,13 @@ internal sealed class ProfileChecker
         if (!IsMultiple(type.Value))
         {
             Select(type.Value, profileOverride, 0, root);
-            if ((profileOverride ?? (ushort)type.Value) == 401)
-                _cia401.CheckNode();
+            CheckNode(profileOverride ?? (ushort)type.Value);
             return;
         }
 
         var found = 0;
         var gap = false;
-        var onlyIo = true;
+        ushort? commonProfile = null;
         for (var slot = 0; slot < 8; slot++)
         {
             _context.Token.ThrowIfCancellationRequested();
@@ -69,20 +73,79 @@ internal sealed class ProfileChecker
                 continue;
             }
 
+            var selected = profileOverride ?? (ushort)logicalType.Value;
+            if (found == 0) commonProfile = selected;
+            else if (commonProfile != selected) commonProfile = null;
             found++;
-            onlyIo &= (profileOverride ?? (ushort)logicalType.Value) == 401;
             if (slot == 0 && (logicalType.Value & 0xFFFF) != (type.Value & 0xFFFF))
                 _context.Add("PRF003", section, _context.ValueKey(section), "The first logical device disagrees with the profile number in 1000h.");
             Select(logicalType.Value, profileOverride, slot * 0x800, section);
         }
 
-        // 1029h is node-wide. Its sub-index 2 has different meanings in 401 and 408.
-        if (onlyIo && found > 0)
-            _cia401.CheckNode();
+        if (commonProfile.HasValue)
+            CheckNode(commonProfile.Value);
         if (found == 0)
             _context.Add("PRF004", root, _context.ValueKey(root), "No usable logical-device profile description was found.");
         else if (found == 1)
             _context.Add("PRF003", root, _context.ValueKey(root), "Multiple-device declaration describes only one usable logical device.");
+    }
+
+    // Node-wide objects such as 1029h have different meanings in different profiles.
+    private void CheckNode(ushort profile)
+    {
+        if (profile == 401) _cia401.CheckNode();
+        if (profile == 404) _cia404.CheckNode();
+        if (profile == 406) _cia406.CheckNode();
+    }
+
+    // CiA 406-F Table 4 describes the logical devices directly in 1000h.
+    private bool CheckFdEncoders(RawSection root, ushort? profileOverride)
+    {
+        if (profileOverride is not (null or 406) || _context.Document.Get("1000sub0") is not { } count)
+            return false;
+        var configured = ConfiguredValues(_context, root);
+        if (profileOverride is null)
+        {
+            if (_context.Document.Get("1000sub1") is not { } first)
+                return false;
+            var (section, key) = _context.EffectiveMember(configured, 1, first);
+            if ((Number(section.GetValue(key)) & 0xFFF) != 406)
+                return false;
+        }
+
+        var checks = new ProfileObjectChecks(_context, "CiA 406-F");
+        checks.Value(count, new(5, "ro|const", Srdo: false));
+        var devices = Number(_context.Value(count));
+        if (devices is null or < 1 or > 8)
+            _context.Add("PRF003", count, _context.ValueKey(count), "CiA 406-F requires 1 to 8 logical devices.");
+        var onlyEncoders = true;
+        for (var sub = 1; sub <= 8; sub++)
+        {
+            _context.Token.ThrowIfCancellationRequested();
+            var member = _context.Document.Get("1000sub" + Hex(sub));
+            if (member is null)
+            {
+                if (sub == 1 || sub <= devices)
+                    _context.Add("PRF001", root, null, "Missing 1000h device description at sub-index " + Hex(sub) + ".");
+                continue;
+            }
+            if (sub > devices)
+                _context.Add("PRF003", member, null, "Device description exceeds the number of logical devices.");
+            checks.Value(member, new(7, "ro|const", Srdo: false));
+            var (owner, valueKey) = _context.EffectiveMember(configured, (byte)sub, member);
+            var value = Number(owner.GetValue(valueKey));
+            if (value is null || (value & 0xFFF) != 406 && profileOverride is null)
+            {
+                onlyEncoders = false;
+                _context.Add("PRF004", owner, valueKey, "Unable to check this CANopen FD logical device as an encoder.");
+                continue;
+            }
+            if ((value & 0xFFFF) != 406)
+                _context.Add("PRF003", owner, valueKey, "CiA 406-F requires profile 406 with specific function zero.");
+            _cia406.Check(value >> 16, (sub - 1) * 0x800, member, fdDeclaration: (owner, valueKey));
+        }
+        if (onlyEncoders) _cia406.CheckNode();
+        return true;
     }
 
     // CiA 402-2 §7.1 also permits the legacy 0FFFh marker for drives.
@@ -102,6 +165,8 @@ internal sealed class ProfileChecker
         {
             case 401: _cia401.Check(functions, offset, source); break;
             case 402: _cia402.Check(functions, offset, source); break;
+            case 404: _cia404.Check(functions, offset, source); break;
+            case 406: _cia406.Check(functions, offset, source); break;
             case 408: _cia408.Check(functions, offset, source); break;
             default:
                 _context.Add("PRF004", source, _context.ValueKey(source), string.Format(CultureInfo.InvariantCulture,

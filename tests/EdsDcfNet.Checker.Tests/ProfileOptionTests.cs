@@ -94,23 +94,29 @@ public sealed class ProfileOptionTests : IDisposable
     }
 
     [Theory]
-    [InlineData("json")]
-    [InlineData("sarif")]
-    public void Main_Cia408FixtureAndMissingControlWord_ReportProfileInStructuredOutput(string format)
+    [InlineData("json", "404", "cia404-measurement.eds", 0x6600)]
+    [InlineData("sarif", "404", "cia404-measurement.eds", 0x6600)]
+    [InlineData("json", "406", "cia406-encoder.eds", 0x6501)]
+    [InlineData("sarif", "406", "cia406-encoder.eds", 0x6501)]
+    [InlineData("json", "408", "cia408-valve.eds", 0x6040)]
+    [InlineData("sarif", "408", "cia408-valve.eds", 0x6040)]
+    public void Main_MissingRequiredObject_ReportsProfileInStructuredOutput(
+        string format, string profile, string file, ushort index)
     {
-        var path = Path.Combine(_directory, "valve.eds");
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "cia408-valve.eds");
+        var path = Path.Combine(_directory, file);
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", file);
         File.Copy(fixture, path);
         Cli.Run("--profiles", "--warnings-as-errors", path).ExitCode.Should().Be(0);
         var eds = CanOpenFile.Eds.ReadFile(path);
-        eds.ObjectDictionary.Objects.Remove(0x6040);
-        eds.ObjectDictionary.OptionalObjects.Remove(0x6040);
+        eds.ObjectDictionary.Objects.Remove(index);
+        eds.ObjectDictionary.OptionalObjects.Remove(index);
         File.WriteAllText(path, CanOpenFile.Eds.WriteToString(eds, CanOpenWriteOptions.Validated));
         Cli.Run(path).ExitCode.Should().Be(0);
-        var result = Cli.Run("--profile", "408", "--severity", "PRF001=error", "--format", format, path);
+        var result = Cli.Run("--profile", profile, "--severity", "PRF001=error", "--format", format, path);
         result.ExitCode.Should().Be(1);
         using var json = System.Text.Json.JsonDocument.Parse(result.Stdout);
-        result.Stdout.Should().Contain("PRF001").And.Contain("6040").And.NotContain("Profile 408 has no implemented");
+        result.Stdout.Should().Contain("PRF001").And.Contain(index.ToString("X4", System.Globalization.CultureInfo.InvariantCulture))
+            .And.NotContain("Profile " + profile + " has no implemented");
     }
 
     [Fact]

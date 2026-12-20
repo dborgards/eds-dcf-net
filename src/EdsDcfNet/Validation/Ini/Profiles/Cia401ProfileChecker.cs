@@ -1,7 +1,6 @@
 namespace EdsDcfNet.Validation;
 
 using System.Globalization;
-using EdsDcfNet.Models;
 using static ProfileCheckContext;
 
 /// <summary>CiA 312-2 v1.0.0 static I/O rules; not shared with other profiles.</summary>
@@ -139,25 +138,6 @@ internal sealed class Cia401ProfileChecker
     {
         if (Number(section.GetValue(key)) is { } count && (count == 0 || count > maximum))
             _context.Add("PRF003", section, key, "Profile array count is outside its supported channel range.");
-    }
-
-    internal static (RawSection? List, Dictionary<byte, string>? Keys) ConfiguredValues(
-        ProfileCheckContext context, RawSection parent)
-    {
-        if (!context.IsDcf || context.Document.Get(parent.Name + "Value") is not { } list)
-            return default;
-
-        // Like the DCF reader, take the last nonempty entry for each parsed sub-index.
-        var keys = new Dictionary<byte, string>();
-        foreach (var entry in list.Entries.Values)
-        {
-            context.Token.ThrowIfCancellationRequested();
-            if (SectionEntryKeys.TryParseCompactListSubIndex(entry.Key, out var sub)
-                && !string.IsNullOrEmpty(entry.Value))
-                keys[sub] = entry.Key;
-        }
-
-        return (list, keys);
     }
 
     internal static void CheckConfiguredValue(
