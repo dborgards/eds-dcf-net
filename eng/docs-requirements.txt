@@ -1,0 +1,13 @@
+# Python dependencies for the project website (mkdocs.yml). Used by .github/workflows/docs.yml;
+# for a local preview: pip install -r eng/docs-requirements.txt && mkdocs serve
+#
+# mkdocs is pinned explicitly: MkDocs 2.0 removes the plugin and theming systems Material relies
+# on (https://squidfunk.github.io/mkdocs-material/blog/2026/02/18/mkdocs-2.0/), so an unpinned
+# resolver must never be allowed to pick it up.
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+# Builds the API tab's navigation from the generated docs/api/SUMMARY.md, because the names of the
+# generated pages are not known to mkdocs.yml ahead of time. Held at 0.6.2: 0.6.3 declares its
+# MkDocs dependency under the "properdocs" name and would install a second copy of MkDocs next to
+# the pinned one.
+mkdocs-literate-nav==0.6.2

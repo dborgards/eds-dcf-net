@@ -166,7 +166,8 @@ This project uses a **develop → main** integration model:
 - **PR targeting `develop` or `main`** → `build.yml` runs (build + test as gate).
 - **Push to `develop` or `main`** → `build.yml` runs (build + test + coverage upload).
 - **Documentation-only PR into `develop`** (root `*.md`, `docs/**`,
-  `.github/*.md`, `LICENSE*`) → the `changes` job detects it; build, tests,
+  `.github/*.md`, `LICENSE*`, `mkdocs.yml`, `CNAME`, `eng/**`,
+  `.github/workflows/docs.yml`) → the `changes` job detects it; build, tests,
   coverage and ApiCompat steps are skipped via `if:`, while `build` and
   `coverage/threshold` still report success. No workflow-level `paths-ignore`
   (it would leave required checks unreported). PRs into `main` always run in full.

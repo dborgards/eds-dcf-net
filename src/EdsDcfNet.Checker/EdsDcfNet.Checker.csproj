@@ -19,6 +19,7 @@
     <Description>edsdcf-check: command-line validator for CiA 306 EDS and DCF files, built on the EdsDcfNet rule catalog.</Description>
     <PackageTags>CANopen;EDS;DCF;CiA;DS306;validation;dotnet-tool</PackageTags>
     <RepositoryUrl>https://github.com/dborgards/eds-dcf-net</RepositoryUrl>
+    <PackageProjectUrl>https://www.eds-dcf.net/</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

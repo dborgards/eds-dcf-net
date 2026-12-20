@@ -112,7 +112,7 @@ contain decoded text and ignore this option.
 
 For a non-throwing account of lenient repairs, use the `Read*WithDiagnostics` methods on
 the format entry points. They return the parsed model and every `ParseDiagnostic`; see
-the [README](../README.md#parse-diagnostics-report-repairs-keep-the-model) for an example.
+[error handling](error-handling.md#parse-diagnostics-v1130) for an example.
 
 ## Write options
 
