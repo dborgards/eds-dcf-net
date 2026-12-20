@@ -178,9 +178,16 @@ internal sealed class ProfileCheckContext
         catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException) { return null; }
     }
 
-    internal static ulong? UnsignedLiteral(string value)
+    internal static ulong? LiteralBits(string value, bool signedWord)
     {
-        try { return ValueSupport.ParseOperand(value); }
+        try
+        {
+            // Some profiles encode signed quantities in an UNSIGNED16 object.
+            // Normalize negative decimal values to the same bits as their hex spelling.
+            if (signedWord && value.StartsWith('-'))
+                return unchecked((ushort)(short)CanOpenValueConverter.Parse(value, CanOpenDataType.Integer16));
+            return ValueSupport.ParseOperand(value);
+        }
         catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException or ArgumentException)
         {
             return null;

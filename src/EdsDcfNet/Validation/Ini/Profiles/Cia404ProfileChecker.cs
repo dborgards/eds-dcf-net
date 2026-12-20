@@ -95,7 +95,7 @@ internal sealed class Cia404ProfileChecker(ProfileCheckContext context)
         var pdoCheck = index is 0x6F30 or 0x6F31;
         _checks.Array(section, entry, pdoCheck ? 16 : index == 0x61E2 ? 128 : 199, pdoCheck ? 0 : 1,
             value => Cia404Profile.Problem(index, value), requireFirst: Cia404Profile.Canonical(index) != 0x6507,
-            allowCountMapping: index == 0x660C);
+            allowCountMapping: index == 0x660C, signedWord: index is >= 0x6410 and <= 0x6414);
     }
 
     internal void CheckNode()

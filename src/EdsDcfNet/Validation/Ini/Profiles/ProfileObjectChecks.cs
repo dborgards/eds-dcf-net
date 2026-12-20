@@ -56,15 +56,15 @@ internal sealed class ProfileObjectChecks(ProfileCheckContext context, string pr
             CheckRange(section, key, problem);
     }
 
-    private void CheckRange(RawSection section, string key, Func<ulong, string?> problem)
+    private void CheckRange(RawSection section, string key, Func<ulong, string?> problem, bool signedWord = false)
     {
-        if (section.GetValue(key) is { } raw && UnsignedLiteral(raw) is { } value && problem(value) is { } message)
+        if (section.GetValue(key) is { } raw && LiteralBits(raw, signedWord) is { } value && problem(value) is { } message)
             context.Add("PRF003", section, key, profile + " " + message);
     }
 
     internal void Array(RawSection parent, ProfileEntry channel, int maximum, int minimum = 1,
         Func<ulong, string?>? problem = null, ProfileEntry? first = null, bool requireFirst = true,
-        bool allowCountMapping = false)
+        bool allowCountMapping = false, bool signedWord = false)
     {
         context.CheckNumber(parent, "ObjectType", 8, 7);
         var compact = Number(parent.GetValue("CompactSubObj")) ?? 0;
@@ -74,10 +74,15 @@ internal sealed class ProfileObjectChecks(ProfileCheckContext context, string pr
 
         if (compact > maximum || (count is null && compact > 0 && compact < minimum))
             CheckRange(parent, "CompactSubObj", CheckCount);
+        var requiredMembers = minimum;
         if (count is not null)
         {
             Value(count, new(5, "ro|const", allowCountMapping ? null : false, Srdo: channel.Srdo.HasValue ? false : null));
             Values(count, CheckCount);
+            // A zero minimum permits an empty array. A positive factory or DCF
+            // count still requires the first channel, even if the other count is zero.
+            if (minimum == 0 && (Number(count.GetValue("DefaultValue")) > 0 || Number(context.Value(count)) > 0))
+                requiredMembers = 1;
         }
         else if (compact == 0)
             MissingMember(parent, 0);
@@ -91,7 +96,7 @@ internal sealed class ProfileObjectChecks(ProfileCheckContext context, string pr
             var member = context.Document.Get(parent.Name + "sub" + Hex(sub));
             if (member is null && sub > compact)
             {
-                if (requireFirst && sub <= minimum)
+                if (requireFirst && sub <= requiredMembers)
                     MissingMember(parent, sub);
                 continue;
             }
@@ -106,15 +111,15 @@ internal sealed class ProfileObjectChecks(ProfileCheckContext context, string pr
             {
                 Value(member ?? parent, special ? first! : channel, member is null);
                 if (problem is not null)
-                    CheckRange(member ?? parent, "DefaultValue", problem);
+                    CheckRange(member ?? parent, "DefaultValue", problem, signedWord);
                 templateChecked |= member is null && !special;
             }
             if (problem is null || !context.IsDcf)
                 continue;
             if (configured.Keys?.TryGetValue((byte)sub, out var key) == true)
-                CheckRange(configured.List!, key, problem);
+                CheckRange(configured.List!, key, problem, signedWord);
             else if (member is not null)
-                CheckRange(member, "ParameterValue", problem);
+                CheckRange(member, "ParameterValue", problem, signedWord);
         }
     }
 }

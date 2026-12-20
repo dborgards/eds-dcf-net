@@ -194,8 +194,12 @@ keep their own data types. The checker validates ARRAY or VAR, sub-index zero an
 required channel, access, prohibited mapping, explicit fixed defaults and selected ranges.
 Channel arrays generally allow 1–199 channels. `C8h`–`FEh` are reserved, and `FFh` is optional
 type information. The PDO check arrays at `6F30h` and `6F31h` allow 0 to 16 entries.
-When sub-index 0 declares zero entries, sub-index 1 is optional.
+Sub-index 1 is required if the factory or configured count is positive.
 The count limit for `61E2h` follows its explicit `80h` upper bound.
+
+CiA 404-1 Tables 207–217 define `6410h`–`6414h` as `UNSIGNED16` words with a signed
+output range of −1000 to +1000. The range check treats `-1001` and `0xFC17` alike.
+The declared data type and the validity of the literal are checked separately.
 
 The detailed tables take precedence over the informative summary where their categories
 differ. The checker accepts both `ro` and `const` for the channel count. It recognises both

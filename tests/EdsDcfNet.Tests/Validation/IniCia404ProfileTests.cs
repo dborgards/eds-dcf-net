@@ -76,6 +76,20 @@ public sealed class IniCia404ProfileTests
     }
 
     [Fact]
+    public void ValidateString_NonEmptyPdoCheckArray_RequiresFirstMemberForEitherCount()
+    {
+        var empty = Device("0x80020194", Array("6F31", 5, "ro", count: 0));
+        var nonEmpty = empty.Replace("DefaultValue=0\n", "DefaultValue=1\n");
+        foreach (var text in new[] { nonEmpty, nonEmpty + "ParameterValue=0\n", empty + "ParameterValue=1\n" })
+        {
+            var issue = Check(text, CanOpenIniFormat.Dcf).Should().ContainSingle().Which;
+            issue.Code.Should().Be("PRF001");
+            issue.Section.Should().Be("6F31");
+            issue.Message.Should().Contain("sub-index 1");
+        }
+    }
+
+    [Fact]
     public void ValidateString_EmptyMeasurementArray_StillRequiresFirstChannel()
     {
         var issues = Check(Device("0x80020194", Array("6130", 8, "ro", count: 0)));
@@ -143,6 +157,34 @@ public sealed class IniCia404ProfileTests
             Scalar("6FFF", 7, "ro", "0x00020194", 0), Array("6930", 8, "ro"));
         Check(text).Should().BeEmpty();
         Check(text.Replace("00020194", "00010194")).Should().Contain(i => i.Code == "PRF001" && i.Message.Contains("6800", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("-1001", true)]
+    [InlineData("0xFC17", true)]
+    [InlineData("-1000", false)]
+    [InlineData("0xFC18", false)]
+    [InlineData("64536", false)]
+    [InlineData("1000", false)]
+    [InlineData("1001", true)]
+    [InlineData("-32768", true)]
+    [InlineData("-32769", false)] // Generic validation owns values outside the data type.
+    public void ValidateString_ControllerOutput_ChecksSignedAndEncodedLimits(string value, bool outside)
+    {
+        var input = Device("0x80100194", Array("6410", 3, "ro", value),
+            Array("6411", 6, "ro", "0") + "ParameterValue=" + value + "\n",
+            Compact("6412", "6", "rw", "0") + "[6412Value]\n1=" + value + "\n",
+            Compact("6413", "6", "rw", value), Compact("6414", "6", "rw", "0") + "[6414Value]\n1=" + value + "\n");
+        var issues = Check(input, CanOpenIniFormat.Dcf);
+        issues.Should().ContainSingle(i => i.Code == "PRF002" && i.Section == "6410sub1" && i.Key == "DataType");
+        var ranges = issues.Where(i => i.Code == "PRF003").ToArray();
+        if (!outside)
+        {
+            ranges.Should().BeEmpty();
+            return;
+        }
+        ranges.Select(i => i.Section).Should().BeEquivalentTo("6410sub1", "6411sub1", "6412Value", "6413", "6414Value");
+        ranges.Should().OnlyContain(i => i.Value == value && i.Line > 0);
     }
 
     [Fact]
