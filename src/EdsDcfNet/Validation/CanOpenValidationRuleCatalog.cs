@@ -62,9 +62,9 @@ public static class CanOpenValidationRuleCatalog
 
         Rule("STD001", Error, "Well-known CiA 301 entry has the wrong DataType", Cia301),
 
-        Rule("PRF001", Warning, "Required device-profile object or sub-index is missing", "CiA 312-2 v1.0.0 clauses 4, 5.2.1–5.2.5; CiA 401-1 v3.1.0 clause 6.2; CiA 402-2 v5.0.0 mode-dependent objects; CiA 402-3 v5.0.0 clause 6.2; CiA 408 v2.2.0 clauses 8.6, 9 (covered core/process objects)"),
-        Rule("PRF002", Warning, "Device-profile object attribute or listing is incorrect", "CiA 312-2 v1.0.0 Tables 2–19; CiA 401-1 v3.1.0 clause 6.2; CiA 402-2 v5.0.0 drive objects; CiA 402-3 v5.0.0 clause 6.2; CiA 408 v2.2.0 clauses 8.4–8.6, 9 (covered mappings and core/process objects)"),
-        Rule("PRF003", Warning, "Device-profile declarations or related channel counts disagree", "CiA 401-1 v3.1.0 clauses 6.2, 8.6, 8.7; CiA 402-2 v5.0.0 Tables 54, 59, 379; CiA 402-3 v5.0.0 Tables 1, 2; CiA 408 v2.2.0 Tables 53, 56, 79, 82, 93; static coherence checks"),
+        Rule("PRF001", Warning, "Required device-profile object or sub-index is missing", "CiA 312-2 v1.0.0 clauses 4, 5.2.1–5.2.5; CiA 401-1 v3.1.0 clause 6.2; CiA 402-2 v5.0.0 mode-dependent objects; CiA 402-3 v5.0.0 clause 6.2; CiA 404-1 v2.1.0 clause 9, 404-2 v2.0.0 clause 4, CiA 406-B v1.1.0 Annex A, 406-C/F v1.1.0 clause 7; CiA 408 v2.2.0 clauses 8.6, 9 (covered core/process objects)"),
+        Rule("PRF002", Warning, "Device-profile object attribute or listing is incorrect", "CiA 312-2 v1.0.0 Tables 2–19; CiA 401-1 v3.1.0 clause 6.2; CiA 402-2 v5.0.0 drive objects; CiA 402-3 v5.0.0 clause 6.2; CiA 404 v1.2.0 clause 6.3, 404-1 v2.1.0 clauses 8–9, 404-2 v2.0.0 clause 4, CiA 406 v4.1.0 clauses 7–8, 406-B/C/F v1.1.0 clause 6 and Annex A; CiA 408 v2.2.0 clauses 8.4–8.6, 9 (covered mappings and core/process objects)"),
+        Rule("PRF003", Warning, "Device-profile declarations or related channel counts disagree", "CiA 401-1 v3.1.0 clauses 6.2, 8.6, 8.7; CiA 402-2 v5.0.0 Tables 54, 59, 379; CiA 402-3 v5.0.0 Tables 1, 2; CiA 404-1 v2.1.0 Tables 1, 3, 5 and clause 9, 404-2 v2.0.0 Table 35, CiA 406-B v1.1.0 clause 6, 406-C/F v1.1.0 Table 2; CiA 408 v2.2.0 Tables 53, 56, 79, 82, 93; static coherence checks"),
         Rule("PRF004", Warning, "Device profile is unresolved or has no implemented rule set", null),
 
         Rule("LST001", Error, "SupportedObjects is missing or does not match the number of entries", ObjectListEntries),

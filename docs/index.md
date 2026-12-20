@@ -107,7 +107,7 @@ nodes of a CANopen network.
 
     ---
 
-    Validate EDS and DCF files from the command line, and opt into CiA 401, 402 and 408
+    Validate EDS and DCF files from the command line, and opt into CiA 401, 402, 404, 406 and 408
     profile checks.
 
     [:octicons-arrow-right-24: Command-line checker](command-line-checker.md) ·

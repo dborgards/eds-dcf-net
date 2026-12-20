@@ -43,7 +43,7 @@ target.SrdoMappingSpecified = source.SrdoMappingSpecified;
 
 `CanOpenFile.Eds.ConvertToDcf` already preserves the declaration. See [SRDO mapping declarations](object-dictionary.md#srdo-mapping-declarations) for compact objects and sub-indices.
 
-**Enable device-profile checks when needed.** Existing checker invocations and validated writes keep their validation defaults. For CiA 401 and 408 checks, pass `--profiles` or set `CanOpenIniValidationOptions.IncludeProfileValidation`. The rule catalog now includes `PRF001`–`PRF004`, all warnings by default. See [Device Profile Checks](device-profile-checks.md) for the differences between v1.18.0 and `main`.
+**Enable device-profile checks when needed.** Existing checker invocations and validated writes keep their validation defaults. For CiA 401 and 408 checks, pass `--profiles` or set `CanOpenIniValidationOptions.IncludeProfileValidation`. The rule catalog now includes `PRF001`–`PRF004`, all warnings by default. See [Device Profile Checks](device-profile-checks.md) for the differences between v1.18.0 and `main`, including CiA 402, 404 and 406.
 
 ### Upgrading from v1.16.0 to v1.17.0
 

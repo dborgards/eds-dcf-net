@@ -19,8 +19,10 @@ checks. All `PRF` diagnostics participate in severity overrides, quiet mode, JSO
 ## Selection and diagnostics
 
 Detection reads the low 16 bits of object `1000h`; the selected profile interprets its high
-16 bits (I/O functions for 401, drive type and mapping variant for 402, capabilities and
-parameter resolution for 408).
+16 bits (I/O functions for 401, drive type and mapping variant for 402, function blocks and
+EUROMAP selection for 404, encoder type and mapping flags for 406, capabilities and parameter
+resolution for 408). CiA 406-F also supports an expanded logical-device list in `1000h` as
+described [below](#cia-406-encoders).
 DCF uses `ParameterValue` when available, otherwise `DefaultValue`. An additional-information
 value of `FFFFh` (also legacy `0FFFh` for 402) selects the logical-device type objects `67FFh` through `9FFFh`, applying
 `0800h` per slot to profile objects. Missing, malformed and non-contiguous descriptions are
@@ -170,6 +172,89 @@ these mapping checks. Custom defaults declared as generic can produce warnings.
 
 This subset does not test the drive state machine, transitions, timing or physical behaviour.
 
+## CiA 404 measuring devices and controllers
+
+`edsdcf-check --profile 404 measurement.eds` selects the DS404 checks. Automatic detection
+uses profile number `0194h`. The generic rules use **CiA 404-1 v2.1.0** §§5, 8 and 9.
+**CiA 404-2 v2.0.0** §4 supplies the EUROMAP objects. The checker uses **CiA 404 v1.2.0**
+§6.3 for the legacy mapping selected by bit 31. The device type does not identify the edition.
+
+| Declaration | Checks |
+| --- | --- |
+| `1000h` | Bits 16–22 describe the seven function blocks. The checker flags empty declarations, reserved bits 27–30, reserved specific functions and objects that contradict an I/O, controller or alarm declaration. Older devices can have device-block objects without bit 22. |
+| Digital inputs | Bit 16 requires `6000h`. The individual 404-1 object tables leave the analogue input, digital output and analogue output arrays optional. The checker does not impose the older conditional requirements on those arrays. |
+| Controller | Bit 20 requires one representation each of `x400h`–`x403h`, plus `6406h`, `6407h`, `6410h`, `6415h`, `6420h`–`6423h`, `6425h` and `6427h`. |
+| Alarms | Bit 21 requires `x500h`, `x50Ah` and `6600h`. The same attribute checks repeat for alarms 2–16 at intervals of `10h`. |
+| EUROMAP | Bits 23–26 select none (0), EUROMAP 66 (1) or EUROMAP 75 (2). The optional part 2 objects cover sensor and range data, alarm snapshots, grouping and the EUROMAP 75 declaration at `6E00h`. Its code, profile code, version and explicit factory default are checked separately. |
+| Communication | On homogeneous nodes, error register bit 5 is reserved and optional `1029h` supports sub-indices 1–7. Declared PDO COB-IDs must start disabled. With bit 31 clear, the checker compares the first five RPDO and four TPDO factory mappings and their timing defaults. |
+
+In an `x` index, 6 selects REAL32, 7 INTEGER16, 8 INTEGER24 and 9 INTEGER32.
+For example, `7130h` contains INTEGER16 process values. Fixed indices such as `6150h`
+keep their own data types. The checker validates ARRAY or VAR, sub-index zero and the first
+required channel, access, prohibited mapping, explicit fixed defaults and selected ranges.
+Channel arrays generally allow 1–199 channels. `C8h`–`FEh` are reserved, and `FFh` is optional
+type information. The PDO check arrays at `6F30h` and `6F31h` allow 0 to 16 entries.
+Sub-index 1 is required if the factory or configured count is positive.
+The count limit for `61E2h` follows its explicit `80h` upper bound.
+
+CiA 404-1 Tables 207–217 define `6410h`–`6414h` as `UNSIGNED16` words with a signed
+output range of −1000 to +1000. The range check treats `-1001` and `0xFC17` alike.
+The declared data type and the validity of the literal are checked separately.
+
+The detailed tables take precedence over the informative summary where their categories
+differ. The checker accepts both `ro` and `const` for the channel count. It recognises both
+documented counts for TPDO 1 and the multiplexed count 255 at the duplicated `1604h` index.
+In a multiple-device description only indices in the current `0800h` slot are checked.
+Alternative type banks and mapping targets outside that slot could belong to another device.
+
+## CiA 406 encoders
+
+`edsdcf-check --profile 406 encoder.dcf` selects the DS406 checks. The rules use **CiA 406
+v4.1.0** §§7–8, **CiA 406-B v1.1.0** §§5–6 and Annex A, and the CANopen CC and FD mappings
+in **CiA 406-C and 406-F v1.1.0** §7 and Annex A.
+
+For classic CANopen, the low word of the device type is `0196h`. Encoder codes 1–5 and
+11 are rotary. CiA 406-B §1 and Table A.1 group types 6–9 and the multi-sensor
+interface (type 10) under linear encoders. The checker validates PDO and SRDO
+selectors and reserved bits. The optional capability word `650Eh`
+declares class C1, C2 or C3, resolution and safety support. Without a usable class the
+checker applies common and type-specific requirements only.
+
+| Condition | Required objects checked |
+| --- | --- |
+| All classes | `1010h:01h`, `6000h`, `6004h`, `6500h`–`6502h`. Types 6–10 require `6005h`. Type 10 additionally requires `6020h` and type 11 requires `6008h`. A rotary revolution count of zero requires `6510h`. |
+| C2 and C3 | `6002h`, `6003h`, `6504h`, `6506h`–`650Bh`, plus `6001h` on rotary encoders. Nonzero support masks require `6503h` or `6505h`. Speed, acceleration and jerk arrays require their corresponding parameter records. Type 10 also requires `6010h` and all three motion arrays. |
+| C3 | Heartbeat, identity members 1–4, `600Ch`, `6503h`, `6505h` and `650Dh`. Additional requirements include linear speed, multi-sensor offsets, rotary `6510h`, type 11 offsets and the high-resolution position and work-area objects when capability bit 3 is set. |
+
+The checker compares alarm and warning bits with their support masks, and `650Bh` with
+`1018h:04h`. It validates selected limits, operating bits, motion source selectors, CAM
+arrays, work areas, safety sequence pairs and configuration records. The individual
+multi-sensor descriptions determine when `6020h` and `650Ch` apply. The sub-index tables
+and access annexes establish `6004h` as a scalar and `650Ch` as an array. Signed and
+unsigned linear position declarations are accepted where §5.4 and the object tables differ.
+
+TPDO 1 and 2, plus TPDO 3 for type 11, are checked when declared. As for drives, a
+`NrOfTXPDO` declaration enables missing-record checks unless `CompactPDO` supplies them.
+Generic defaults map `6004h:00h` or `6020h:01h`, and TPDO 3 maps 64-bit `6008h`.
+The profile pass accepts both the v4.1.0 sub-index 0 and the C/F tables' sub-index 1 for
+that last mapping. Generic PDO validation still checks the actual target. The legacy cyclic
+timer `6200h` is checked when present. Part B Annex A lists it for C2/C3 but §6.4.20 and
+the mapping annexes reserve it. PDOs from number 5 must start disabled.
+
+For **CANopen FD**, the profile pass recognises an expanded `1000h` with a count at
+sub-index 0 and a 406 declaration at sub-index 1 (406-F Table 4). It checks up to eight
+slots, including the zero specific-function field and the prohibition on CANopen Safety.
+Other FD profiles in the list produce a coverage warning. This selection does not change
+the generic CiA 306 and CiA 301 checks.
+
+On a single classic encoder, explicit generic SRDO defaults at `1381h` and `1382h` are
+compared with the position and speed layouts. For a single sensor the checker uses the
+high-resolution position layout only for type 11 or when the factory value of `650Eh`
+sets bit 3. These static checks cannot establish safety integrity, validate signatures
+or test real-time behaviour. **CiA 406-J v1.3.0** §7.4
+uses the shared application dictionary. The checker has no J1939 transport selection,
+PGN validation or bus-level tests.
+
 ## CiA 408 core and process objects
 
 The hydraulic device checks target **CiA 408 v2.2.0 (2024-09-12)**. They check device-type fields,
@@ -195,14 +280,14 @@ var issues = CanOpenIniValidator.ValidateFile("device.eds", CanOpenIniFormat.Eds
 
 The validator retains cancellation and line/section/key diagnostics. The pass reads source
 text without modifying the model or file. `Cia401Profile` holds typed declarative constraints;
-`ProfileChecker` selects logical devices, separate `Cia401ProfileChecker`, `Cia402ProfileChecker`
-and `Cia408ProfileChecker` classes evaluate their rules, and `ProfileCheckContext` shares source
-access and diagnostics. No JSON runtime dependency or public
+`ProfileChecker` selects logical devices and delegates to a checker for each profile.
+`ProfileCheckContext` shares source access and diagnostics. The 404 and 406 checkers use
+`ProfileObjectChecks` to validate scalars, arrays and record members. No JSON runtime dependency or public
 plugin API is needed for the initial suite. Add another versioned profile definition and its
 selection branch with independently authored good/bad fixtures, source references and tests.
 Keep profile-specific coherence separate from shared attribute checks.
 
 The fixtures under `tests/EdsDcfNet.Tests/Fixtures/Profiles/` are original synthetic examples:
 a valid digital-input EDS, the same declaration missing its required input object, a
-CiA 402 drive EDS and a CiA 408 valve EDS.
+CiA 402 drive, a CiA 404 measurement with an alarm, a CiA 406 rotary encoder and a CiA 408 valve.
 No CiA specification text or vendor file is redistributed.

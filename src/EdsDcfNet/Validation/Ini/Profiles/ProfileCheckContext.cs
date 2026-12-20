@@ -2,6 +2,7 @@ namespace EdsDcfNet.Validation;
 
 using System.Globalization;
 using EdsDcfNet.Exceptions;
+using EdsDcfNet.Models;
 using EdsDcfNet.Utilities;
 
 /// <summary>Source access and diagnostics shared by independent profile rule sets.</summary>
@@ -37,6 +38,17 @@ internal sealed class ProfileCheckContext
     internal RawIniDocument Document { get; }
     internal CancellationToken Token { get; }
     internal bool IsDcf => _isDcf;
+
+    internal IEnumerable<(int Index, RawSection Section)> Objects(int first, int last)
+    {
+        foreach (var section in Document.Sections.Values)
+        {
+            Token.ThrowIfCancellationRequested();
+            if (section.Name.Length == 4 && int.TryParse(section.Name, NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture, out var index) && index >= first && index <= last)
+                yield return (index, section);
+        }
+    }
 
     internal void CheckReserved(IReadOnlyList<ushort> indices, int offset, string profile)
     {
@@ -117,6 +129,45 @@ internal sealed class ProfileCheckContext
             section?.Name, key, entry?.Value, message));
     }
 
+    internal static (RawSection? List, Dictionary<byte, string>? Keys) ConfiguredValues(
+        ProfileCheckContext context, RawSection parent)
+    {
+        if (!context.IsDcf || context.Document.Get(parent.Name + "Value") is not { } list)
+            return default;
+
+        // Like the DCF reader, take the last nonempty entry for each parsed sub-index.
+        var keys = new Dictionary<byte, string>();
+        foreach (var entry in list.Entries.Values)
+        {
+            context.Token.ThrowIfCancellationRequested();
+            if (SectionEntryKeys.TryParseCompactListSubIndex(entry.Key, out var sub)
+                && !string.IsNullOrEmpty(entry.Value))
+                keys[sub] = entry.Key;
+        }
+
+        return (list, keys);
+    }
+
+    internal (RawSection Section, string Key) EffectiveMember(
+        (RawSection? List, Dictionary<byte, string>? Keys) configured, byte sub, RawSection member)
+        => configured.Keys?.TryGetValue(sub, out var key) == true
+            ? (configured.List!, key) : (member, ValueKey(member));
+
+    internal static uint? CobId(string raw, out bool formula)
+    {
+        formula = ValueSupport.TrySplitFormula(raw, out var terms, out _);
+        if (!formula)
+            return Number(raw);
+        long value = 0;
+        foreach (var (sign, operand) in terms)
+        {
+            if (Number(operand) is not { } number)
+                return null;
+            value += sign * (long)number;
+        }
+        return value is >= 0 and <= uint.MaxValue ? (uint)value : null;
+    }
+
     internal static string Hex(int number) => number.ToString("X", CultureInfo.InvariantCulture);
 
     internal static uint? Number(string? value)
@@ -125,6 +176,22 @@ internal sealed class ProfileCheckContext
             return null;
         try { return ValueConverter.ParseInteger(value!); }
         catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException) { return null; }
+    }
+
+    internal static ulong? LiteralBits(string value, bool signedWord)
+    {
+        try
+        {
+            // Some profiles encode signed quantities in an UNSIGNED16 object.
+            // Normalize negative decimal values to the same bits as their hex spelling.
+            if (signedWord && value.StartsWith('-'))
+                return unchecked((ushort)(short)CanOpenValueConverter.Parse(value, CanOpenDataType.Integer16));
+            return ValueSupport.ParseOperand(value);
+        }
+        catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     internal static bool SameValue(string actual, string expected, ushort type)

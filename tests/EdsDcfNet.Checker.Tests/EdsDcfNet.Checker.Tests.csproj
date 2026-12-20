@@ -31,6 +31,8 @@
     <None Include="Schemas\**;Snapshots\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia401-digital.eds" Link="Fixtures\cia401-digital.eds" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia402-drive.eds" Link="Fixtures\cia402-drive.eds" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia404-measurement.eds" Link="Fixtures\cia404-measurement.eds" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia406-encoder.eds" Link="Fixtures\cia406-encoder.eds" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia408-valve.eds" Link="Fixtures\cia408-valve.eds" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

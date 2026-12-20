@@ -6,6 +6,8 @@ Use the [command-line checker](command-line-checker.md) or `CanOpenIniValidator`
 |---|---|---|
 | CiA 401 · Generic I/O | Digital and analog I/O objects, attributes and channel counts | Reserved indices, communication records and factory PDO mappings |
 | CiA 402 · Drives | Reports `PRF004` (unsupported) | Drive type, supported modes, mode-dependent objects and generic factory PDO mappings |
+| CiA 404 · Measuring devices and controllers | Reports `PRF004` (unsupported) | Function blocks, channel counts, alarms, EUROMAP objects and selected factory PDO mappings |
+| CiA 406 · Encoders | Reports `PRF004` (unsupported) | Encoder classes C1–C3, scaling, position limits, diagnostics and selected PDO and SRDO mappings |
 | CiA 408 · Hydraulic devices | Device capabilities, resolution, core objects and selected process records | Reserved indices, drive feedback records and recognized factory PDO mappings |
 
 ## Try a known failure
@@ -68,8 +70,12 @@ An ordinary source build reports `0.0.0`. The release workflow supplies the pack
 
 **CiA 402 drives.** Each logical drive needs a controlword (`6040h`), a statusword (`6041h`) and the supported drive modes (`6502h`). Multiple supported modes also require `6060h` and `6061h`. The capability mask determines the required objects. For example, selecting mode 3 in `6060h` when `6502h` advertises only profile position produces `PRF003`. The checker compares factory and configured modes separately. It also recognizes the legacy multiple-drive marker `0x0FFF0192`.
 
+**CiA 404 measuring devices and controllers.** Automatic detection uses profile number `0194h`. Declared function bits require the matching I/O, controller and alarm objects, including `6000h` for digital inputs and `6600h` for the first alarm. EUROMAP bits select the optional part 2 objects. See the [measurement example](https://github.com/dborgards/eds-dcf-net/blob/main/tests/EdsDcfNet.Tests/Fixtures/Profiles/cia404-measurement.eds) and [CiA 404 coverage](profile-checking.md#cia-404-measuring-devices-and-controllers).
+
+**CiA 406 encoders.** Automatic detection uses profile number `0196h`. Encoder classes C1–C3 and the declared encoder type determine the required objects, including `6004h` and, for linear types, `6005h`. The checker also recognizes CANopen FD logical-device lists in `1000h`. See the [encoder example](https://github.com/dborgards/eds-dcf-net/blob/main/tests/EdsDcfNet.Tests/Fixtures/Profiles/cia406-encoder.eds) and [CiA 406 coverage](profile-checking.md#cia-406-encoders).
+
 **CiA 408 hydraulic devices.** Additional rules flag selected reserved indices and check drive feedback records at `6501h`, `6581h` and `6601h` when present. For recognized PDO layouts, the factory control mode in `6043h` determines which mapping to expect.
 
 **Factory PDO mappings.** A generic PDO check can accept a mappable value of the right width even when it represents the wrong signal. In the [digital I/O example on main](https://github.com/dborgards/eds-dcf-net/blob/main/tests/EdsDcfNet.Tests/Fixtures/Profiles/cia401-digital.eds), changing `[1A00sub1]` from `0x60000108` (inputs) to `0x60020108` (polarity) produces `PRF002` with `--profiles`. The checker compares the factory count and active mapping defaults. DCF `ParameterValue` and `[xxxxValue]` entries affect the configured mapping, which the generic PDO rules check separately.
 
-See the [profile rules and drive mode table](profile-checking.md) and [CiA 408 mapping recognition](cia408-profile-checking.md#factory-pdo-mapping-recognition) for the layouts covered.
+See the [profile rules and drive mode table](profile-checking.md), [CiA 404 measuring devices](profile-checking.md#cia-404-measuring-devices-and-controllers), [CiA 406 encoders](profile-checking.md#cia-406-encoders) and [CiA 408 mapping recognition](cia408-profile-checking.md#factory-pdo-mapping-recognition) for the layouts covered.

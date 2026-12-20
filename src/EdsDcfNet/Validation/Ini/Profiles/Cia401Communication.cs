@@ -18,7 +18,7 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         context.CheckListing(0x1029, errors);
         context.CheckNumber(errors, "ObjectType", 8);
         var compact = Number(errors.GetValue("CompactSubObj")) ?? 0;
-        var configured = Cia401ProfileChecker.ConfiguredValues(context, errors);
+        var configured = ConfiguredValues(context, errors);
         var templateChecked = false;
         for (var sub = 2; sub <= 3; sub++)
         {
@@ -162,21 +162,6 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         if (context.Document.Get(record + "sub1") is { } member
             && member.GetValue("DefaultValue") is { } raw && CobId(raw, out _) < 0x80000000u)
             context.Add("PRF002", member, "DefaultValue", message);
-    }
-
-    private static uint? CobId(string raw, out bool formula)
-    {
-        formula = ValueSupport.TrySplitFormula(raw, out var terms, out _);
-        if (!formula)
-            return Number(raw);
-        long value = 0;
-        foreach (var (sign, operand) in terms)
-        {
-            if (Number(operand) is not { } number)
-                return null;
-            value += sign * (long)number;
-        }
-        return value is >= 0 and <= uint.MaxValue ? (uint)value : null;
     }
 
     private void CheckRecord(int index, RawSection record)

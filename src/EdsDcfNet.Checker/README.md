@@ -18,12 +18,12 @@ It combines two default passes:
    when they have none; `ObjectDictionary.*` model issues are left out because the raw pass
    covers them with line numbers.
 
-`--profiles` checks CiA 401 I/O, CiA 402 drives and CiA 408 hydraulic devices. It compares
-selected drive modes with the declared capabilities and checks selected factory PDO mappings
-for all three profiles. A wrong factory mapping produces a `PRF002` warning at its source line.
+`--profiles` checks CiA 401 I/O, CiA 402 drives, CiA 404 measuring devices and controllers,
+CiA 406 encoders and CiA 408 hydraulic devices. It checks declared functions, encoder classes
+and selected factory PDO mappings. A wrong factory mapping produces a `PRF002` warning at its source line.
 `--profile 401` enables the pass with an explicit profile number. See the
 [profile-checking guide](https://www.eds-dcf.net/profile-checking/)
-for the CiA 312-2 edition baseline and limits. These checks do not require a CAN device.
+for the specification editions and coverage limits. These checks do not require a CAN device.
 
 ## Usage
 
@@ -37,6 +37,8 @@ edsdcf-check --format json --output report.json device.dcf
 edsdcf-check --format sarif --output edsdcf.sarif devices/
 edsdcf-check --list-rules
 edsdcf-check --profiles drive.eds
+edsdcf-check --profile 404 measurement.eds
+edsdcf-check --profile 406 encoder.dcf
 ```
 
 From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- device.eds`.
@@ -52,7 +54,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
-| `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401 I/O, CiA 402 drives and CiA 408 core and process objects) |
+| `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401, 402, 404, 406 and 408) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
 | `--version` | Print the checker version and exit |
 | `-h`, `--help` | Show help and exit |

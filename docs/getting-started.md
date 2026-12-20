@@ -53,7 +53,7 @@ dotnet tool install --global EdsDcfNet.Checker --version 1.18.0
 edsdcf-check --profiles device.eds
 ```
 
-Omit `--profiles` for the general checks. Version 1.18.0 adds optional CiA 401 and 408 checks. See [Device Profile Checks](device-profile-checks.md) for example findings or [the C# API](api-reference.md#device-profile-options-v1180) to use the same rules in your application.
+Omit `--profiles` for the general checks. Version 1.18.0 adds optional CiA 401 and 408 checks. The source on `main` also checks CiA 402, 404 and 406. See [Device Profile Checks](device-profile-checks.md) for example findings or [the C# API](api-reference.md#device-profile-options-v1180) to use the same rules in your application.
 
 ### Reading an EDS File
 

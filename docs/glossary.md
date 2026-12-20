@@ -47,8 +47,8 @@ The CiA specification for XML Device Descriptions (XDD) and XML Device Configura
 **CiA DS 306**
 The CiA specification for Electronic Data Sheets (EDS) and Device Configuration Files (DCF) for CANopen devices. EdsDcfNet supports a documented subset of CiA 306-1 v1.4.0.
 
-**CiA 401, 402 and 408**
-Device profiles for generic I/O modules, drives and hydraulic devices, respectively. Version 1.18.0 checks selected EDS/DCF declarations for 401 and 408. The source on `main` adds 402. See [Device Profile Checks](device-profile-checks.md).
+**CiA 401, 402, 404, 406 and 408**
+Device profiles for generic I/O modules, drives, measuring devices and controllers, encoders and hydraulic devices, respectively. Version 1.18.0 checks selected EDS/DCF declarations for 401 and 408. The source on `main` adds 402, 404 and 406. See [Device Profile Checks](device-profile-checks.md).
 
 **CompactPDO**
 An 8-bit mask in `[DeviceInfo]` that identifies implemented sub-indices of PDO communication parameter objects. The library exposes it as `DeviceInfo.CompactPdo`.

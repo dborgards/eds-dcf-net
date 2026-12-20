@@ -19,11 +19,13 @@ Use `--profiles` to detect the profile from the device type, or `--profile` with
 
 ```bash
 edsdcf-check --profiles device.eds
+edsdcf-check --profile 404 measurement.eds
+edsdcf-check --profile 406 encoder.dcf
 edsdcf-check --profile 408 valve.dcf
 edsdcf-check --profiles --severity PRF001=error --format sarif -o profiles.sarif devices/
 ```
 
-Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive checks and additional factory PDO checks are available on `main`. See [Device Profile Checks](device-profile-checks.md) for a reproducible example and the meaning of `PRF001` through `PRF004`. All four rules start as warnings. Setting a severity alone leaves profile checking off.
+Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive checks, CiA 404 measuring-device checks, CiA 406 encoder checks and additional factory PDO checks are available on `main`. See [Device Profile Checks](device-profile-checks.md) for a reproducible example and the meaning of `PRF001` through `PRF004`. All four rules start as warnings. Setting a severity alone leaves profile checking off.
 
 ## Reports and exit codes
 
@@ -76,6 +78,8 @@ edsdcf-check --format json --output report.json device.dcf
 edsdcf-check --format sarif --output edsdcf.sarif devices/
 edsdcf-check --list-rules
 edsdcf-check --profiles drive.eds
+edsdcf-check --profile 404 measurement.eds
+edsdcf-check --profile 406 encoder.dcf
 ```
 
 From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- device.eds`.
@@ -91,7 +95,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
-| `--profiles` | Detect and [check device profiles](profile-checking.md) in EDS/DCF files (CiA 401 I/O, CiA 402 drives and CiA 408 core and process objects) |
+| `--profiles` | Detect and [check device profiles](profile-checking.md) in EDS/DCF files (CiA 401, 402, 404, 406 and 408) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
 | `--version` | Print the checker version and exit |
 | `-h`, `--help` | Show help and exit |

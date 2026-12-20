@@ -135,7 +135,7 @@ Unknown and vendor-specific INI sections are stored in `AdditionalSections`. Ret
 
 ### Device profile validation
 
-`CanOpenIniValidator` parses the source into a `RawIniDocument` and runs the mandatory-field and generic object checks. With `IncludeProfileValidation` or a `ProfileNumberOverride`, `ProfileChecker` then selects the rules for each logical device. The individual checkers share `ProfileCheckContext` for source locations, object lists and diagnostics. Version 1.18.0 includes CiA 401 and 408. The [implementation on main](https://github.com/dborgards/eds-dcf-net/tree/main/src/EdsDcfNet/Validation/Ini/Profiles) adds CiA 402 and shared factory PDO mapping checks.
+`CanOpenIniValidator` parses the source into a `RawIniDocument` and runs the mandatory-field and generic object checks. With `IncludeProfileValidation` or a `ProfileNumberOverride`, `ProfileChecker` then selects the rules for each logical device. The individual checkers share `ProfileCheckContext` for source locations, object lists and diagnostics. Version 1.18.0 includes CiA 401 and 408. The [implementation on main](https://github.com/dborgards/eds-dcf-net/tree/main/src/EdsDcfNet/Validation/Ini/Profiles) adds CiA 402, CiA 404, CiA 406 and shared factory PDO mapping checks.
 
 The optional reader and model checks run separately. The validator applies severity overrides to the combined findings before deduplication and sorting. This is why `--no-library` still allows [device profile checks](../device-profile-checks.md), while `CanOpenWriteOptions.Validated` alone never runs them.
 

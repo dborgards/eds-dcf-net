@@ -307,7 +307,7 @@ foreach (var finding in findings)
     Console.WriteLine(finding.ToDisplayString());
 ```
 
-For a known hydraulic device, use `new CanOpenIniValidationOptions { ProfileNumberOverride = 408 }`. The profile rules run independently of `IncludeReaderDiagnostics` and `IncludeModelValidation`. Neither `CanOpenFile.Validate` nor a validated write runs them. See [Device Profile Checks](device-profile-checks.md) for version-specific coverage and the four `PRF` rules.
+For a known hydraulic device, use `new CanOpenIniValidationOptions { ProfileNumberOverride = 408 }`. The same override accepts `404` and `406`. The profile rules run independently of `IncludeReaderDiagnostics` and `IncludeModelValidation`. Neither `CanOpenFile.Validate` nor a validated write runs them. See [Device Profile Checks](device-profile-checks.md) for version-specific coverage and the four `PRF` rules.
 
 ---
 
