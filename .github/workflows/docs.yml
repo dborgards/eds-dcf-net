@@ -44,8 +44,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: build
+  # The check name must stay distinct from the required `build` job in build.yml.
+  # GitHub matches required checks by that name, so a second `build` check would
+  # collide with the test gate.
+  docs:
+    name: docs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -74,7 +77,7 @@ jobs:
   deploy:
     name: deploy
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: docs
     runs-on: ubuntu-latest
     permissions:
       pages: write
