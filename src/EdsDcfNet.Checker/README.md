@@ -22,7 +22,7 @@ It combines two default passes:
 selected drive modes with the declared capabilities and checks selected factory PDO mappings
 for all three profiles. A wrong factory mapping produces a `PRF002` warning at its source line.
 `--profile 401` enables the pass with an explicit profile number. See the
-[profile-checking guide](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md)
+[profile-checking guide](https://www.eds-dcf.net/profile-checking/)
 for the CiA 312-2 edition baseline and limits. These checks do not require a CAN device.
 
 ## Usage
@@ -52,7 +52,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
-| `--profiles` | Detect and [check device profiles](https://github.com/dborgards/eds-dcf-net/blob/develop/docs/profile-checking.md) in EDS/DCF files (CiA 401 I/O, CiA 402 drives and CiA 408 core and process objects) |
+| `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401 I/O, CiA 402 drives and CiA 408 core and process objects) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
 | `--version` | Print the checker version and exit |
 | `-h`, `--help` | Show help and exit |

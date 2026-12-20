@@ -1,0 +1,200 @@
+# Project website: https://www.eds-dcf.net/
+#
+# Built by .github/workflows/docs.yml with MkDocs + Material. Locally:
+#
+#   pip install -r eng/docs-requirements.txt
+#   eng/build-api-docs.sh        # generates docs/api/ — see below; --no-build to skip compiling
+#   mkdocs serve
+#
+# The Changelog page is a thin wrapper that includes the repository's own CHANGELOG.md via
+# snippets, so that file stays the single source of truth. Contributing keeps the wiki's
+# contributor narrative and links to CONTRIBUTING.md for the repository rules.
+#
+# The API tab is generated, not written: eng/build-api-docs.sh compiles the package and turns its
+# XML documentation comments into one page per public type under docs/api/, together with the
+# SUMMARY.md that mkdocs-literate-nav reads as that tab's navigation. None of it is checked in,
+# so `mkdocs build` needs that script to have run first — which is also why the XML comments on
+# public members matter: they are the reference, verbatim.
+
+site_name: EdsDcfNet
+site_description: Read and write CANopen EDS, DCF, CPJ, XDD and XDC files in C#, with a typed Object Dictionary and no external dependencies.
+site_url: https://www.eds-dcf.net/
+site_author: Dietmar Borgards
+copyright: >
+  Copyright &copy; Dietmar Borgards · MIT License ·
+  CANopen, CiA, EDS, DCF, XDD and XDC are names used by CAN in Automation (CiA);
+  this project is not affiliated with or endorsed by CiA.
+
+repo_url: https://github.com/dborgards/eds-dcf-net
+repo_name: dborgards/eds-dcf-net
+edit_uri: edit/main/docs/
+
+docs_dir: docs
+site_dir: site
+strict: true
+
+# Internal working documents that live in docs/ but are not part of the website, plus the API
+# tab's navigation source, which mkdocs-literate-nav reads but which is not a page.
+# Without an entry here a file under docs/ with no nav entry is still built as an
+# orphan page, reachable by URL and by the site search.
+exclude_docs: |
+  plan-2026-09-30.md
+  reviews/
+  tech-stack-canvas.md
+  cia/
+  architecture/README.md
+  api/SUMMARY.md
+
+theme:
+  name: material
+  language: en
+  logo: assets/logo.svg
+  favicon: assets/favicon.svg
+  icon:
+    repo: fontawesome/brands/github
+  font:
+    text: Inter
+    code: JetBrains Mono
+  palette:
+    # Follows the OS preference until the visitor toggles.
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to system preference
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - navigation.instant
+    - navigation.tracking
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.action.edit
+    - content.tabs.link
+
+extra_css:
+  - stylesheets/extra.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/dborgards/eds-dcf-net
+      name: EdsDcfNet on GitHub
+    - icon: simple/nuget
+      link: https://www.nuget.org/packages/EdsDcfNet
+      name: EdsDcfNet on nuget.org
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.snippets:
+      # Lets a page include repository files outside docs/ (CHANGELOG).
+      base_path:
+        - .
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.tilde
+
+plugins:
+  - search
+  # Reads the API tab's navigation from the generated docs/api/SUMMARY.md; see the header comment.
+  - literate-nav:
+      nav_file: SUMMARY.md
+  # Self-hosts fonts and other external assets at build time (no third-party requests from the
+  # visitor's browser). Badges stay live so the NuGet version shown is the current one.
+  - privacy:
+      assets_exclude:
+        - img.shields.io/*
+
+hooks:
+  - eng/mkdocs_hooks.py
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Guides:
+      - Reading EDS files: reading-eds-files.md
+      - Reading and writing DCF files: reading-and-writing-dcf-files.md
+      - Working with CPJ files: working-with-cpj-files.md
+      - Reading and writing XDD/XDC files: reading-and-writing-xdd-xdc-files.md
+      - EDS to DCF conversion: eds-to-dcf-conversion.md
+      - Object dictionary: object-dictionary.md
+      - Options: options.md
+      - Migration: migration.md
+  - Reference:
+      - API overview: api-reference.md
+      - Error handling: error-handling.md
+      - Command-line checker: command-line-checker.md
+      - Device profile checks: device-profile-checks.md
+      - Profile checking: profile-checking.md
+      - CiA 408 profile checking: cia408-profile-checking.md
+      - File-write contract: file-write-contract.md
+      - SRDO mapping presence: srdo-mapping-presence.md
+      - Glossary: glossary.md
+  # Generated by eng/build-api-docs.sh; the sub-navigation comes from docs/api/SUMMARY.md.
+  - API: api/
+  - Architecture:
+      - architecture/index.md
+      - Overview: architecture/overview.md
+      - 1. Introduction and goals: architecture/01-introduction-and-goals.md
+      - 2. Constraints: architecture/02-constraints.md
+      - 3. Context and scope: architecture/03-context-and-scope.md
+      - 4. Solution strategy: architecture/04-solution-strategy.md
+      - 5. Building block view: architecture/05-building-block-view.md
+      - 6. Runtime view: architecture/06-runtime-view.md
+      - 7. Deployment view: architecture/07-deployment-view.md
+      - 8. Crosscutting concepts: architecture/08-crosscutting-concepts.md
+      - 9. Architecture decisions: architecture/09-architecture-decisions.md
+      - 10. Quality requirements: architecture/10-quality-requirements.md
+      - 11. Risks and technical debt: architecture/11-risks-and-technical-debt.md
+      - 12. Glossary: architecture/12-glossary.md
+  - Project:
+      - Contributing: contributing.md
+      - Changelog: changelog.md

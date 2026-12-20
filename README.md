@@ -6,6 +6,7 @@
 [![NuGet Downloads](https://img.shields.io/nuget/dt/EdsDcfNet)](https://www.nuget.org/packages/EdsDcfNet)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![codecov](https://codecov.io/gh/dborgards/eds-dcf-net/branch/main/graph/badge.svg)](https://codecov.io/gh/dborgards/eds-dcf-net)
+[![Docs](https://img.shields.io/badge/docs-www.eds--dcf.net-221d3a)](https://www.eds-dcf.net/)
 
 A comprehensive, easy-to-use C# .NET library for CANopen file formats:
 CiA DS 306 (EDS, DCF, CPJ) and CiA 311 (XDD, XDC).
@@ -41,7 +42,7 @@ test suite against the CiA 311 XML schema, and XML elements and attributes the m
 preserved on round-trip, including additional `ISO15745Profile` elements in the container. This is not a
 full-conformance claim. The exact scope and the remaining limitations (comments and processing
 instructions inside the rebuilt object list) are listed in
-[arc42 section 8.4](docs/architecture/08-crosscutting-concepts.md#84-round-trip-fidelity).
+[arc42 section 8.4](https://www.eds-dcf.net/architecture/08-crosscutting-concepts/#84-round-trip-fidelity).
 
 ## Quick Start
 
@@ -162,7 +163,7 @@ before truncation; once truncation has occurred, copying and flushing finish bef
 cancellation can surface again.
 
 Maintainers can find the platform/target matrix and repeatable verification steps in
-[the file-write contract](docs/file-write-contract.md).
+[the file-write contract](https://www.eds-dcf.net/file-write-contract/).
 
 ### Stream-based I/O
 
@@ -218,7 +219,7 @@ CanOpenFile.Dcf.WriteFile(dcf, "device_node2.dcf", CanOpenWriteOptions.Validated
 
 The format entry points above replace the legacy static `Read*` / `Write*` / `EdsToDcf`
 methods. The legacy facade remains available but is marked `[Obsolete]` and will be
-removed in a future major release. See the [migration guide](docs/migration.md) for the
+removed in a future major release. See the [migration guide](https://www.eds-dcf.net/migration/) for the
 complete method mapping, input-option and conversion examples, and strong-naming notes.
 
 ## Write options
@@ -233,7 +234,7 @@ CanOpenFile.Eds.WriteFile(eds, "device.eds", options);
 CanOpenFile.Xdd.WriteFile(xdd, "device.xdd", options);
 ```
 
-See [read, write, and validation options](docs/options.md) for encoding behavior,
+See [read, write, and validation options](https://www.eds-dcf.net/options/) for encoding behavior,
 validated writes, and all option details.
 
 ### Reading an XDD File (CiA 311 XML)
@@ -349,7 +350,7 @@ var strictIssues = CanOpenFile.Validate(dcf, CanOpenValidationOptions.Strict);
 ```
 
 Validated writes work for every format. Async validation and async validated writes
-support cooperative cancellation. The [options guide](docs/options.md#validation-options)
+support cooperative cancellation. The [options guide](https://www.eds-dcf.net/options/#validation-options)
 lists all default and opt-in rules.
 
 For line-aware EDS/DCF source validation, use `CanOpenIniValidator`. It reports malformed
@@ -374,7 +375,7 @@ key and raw value. `ToDisplayString()` produces a compiler-style diagnostic.
 Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` or use `--profiles` to
 check CiA 401 I/O objects, CiA 402 drive objects and CiA 408 hydraulic device objects.
 The checks include mode-dependent drive objects and selected factory PDO mappings for all three profiles.
-`ProfileNumberOverride` or `--profile 401` enables explicit selection. See [profile checking](docs/profile-checking.md)
+`ProfileNumberOverride` or `--profile 401` enables explicit selection. See [profile checking](https://www.eds-dcf.net/profile-checking/)
 for the version baseline, rules, compact/logical-device handling and coverage limits.
 
 `CanOpenValidationRuleCatalog.All` lists every rule code with its default severity, title and
@@ -468,7 +469,7 @@ var tpdos = dcf.ObjectDictionary.GetPdoCommunicationParameters(transmit: true);
 `SrdoMapping`: omission differs from an explicit `SRDOMapping=0`. Assigning either
 boolean value marks it as specified; setting `SrdoMappingSpecified = false` clears
 the declaration. EDS/DCF readers, writers and EDS-to-DCF conversion preserve this
-distinction, including compact templates. See [SRDO mapping presence](docs/srdo-mapping-presence.md).
+distinction, including compact templates. See [SRDO mapping presence](https://www.eds-dcf.net/srdo-mapping-presence/).
 
 ## API Overview
 
@@ -544,7 +545,7 @@ var options = new CanOpenFileOptions
 var xdd = CanOpenFile.Xdd.ReadFile("large-device.xdd", options);
 ```
 
-See the [options guide](docs/options.md#read-options) for the complete strict-parsing
+See the [options guide](https://www.eds-dcf.net/options/#read-options) for the complete strict-parsing
 scope and guidance.
 
 ### Parse diagnostics (report repairs, keep the model)
@@ -607,7 +608,7 @@ small, shared across all formats, and hold only cross-format concerns
 (`MaxInputSize`, `StrictParsing`, `ApplyDomainDataTypeDefault`, and the write options below).
 `ApplyDomainDataTypeDefault` is accepted on every format and changes only EDS/DCF
 sub-index sections; XDD, XDC, and CPJ ignore it. See the
-[options guide](docs/options.md#domain-sub-index-datatype).
+[options guide](https://www.eds-dcf.net/options/#domain-sub-index-datatype).
 
 Pre-write validation in `CanOpenWriteOptions`:
 
@@ -768,7 +769,9 @@ eds-dcf-net/
 │   └── EdsDcfNet.Examples/     # Example application
 └── docs/
     ├── architecture/           # ARC42 software architecture
-    └── cia/                    # CiA DS 306 specification
+    └── cia/                    # Local CiA specification copies (not committed)
+
+The published documentation is at [www.eds-dcf.net](https://www.eds-dcf.net/).
 ```
 
 ## Requirements
@@ -779,7 +782,7 @@ eds-dcf-net/
   (e.g., .NET Framework 4.6.1+, .NET Core 2.0+, .NET 5+, Unity, Xamarin)
 
 The assembly is strong-named. .NET Framework consumers upgrading from the previously
-unsigned assembly should see the [1.13.0 migration note](docs/migration.md#strong-naming-since-1130).
+unsigned assembly should see the [1.13.0 migration note](https://www.eds-dcf.net/migration/#strong-naming-since-1130).
 
 **For building this repository (library, tests, examples):**
 

@@ -1,5 +1,7 @@
 # 12. Glossary
 
+The complete project glossary, including library types and versioned API terms, is on the [Glossary](../glossary.md) page. This chapter keeps the architecture vocabulary used in the arc42 document.
+
 | Term                          | Description                                                                                      |
 |-------------------------------|--------------------------------------------------------------------------------------------------|
 | **CANopen**                   | Communication protocol and device profile specification for embedded systems based on CAN (Controller Area Network). |
