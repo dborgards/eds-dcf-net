@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.19.0](https://github.com/dborgards/eds-dcf-net/compare/v1.18.0...v1.19.0) (2026-12-20)
+
+### ✨ Features
+
+* **checker:** add CiA 402 and extend CiA 401 and 408 profile checks ([#743](https://github.com/dborgards/eds-dcf-net/issues/743)) ([3d93667](https://github.com/dborgards/eds-dcf-net/commit/3d93667125a2a154bcca2b1b942784e5152fa0f9)), references [#740](https://github.com/dborgards/eds-dcf-net/issues/740) [#739](https://github.com/dborgards/eds-dcf-net/issues/739)
+* **checker:** validate CiA 401 and 408 PDO mapping defaults ([#737](https://github.com/dborgards/eds-dcf-net/issues/737)) ([9937795](https://github.com/dborgards/eds-dcf-net/commit/9937795b3ec408cfbbbac3d402b3abde1014fa51)), references [#730](https://github.com/dborgards/eds-dcf-net/issues/730)
+* **checker:** validate CiA 404 and 406 device profiles ([#751](https://github.com/dborgards/eds-dcf-net/issues/751)) ([f1601a6](https://github.com/dborgards/eds-dcf-net/commit/f1601a6d671f105129b2aa0072cd01106343af89))
+
+### 🐛 Bug Fixes
+
+* **checker:** validate the CiA 406-F factory device count even with a DCF override ([#754](https://github.com/dborgards/eds-dcf-net/issues/754)) ([51a6636](https://github.com/dborgards/eds-dcf-net/commit/51a66368939fb4df7fcf5fe9a226f3691d7dba5e))
+
+### 📚 Documentation
+
+* correct conversion guidance, C# examples and generated API references ([dd2343d](https://github.com/dborgards/eds-dcf-net/commit/dd2343d65b588f89adca6849313184bf07786bef))
+* generate the API reference from XML comments ([dadc465](https://github.com/dborgards/eds-dcf-net/commit/dadc4652f30d5a9ddf81311a3c4e0189f5a2ce05))
+* list openplc-editor-canopen under Used by ([#744](https://github.com/dborgards/eds-dcf-net/issues/744)) ([137afec](https://github.com/dborgards/eds-dcf-net/commit/137afecf58e9a07d53a302c5c5794ceb282e469d))
+* publish the MkDocs site at www.eds-dcf.net ([d15a10c](https://github.com/dborgards/eds-dcf-net/commit/d15a10c61d26e1df8a4879b039c7cda5a204234e))
+* render architecture Mermaid diagrams on the site ([a27bfc2](https://github.com/dborgards/eds-dcf-net/commit/a27bfc26a9abd4c7cee2b127e382e3a2d80ca500))
+* restore the original EdsDcfNet logo and favicon ([5c01807](https://github.com/dborgards/eds-dcf-net/commit/5c018071d77c5c4a329aa4972ff36d6786ca53af))
+
 ## [1.18.0](https://github.com/dborgards/eds-dcf-net/compare/v1.17.1...v1.18.0) (2026-12-13)
 
 ### ✨ Features
