@@ -210,14 +210,15 @@ v4.1.0** §§7–8, **CiA 406-B v1.1.0** §§5–6 and Annex A, and the CANopen 
 in **CiA 406-C and 406-F v1.1.0** §7 and Annex A.
 
 For classic CANopen, the low word of the device type is `0196h`. Encoder codes 1–5 and
-11 are rotary, 6–9 are linear and 10 denotes a multi-sensor interface. The checker also
-checks PDO and SRDO selectors and reserved bits. The optional capability word `650Eh`
+11 are rotary. CiA 406-B §1 and Table A.1 group types 6–9 and the multi-sensor
+interface (type 10) under linear encoders. The checker validates PDO and SRDO
+selectors and reserved bits. The optional capability word `650Eh`
 declares class C1, C2 or C3, resolution and safety support. Without a usable class the
 checker applies common and type-specific requirements only.
 
 | Condition | Required objects checked |
 | --- | --- |
-| All classes | `1010h:01h`, `6000h`, `6004h`, `6500h`–`6502h`. Linear encoders require `6005h`. Type 10 requires `6020h` and type 11 requires `6008h`. A rotary revolution count of zero requires `6510h`. |
+| All classes | `1010h:01h`, `6000h`, `6004h`, `6500h`–`6502h`. Types 6–10 require `6005h`. Type 10 additionally requires `6020h` and type 11 requires `6008h`. A rotary revolution count of zero requires `6510h`. |
 | C2 and C3 | `6002h`, `6003h`, `6504h`, `6506h`–`650Bh`, plus `6001h` on rotary encoders. Nonzero support masks require `6503h` or `6505h`. Speed, acceleration and jerk arrays require their corresponding parameter records. Type 10 also requires `6010h` and all three motion arrays. |
 | C3 | Heartbeat, identity members 1–4, `600Ch`, `6503h`, `6505h` and `650Dh`. Additional requirements include linear speed, multi-sensor offsets, rotary `6510h`, type 11 offsets and the high-resolution position and work-area objects when capability bit 3 is set. |
 
@@ -243,8 +244,10 @@ Other FD profiles in the list produce a coverage warning. This selection does no
 the generic CiA 306 and CiA 301 checks.
 
 On a single classic encoder, explicit generic SRDO defaults at `1381h` and `1382h` are
-compared with the position and speed layouts. These static checks cannot establish safety
-integrity, validate signatures or test real-time behaviour. **CiA 406-J v1.3.0** §7.4
+compared with the position and speed layouts. For a single sensor the checker uses the
+high-resolution position layout only for type 11 or when the factory value of `650Eh`
+sets bit 3. These static checks cannot establish safety integrity, validate signatures
+or test real-time behaviour. **CiA 406-J v1.3.0** §7.4
 uses the shared application dictionary. The checker has no J1939 transport selection,
 PGN validation or bus-level tests.
 

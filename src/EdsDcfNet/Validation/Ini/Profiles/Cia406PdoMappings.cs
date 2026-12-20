@@ -53,7 +53,7 @@ internal static class Cia406PdoMappings
         if (!fd && !multiple && ((factory >> 11) & 7) == 6)
         {
             var capability = Number(context.Document.Get("650E")?.GetValue("DefaultValue"));
-            var high = type == 11 || (capability & 8) != 0;
+            var high = type == 11 || (capability.GetValueOrDefault() & 8) != 0;
             CheckSrdo(context, 0x1381, type == 10 ? 0x6128 : high ? 0x6122 : 0x6120, type == 10 ? 1 : high ? 16 : 8, type == 10 ? 32 : 8);
             CheckSrdo(context, 0x1382, type == 10 ? 0x6126 : 0x6124, type == 10 ? 1 : 4, type == 10 ? 16 : 8);
         }

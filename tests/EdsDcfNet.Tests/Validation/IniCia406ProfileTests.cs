@@ -50,6 +50,7 @@ public sealed class IniCia406ProfileTests
     [InlineData("6000", "DefaultValue", "0x20", "PRF003")]
     [InlineData("6500", "DefaultValue", "0x800", "PRF003")]
     [InlineData("650E", "DefaultValue", "4", "PRF003")]
+    [InlineData("650E", "DefaultValue", "0", "PRF003")]
     [InlineData("650E", "DefaultValue", "0x11", "PRF003")]
     public void ValidateString_InvalidAttributeOrBits_PointsToDeclaration(string section, string key, string value, string code)
     {
@@ -71,11 +72,18 @@ public sealed class IniCia406ProfileTests
         Set(entries, "6004", "DataType", "4");
         Check(Text(entries)).Should().ContainSingle().Which.Message.Should().Contain("6005");
         entries["6005"] = "[6005]\nObjectType=8\nCompactSubObj=4\nDataType=7\nAccessType=rw\n";
+        Add(entries, "6008", 21, "ro", null, 1);
+        Add(entries, "600B", 21, "ro", null, 1);
         Check(Text(entries)).Should().BeEmpty();
         Set(entries, "1000", "DefaultValue", "0x000A0196");
         Check(Text(entries)).Should().ContainSingle().Which.Message.Should().Contain("6020");
         entries["6020"] = Array("6020", 4, "ro", null, 2);
         Check(Text(entries)).Should().BeEmpty();
+        var positionsOnly = new Dictionary<string, string>(entries);
+        positionsOnly.Remove("6005");
+        var missing = Check(Text(positionsOnly)).Should().ContainSingle().Which;
+        missing.Code.Should().Be("PRF001");
+        missing.Message.Should().Contain("6005");
         Set(entries, "6005", "CompactSubObj", "5");
         Check(Text(entries)).Should().ContainSingle(i => i.Code == "PRF003" && i.Key == "CompactSubObj");
     }
@@ -159,6 +167,10 @@ public sealed class IniCia406ProfileTests
         Add(entries, "6D01", 7, "ro", null, 0);
         Add(entries, "6D02", 7, "ro", "1", 0);
         Mapping(entries, "1A40", "0x68040020");
+        entries["1840"] = "[1840]\nObjectType=9\nSubNumber=3\n";
+        Add(entries, "1840sub0", 5, "ro", "2", 0);
+        Add(entries, "1840sub1", 7, "rw", "0x381", 0); // The first encoder's COB-ID range does not apply.
+        Add(entries, "1840sub2", 5, "rw", "254", 0);
         Check(Text(entries)).Should().BeEmpty();
         entries.Remove("1010");
         Check(Text(entries)).Should().ContainSingle().Which.Message.Should().Contain("1010");
@@ -329,8 +341,11 @@ public sealed class IniCia406ProfileTests
         var entries = Rotary();
         entries["6301"] = Array("6301", 5, "rw");
         entries["6317"] = Array("6317", 4, "rw").Replace("PDOMapping=1", "PDOMapping=0");
+        entries["6320"] = Array("6320", 4, "rw").Replace("PDOMapping=1", "PDOMapping=0");
         entries["6330"] = Array("6330", 6, "rw").Replace("PDOMapping=1", "PDOMapping=0");
         entries["6357"] = Array("6357", 21, "rw").Replace("PDOMapping=1", "PDOMapping=0");
+        entries["6340"] = Array("6340", 21, "rw").Replace("PDOMapping=1", "PDOMapping=0");
+        entries["6367"] = Array("6367", 6, "rw").Replace("PDOMapping=1", "PDOMapping=0");
         entries["6402"] = Array("6402", 4, "ro").Replace("PDOMapping=1", "PDOMapping=0");
         entries["1029"] = Array("1029", 5, "rw", "1").Replace("PDOMapping=1", "PDOMapping=0");
         Check(Text(entries)).Should().BeEmpty();
@@ -384,17 +399,103 @@ public sealed class IniCia406ProfileTests
         Check(text).Should().ContainSingle().Which.Code.Should().Be("PRF004");
     }
 
+    [Theory]
+    [InlineData("6503", 6, "4", 1)]
+    [InlineData("6504", 6, "0x800", 0)]
+    [InlineData("6505", 6, "0x200", 1)]
+    [InlineData("6506", 6, "0x800", 0)]
+    [InlineData("6510", 24, "0", 0)]
+    public void ValidateString_InvalidDiagnosticOrRevolutionCount_ReportsSource(string index, int type, string value, int mapping)
+    {
+        var entries = Rotary();
+        Add(entries, index, type, "ro", value, mapping);
+        var issue = Check(Text(entries)).Should().ContainSingle().Which;
+        issue.Code.Should().Be("PRF003");
+        issue.Section.Should().Be(index);
+    }
+
+    [Fact]
+    public void ValidateString_ReservedSrdoSelector_DoesNotInferSafetySupport()
+    {
+        var entries = Rotary("0x08010196");
+        Add(entries, "650E", 6, "ro", "1", 0);
+        Check(Text(entries)).Should().ContainSingle().Which.Section.Should().Be("1000");
+    }
+
+    [Theory]
+    [InlineData("35", "6120", "6121", "6122")]
+    [InlineData("43", "6122", "6123", "6120")]
+    public void ValidateString_SafetyParameters_RequireMatchingPositionResolution(string flags, string normal, string inverse, string other)
+    {
+        var entries = Rotary("0x30010196");
+        Add(entries, "650E", 6, "ro", flags, 0);
+        entries["6100"] = "[6100]\nObjectType=9\n";
+        var issues = Check(Text(entries));
+        issues.Count(i => i.Code == "PRF001" && i.Section == "6100").Should().Be(2);
+        issues.Should().ContainSingle(i => i.Message.Contains(normal, StringComparison.Ordinal))
+            .And.ContainSingle(i => i.Message.Contains(inverse, StringComparison.Ordinal))
+            .And.NotContain(i => i.Message.Contains(other, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("6121", "5", "4", "6120", "6100")]
+    [InlineData("6123", "5", "8", "6122", "6100")]
+    [InlineData("6124", "2", "2", "6125", "6101")]
+    [InlineData("6125", "2", "2", "6124", "6101")]
+    public void ValidateString_SingleSafetyArray_RequiresItsPartnerAndParameters(
+        string index, string type, string count, string peer, string parameters)
+    {
+        var entries = Rotary("0x30010196");
+        Add(entries, "650E", 6, "ro", "35", 0);
+        entries[index] = SafetyArray(index, type, count);
+        var issues = Check(Text(entries));
+        issues.Should().OnlyContain(i => i.Code == "PRF001")
+            .And.ContainSingle(i => i.Message.Contains(peer, StringComparison.Ordinal))
+            .And.ContainSingle(i => i.Message.Contains(parameters, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("6031", "1")]
+    [InlineData("6031", "5")]
+    [InlineData("6101", "0")]
+    [InlineData("6101", "8")]
+    public void ValidateString_ParameterCountAndMissingSelector_AreReportedIndependently(string index, string count)
+    {
+        var entries = Rotary();
+        entries[index] = "[" + index + "]\nObjectType=9\n";
+        Add(entries, index + "sub0", 5, "ro", null, 0);
+        Set(entries, index + "sub0", "ParameterValue", count);
+        if (index == "6101") Add(entries, "6101sub1", 6, "rw", "0", 0);
+        Check(Text(entries), CanOpenIniFormat.Dcf)
+            .Should().ContainSingle(i => i.Code == "PRF003" && i.Section == index + "sub0" && i.Key == "ParameterValue")
+            .And.ContainSingle(i => i.Code == "PRF001" && i.Section == index);
+    }
+
+    [Fact]
+    public void ValidateString_OrphanIdentityMember_OnlyComparesKnownSerialNumbers()
+    {
+        var entries = Rotary();
+        Add(entries, "650B", 7, "ro", null, 0);
+        Add(entries, "1018sub4", 7, "ro", null, 0);
+        Set(entries, "650B", "ParameterValue", "123");
+        Check(Text(entries), CanOpenIniFormat.Dcf).Should().BeEmpty();
+        Set(entries, "1018sub4", "ParameterValue", "456");
+        var issue = Check(Text(entries), CanOpenIniFormat.Dcf).Should().ContainSingle().Which;
+        issue.Section.Should().Be("650B");
+        issue.Key.Should().Be("ParameterValue");
+    }
+
     private static string SafetyArray(string index, string type, string count)
         => "[" + index + "]\nObjectType=8\nCompactSubObj=" + count + "\nDataType=" + type + "\nAccessType=ro\nSRDOMapping=1\n";
 
-    private static void Mapping(Dictionary<string, string> entries, string index, string word)
+    internal static void Mapping(Dictionary<string, string> entries, string index, string word)
     {
         entries[index] = "[" + index + "]\nObjectType=9\nSubNumber=2\n";
         Add(entries, index + "sub0", 5, "rw", "1", 0);
         Add(entries, index + "sub1", 7, "rw", word, 0);
     }
 
-    private static Dictionary<string, string> Rotary(string type = "0x00010196")
+    internal static Dictionary<string, string> Rotary(string type = "0x00010196")
     {
         var entries = new Dictionary<string, string>();
         Add(entries, "1000", 7, "ro", type, 0);
