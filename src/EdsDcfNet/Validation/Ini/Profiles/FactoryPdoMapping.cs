@@ -32,6 +32,19 @@ internal sealed class FactoryPdoMapping
     // CiA 301 §7.2.2.1 and CiA 312-2 Table 1: the two address spaces have different strides.
     internal static int PdoOffset(int profileOffset) => profileOffset / 0x800 * 0x40;
 
+    internal static void CheckDisabled(ProfileCheckContext context, int slot, bool multiple, int exempt, string profile)
+    {
+        foreach (var (index, _) in context.Objects(0x1400, 0x19FF))
+        {
+            var ordinal = index - (index >= 0x1800 ? 0x1800 : 0x1400) - slot;
+            if (ordinal < exempt || ordinal >= (multiple ? 64 : 512))
+                continue;
+            if (context.Document.Get(Hex(index) + "sub1") is { } id && id.GetValue("DefaultValue") is { } raw
+                && CobId(raw, out _) < 0x80000000u)
+                context.Add("PRF002", id, "DefaultValue", profile + " requires these PDOs to be disabled by default.");
+        }
+    }
+
     /// <summary>Report invalid counts and limit comparisons to slots that fit in this PDO.</summary>
     internal int ActiveCount(int maximum, string profile)
     {
