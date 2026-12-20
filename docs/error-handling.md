@@ -35,7 +35,6 @@ catch (EdsParseException ex)
 **When thrown:**
 - A mandatory section (e.g., `[DeviceInfo]`) is missing
 - A required field within a section cannot be parsed
-- A `$NODEID` formula results in overflow or underflow
 - A value is in an unexpected format that cannot be converted
 - (With `CanOpenFileOptions.StrictParsing = true`) any token the lenient parser would silently coerce — the exception's `Code` identifies the condition (see [Parse Diagnostics](#parse-diagnostics-v1130))
 
@@ -100,11 +99,11 @@ Typed OD helpers (`GetParameterValueAsObject`, `GetParameterValue<T>`, typed `Se
 | Exception | Typical cause |
 |-----------|---------------|
 | `KeyNotFoundException` | `GetParameterValue<T>` when the object or value is missing |
-| `InvalidOperationException` | Missing/`0` `DataType`, or `$NODEID` formula without `nodeId` |
+| `InvalidOperationException` | Missing/`0` `DataType` |
 | `InvalidCastException` | Requested `T` does not match the converted .NET type |
 | `FormatException` / `OverflowException` | Malformed or out-of-range literal on parse |
 | `ArgumentException` | Out-of-range or wrong CLR type on format/set |
-| `NotSupportedException` | DOMAIN, TIME_OF_DAY, TIME_DIFFERENCE, or unknown `DataType` |
+| `NotSupportedException` | A typed integer read of a `$NODEID` formula without `nodeId`, or an unsupported data type (DOMAIN, TIME_OF_DAY, TIME_DIFFERENCE, or unknown) |
 | `ArgumentNullException` | `null` value passed to typed set / converter |
 
 REAL32/REAL64 reject `NaN` and non-finite values so writers never persist `Infinity`. Details: [Object Dictionary](object-dictionary.md#typed-value-access-v1110).

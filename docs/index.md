@@ -90,8 +90,7 @@ nodes of a CANopen network.
 
     ---
 
-    Convert a device description into a configured instance with node ID, baud rate and
-    evaluated `$NODEID` formulas.
+    Set the node ID and baud rate, then evaluate preserved `$NODEID` formulas with typed reads.
 
     [:octicons-arrow-right-24: EDS to DCF conversion](eds-to-dcf-conversion.md)
 

@@ -148,7 +148,9 @@ These `CanOpenFile` static members are **not** marked `[Obsolete]`:
 var eds = CanOpenFile.ReadEds("device.eds");
 var dcf = CanOpenFile.EdsToDcf(eds, nodeId: 2, baudrate: 500);
 CanOpenFile.WriteDcf(dcf, "device_node2.dcf");
+```
 
+```csharp
 // After (canonical entry points)
 var eds = CanOpenFile.Eds.ReadFile("device.eds");
 var dcf = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 2, baudrate: 500);
@@ -164,7 +166,9 @@ Pass `CanOpenFileOptions` instead of a bare `maxInputSize` parameter:
 ```csharp
 // Before
 var xdd = CanOpenFile.ReadXdd("device.xdd", maxInputSize: 50L * 1024 * 1024);
+```
 
+```csharp
 // After
 var xdd = CanOpenFile.Xdd.ReadFile(
     "device.xdd",
@@ -202,7 +206,9 @@ if (issues.Count == 0)
 ```csharp
 // Before
 var dcf = CanOpenFile.EdsToDcf(eds, nodeId: 2, baudrate: 500);
+```
 
+```csharp
 // After
 var dcf = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 2, baudrate: 500);
 ```
@@ -224,7 +230,9 @@ These capabilities are available only on format entry points:
 // Stream-based read
 using var stream = File.OpenRead("device.eds");
 var eds = CanOpenFile.Eds.ReadStream(stream);
+```
 
+```csharp
 // Async file I/O
 using var cts = new CancellationTokenSource();
 var eds = await CanOpenFile.Eds.ReadFileAsync("device.eds", cancellationToken: cts.Token);

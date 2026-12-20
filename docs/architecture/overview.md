@@ -203,7 +203,7 @@ Eds.ConvertToDcf()
     ├── Deep copy of all model objects
     ├── Create DeviceCommissioning (nodeId, baudrate, nodeName)
     ├── Increment FileRevision (clamped at 255)
-    └── Evaluate $NODEID formulas via ValueConverter
+    └── Preserve $NODEID formulas and existing configured values
     │
     ▼
 DeviceConfigurationFile (model)

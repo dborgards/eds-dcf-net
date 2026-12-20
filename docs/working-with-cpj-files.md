@@ -16,7 +16,7 @@ var cpj = CanOpenFile.Cpj.ReadFile("nodelist.cpj");
 
 // Read from string
 string content = File.ReadAllText("nodelist.cpj");
-var cpj = CanOpenFile.Cpj.ReadString(content);
+var cpjFromString = CanOpenFile.Cpj.ReadString(content);
 ```
 
 ---

@@ -317,21 +317,19 @@ Details: [Error Handling](error-handling.md#parse-diagnostics-v1130).
 
 ## Working with Strings (No File System)
 
-All read/write operations are available in string form — useful for testing, in-memory processing, or environments without a file system:
+Use `ReadString` and `WriteToString` to work entirely in memory. This example converts a minimal EDS to a DCF and round-trips a CPJ network.
 
 ```csharp
-// Parse from string
-string edsContent = File.ReadAllText("device.eds");
-var eds = CanOpenFile.Eds.ReadString(edsContent);
+using EdsDcfNet;
 
-// Write to string
+var eds = CanOpenFile.Eds.ReadString("[DeviceInfo]\nProductName=Sensor\n");
+var dcf = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 3);
 string dcfContent = CanOpenFile.Dcf.WriteToString(dcf);
 
-// Parse CPJ from string
-var cpj = CanOpenFile.Cpj.ReadString(cpjContent);
-
-// Write CPJ to string
+var project = CanOpenFile.Cpj.ReadString("[Topology]\nNetName=Lab\nNodes=0x01\nNode3Present=0x01\n");
 string cpjContent = CanOpenFile.Cpj.WriteToString(project);
+var cpj = CanOpenFile.Cpj.ReadString(cpjContent);
+Console.WriteLine(cpj.Networks[0].NetName); // Lab
 ```
 
 ---

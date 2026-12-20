@@ -131,13 +131,17 @@ The generated release commit updates only `CHANGELOG.md` and uses `chore(release
 Always use `CultureInfo.InvariantCulture` for numeric and date operations:
 
 ```csharp
+using System.Globalization;
+
+string value = "125";
+
 // Correct
 int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result);
-value.ToString(CultureInfo.InvariantCulture);
+result.ToString(CultureInfo.InvariantCulture);
 
 // Wrong — depends on system locale
-int.TryParse(value, out var result);
-value.ToString();
+int.TryParse(value, out var localResult);
+localResult.ToString();
 ```
 
 ### Zero Dependencies

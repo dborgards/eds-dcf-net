@@ -155,12 +155,13 @@ DeviceConfigurationFile ConvertToDcf(
 
 **Returns:** A fully independent `DeviceConfigurationFile` (deep copy of EDS)
 
-**Notes:**
+**Notes**
+
 - `FileRevision` in the generated DCF is incremented from the source EDS, clamped at **255**
 - Pass an explicit `timestamp` (typically `DateTime.UtcNow`) for deterministic output in tests
 - `Description` is `DCF generated from {FileName}` after trimming `FileInfo.FileName`, or `DCF generated from EDS` when that name is missing or whitespace (v1.15.0)
-- `$NODEID` formulas may contain several `+` offsets; they are summed (v1.14.0). A single `-` offset remains supported. Mixed operators and empty terms throw
-- **Throws:** `ArgumentException` if `nodeId` is outside 1–127, `EdsParseException` on `$NODEID` formula errors
+- Conversion preserves `$NODEID` formulas and leaves `ParameterValue` unset when only `DefaultValue` is present. Pass `nodeId` to a [typed read](eds-to-dcf-conversion.md#nodeid-formula-evaluation) to evaluate the formula.
+- `ConvertToDcf` throws `ArgumentOutOfRangeException` if `nodeId` is outside 1–127.
 
 ---
 

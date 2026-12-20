@@ -14,7 +14,7 @@ var eds = CanOpenFile.Eds.ReadFile("device.eds");
 
 // Read from string (useful for testing or in-memory processing)
 string content = File.ReadAllText("device.eds");
-var eds = CanOpenFile.Eds.ReadString(content);
+var edsFromString = CanOpenFile.Eds.ReadString(content);
 ```
 
 ---
@@ -165,13 +165,15 @@ var rpdoMappings = od.GetPdoMappingParameters(transmit: false);
 For modular CANopen devices (bus couplers with pluggable I/O modules):
 
 ```csharp
+using EdsDcfNet;
+
 var eds = CanOpenFile.Eds.ReadFile("bus_coupler.eds");
 
 Console.WriteLine($"Supported modules: {eds.SupportedModules.Count}");
 foreach (var module in eds.SupportedModules)
 {
-    Console.WriteLine($"  Module: {module.ModuleName}");
-    Console.WriteLine($"  Version: {module.ModuleVersion}");
+    Console.WriteLine($"  Module: {module.ProductName}");
+    Console.WriteLine($"  Version: {module.ProductVersion}");
     Console.WriteLine($"  OD objects: {module.FixedObjects.Count}");
 }
 ```
@@ -183,7 +185,7 @@ foreach (var module in eds.SupportedModules)
 | Aspect | Behavior |
 |--------|----------|
 | **Number formats** | Decimal (`42`), hexadecimal (`0x1A00`), octal (`0177`) all supported |
-| **$NODEID formulas** | Stored as-is in EDS; evaluated during `ConvertToDcf` |
+| **$NODEID formulas** | Preserved by `ConvertToDcf`. Pass `nodeId` to a [typed read](eds-to-dcf-conversion.md#nodeid-formula-evaluation) to evaluate them. |
 | **Unknown sections** | Preserved in `AdditionalSections`; since v1.16.0, placed before the next generated section from the source. Trailing/new sections follow generated content |
 | **CompactSubObj** | Compact sub-object definitions are expanded into individual sub-objects synthesized from the parent template (v1.12.0) |
 | **SRDOMapping** | `SrdoMappingSpecified` distinguishes an omitted permission from an explicit zero on objects and sub-objects, including compact entries (v1.18.0). See [SRDO mapping declarations](object-dictionary.md#srdo-mapping-declarations) |

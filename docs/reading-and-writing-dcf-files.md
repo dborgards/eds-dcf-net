@@ -1,6 +1,6 @@
 # Reading and Writing DCF Files
 
-A **Device Configuration File (DCF)** is a configured instance of an EDS file. It adds commissioning data (node ID, baud rate, node name) and concrete `ParameterValue` entries for each configurable object.
+A **Device Configuration File (DCF)** is a configured instance of an EDS file. It adds commissioning data (node ID, baud rate, node name) and can specify `ParameterValue` entries for individual objects and sub-objects.
 
 ---
 
@@ -13,8 +13,8 @@ using EdsDcfNet;
 var dcf = CanOpenFile.Dcf.ReadFile("configured_device.dcf");
 
 // Read from string
-string content = File.ReadAllText("device.dcf");
-var dcf = CanOpenFile.Dcf.ReadString(content);
+string content = File.ReadAllText("configured_device.dcf");
+var dcfFromString = CanOpenFile.Dcf.ReadString(content);
 ```
 
 ---
@@ -27,7 +27,7 @@ var dcf = CanOpenFile.Dcf.ReadString(content);
 DeviceConfigurationFile
 ├── FileInfo              — [FileInfo] section
 ├── DeviceInfo            — [DeviceInfo] section
-├── ObjectDictionary      — OD with ParameterValue entries per object
+├── ObjectDictionary      — OD with optional ParameterValue entries
 ├── DeviceCommissioning   — commissioning section (node ID, baud rate); written as [DeviceComissioning]
 ├── ConnectedModules      — [ConnectedModules] (modular devices)
 ├── Comments              — [Comments] (optional)
@@ -58,7 +58,7 @@ Console.WriteLine($"Manager:      {comm.CANopenManager}");
 
 ## Accessing Parameter Values
 
-DCF objects carry a `ParameterValue` in addition to the `DefaultValue` from EDS:
+A DCF object can specify a `ParameterValue` alongside the original `DefaultValue`. [EDS to DCF conversion](eds-to-dcf-conversion.md#what-happens-during-conversion) keeps these fields separate.
 
 ```csharp
 var dcf = CanOpenFile.Dcf.ReadFile("device.dcf");
@@ -67,7 +67,7 @@ var dcf = CanOpenFile.Dcf.ReadFile("device.dcf");
 if (dcf.ObjectDictionary.Objects.TryGetValue(0x1017, out var heartbeat))
 {
     Console.WriteLine($"Default:   {heartbeat.DefaultValue}");   // "0"
-    Console.WriteLine($"Parameter: {heartbeat.ParameterValue}"); // "1000"
+    Console.WriteLine($"Parameter: {heartbeat.ParameterValue}"); // "1000" if configured
     Console.WriteLine($"Denotation: {heartbeat.Denotation}");   // optional label
 }
 
@@ -76,7 +76,7 @@ if (dcf.ObjectDictionary.Objects.TryGetValue(0x1800, out var tpdoCom))
 {
     if (tpdoCom.SubObjects.TryGetValue(0x01, out var cobId))
     {
-        Console.WriteLine($"COB-ID: {cobId.ParameterValue}"); // e.g. "$NODEID+0x180"
+        Console.WriteLine($"COB-ID: {cobId.ParameterValue ?? cobId.DefaultValue}"); // e.g. "$NODEID+0x180"
     }
 }
 ```
@@ -178,7 +178,7 @@ CanOpenFile.Dcf.WriteFile(dcf, "device_updated.dcf");
 | Property | EDS (`ElectronicDataSheet`) | DCF (`DeviceConfigurationFile`) |
 |----------|-----------------------------|---------------------------------|
 | `DeviceCommissioning` | Not present | Always present (node ID, baud rate) |
-| `ParameterValue` on objects | Not present | Present for configured objects |
+| `ParameterValue` on objects | Not present | Optional configured value |
 | `Denotation` on objects | Not present | Optional label per object |
 | `ConnectedModules` | Not present | Present for modular devices |
 | Purpose | Template for any node | Configured for one specific node |
@@ -188,20 +188,17 @@ CanOpenFile.Dcf.WriteFile(dcf, "device_updated.dcf");
 ## Error Handling
 
 ```csharp
+using EdsDcfNet;
 using EdsDcfNet.Exceptions;
 
 try
 {
     var dcf = CanOpenFile.Dcf.ReadFile("device.dcf");
+    CanOpenFile.Dcf.WriteFile(dcf, "output.dcf");
 }
 catch (EdsParseException ex)
 {
     Console.WriteLine($"Parse error in section [{ex.SectionName}]: {ex.Message}");
-}
-
-try
-{
-    CanOpenFile.Dcf.WriteFile(dcf, "output.dcf");
 }
 catch (DcfWriteException ex)
 {

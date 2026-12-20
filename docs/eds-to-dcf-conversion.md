@@ -1,6 +1,6 @@
 # EDS to DCF Conversion
 
-Converting an EDS file to a DCF file means creating a configured instance for a specific network node. The conversion assigns a node ID, baud rate, and node name, and evaluates any `$NODEID` formulas in the object dictionary.
+`CanOpenFile.Eds.ConvertToDcf` creates a configuration for a specific network node. It sets the node ID, baud rate and node name while preserving `$NODEID` formulas in the Object Dictionary.
 
 ---
 
@@ -30,9 +30,9 @@ CanOpenFile.Dcf.WriteFile(dcf, "sensor_node3.dcf");
 
 1. **Deep copy** — A full copy of the EDS model is made so the original is not mutated.
 2. **`DeviceCommissioning` is created** — `NodeId`, `Baudrate`, and `NodeName` are set from the parameters.
-3. **`$NODEID` formulas are evaluated** — Values like `$NODEID+0x180` are computed with the given node ID and stored as concrete numbers.
+3. **Formulas are preserved** — A `DefaultValue` such as `$NODEID+0x180` stays in the DCF as text.
 4. **`FileRevision` is incremented** — The generated DCF's `FileRevision` is set to `min(source + 1, 255)`.
-5. **`ParameterValue` is initialized** — Each object's `DefaultValue` is copied to `ParameterValue` (if `ParameterValue` was not already set).
+5. **Configured values are preserved** — Objects and sub-objects keep existing `ParameterValue` entries, including those retained in `RemainingEntries`. If only `DefaultValue` is present, `ParameterValue` stays unset.
 6. **Description (v1.15.0)** — `Description` is `DCF generated from {FileName}` with the source name trimmed, or `DCF generated from EDS` when `FileInfo.FileName` is missing or whitespace. The commissioning section is written as `[DeviceComissioning]`.
 7. **Preserved entries** — `RemainingEntries`, `SectionRemainingEntries`, `FileVersionText`, order numbers, versions, and dynamic-channel fields are copied with the model.
 8. **SRDO mapping (v1.18.0)** — The DCF retains both `SrdoMapping` and `SrdoMappingSpecified` for objects and sub-objects. Clearing a declaration on the DCF leaves the original EDS intact. See [SRDO mapping declarations](object-dictionary.md#srdo-mapping-declarations).
@@ -41,9 +41,25 @@ CanOpenFile.Dcf.WriteFile(dcf, "sensor_node3.dcf");
 
 ## $NODEID Formula Evaluation
 
-CANopen devices use `$NODEID` formulas to compute node-relative addresses (e.g., COB-IDs). These are evaluated automatically during conversion:
+Pass the commissioning node ID to a typed Object Dictionary read to evaluate a formula. The read uses the configured value when available and falls back to the default. It leaves both fields unchanged.
 
-| EDS Value | Node ID | Result |
+Run this example from the repository root with the [digital I/O fixture](https://github.com/dborgards/eds-dcf-net/blob/main/tests/EdsDcfNet.Tests/Fixtures/Profiles/cia401-digital.eds). Its first TPDO has `DefaultValue=$NODEID+0x180` at index `0x1800`, sub-index `1`.
+
+```csharp
+using EdsDcfNet;
+using EdsDcfNet.Extensions;
+
+var eds = CanOpenFile.Eds.ReadFile("tests/EdsDcfNet.Tests/Fixtures/Profiles/cia401-digital.eds");
+var dcf = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 3);
+var od = dcf.ObjectDictionary;
+uint cobId = od.GetParameterValue<uint>(0x1800, 1, nodeId: dcf.DeviceCommissioning.NodeId);
+Console.WriteLine(cobId); // 387 (0x183)
+
+// Optional: store the evaluated number as ParameterValue in the DCF.
+od.SetParameterValue(0x1800, 1, cobId);
+```
+
+| Formula | Node ID | Typed read result |
 |-----------|---------|--------|
 | `$NODEID` | 3 | `3` |
 | `$NODEID+0x180` | 3 | `387` (= `0x183`) |
@@ -51,28 +67,17 @@ CANopen devices use `$NODEID` formulas to compute node-relative addresses (e.g.,
 | `$NODEID+0x600` | 3 | `1539` (= `0x603`) |
 | `$NODEID+0x200+1` | 3 | `516` (several `+` offsets are summed, v1.14.0) |
 
-```csharp
-// EDS has: DefaultValue = "$NODEID+0x180"
-// After ConvertToDcf with nodeId=3:
-// ParameterValue = "387"
-```
-
-CiA 306-1 §6.3 allows any number of `+` offsets. A single `-` offset (`$NODEID-2`) remains supported. Mixed `+` and `-`, and empty terms, are rejected. If a formula results in overflow or underflow, an `EdsParseException` is thrown. The same rules apply to typed Object Dictionary reads that pass `nodeId`. See [Object Dictionary](object-dictionary.md#nodeid-formulas).
+CiA 306-1 §6.3 allows any number of `+` offsets. EdsDcfNet also accepts a single `-` offset (`$NODEID-2`). Typed integer reads throw `FormatException` for mixed operators or empty terms and `OverflowException` for results outside the data type's range. See [Object Dictionary](object-dictionary.md#nodeid-formulas).
 
 ---
 
 ## Node ID Validation
 
-The node ID must be in the valid CANopen range of **1 to 127**:
+The node ID must be in the valid CANopen range of **1 to 127**. Values such as `0` and `128` cause `ConvertToDcf` to throw `ArgumentOutOfRangeException`.
 
 ```csharp
-// Valid
-var dcf = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 1, baudrate: 250);
-var dcf = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 127, baudrate: 250);
-
-// Invalid — throws ArgumentException
-var dcf = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 0, baudrate: 250);   // 0 is not valid
-var dcf = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 128, baudrate: 250); // 128 is out of range
+var firstNode = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 1);
+var lastNode = CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 127);
 ```
 
 ---
@@ -171,7 +176,7 @@ CanOpenFile.Cpj.WriteFile(project, "assembly.cpj");
 
 ## OCTET_STRING values (v1.15.0)
 
-`CanOpenValueConverter.Format` writes an `OCTET_STRING` `byte[]` as uppercase hex bytes with no `0x` prefix (CiA 306-1 §6.3), for example `0102FE`. `Parse` still accepts a `0x` prefix. An empty array is formatted as `"0x"`, which reads back as an empty array, so it stays distinct from an unset value. This applies to typed `SetParameterValue` as well as to values evaluated during conversion.
+`CanOpenValueConverter.Format` writes an `OCTET_STRING` `byte[]` as uppercase hex bytes with no `0x` prefix (CiA 306-1 §6.3), for example `0102FE`. `Parse` still accepts a `0x` prefix. An empty array is formatted as `"0x"`, which reads back as an empty array, so it stays distinct from an unset value. Typed `SetParameterValue` uses the same formatting.
 
 ---
 

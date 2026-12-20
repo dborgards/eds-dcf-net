@@ -78,6 +78,9 @@ jobs:
       - name: Install MkDocs
         run: pip install -r eng/docs-requirements.txt
 
+      - name: Test API documentation processing
+        run: python -m unittest discover -s eng
+
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:

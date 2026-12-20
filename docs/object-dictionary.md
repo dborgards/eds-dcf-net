@@ -240,7 +240,7 @@ CanOpenDataType.GetName(dataType);         // "UNSIGNED32", or null when unknown
 
 ### `$NODEID` Formulas
 
-Typed reads evaluate formulas such as `$NODEID`, `$NODEID+0x200`, `$NODEID+0x200+1` (several `+` offsets, summed, v1.14.0), or `$NODEID-2` (a single `-` offset) when you pass `nodeId`. Mixed operators and empty terms are rejected. The string overloads of `GetParameterValue` return the formula text unchanged. Omitting `nodeId` when a formula is present throws `InvalidOperationException`.
+Typed integer reads evaluate formulas such as `$NODEID`, `$NODEID+0x200`, `$NODEID+0x200+1` (several `+` offsets, summed, v1.14.0), or `$NODEID-2` (a single `-` offset) when you pass `nodeId`. Mixed operators and empty terms are rejected. The string overloads of `GetParameterValue` return the formula text unchanged. Omitting `nodeId` for a typed integer read of a formula throws `NotSupportedException`, even after [EDS to DCF conversion](eds-to-dcf-conversion.md#nodeid-formula-evaluation).
 
 ### Exceptions and Failure Modes
 

@@ -21,7 +21,7 @@ var xdd = CanOpenFile.Xdd.ReadFile("device.xdd");
 
 // Read from string
 string content = File.ReadAllText("device.xdd");
-var xdd = CanOpenFile.Xdd.ReadString(content);
+var xddFromString = CanOpenFile.Xdd.ReadString(content);
 ```
 
 `Xdd.ReadFile` returns an `ElectronicDataSheet` — the same model used for EDS files. It exposes the shared device info and object dictionary, plus XDD-specific application-process and profile content. INI and XML modular-device descriptions have different models; XML profile module management is described below.
@@ -37,8 +37,8 @@ using EdsDcfNet;
 var xdc = CanOpenFile.Xdc.ReadFile("configured_device.xdc");
 
 // Read from string
-string content = File.ReadAllText("device.xdc");
-var xdc = CanOpenFile.Xdc.ReadString(content);
+string content = File.ReadAllText("configured_device.xdc");
+var xdcFromString = CanOpenFile.Xdc.ReadString(content);
 ```
 
 `Xdc.ReadFile` returns a `DeviceConfigurationFile` — the same model used for DCF files. The `DeviceCommissioning` section (node ID, baud rate, node name) is populated from the XDC commissioning data.
@@ -154,6 +154,9 @@ if (xdd.ApplicationProcess?.DataTypeList is { } dtl)
 ### Inspecting Function Types
 
 ```csharp
+using EdsDcfNet;
+
+var xdd = CanOpenFile.Xdd.ReadFile("device.xdd");
 if (xdd.ApplicationProcess is { } ap)
 {
     foreach (var funcType in ap.FunctionTypeList)
@@ -163,7 +166,7 @@ if (xdd.ApplicationProcess is { } ap)
 
     if (ap.FunctionInstanceList is { } instances)
     {
-        Console.WriteLine($"Function instances: {instances.Instances.Count}");
+        Console.WriteLine($"Function instances: {instances.FunctionInstances.Count}");
     }
 }
 ```

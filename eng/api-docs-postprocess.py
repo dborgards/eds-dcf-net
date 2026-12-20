@@ -32,7 +32,7 @@ SAME_DIR_LINK = re.compile(r"\]\((?P<file>[^()\s/#]+\.md)(?=[#)\s])")
 # always present in the generator's output, which is what bounds the URL match.
 UPSTREAM_LINK = re.compile(
     r"\[(?P<text>(?:[^\[\]\\]|\\.)*)\]"
-    r"\((?P<url>https://learn\.microsoft\.com/en-us/dotnet/api/[^\s]*?) '(?P<title>[^']*)'\)"
+    r"\((?P<url>https://learn\.microsoft\.com/en-us/dotnet/api/(?P<target>\S+)) '(?P<title>[^']*)'\)"
 )
 
 # Fenced blocks and code spans, whose contents are copied verbatim and must not be rewritten. An
@@ -95,23 +95,26 @@ def fix_escaped_angles(text: str) -> str:
     return outside_code(text, lambda part: part.replace(r"\<", "&lt;").replace(r"\>", "&gt;"))
 
 
-def shorten_upstream_links(text: str, entities: set[str]) -> str:
-    """Display upstream references by their simple name, without touching the link itself.
+def format_upstream_links(text: str, entities: set[str], packages: list[str]) -> str:
+    """Shorten framework links and render unresolved project references as code.
 
-    The generator writes the full name of anything it cannot resolve into the link text, so a
-    sentence ends up carrying `CanKit.Abstractions.API.Can.ICanBus.ReceiveAsync(System.Int32,
-    System.Int32, System.Threading.CancellationToken)`. A member keeps its declaring type
-    (`ICanBus.ReceiveAsync(Int32, Int32, CancellationToken)`), a type keeps only its own name
-    (`ICanBus`). A name is a member when the corpus links its container as an entity of its own, or
-    when it carries a parameter list — namespaces are never linked, so this cannot mistake one for
-    a type. Anything that does not parse as a dotted name is left exactly as it was.
+    DefaultDocumentation points unresolved references at Microsoft Learn, including
+    internal symbols from the packages being documented. Only framework references
+    keep their original URL and title.
     """
+
+    local_prefixes = tuple(package.lower() + "." for package in packages)
 
     def replace(match: re.Match) -> str:
         short = simple_name(match["text"], entities)
+        if match["target"].lower().startswith(local_prefixes):
+            # Internal symbols have no page on Microsoft Learn. Drop the XML signature
+            # and Markdown escapes, which would otherwise be visible inside a code span.
+            name = short.partition(r"\(")[0].replace("\\", "")
+            return f"`{name}`"
         return f"[{short}]({match['url']} '{match['title']}')"
 
-    return UPSTREAM_LINK.sub(replace, text)
+    return outside_code(text, lambda part: UPSTREAM_LINK.sub(replace, part))
 
 
 def simple_name(text: str, entities: set[str]) -> str:
@@ -148,20 +151,25 @@ def promote_headings(text: str) -> str:
     headings at `###` — which, with the members inlined, nests the wrong way round and leaves the
     page without a level-one heading. Shifting the type title to `#`, the group headings to `##`
     and the member titles to `###` puts "Property Value"/"Parameters"/"Returns" (already `####`)
-    back underneath the member they belong to, and gives Material a table of contents that follows
-    the page.
+    back underneath the member they belong to. The generator uses `### Remarks` for both
+    type and member remarks. Keep member remarks alongside the other member subsections.
     """
     out = []
     first = True
+    in_member = False
     fenced = False
     for line in text.splitlines():
         if line.startswith("```"):
             fenced = not fenced
         elif not fenced:
             if line.startswith("## "):
+                in_member = not first
                 line = ("# " if first else "### ") + line[3:]
                 first = False
+            elif in_member and line.rstrip() == "### Remarks":
+                line = "#### Remarks"
             elif line.startswith("### "):
+                in_member = False
                 line = "## " + line[4:]
         out.append(line)
     return "\n".join(out) + "\n"
@@ -208,7 +216,7 @@ def do_pages(api_dir: Path, packages: list[str]) -> None:
 
         for page in sorted(package_dir.glob("*.md")):
             text = rewrite_links(page.read_text(encoding="utf-8"), package)
-            text = shorten_upstream_links(text, entities)
+            text = format_upstream_links(text, entities, packages)
             page.write_text(fix_escaped_angles(promote_headings(text)), encoding="utf-8")
 
         index = package_dir / "index.md"
