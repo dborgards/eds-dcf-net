@@ -115,9 +115,11 @@ internal sealed class ProfileChecker
 
         var checks = new ProfileObjectChecks(_context, "CiA 406-F");
         checks.Value(count, new(5, "ro|const", Srdo: false));
-        var devices = Number(_context.Value(count));
-        if (devices is null or < 1 or > 8)
-            _context.Add("PRF003", count, _context.ValueKey(count), "CiA 406-F requires 1 to 8 logical devices.");
+        var countKey = _context.ValueKey(count);
+        // A DCF override controls the device list, but the declared factory count must also be valid.
+        if (countKey == "ParameterValue" && count.Get("DefaultValue") is not null)
+            CheckFdDeviceCount(count, "DefaultValue");
+        var devices = CheckFdDeviceCount(count, countKey);
         var onlyEncoders = true;
         for (var sub = 1; sub <= 8; sub++)
         {
@@ -145,6 +147,14 @@ internal sealed class ProfileChecker
         }
         if (onlyEncoders) _cia406.CheckNode();
         return true;
+    }
+
+    private uint? CheckFdDeviceCount(RawSection count, string key)
+    {
+        var devices = Number(count.GetValue(key));
+        if (devices is null or < 1 or > 8)
+            _context.Add("PRF003", count, key, "CiA 406-F requires 1 to 8 logical devices.");
+        return devices;
     }
 
     // CiA 402-2 §7.1 also permits the legacy 0FFFh marker for drives.

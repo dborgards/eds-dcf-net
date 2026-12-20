@@ -87,6 +87,27 @@ public sealed class IniCia406CommunicationTests
         issues.Count(i => i.Code == "PRF001").Should().Be(count == "9" ? 6 : 0);
     }
 
+    [Theory]
+    [InlineData("0", "1", "DefaultValue")]
+    [InlineData("9", "1", "DefaultValue")]
+    [InlineData("invalid", "1", "DefaultValue")]
+    [InlineData("", "1", "DefaultValue")]
+    [InlineData("8", "1")]
+    [InlineData(null, "1")]
+    [InlineData("1", "invalid", "ParameterValue")]
+    [InlineData("9", "invalid", "DefaultValue", "ParameterValue")]
+    public void ValidateString_FdDeviceCount_ChecksFactoryAndConfiguredValuesIndependently(
+        string? factory, string configured, params string[] invalidKeys)
+    {
+        var entries = FdDevice(factory);
+        Set(entries, "1000sub0", "ParameterValue", configured);
+
+        var issues = Check(Text(entries), CanOpenIniFormat.Dcf);
+
+        issues.Select(i => (i.Code, i.Section, i.Key)).Should()
+            .BeEquivalentTo(invalidKeys.Select(key => ("PRF003", "1000sub0", key)));
+    }
+
     [Fact]
     public void ValidateString_FdDeviceWithoutFirstMember_RequiresExplicitSelection()
     {
@@ -121,7 +142,7 @@ public sealed class IniCia406CommunicationTests
         issues.Should().NotContain(i => i.Code == "PRF001" && i.Message.Contains("6121", StringComparison.Ordinal));
     }
 
-    private static Dictionary<string, string> FdDevice(string count)
+    private static Dictionary<string, string> FdDevice(string? count)
     {
         var entries = Rotary();
         entries["1000"] = "[1000]\nObjectType=8\nSubNumber=2\n";
