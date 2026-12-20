@@ -104,7 +104,7 @@ jobs:
           docs_only=true
           while IFS= read -r file; do
             case "$file" in
-              docs/*|LICENSE|LICENSE.*|.github/*.md) ;;
+              docs/*|LICENSE|LICENSE.*|.github/*.md|mkdocs.yml|CNAME|eng/*|.github/workflows/docs.yml) ;;
               */*) docs_only=false ;;
               *.md) ;;
               *) docs_only=false ;;

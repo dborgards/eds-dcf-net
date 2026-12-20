@@ -428,3 +428,16 @@ docs/manual/
 docs/cia/*.pdf
 .claude/settings.local.json
 .claude/worktrees/
+
+## Website (mkdocs build output and the privacy plugin's asset cache)
+site/
+.cache/
+
+## Website API reference — generated from the XML doc comments by eng/build-api-docs.sh on every
+## build, so a checked-in copy could only ever be stale.
+docs/api/
+
+## Local Python environment for the website build, and the bytecode cache MkDocs leaves next to
+## eng/mkdocs_hooks.py when it imports it
+.venv/
+__pycache__/

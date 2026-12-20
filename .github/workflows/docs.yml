@@ -1,0 +1,117 @@
+name: Docs
+
+# Builds the project website (mkdocs.yml) and publishes it to GitHub Pages at https://www.eds-dcf.net/.
+#
+# Deploys through the Pages artifact API rather than a gh-pages branch: no second writer on the
+# repository next to semantic-release, and nothing for branch protection to argue with. The
+# repository's Pages source must be set to "GitHub Actions" once (Settings → Pages).
+#
+# Pull requests only build (strict mode, so a broken link fails the check); pushes to main deploy.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mkdocs.yml"
+      - "docs/**"
+      # The API reference is generated from the XML doc comments, so the code is a docs source.
+      - "src/**"
+      - "EdsDcfNet.slnx"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "CNAME"
+      - "CHANGELOG.md"
+      - "CONTRIBUTING.md"
+      - "eng/**"
+      - ".config/dotnet-tools.json"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "mkdocs.yml"
+      - "docs/**"
+      # The API reference is generated from the XML doc comments, so the code is a docs source.
+      - "src/**"
+      - "EdsDcfNet.slnx"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "CNAME"
+      - "CHANGELOG.md"
+      - "CONTRIBUTING.md"
+      - "eng/**"
+      - ".config/dotnet-tools.json"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; queued runs are not cancelled so every push to main lands.
+#
+# Scoped per ref, not a bare "pages": GitHub keeps only one *pending* run per concurrency group
+# and cancels the previously pending one, so a constant group makes docs pull requests cancel
+# each other and queue behind main's deployments. On main `github.ref` is constant, so
+# deployments there stay serialised exactly as before.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # The check name must stay distinct from the required `build` job in build.yml.
+  # GitHub matches required checks by that name, so a second `build` check would
+  # collide with the test gate.
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: eng/docs-requirements.txt
+
+      - name: Install MkDocs
+        run: pip install -r eng/docs-requirements.txt
+
+      - name: Test API documentation processing
+        run: python -m unittest discover -s eng
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          # SDK 11 from global.json builds the library the API reference is generated from.
+          global-json-file: global.json
+
+      # Compiles the package and turns the XML documentation comments into docs/api/. Must run
+      # before mkdocs: the API tab's pages and its navigation file do not exist until it has.
+      - name: Generate the API reference
+        run: eng/build-api-docs.sh
+
+      - name: Build site
+        run: mkdocs build --strict
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    name: deploy
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: docs
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
