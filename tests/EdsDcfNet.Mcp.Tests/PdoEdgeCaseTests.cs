@@ -114,6 +114,18 @@ public sealed class PdoEdgeCaseTests : IDisposable
             "0x0005:01: a dummy entry must use sub-index 00.");
     }
 
+    [Fact]
+    public void DummyEntry_Real32_IsRecognised()
+    {
+        var pdo = Single(
+            Communication(0x1400, "0x201", "255") +
+            Mapping(0x1600, "1", "0x00080020") +
+            "\n[DummyUsage]\nDummy0008=1\n");
+
+        pdo.Entries.Single().Name.Should().Be("dummy entry (REAL32)");
+        pdo.Notes.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData(PdoMappingMode.Tpdo, false, "may only be mapped into a transmit PDO")]
     [InlineData(PdoMappingMode.Rpdo, true, "may only be mapped into a receive PDO")]

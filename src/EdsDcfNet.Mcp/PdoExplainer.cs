@@ -173,7 +173,8 @@ internal static class PdoExplainer
             string? targetName;
             string? dataType;
 
-            if (index is >= 0x0001 and <= 0x0007)
+            // Dummy entries name a standard data type (0x0001..0x001F), like PDO001 of the INI validator.
+            if (index is >= 0x0001 and < 0x0020 && CanOpenDataType.IsStandardType(index))
             {
                 targetName = "dummy entry (" + (CanOpenDataType.GetName(index) ?? Hex.Index(index)) + ")";
                 dataType = CanOpenDataType.GetName(index);
