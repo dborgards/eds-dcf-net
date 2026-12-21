@@ -180,7 +180,7 @@ public sealed class CanOpenValidationConfigurationTests : IDisposable
     [InlineData("a{1,2}.eds", "a{1,2}.eds", true)]
     [InlineData("a{1,2}.eds", "a1.eds", false)]
     [InlineData("a^b$.eds", "a^b$.eds", true)]
-    [InlineData("a|b.eds", "a|b.eds", true)]
+    // "|" is only tried as a pattern: it is not allowed in a Windows file name.
     [InlineData("a|b.eds", "a.eds", false)]
     [InlineData("A*.EDS", "abc.eds", true)]
     [InlineData("***.eds", "a.eds", true)]
