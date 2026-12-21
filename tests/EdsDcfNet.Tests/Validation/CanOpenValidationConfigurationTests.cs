@@ -67,6 +67,20 @@ public sealed class CanOpenValidationConfigurationTests : IDisposable
         act.Should().Throw<FormatException>().Which.Message.Should().StartWith("Invalid JSON: ").And.Contain("(line 1, column ");
     }
 
+    [Theory]
+    [InlineData("tru")]
+    [InlineData("fals")]
+    [InlineData("nul")]
+    [InlineData("{ \"severity\": tru }")]
+    [InlineData("{ \"exclude\": [ fals ] }")]
+    [InlineData("{ \"overrides\": nul }")]
+    public void Parse_TruncatedJsonLiteral_ThrowsFormatException(string json)
+    {
+        var act = () => Config(json);
+
+        act.Should().Throw<FormatException>().Which.Message.Should().StartWith("Invalid JSON: ");
+    }
+
     // ---- accepted syntax -----------------------------------------------------------------
 
     [Fact]
@@ -433,6 +447,17 @@ public sealed class CanOpenValidationConfigurationTests : IDisposable
         var act = () => CanOpenValidationConfiguration.LoadFile(path);
 
         act.Should().Throw<FormatException>().WithMessage("Unknown property 'nope'.");
+    }
+
+    [Fact]
+    public void LoadFile_TruncatedJsonLiteral_ThrowsFormatException()
+    {
+        var path = P("c.json");
+        File.WriteAllText(path, "{ \"severity\": tru }");
+
+        var act = () => CanOpenValidationConfiguration.LoadFile(path);
+
+        act.Should().Throw<FormatException>().Which.Message.Should().StartWith("Invalid JSON: ");
     }
 
     [Fact]
