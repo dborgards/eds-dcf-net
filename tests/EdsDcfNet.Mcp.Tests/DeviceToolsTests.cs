@@ -276,6 +276,7 @@ public sealed class DeviceToolsTests : IDisposable
         details.Address.Should().Be("0x1018");
         details.Name.Should().Be("Identity object");
         details.ObjectType.Should().Be("RECORD");
+        details.Access.Should().BeNull();
         details.SubIndexes.Select(s => s.Address).Should().Equal("0x1018:00", "0x1018:01");
         details.SubIndexes[1].DataType.Should().Be("UNSIGNED32");
         details.SubIndexes[1].DefaultValue.Should().Be("0x10");
@@ -314,6 +315,48 @@ public sealed class DeviceToolsTests : IDisposable
 
         details.Address.Should().Be("0x2000");
         details.Name.Should().Be("Speed setpoint");
+    }
+
+    [Theory]
+    [InlineData("ro", "ro")]
+    [InlineData("wo", "wo")]
+    [InlineData("rw", "rw")]
+    [InlineData(null, "rw")]
+    public void GetObject_Domain_ReturnsAccess(string? accessType, string expected)
+    {
+        var details = DeviceTools.GetObject(WriteDomainEds(accessType), "0x1F50");
+
+        details.ObjectType.Should().Be("DOMAIN");
+        details.Access.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("ro", "ro")]
+    [InlineData("wo", "wo")]
+    [InlineData("rw", "rw")]
+    [InlineData(null, "rw")]
+    public void ListObjects_Domain_ReturnsAccess(string? accessType, string expected)
+    {
+        var list = DeviceTools.ListObjects(WriteDomainEds(accessType), from: "0x1F50", to: "0x1F50");
+
+        var domain = list.Objects.Should().ContainSingle().Which;
+        domain.ObjectType.Should().Be("DOMAIN");
+        domain.Access.Should().Be(expected);
+    }
+
+    /// <summary>
+    /// A clean EDS plus one DOMAIN object. A missing <paramref name="accessType"/> omits
+    /// <c>AccessType</c>, so the reader supplies the CiA 306 default <c>rw</c>.
+    /// </summary>
+    private string WriteDomainEds(string? accessType)
+    {
+        var access = accessType is null ? string.Empty : "AccessType=" + accessType + "\n";
+        return _files.Write(
+            "domain.eds",
+            TestFiles.CleanEds +
+            "\n[OptionalObjects]\nSupportedObjects=1\n1=0x1F50\n\n" +
+            "[1F50]\nParameterName=Program data\nObjectType=0x2\nDataType=0x000F\n" +
+            access);
     }
 
     [Theory]
