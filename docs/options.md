@@ -250,3 +250,21 @@ await CanOpenFile.EnsureValidAsync(dcf, cancellationToken);
 
 Cancellation is observed at iteration boundaries, per object-dictionary entry or network
 node, so large validation runs can stop mid-run.
+
+## Severity configuration file
+
+`CanOpenValidationConfiguration` reads the same JSON file as `edsdcf-check --config` and merges it into `CanOpenIniValidationOptions` per file:
+
+```csharp
+var configFile = CanOpenValidationConfiguration.FindFile("devices/drive.eds"); // null when absent
+var configuration = configFile is null
+    ? CanOpenValidationConfiguration.Empty
+    : CanOpenValidationConfiguration.LoadFile(configFile);
+
+if (!configuration.IsExcluded("devices/drive.eds"))
+{
+    var options = configuration.Apply("devices/drive.eds", CanOpenIniValidationOptions.Default);
+}
+```
+
+`Apply` returns a copy; severity overrides that you set in the options you pass in win over the file. See the [API reference](api-reference.md#configuration-file-canopenvalidationconfiguration).

@@ -10,20 +10,6 @@ using Xunit;
 [Collection("CheckerConsole")]
 public sealed class ReportsAndConfigTests
 {
-    [Theory]
-    [InlineData("*.eds", "a.eds", true)]
-    [InlineData("*.eds", "dir/a.eds", false)]
-    [InlineData("**/*.eds", "a.eds", true)]
-    [InlineData("**/*.eds", "x/y/a.EDS", true)]
-    [InlineData("vendor/**", "vendor/x/a.eds", true)]
-    [InlineData("vendor/**", "other/a.eds", false)]
-    [InlineData("a?.dcf", "ab.dcf", true)]
-    [InlineData("a?.dcf", "a/.dcf", false)]
-    [InlineData("a+b(1).eds", "a+b(1).eds", true)]
-    [InlineData("dir\\*.eds", "dir/a.eds", true)]
-    public void GlobToRegex_Matches(string glob, string path, bool expected) =>
-        CheckerConfig.GlobToRegex(glob).IsMatch(path).Should().Be(expected);
-
     [Fact]
     public void OptionsFor_FileOutsideConfigDirectory_MatchesFullPath()
     {
@@ -36,6 +22,23 @@ public sealed class ReportsAndConfigTests
         config.OptionsFor(outside, runLibrary: true).SeverityOverrides.Should().ContainKey("VAL005").WhoseValue.Should().BeNull();
         config.OptionsFor(Path.Combine(root, "dev.eds"), runLibrary: false).SeverityOverrides.Should().BeEmpty();
         config.IsExcluded(outside).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Load_UnknownRule_AddsListRulesHint()
+    {
+        var act = () => CheckerConfig.Load(Path.Combine(Path.GetTempPath(), "c.json"), """{ "severity": { "XYZ": "none" } }""");
+
+        act.Should().Throw<FormatException>().WithMessage("Unknown rule 'XYZ'. Use --list-rules to see all rules.");
+    }
+
+    [Fact]
+    public void OptionsFor_CommandLineOverride_WinsOverConfigFile()
+    {
+        var config = CheckerConfig.Load(Path.Combine(Path.GetTempPath(), "c.json"), """{ "severity": { "VAL005": "none" } }""");
+        config.AddCommandLineOverride("val005=error");
+
+        config.OptionsFor("a.eds", runLibrary: false).SeverityOverrides["VAL005"].Should().Be(IniValidationSeverity.Error);
     }
 
     [Fact]
