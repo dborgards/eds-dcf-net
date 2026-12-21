@@ -280,6 +280,44 @@ Both passes are off by default. The library matches override IDs case-insensitiv
 
 If the reader aborts during either pass, the report includes `LIB002` alongside the raw findings. To run these checks from a shell, see [Command-line Checker](command-line-checker.md).
 
+### Configuration file (`CanOpenValidationConfiguration`)
+
+`CanOpenValidationConfiguration` reads the JSON file that `edsdcf-check --config` reads (severity map, `exclude` globs, `overrides` with `files` globs), so an application can judge a file exactly like the tool. The format is described in [Command-line Checker](command-line-checker.md#per-rule-and-per-file-settings). Instances are immutable.
+
+| Member | Purpose |
+|--------|---------|
+| `DefaultFileName` | `"edsdcf-check.json"`, the name `FindFile` looks for |
+| `Empty` | A configuration without rules |
+| `BaseDirectory` | Full path of the directory that globs are relative to |
+| `Parse(string json, string baseDirectory)` | Reads JSON text. Throws `FormatException` for invalid content |
+| `LoadFile(string path)` | Reads a UTF-8 file. Its directory becomes the base directory. I/O exceptions are not caught |
+| `FindFile(string deviceFilePath)` | Looks for `DefaultFileName` in the directory of the file (or in the directory itself), then in each parent. Returns the full path or `null` |
+| `IsExcluded(string file)` | Whether `file` matches an `exclude` glob |
+| `GetSeverityOverrides(string file)` | The top-level `severity`, then each matching override in order |
+| `Apply(string file, CanOpenIniValidationOptions options)` | A copy of `options` with the configuration's overrides for `file`. The overrides already in `options` are applied on top and win |
+
+```csharp
+using EdsDcfNet.Validation;
+
+var path = "devices/legacy/drive.eds";
+var configFile = CanOpenValidationConfiguration.FindFile(path);
+var configuration = configFile is null
+    ? CanOpenValidationConfiguration.Empty
+    : CanOpenValidationConfiguration.LoadFile(configFile);
+
+if (!configuration.IsExcluded(path))
+{
+    var options = configuration.Apply(path, new CanOpenIniValidationOptions
+    {
+        IncludeReaderDiagnostics = true,
+        IncludeModelValidation = true,
+    });
+    var findings = CanOpenIniValidator.ValidateFile(path, CanOpenIniFormat.Eds, options);
+}
+```
+
+Globs are case-insensitive. They match the path relative to `BaseDirectory` with `/` as separator, or the full path when the file is not below that directory. The tool does not search for the file on its own; it reads the file given with `--config`.
+
 ### Device profile options (v1.18.0)
 
 Pass these properties of `CanOpenIniValidationOptions` to `ValidateFile` or `ValidateString` to check profile declarations in EDS/DCF source.
