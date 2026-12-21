@@ -172,7 +172,7 @@ public static class DeviceTools
                 o.ParameterName,
                 Hex.ObjectType(o.ObjectType),
                 Hex.DataType(o.DataType),
-                o.ObjectType == 0x7 ? Hex.Access(o.AccessType) : null,
+                ObjectAccess(o),
                 o.SubObjects.Count))
             .ToList();
         return new ObjectList(matches.Count, lines);
@@ -209,7 +209,7 @@ public static class DeviceTools
             obj.ParameterName,
             Hex.ObjectType(obj.ObjectType),
             Hex.DataType(obj.DataType),
-            obj.ObjectType == 0x7 ? Hex.Access(obj.AccessType) : null,
+            ObjectAccess(obj),
             obj.DefaultValue,
             obj.ParameterValue,
             obj.LowLimit,
@@ -259,6 +259,10 @@ public static class DeviceTools
     }
 
     internal static string FormatName(DeviceFileFormat format) => format.ToString().ToLowerInvariant();
+
+    // VAR and DOMAIN carry access on the object itself; other types keep it on sub-indexes.
+    private static string? ObjectAccess(CanOpenObject obj) =>
+        obj.ObjectType is 0x7 or 0x2 ? Hex.Access(obj.AccessType) : null;
 
     private static ObjectDetails ToDetails(ushort index, CanOpenSubObject sub) => new(
         Hex.Address(index, sub.SubIndex),
