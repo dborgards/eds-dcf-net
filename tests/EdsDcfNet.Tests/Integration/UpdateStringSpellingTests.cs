@@ -338,4 +338,28 @@ public class UpdateStringSpellingTests
 
         write.Should().Throw<DcfWriteException>();
     }
+
+    // ---------------------------------------------------------------- commissioning read as omitted
+
+    [Theory]
+    [InlineData("DeviceCommissioning")]
+    [InlineData("DeviceComissioning")]
+    public void Dcf_CommissioningSectionReadAsOmitted_Edited_UpdatesTheExistingSection(string sectionName)
+    {
+        // NodeID 0 with nothing else is the omitted state: the writer leaves the section out of
+        // the canonical text of the model that was read.
+        var text = Head + "[" + sectionName + "]\nNodeID=0\n\n";
+        var dcf = CanOpenFile.Dcf.ReadString(text);
+        CanOpenFile.Dcf.UpdateString(text, dcf).Should().BeSameAs(text);
+        dcf.DeviceCommissioning.NodeId = 5;
+        dcf.DeviceCommissioning.NodeName = "Drive";
+
+        var result = CanOpenFile.Dcf.UpdateString(text, dcf);
+
+        Lines(result).Count(l => l.StartsWith("[DeviceCom", StringComparison.Ordinal)).Should().Be(1);
+        result.Should().Contain("[" + sectionName + "]\nNodeID=5\n");
+        var read = CanOpenFile.Dcf.ReadString(result).DeviceCommissioning;
+        read.NodeId.Should().Be(5);
+        read.NodeName.Should().Be("Drive");
+    }
 }

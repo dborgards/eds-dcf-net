@@ -80,7 +80,7 @@ internal static class IniTextUpdater
     {
         var a = Parse(canonicalOriginal);
         var b = Parse(canonicalUpdated);
-        var lines = Scan(originalText, a, aliases ?? IniNameAliases.None);
+        var lines = Scan(originalText, a, b, aliases ?? IniNameAliases.None);
         var edits = new Edits();
 
         // Sections of the original (A) that the update (B) no longer has.
@@ -390,7 +390,7 @@ internal static class IniTextUpdater
         }
     }
 
-    private static ScannedText Scan(string text, IniSectionsDictionary a, IniNameAliases aliases)
+    private static ScannedText Scan(string text, IniSectionsDictionary a, IniSectionsDictionary b, IniNameAliases aliases)
     {
         var result = new ScannedText();
 
@@ -433,7 +433,7 @@ internal static class IniTextUpdater
             {
                 var name = HeaderName(line);
                 if (name != null)
-                    name = CanonicalSectionName(name, a, aliases);
+                    name = CanonicalSectionName(name, a, b, aliases);
 
                 headers.Add((i, name));
                 current = name;
@@ -497,14 +497,26 @@ internal static class IniTextUpdater
     }
 
     // A name that the canonical original has is that name. Otherwise the canonical spelling the reader
-    // maps it to, if the canonical original has that; else the name as written.
-    private static string CanonicalSectionName(string name, IniSectionsDictionary a, IniNameAliases aliases)
+    // maps it to, if the canonical original has that; else the name as written. A section the
+    // writer leaves out of the canonical original (the reader took it for the omitted state) is
+    // found through the canonical update instead, unless that has the written name itself.
+    private static string CanonicalSectionName(
+        string name,
+        IniSectionsDictionary a,
+        IniSectionsDictionary b,
+        IniNameAliases aliases)
     {
         if (a.ContainsKey(name))
             return name;
 
         var alias = aliases.Section(name);
-        return alias != null && a.ContainsKey(alias) ? alias : name;
+        if (alias == null)
+            return name;
+
+        if (a.ContainsKey(alias))
+            return alias;
+
+        return b.ContainsKey(alias) && !b.ContainsKey(name) ? alias : name;
     }
 
     private static string CanonicalKeyName(
