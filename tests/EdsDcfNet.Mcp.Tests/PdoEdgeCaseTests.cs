@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
+using EdsDcfNet.Models;
 using Xunit;
 
 /// <summary>Edge cases of <c>explain_pdo_mapping</c> on generated files.</summary>
@@ -88,6 +89,57 @@ public sealed class PdoEdgeCaseTests : IDisposable
 
         pdo.Entries.Should().HaveCount(2);
         pdo.TotalBits.Should().Be(16);
+        pdo.Notes.Should().Contain("0x1A00:00 has no value; the 2 defined mapping entries are listed instead.");
+    }
+
+    [Fact]
+    public void MappingWithInvalidCount_IsReported()
+    {
+        var pdo = Single(Communication(0x1800, "0x181", "255") + Mapping(0x1A00, "65", "0x10010008"));
+
+        pdo.Entries.Should().ContainSingle();
+        pdo.Notes.Should().Contain("0x1A00:00 ('65') is not a valid count 0..64; the 1 defined mapping entries are listed instead.");
+    }
+
+    [Fact]
+    public void DummyEntry_WrongLengthOrSubIndex_IsReported()
+    {
+        var pdo = Single(
+            Communication(0x1400, "0x201", "255") +
+            Mapping(0x1600, "2", "0x00050010", "0x00050108") +
+            "\n[DummyUsage]\nDummy0005=1\n");
+
+        pdo.Notes.Should().Equal(
+            "0x0005:00: dummy entry of UNSIGNED8 is 8 bits, but the mapping says 16 bits.",
+            "0x0005:01: a dummy entry must use sub-index 00.");
+    }
+
+    [Theory]
+    [InlineData(PdoMappingMode.Tpdo, false, "may only be mapped into a transmit PDO")]
+    [InlineData(PdoMappingMode.Rpdo, true, "may only be mapped into a receive PDO")]
+    public void DirectionalMappingMode_WrongDirection_IsReported(PdoMappingMode mode, bool transmit, string note)
+    {
+        var od = new ObjectDictionary();
+        od.Objects[0x6000] = new CanOpenObject { Index = 0x6000, ParameterName = "Value", DataType = 0x0005, AccessType = AccessType.ReadWrite, PdoMappingMode = mode };
+        var communication = (ushort)(transmit ? 0x1800 : 0x1400);
+        var mapping = (ushort)(transmit ? 0x1A00 : 0x1600);
+        od.Objects[communication] = Record(communication, ("0x181", 1));
+        od.Objects[mapping] = Record(mapping, ("1", 0), ("0x60000008", 1));
+
+        var pdo = PdoExplainer.Explain(od, transmit, nodeId: null).Single();
+
+        pdo.Notes.Should().ContainSingle().Which.Should().Contain(note);
+    }
+
+    private static CanOpenObject Record(ushort index, params (string Value, byte Sub)[] subs)
+    {
+        var obj = new CanOpenObject { Index = index, ParameterName = "PDO", ObjectType = 0x9 };
+        foreach (var (value, sub) in subs)
+        {
+            obj.SubObjects[sub] = new CanOpenSubObject { SubIndex = sub, ParameterName = "Entry", DataType = 0x0007, DefaultValue = value };
+        }
+
+        return obj;
     }
 
     [Fact]

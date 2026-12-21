@@ -134,6 +134,11 @@ internal static class PdoExplainer
         else
         {
             count = mapping.SubObjects.Keys.Where(k => k is > 0 and <= 0x40).DefaultIfEmpty((byte)0).Max();
+            notes.Add(string.Format(CultureInfo.InvariantCulture,
+                "{0} {1}; the {2} defined mapping entries are listed instead.",
+                Hex.Address(mapping.Index, 0),
+                countText is null ? "has no value" : "('" + countText + "') is not a valid count 0..64",
+                count));
         }
 
         if (count == 0)
@@ -172,6 +177,17 @@ internal static class PdoExplainer
             {
                 targetName = "dummy entry (" + (CanOpenDataType.GetName(index) ?? Hex.Index(index)) + ")";
                 dataType = CanOpenDataType.GetName(index);
+                if (sub != 0)
+                {
+                    notes.Add(target + ": a dummy entry must use sub-index 00.");
+                }
+
+                if (CanOpenDataType.TryGetBitLength(index) is { } dummyBits && dummyBits != length)
+                {
+                    notes.Add(string.Format(CultureInfo.InvariantCulture,
+                        "{0}: dummy entry of {1} is {2} bits, but the mapping says {3} bits.",
+                        target, dataType, dummyBits, length));
+                }
                 if (transmit)
                 {
                     notes.Add(target + ": dummy entry in a transmit PDO.");
@@ -212,15 +228,15 @@ internal static class PdoExplainer
 
         string name;
         ushort? type;
-        bool mappable;
+        PdoMappingMode mode;
         AccessType access;
         if (obj.SubObjects.Count == 0 && sub == 0)
         {
-            (name, type, mappable, access) = (obj.ParameterName, obj.DataType, obj.PdoMapping, obj.AccessType);
+            (name, type, mode, access) = (obj.ParameterName, obj.DataType, obj.PdoMappingMode, obj.AccessType);
         }
         else if (obj.SubObjects.TryGetValue(sub, out var subObject))
         {
-            (name, type, mappable, access) = (obj.ParameterName + " / " + subObject.ParameterName, subObject.DataType, subObject.PdoMapping, subObject.AccessType);
+            (name, type, mode, access) = (obj.ParameterName + " / " + subObject.ParameterName, subObject.DataType, subObject.PdoMappingMode, subObject.AccessType);
         }
         else
         {
@@ -228,9 +244,17 @@ internal static class PdoExplainer
             return (obj.ParameterName, null);
         }
 
-        if (!mappable)
+        if (mode == PdoMappingMode.No)
         {
             notes.Add(target + " (" + name + ") is not PDO-mappable (PDOMapping=0).");
+        }
+        else if (mode == PdoMappingMode.Tpdo && !transmit)
+        {
+            notes.Add(target + " (" + name + ") may only be mapped into a transmit PDO (PDOmapping=TPDO).");
+        }
+        else if (mode == PdoMappingMode.Rpdo && transmit)
+        {
+            notes.Add(target + " (" + name + ") may only be mapped into a receive PDO (PDOmapping=RPDO).");
         }
 
         // Same direction rules as PDO002 of the INI validator: rww is process output (RPDO only),
