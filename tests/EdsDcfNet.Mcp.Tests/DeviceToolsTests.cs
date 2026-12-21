@@ -99,10 +99,12 @@ public sealed class DeviceToolsTests : IDisposable
         finding.Line.Should().BeNull();
     }
 
-    [Fact]
-    public void ValidateFile_UnreadableFile_ThrowsReadError()
+    [Theory]
+    [InlineData("locked.eds")]
+    [InlineData("locked.xdd")]
+    public void ValidateFile_UnreadableFile_ThrowsReadError(string name)
     {
-        var path = _files.Write("locked.eds", TestFiles.CleanEds);
+        var path = _files.Write(name, File.ReadAllText(TestFiles.Fixture(Path.GetExtension(name) == ".eds" ? "sample_device.eds" : "sample_device.xdd")));
         using var lockHandle = OperatingSystem.IsWindows()
             ? new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
             : null;

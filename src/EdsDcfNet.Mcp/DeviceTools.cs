@@ -64,10 +64,10 @@ public static class DeviceTools
             {
                 findings = DeviceFile.Load(full).ValidateModel().Select(ToFinding).ToList();
             }
-            catch (McpException ex) when (ex.InnerException is not null)
+            catch (McpException ex) when (ex.InnerException is { } inner and not (IOException or UnauthorizedAccessException))
             {
                 // The reader aborted: report it as a finding (LIB002, as in edsdcf-check), not as a tool error.
-                findings = [ToFinding(new ValidationIssue("File", ex.InnerException.Message, "LIB002"))];
+                findings = [ToFinding(new ValidationIssue("File", inner.Message, "LIB002"))];
             }
 
             note = "XDD/XDC files are checked with the EdsDcfNet model validator; findings carry no line numbers.";
