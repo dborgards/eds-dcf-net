@@ -1,10 +1,17 @@
 # Changelog
 
-## [1.20.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.19.0...v1.20.0-beta.1) (2026-12-21)
+## [1.20.0](https://github.com/dborgards/eds-dcf-net/compare/v1.19.0...v1.20.0) (2026-12-21)
 
 ### ✨ Features
 
+* **mcp:** add edsdcf-mcp, a Model Context Protocol server prototype ([#757](https://github.com/dborgards/eds-dcf-net/issues/757)) ([a14e108](https://github.com/dborgards/eds-dcf-net/commit/a14e108bb6c6d5acd148cc5d224f8e727f81f207))
 * **validation:** read the edsdcf-check configuration file in the library ([#756](https://github.com/dborgards/eds-dcf-net/issues/756)) ([78fea35](https://github.com/dborgards/eds-dcf-net/commit/78fea35045614e2d490537d1897da47ec4ac7df0))
+* **writers:** update an existing EDS, DCF or CPJ text in place ([#761](https://github.com/dborgards/eds-dcf-net/issues/761)) ([561ceb1](https://github.com/dborgards/eds-dcf-net/commit/561ceb1ecdf11473639745abc865ad278b6f2e3d))
+
+### 🐛 Bug Fixes
+
+* **mcp:** report access for DOMAIN objects ([#760](https://github.com/dborgards/eds-dcf-net/issues/760)) ([65f9176](https://github.com/dborgards/eds-dcf-net/commit/65f917632187ea1a26620a8d4d4f3fe1d646d4e1))
+* **validation:** throw FormatException for truncated JSON literals ([#759](https://github.com/dborgards/eds-dcf-net/issues/759)) ([5c55aa9](https://github.com/dborgards/eds-dcf-net/commit/5c55aa9e1cce71e51b3b9d6afd1ddce65afefb8e))
 
 ## [1.19.0](https://github.com/dborgards/eds-dcf-net/compare/v1.18.0...v1.19.0) (2026-12-20)
 
