@@ -416,6 +416,13 @@ released with the same version as the library. See the
 [tool README](src/EdsDcfNet.Checker/README.md) for all options, the config format, the rule table
 and a GitHub code scanning example.
 
+### MCP server for AI assistants (`edsdcf-mcp`, prototype)
+
+`edsdcf-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. It
+lets AI assistants describe, validate and explain EDS, DCF, XDD and XDC files: device summary,
+findings with rule explanations, object lookup and a decoded PDO mapping. See the
+[server README](src/EdsDcfNet.Mcp/README.md) for the tools and client configuration.
+
 ### Working with Nodelist Projects (CPJ)
 
 ```csharp
@@ -760,10 +767,12 @@ eds-dcf-net/
 │   │   ├── Exceptions/         # Custom exceptions
 │   │   ├── Validation/         # Model and EDS/DCF source validation, rule catalog
 │   │   └── Extensions/         # Extension methods
-│   └── EdsDcfNet.Checker/      # edsdcf-check .NET tool
+│   ├── EdsDcfNet.Checker/      # edsdcf-check .NET tool
+│   └── EdsDcfNet.Mcp/          # edsdcf-mcp MCP server (.NET tool)
 ├── tests/
 │   ├── EdsDcfNet.Tests/        # Library tests (net10.0 + net48)
-│   └── EdsDcfNet.Checker.Tests/ # edsdcf-check tests
+│   ├── EdsDcfNet.Checker.Tests/ # edsdcf-check tests
+│   └── EdsDcfNet.Mcp.Tests/    # edsdcf-mcp tests
 ├── benchmarks/
 │   └── EdsDcfNet.Benchmarks/   # BenchmarkDotNet throughput/memory benchmarks
 ├── examples/

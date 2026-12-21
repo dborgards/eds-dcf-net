@@ -9,8 +9,10 @@
   </Folder>
   <Project Path="examples/EdsDcfNet.Examples/EdsDcfNet.Examples.csproj" />
   <Project Path="src/EdsDcfNet.Checker/EdsDcfNet.Checker.csproj" />
+  <Project Path="src/EdsDcfNet.Mcp/EdsDcfNet.Mcp.csproj" />
   <Project Path="src/EdsDcfNet/EdsDcfNet.csproj" />
   <Project Path="tests/EdsDcfNet.Checker.Tests/EdsDcfNet.Checker.Tests.csproj" />
+  <Project Path="tests/EdsDcfNet.Mcp.Tests/EdsDcfNet.Mcp.Tests.csproj" />
   <Project Path="tests/EdsDcfNet.TestHost/EdsDcfNet.TestHost.csproj" />
   <Project Path="tests/EdsDcfNet.Tests/EdsDcfNet.Tests.csproj" />
 </Solution>

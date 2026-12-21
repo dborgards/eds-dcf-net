@@ -1,0 +1,222 @@
+namespace EdsDcfNet.Mcp.Tests;
+
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using AwesomeAssertions;
+using Xunit;
+
+/// <summary>Edge cases of <c>explain_pdo_mapping</c> on generated files.</summary>
+public sealed class PdoEdgeCaseTests : IDisposable
+{
+    private readonly TestFiles _files = new();
+
+    public void Dispose() => _files.Dispose();
+
+    [Theory]
+    [InlineData("0", "0 = synchronous, acyclic (sent on SYNC after an event)")]
+    [InlineData("240", "240 = synchronous, cyclic every 240 SYNC")]
+    [InlineData("241", "241 = reserved")]
+    [InlineData("252", "252 = RTR-only, synchronous")]
+    [InlineData("253", "253 = RTR-only, event-driven")]
+    [InlineData("255", "255 = event-driven (device profile / application profile specific)")]
+    [InlineData("256", "256 = out of range (UNSIGNED8)")]
+    [InlineData("abc", "abc")]
+    public void TransmissionType_IsExplained(string value, string expected)
+    {
+        var pdo = Single(Communication(0x1800, "0x181", value, inhibit: "0", timer: "0") + Mapping(0x1A00, "1", "0x10010008"));
+
+        pdo.TransmissionType.Should().Be(expected);
+        pdo.InhibitTime.Should().Be("0 = no inhibit time");
+        pdo.EventTimer.Should().Be("0 = no event timer");
+    }
+
+    [Fact]
+    public void CobId_ExtendedFrame_IsDecoded()
+    {
+        var pdo = Single(Communication(0x1800, "0x20000181", "255") + Mapping(0x1A00, "1", "0x10010008"));
+
+        pdo.CanId.Should().Be("0x00000181 (29-bit)");
+        pdo.Enabled.Should().BeTrue();
+        pdo.Notes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void CobId_HighBitsWithoutExtendedFlag_IsReported()
+    {
+        var pdo = Single(Communication(0x1800, "0x00012181", "255") + Mapping(0x1A00, "1", "0x10010008"));
+
+        pdo.Notes.Should().Contain(n => n.Contains("bits 11..28", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(null, "COB-ID (sub-index 01) has no value.")]
+    [InlineData("0xZZ", "'0xZZ' is not a valid integer*")]
+    public void CobId_MissingOrInvalid_IsReported(string? cobId, string note)
+    {
+        var pdo = Single(Communication(0x1800, cobId, "255") + Mapping(0x1A00, "1", "0x10010008"));
+
+        pdo.CanId.Should().BeNull();
+        pdo.Notes.Should().Contain(n => Matches(n, note));
+    }
+
+    [Fact]
+    public void MissingObjects_AreReported()
+    {
+        var report = Report(Communication(0x1801, "0x281", "255") + Mapping(0x1A02, "1", "0x10010008"), "transmit");
+
+        report.Pdos.Select(p => p.Name).Should().Equal("TPDO2", "TPDO3");
+        report.Pdos[0].MappingIndex.Should().BeNull();
+        report.Pdos[0].Notes.Should().Contain("No mapping parameter object.");
+        report.Pdos[1].CommunicationIndex.Should().BeNull();
+        report.Pdos[1].Notes.Should().Contain(n => n.StartsWith("No communication parameter object", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EmptyMapping_IsReported()
+    {
+        var pdo = Single(Communication(0x1800, "0x181", "255") + Mapping(0x1A00, "0"));
+
+        pdo.Entries.Should().BeEmpty();
+        pdo.Notes.Should().Contain(n => n.StartsWith("Mapping is empty", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MappingWithoutCount_UsesHighestSubIndex()
+    {
+        var pdo = Single(Communication(0x1800, "0x181", "255") + Mapping(0x1A00, null, "0x10010008", "0x10010008"));
+
+        pdo.Entries.Should().HaveCount(2);
+        pdo.TotalBits.Should().Be(16);
+    }
+
+    [Fact]
+    public void MappingEntries_MissingOrInvalid_AreReported()
+    {
+        var pdo = Single(Communication(0x1800, "0x181", "255") + Mapping(0x1A00, "3", "nonsense", null, "0x10010008"));
+
+        pdo.Entries.Select(e => e.Target).Should().Equal("0x1001:00");
+        pdo.Notes.Should().Contain(n => n.StartsWith("0x1A00:01: 'nonsense' is not a valid integer", StringComparison.Ordinal));
+        pdo.Notes.Should().Contain("Mapping entry 0x1A00:02 has no value in the file.");
+    }
+
+    [Fact]
+    public void Targets_SubIndexWriteOnlyAndDummy_AreChecked()
+    {
+        var pdo = Single(
+            Communication(0x1800, "0x181", "255") +
+            Mapping(0x1A00, "4", "0x10180120", "0x10180520", "0x30000008", "0x00060010") +
+            Var(0x3000, null, "Command", "0x0005", "wo", "0", pdo: true));
+
+        pdo.Entries[0].Name.Should().Be("Identity object / Vendor-ID");
+        pdo.Entries[0].DataType.Should().Be("UNSIGNED32");
+        pdo.Entries[1].Name.Should().Be("Identity object");
+        pdo.Entries[1].DataType.Should().BeNull();
+        pdo.Entries[3].Name.Should().Be("dummy entry (UNSIGNED16)");
+        pdo.Notes.Should().Contain("0x1018:05: the mapped sub-index is not defined in this file.");
+        pdo.Notes.Should().Contain(n => n.Contains("write-only but mapped into a transmit PDO", StringComparison.Ordinal));
+        pdo.Notes.Should().Contain(n => n.Contains("dummy mapping of 0x0006 is not declared", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ListObjects_NamesEveryObjectType()
+    {
+        var path = _files.Write("types.eds", TestFiles.CleanEds + WithObjectList(
+            Object(0x3000, "Domain", "0x2", "0x000F") +
+            Object(0x3001, "Array", "0x8", "0x0005") +
+            Object(0x3002, "Odd", "0x3", "0x0005")));
+
+        var types = DeviceTools.ListObjects(path, from: "0x3000").Objects.Select(o => o.ObjectType);
+
+        types.Should().Equal("DOMAIN", "ARRAY", "0x03");
+    }
+
+    private PdoInfo Single(string sections) => Report(sections, "both").Pdos.Should().ContainSingle().Which;
+
+    private PdoReport Report(string sections, string direction) =>
+        DeviceTools.ExplainPdoMapping(_files.Write("pdo.eds", TestFiles.CleanEds + WithObjectList(sections)), direction);
+
+    /// <summary>Appends an [OptionalObjects] list naming every object section, so the reader loads them.</summary>
+    private static string WithObjectList(string sections)
+    {
+        var indexes = Regex.Matches(sections, @"^\[([0-9A-F]{4})\]", RegexOptions.Multiline)
+            .Select(m => m.Groups[1].Value)
+            .ToList();
+        var sb = new StringBuilder(sections);
+        sb.Append(CultureInfo.InvariantCulture, $"\n[OptionalObjects]\nSupportedObjects={indexes.Count}\n");
+        for (var i = 0; i < indexes.Count; i++)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"{i + 1}=0x{indexes[i]}\n");
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool Matches(string text, string pattern) =>
+        pattern.EndsWith('*') ? text.StartsWith(pattern[..^1], StringComparison.Ordinal) : text == pattern;
+
+    private static string Communication(int index, string? cobId, string type, string? inhibit = null, string? timer = null)
+    {
+        var sb = new StringBuilder();
+        sb.Append(Header(index, "PDO communication parameter", "0x9", 6));
+        sb.Append(Var(index, 0, "Highest sub-index supported", "0x0005", "const", "5"));
+        if (cobId is not null)
+        {
+            sb.Append(Var(index, 1, "COB-ID", "0x0007", "rw", cobId));
+        }
+
+        sb.Append(Var(index, 2, "Transmission type", "0x0005", "rw", type));
+        if (inhibit is not null)
+        {
+            sb.Append(Var(index, 3, "Inhibit time", "0x0006", "rw", inhibit));
+        }
+
+        if (timer is not null)
+        {
+            sb.Append(Var(index, 5, "Event timer", "0x0006", "rw", timer));
+        }
+
+        return sb.ToString();
+    }
+
+    private static string Mapping(int index, string? count, params string?[] entries)
+    {
+        var sb = new StringBuilder(Header(index, "PDO mapping parameter", "0x9", entries.Length + 1));
+        if (count is not null)
+        {
+            sb.Append(Var(index, 0, "Number of mapped objects", "0x0005", "rw", count));
+        }
+
+        for (var i = 0; i < entries.Length; i++)
+        {
+            if (entries[i] is { } entry)
+            {
+                sb.Append(Var(index, i + 1, "Mapping entry", "0x0007", "rw", entry));
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string Header(int index, string name, string objectType, int subNumber) => string.Format(
+        CultureInfo.InvariantCulture,
+        "\n[{0:X4}]\nParameterName={1}\nObjectType={2}\nSubNumber={3}\n",
+        index, name, objectType, subNumber);
+
+    private static string Object(int index, string name, string objectType, string dataType) => string.Format(
+        CultureInfo.InvariantCulture,
+        "\n[{0:X4}]\nParameterName={1}\nObjectType={2}\nDataType={3}\nAccessType=rw\n",
+        index, name, objectType, dataType);
+
+    private static string Var(int index, int? sub, string name, string dataType, string access, string value, bool pdo = false) =>
+        string.Format(
+            CultureInfo.InvariantCulture,
+            "\n[{0:X4}{1}]\nParameterName={2}\nObjectType=0x7\nDataType={3}\nAccessType={4}\nDefaultValue={5}\nPDOMapping={6}\n",
+            index,
+            sub is { } s ? "sub" + s.ToString("X", CultureInfo.InvariantCulture) : string.Empty,
+            name,
+            dataType,
+            access,
+            value,
+            pdo ? 1 : 0);
+}
