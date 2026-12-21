@@ -42,8 +42,16 @@ public static class DeviceTools
                 ProfileNumberOverride = (ushort?)profile,
             };
 
-            var issues = CanOpenIniValidator.ValidateFile(
-                full, format == DeviceFileFormat.Dcf ? CanOpenIniFormat.Dcf : CanOpenIniFormat.Eds, options);
+            IReadOnlyList<IniValidationIssue> issues;
+            try
+            {
+                issues = CanOpenIniValidator.ValidateFile(
+                    full, format == DeviceFileFormat.Dcf ? CanOpenIniFormat.Dcf : CanOpenIniFormat.Eds, options);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new McpException("Cannot read '" + full + "': " + ex.Message, ex);
+            }
 
             findings = issues.Select(ToFinding).ToList();
             note = options.IncludeProfileValidation

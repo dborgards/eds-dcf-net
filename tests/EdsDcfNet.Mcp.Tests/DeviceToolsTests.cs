@@ -99,6 +99,52 @@ public sealed class DeviceToolsTests : IDisposable
         finding.Line.Should().BeNull();
     }
 
+    [Fact]
+    public void ValidateFile_UnreadableFile_ThrowsReadError()
+    {
+        var path = _files.Write("locked.eds", TestFiles.CleanEds);
+        using var lockHandle = OperatingSystem.IsWindows()
+            ? new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+            : null;
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.None);
+        }
+
+        try
+        {
+            if (CanStillRead(path))
+            {
+                return; // Running as root: permissions do not stop the read, so there is nothing to observe.
+            }
+
+            var act = () => DeviceTools.ValidateFile(path);
+
+            act.Should().Throw<McpException>().WithMessage("Cannot read*");
+        }
+        finally
+        {
+            lockHandle?.Dispose();
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+        }
+    }
+
+    private static bool CanStillRead(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
