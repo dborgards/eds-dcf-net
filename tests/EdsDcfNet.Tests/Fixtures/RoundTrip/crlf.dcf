@@ -1,0 +1,150 @@
+[FileInfo]
+FileName=sample-node.dcf
+FileVersion=1
+FileRevision=0
+EDSVersion=4.0
+Description=Sample device for the EdsDcf Studio tests
+CreationTime=10:00AM
+CreationDate=12-20-2026
+CreatedBy=EdsDcf Studio
+ModificationTime=10:00AM
+ModificationDate=12-20-2026
+ModifiedBy=EdsDcf Studio
+LastEDS=sample-device.eds
+
+[DeviceInfo]
+VendorName=Example Vendor
+VendorNumber=0x00000001
+ProductName=Sample Valve Controller
+ProductNumber=0x00000002
+RevisionNumber=0x00010002
+OrderCode=SVC-100
+BaudRate_10=0
+BaudRate_20=0
+BaudRate_50=0
+BaudRate_125=1
+BaudRate_250=1
+BaudRate_500=1
+BaudRate_800=0
+BaudRate_1000=1
+SimpleBootUpMaster=0
+SimpleBootUpSlave=1
+Granularity=8
+DynamicChannelsSupported=0
+GroupMessaging=0
+NrOfRXPDO=0
+NrOfTXPDO=0
+LSS_Supported=0
+
+[DeviceComissioning]
+NodeID=5
+NodeName=Valve 5
+Baudrate=250
+NetNumber=1
+NetworkName=Test Network
+CANopenManager=0
+
+[DummyUsage]
+Dummy0001=0
+Dummy0002=0
+Dummy0003=0
+Dummy0004=0
+Dummy0005=0
+Dummy0006=0
+Dummy0007=0
+
+[Comments]
+Lines=0
+
+[MandatoryObjects]
+SupportedObjects=3
+1=0x1000
+2=0x1001
+3=0x1018
+
+[1000]
+ParameterName=Device Type
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x00000000
+PDOMapping=0
+
+[1001]
+ParameterName=Error Register
+ObjectType=0x7
+DataType=0x0005
+AccessType=ro
+PDOMapping=1
+
+[1018]
+ParameterName=Identity Object
+ObjectType=0x9
+SubNumber=3
+
+[1018sub0]
+ParameterName=Number of Entries
+ObjectType=0x7
+DataType=0x0005
+AccessType=ro
+DefaultValue=2
+PDOMapping=0
+
+[1018sub1]
+ParameterName=Vendor ID
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x00000001
+PDOMapping=0
+
+[1018sub2]
+ParameterName=Product Code
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x00000002
+PDOMapping=0
+
+[OptionalObjects]
+SupportedObjects=3
+1=0x1017
+2=0x6000
+3=0x6040
+
+[1017]
+ParameterName=Producer Heartbeat Time
+ObjectType=0x7
+DataType=0x0006
+AccessType=rw
+DefaultValue=0
+PDOMapping=0
+ParameterValue=500
+
+[6000]
+ParameterName=Status Word
+ObjectType=0x7
+DataType=0x0006
+AccessType=ro
+PDOMapping=1
+
+[6040]
+ParameterName=Control Word
+ObjectType=0x7
+DataType=0x0006
+AccessType=rww
+PDOMapping=1
+
+[ManufacturerObjects]
+SupportedObjects=1
+1=0x2000
+
+[2000]
+ParameterName=Valve Setpoint
+ObjectType=0x7
+DataType=0x0003
+AccessType=rww
+DefaultValue=0
+LowLimit=-1000
+HighLimit=1000
+PDOMapping=1

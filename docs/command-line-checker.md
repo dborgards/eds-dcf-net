@@ -64,7 +64,7 @@ With this config at the repository root, octal literals are errors except in the
 
 An invalid `--severity` argument is reported as an `Invalid --severity` usage error even when a configuration file is loaded.
 
-For the C# equivalents, see [Rule catalog and severity overrides](api-reference.md#rule-catalog-and-severity-overrides-v1170). The release includes a [rule list and GitHub code scanning example](https://github.com/dborgards/eds-dcf-net/blob/main/src/EdsDcfNet.Checker/README.md).
+To judge files the same way from code, read the same file with [`CanOpenValidationConfiguration`](api-reference.md#configuration-file-canopenvalidationconfiguration). For the C# equivalents, see [Rule catalog and severity overrides](api-reference.md#rule-catalog-and-severity-overrides-v1170). The release includes a [rule list and GitHub code scanning example](https://github.com/dborgards/eds-dcf-net/blob/main/src/EdsDcfNet.Checker/README.md).
 
 ## Usage
 

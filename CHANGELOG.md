@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.20.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.19.0...v1.20.0-beta.1) (2026-12-21)
+
+### ✨ Features
+
+* **validation:** read the edsdcf-check configuration file in the library ([#756](https://github.com/dborgards/eds-dcf-net/issues/756)) ([78fea35](https://github.com/dborgards/eds-dcf-net/commit/78fea35045614e2d490537d1897da47ec4ac7df0))
+
 ## [1.19.0](https://github.com/dborgards/eds-dcf-net/compare/v1.18.0...v1.19.0) (2026-12-20)
 
 ### ✨ Features

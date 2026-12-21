@@ -418,6 +418,48 @@ public class FormatCanOpenOperations<TModel>
             return _writeToString(model);
     }
 
+    /// <summary>
+    /// Shared implementation of the INI formats' <c>UpdateString</c>: reads
+    /// <paramref name="originalText"/> with the format's reader, writes the model that was read and
+    /// <paramref name="model"/> in canonical form and applies the difference to the original lines.
+    /// Not exposed on the base class, because XDD and XDC have no line-level update.
+    /// </summary>
+    private protected string UpdateIniText(
+        string originalText,
+        TModel model,
+        CanOpenWriteOptions? options,
+        string modelParameterName,
+        Writers.IniNameAliases aliases,
+        Func<string, Exception?, WriteException> createWriteException,
+        Func<TModel, IDisposable?>? enterWriteScopeOfOriginal = null)
+    {
+        ThrowIfNull(originalText, nameof(originalText));
+        ThrowIfNull(model, modelParameterName);
+
+        // The reader throws its own exception type for text it rejects.
+        var original = ReadString(originalText);
+
+        // What the reader accepted from the text must be writable for the comparison, the update
+        // and the final check, even where the writer would refuse it in a new file.
+        using var scope = enterWriteScopeOfOriginal?.Invoke(original);
+        var canonicalOriginal = WriteToString(original);
+        var canonicalUpdated = WriteToString(model, options);
+        return Writers.IniTextUpdater.UpdateAndVerify(
+            originalText,
+            canonicalOriginal,
+            canonicalUpdated,
+            CanOpenWriteOptions.ResolveNewLine(options),
+            aliases,
+            updated => WriteToString(ReadString(updated)),
+            createWriteException);
+    }
+
+    private static void ThrowIfNull(object? value, string parameterName)
+    {
+        if (value == null)
+            throw new ArgumentNullException(parameterName);
+    }
+
     private static ReadScopes EnterRead(CanOpenFileOptions? options) => new(options);
 
     private static WriteScope EnterWrite(CanOpenWriteOptions? options) => new(options);

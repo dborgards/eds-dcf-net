@@ -13,3 +13,6 @@ tests/EdsDcfNet.Tests/Fixtures/Corpus/** -text
 *.png binary
 *.jpg binary
 *.ico binary
+
+# Round-trip corpus for UpdateString: byte-exact (CRLF, CR-only, mixed, BOM, no final newline).
+tests/EdsDcfNet.Tests/Fixtures/RoundTrip/** -text

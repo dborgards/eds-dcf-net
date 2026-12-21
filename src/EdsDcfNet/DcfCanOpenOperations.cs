@@ -127,4 +127,108 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// </exception>
     public override string WriteToString(DeviceConfigurationFile dcf, CanOpenWriteOptions? options)
         => base.WriteToString(dcf, options);
+
+    /// <summary>
+    /// Updates an existing DCF text in place: the result is <paramref name="originalText"/> with
+    /// only the lines changed that carry a difference of <paramref name="dcf"/>, instead of a
+    /// regenerated file.
+    /// </summary>
+    /// <param name="originalText">The text as it was read, with its comments, spelling and line endings.</param>
+    /// <param name="dcf">The model, usually the one read from <paramref name="originalText"/> and then edited.</param>
+    /// <returns>
+    /// <paramref name="originalText"/> itself when dcf carries no difference to the text; otherwise a copy in
+    /// which changed values, added or removed keys and added or removed sections are applied line by line.
+    /// </returns>
+    /// <remarks>
+    /// See <see cref="UpdateString(string, DeviceConfigurationFile, CanOpenWriteOptions?)"/> for the rules.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="originalText"/> or <paramref name="dcf"/> is <see langword="null"/>.</exception>
+    /// <exception cref="DcfWriteException">
+    /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
+    /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
+    /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model
+    /// in canonical form in that case. The check is skipped when the model carries no difference to the text.
+    /// </exception>
+    public string UpdateString(string originalText, DeviceConfigurationFile dcf)
+        => UpdateString(originalText, dcf, options: null);
+
+    /// <summary>
+    /// Updates an existing DCF text in place: the result is <paramref name="originalText"/> with
+    /// only the lines changed that carry a difference of <paramref name="dcf"/>, instead of a
+    /// regenerated file.
+    /// </summary>
+    /// <param name="originalText">The text as it was read, with its comments, spelling and line endings.</param>
+    /// <param name="dcf">The model, usually the one read from <paramref name="originalText"/> and then edited.</param>
+    /// <param name="options">
+    /// Write options. <see cref="CanOpenWriteOptions.ValidateBeforeWrite"/> validates <paramref name="dcf"/>
+    /// exactly as <see cref="WriteToString(DeviceConfigurationFile, CanOpenWriteOptions?)"/> does.
+    /// <see cref="CanOpenWriteOptions.Encoding"/> does not apply to a string.
+    /// <see cref="CanOpenWriteOptions.NewLine"/> is used only to end the lines of a text that has no
+    /// line ending of its own; otherwise inserted lines take the line ending of the line they follow.
+    /// </param>
+    /// <returns>
+    /// <paramref name="originalText"/> itself when dcf carries no difference to the text; otherwise the updated text.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The text is read with the defaults of <see cref="FormatCanOpenOperations{TModel}.ReadString"/> and written
+    /// back in canonical form; the same is done for <paramref name="dcf"/>. Only the semantic
+    /// difference of the two canonical texts is applied to <paramref name="originalText"/>: sections and keys are
+    /// matched case-insensitively, a different order of sections or keys is not a difference.
+    /// Everything else stays byte for byte: comments, blank lines, order, hex spelling (<c>0x00000001</c> stays),
+    /// key and section casing, white space, unknown content and mixed line endings.
+    /// </para>
+    /// <list type="bullet">
+    /// <item><description>A changed value replaces only the value part of its line. A key the text does not contain
+    /// (the writer emits defaults the file left out) is inserted like an added key.</description></item>
+    /// <item><description>A removed key loses its line. An added key is inserted after the nearest preceding key of its
+    /// section that the text contains, else directly after the section header.</description></item>
+    /// <item><description>A removed section loses its header and all lines up to the next header, including blank lines
+    /// and comments inside it; comment lines directly in front of the next header stay.</description></item>
+    /// <item><description>An added section goes after the nearest preceding section that the text contains, else at the end;
+    /// it is preceded by a blank line when the text separates its sections that way.</description></item>
+    /// <item><description>Inserted lines use the line ending of the neighbouring line. A text without a final line
+    /// ending stays without one when lines are appended at its end.</description></item>
+    /// <item><description>For duplicate keys the last occurrence (the one the reader uses) is edited; duplicate sections
+    /// are one section, as in the reader.</description></item>
+    /// <item><description>A section or key that the reader accepts in a spelling the writer renames is found by its canonical name
+    /// and edited under its own spelling; only inserted lines use the canonical spelling. Such spellings are
+    /// <c>Dummy1</c> for <c>Dummy0001</c> in <c>[DummyUsage]</c>, module sections with leading zeros (<c>[M01SubExt06100]</c>)
+    /// and, in a DCF, <c>[DeviceCommissioning]</c> for <c>[DeviceComissioning]</c>.</description></item>
+    /// </list>
+    /// <para>
+    /// The method works on text: the caller owns bytes, encoding and byte-order mark and passes the decoded text
+    /// without a leading U+FEFF (the byte-order mark is not part of the content; a text that starts with it is not
+    /// accepted by the reader). There are no file or stream overloads.
+    /// </para>
+    /// <para>
+    /// A <c>NodeID</c> outside 1..127 that <paramref name="originalText"/> already carries (the lenient reader
+    /// accepts it) does not stop the update, so the file can be edited and the node id corrected. Changing the
+    /// node id to another out-of-range value throws <see cref="DcfWriteException"/>, as a normal write does.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="originalText"/> or <paramref name="dcf"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ModelValidationException">
+    /// Thrown when <see cref="CanOpenWriteOptions.ValidateBeforeWrite"/> is enabled and the model has validation issues.
+    /// </exception>
+    /// <exception cref="EdsParseException"><paramref name="originalText"/> is rejected by the reader (the exception <c>ReadString</c> throws).</exception>
+    /// <exception cref="DcfWriteException">
+    /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
+    /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
+    /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model
+    /// in canonical form in that case. The check is skipped when the model carries no difference to the text.
+    /// </exception>
+    public string UpdateString(string originalText, DeviceConfigurationFile dcf, CanOpenWriteOptions? options)
+    {
+        return UpdateIniText(
+            originalText,
+            dcf,
+            options,
+            nameof(dcf),
+            Writers.IniNameAliases.Dcf,
+            static (message, inner) => new DcfWriteException(message, inner!),
+            static original => CanOpenNodeId.IsInRange(original.DeviceCommissioning.NodeId)
+                ? null
+                : Writers.OutOfRangeNodeIdScope.Enter(original.DeviceCommissioning.NodeId));
+    }
 }
