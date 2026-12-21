@@ -50,8 +50,11 @@ public sealed class ServerTests : IAsyncLifetime
     [Fact]
     public void Initialize_AnnouncesNameAndInstructions()
     {
-        Client.ServerInfo.Name.Should().Be("edsdcf-mcp");
-        Client.ServerInfo.Version.Should().Be(Program.Version);
+        // ServerInfo is nullable: a server may leave it out of its handshake. This one must send it.
+        var info = Client.ServerInfo;
+        info.Should().NotBeNull();
+        info!.Name.Should().Be("edsdcf-mcp");
+        info.Version.Should().Be(Program.Version);
         Client.ServerInstructions.Should().Contain("describe_device");
     }
 
