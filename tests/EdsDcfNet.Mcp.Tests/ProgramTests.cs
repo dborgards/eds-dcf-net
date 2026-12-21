@@ -11,18 +11,18 @@ public sealed class ProgramTests
     [InlineData("-h")]
     [InlineData("--help")]
     [InlineData("/?")]
-    public async Task Main_Help_PrintsUsage(string arg)
+    public void HandleArguments_Help_PrintsUsage(string arg)
     {
-        var (exitCode, stdout, _) = await Run(arg);
+        var (exitCode, stdout, _) = Run(arg);
 
         exitCode.Should().Be(0);
         stdout.Should().Contain("Usage:").And.Contain("explain_pdo_mapping");
     }
 
     [Fact]
-    public async Task Main_Version_PrintsVersionWithoutBuildMetadata()
+    public void HandleArguments_Version_PrintsVersionWithoutBuildMetadata()
     {
-        var (exitCode, stdout, _) = await Run("--version");
+        var (exitCode, stdout, _) = Run("--version");
 
         exitCode.Should().Be(0);
         stdout.Trim().Should().Be(Program.Version);
@@ -30,15 +30,15 @@ public sealed class ProgramTests
     }
 
     [Fact]
-    public async Task Main_UnknownArgument_ReturnsTwo()
+    public void HandleArguments_UnknownArgument_ReturnsTwo()
     {
-        var (exitCode, _, stderr) = await Run("--bogus");
+        var (exitCode, _, stderr) = Run("--bogus");
 
         exitCode.Should().Be(2);
         stderr.Should().Contain("Unknown argument '--bogus'.");
     }
 
-    private static async Task<(int ExitCode, string Stdout, string Stderr)> Run(params string[] args)
+    private static (int ExitCode, string Stdout, string Stderr) Run(params string[] args)
     {
         var (oldOut, oldErr) = (Console.Out, Console.Error);
         using var stdout = new StringWriter();
@@ -47,7 +47,7 @@ public sealed class ProgramTests
         Console.SetError(stderr);
         try
         {
-            var exitCode = await Program.Main(args);
+            var exitCode = Program.HandleArguments(args);
             return (exitCode, stdout.ToString(), stderr.ToString());
         }
         finally

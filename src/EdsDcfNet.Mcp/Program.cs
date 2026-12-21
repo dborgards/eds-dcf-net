@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Mcp;
 
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -30,25 +31,32 @@ public static class Program
     /// <summary>Version without build metadata.</summary>
     public static string Version { get; } = ReadVersion();
 
-    public static async Task<int> Main(string[] args)
-    {
-        if (args.Length > 0)
-        {
-            switch (args[0])
-            {
-                case "--version":
-                    Console.WriteLine(Version);
-                    return 0;
-                case "-h" or "--help" or "/?":
-                    Console.WriteLine(Usage);
-                    return 0;
-                default:
-                    Console.Error.WriteLine("Unknown argument '" + args[0] + "'.");
-                    Console.Error.WriteLine(Usage);
-                    return 2;
-            }
-        }
+    /// <summary>Serves MCP over stdio without arguments; otherwise handles the command-line option.</summary>
+    [ExcludeFromCodeCoverage(Justification = "Binds the process's own stdin/stdout; the server is tested over an in-memory transport.")]
+    public static Task<int> Main(string[] args) =>
+        args.Length == 0 ? RunStdioServerAsync() : Task.FromResult(HandleArguments(args));
 
+    /// <summary>Handles <c>--version</c>, <c>--help</c> and unknown arguments. Returns the exit code.</summary>
+    public static int HandleArguments(string[] args)
+    {
+        switch (args[0])
+        {
+            case "--version":
+                Console.WriteLine(Version);
+                return 0;
+            case "-h" or "--help" or "/?":
+                Console.WriteLine(Usage);
+                return 0;
+            default:
+                Console.Error.WriteLine("Unknown argument '" + args[0] + "'.");
+                Console.Error.WriteLine(Usage);
+                return 2;
+        }
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "Binds the process's own stdin/stdout; the server is tested over an in-memory transport.")]
+    private static async Task<int> RunStdioServerAsync()
+    {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = [] });
 
         // stdout carries the protocol: every log line goes to stderr.
@@ -74,11 +82,8 @@ public static class Program
             })
             .WithTools([typeof(DeviceTools)]);
 
-    private static string ReadVersion()
-    {
-        var version = typeof(Program).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
-        var plus = version.IndexOf('+', StringComparison.Ordinal);
-        return plus >= 0 ? version[..plus] : version;
-    }
+    // The SDK always stamps AssemblyInformationalVersion; build metadata (+sha) is dropped.
+    private static string ReadVersion() =>
+        typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+            .InformationalVersion.Split('+')[0];
 }

@@ -25,7 +25,7 @@ internal static class Hex
     /// <exception cref="McpException">The text is not an address.</exception>
     public static (ushort Index, byte? SubIndex) ParseAddress(string text)
     {
-        var value = (text ?? string.Empty).Trim();
+        var value = text.Trim();
         string indexPart = value;
         string? subPart = null;
 

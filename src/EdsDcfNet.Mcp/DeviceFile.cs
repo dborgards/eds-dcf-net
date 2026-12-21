@@ -37,12 +37,8 @@ public sealed record DeviceFile(
     object Model)
 {
     /// <summary>Runs the EdsDcfNet model validator on the file read.</summary>
-    public IReadOnlyList<ValidationIssue> ValidateModel() => Model switch
-    {
-        ElectronicDataSheet eds => CanOpenFile.Validate(eds),
-        DeviceConfigurationFile dcf => CanOpenFile.Validate(dcf),
-        _ => [],
-    };
+    public IReadOnlyList<ValidationIssue> ValidateModel() =>
+        Model is ElectronicDataSheet eds ? CanOpenFile.Validate(eds) : CanOpenFile.Validate((DeviceConfigurationFile)Model);
 
     /// <summary>The configured node-ID, when the file is a configuration with a valid one (1..127).</summary>
     public byte? NodeId => Commissioning is { NodeId: >= 1 and <= 127 } c ? c.NodeId : null;

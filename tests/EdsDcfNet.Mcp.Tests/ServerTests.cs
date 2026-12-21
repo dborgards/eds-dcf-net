@@ -80,6 +80,38 @@ public sealed class ServerTests : IAsyncLifetime
         content.GetProperty("dataType").GetString().Should().Be("UNSIGNED32");
     }
 
+    [Theory]
+    [InlineData("describe_device", "full_features.dcf")]
+    [InlineData("validate_file", "sample_device.xdd")]
+    [InlineData("validate_file", "cia402-drive.eds")]
+    [InlineData("list_objects", "sample_device.eds")]
+    [InlineData("explain_pdo_mapping", "cia402-drive.eds")]
+    public async Task CallTool_EveryResultShape_Serializes(string tool, string fixture)
+    {
+        var result = await Client.CallToolAsync(
+            tool,
+            new Dictionary<string, object?> { ["path"] = TestFiles.Fixture(fixture) },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        result.IsError.Should().NotBe(true, result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text);
+        result.StructuredContent.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task CallTool_ValidateWithFindings_Serializes()
+    {
+        using var files = new TestFiles();
+        var path = files.Write("bad.eds", TestFiles.CleanEds.Replace("LowLimit=-100", "LowLimit=-40000", StringComparison.Ordinal));
+
+        var result = await Client.CallToolAsync(
+            "validate_file", new Dictionary<string, object?> { ["path"] = path }, cancellationToken: TestContext.Current.CancellationToken);
+
+        var finding = result.StructuredContent!.Value.GetProperty("findings")[0];
+        finding.GetProperty("code").GetString().Should().Be("VAL001");
+        finding.GetProperty("key").GetString().Should().Be("LowLimit");
+        finding.GetProperty("value").GetString().Should().Be("-40000");
+    }
+
     [Fact]
     public async Task CallTool_UserError_ReturnsToolErrorWithMessage()
     {

@@ -33,6 +33,16 @@ public sealed class PdoEdgeCaseTests : IDisposable
     }
 
     [Fact]
+    public void Timers_NotIntegers_AreLeftOut()
+    {
+        var pdo = Single(Communication(0x1400, "0x201", "0", inhibit: "soon", timer: "later") + Mapping(0x1600, "1", "0x10010008"));
+
+        pdo.TransmissionType.Should().Be("0 = synchronous, acyclic");
+        pdo.InhibitTime.Should().BeNull();
+        pdo.EventTimer.Should().BeNull();
+    }
+
+    [Fact]
     public void CobId_ExtendedFrame_IsDecoded()
     {
         var pdo = Single(Communication(0x1800, "0x20000181", "255") + Mapping(0x1A00, "1", "0x10010008"));
@@ -106,12 +116,13 @@ public sealed class PdoEdgeCaseTests : IDisposable
     {
         var pdo = Single(
             Communication(0x1400, "0x201", "255") +
-            Mapping(0x1600, "2", "0x00050010", "0x00050108") +
-            "\n[DummyUsage]\nDummy0005=1\n");
+            Mapping(0x1600, "3", "0x00050010", "0x00050108", "0x00090008") +
+            "\n[DummyUsage]\nDummy0005=1\nDummy0009=1\n");
 
         pdo.Notes.Should().Equal(
             "0x0005:00: dummy entry of UNSIGNED8 is 8 bits, but the mapping says 16 bits.",
             "0x0005:01: a dummy entry must use sub-index 00.");
+        pdo.Entries[2].Name.Should().Be("dummy entry (VISIBLE_STRING)");
     }
 
     [Fact]
@@ -141,6 +152,21 @@ public sealed class PdoEdgeCaseTests : IDisposable
         var pdo = PdoExplainer.Explain(od, transmit, nodeId: null).Single();
 
         pdo.Notes.Should().ContainSingle().Which.Should().Contain(note);
+    }
+
+    [Fact]
+    public void ParameterValue_WinsOverDefaultValue()
+    {
+        var od = new ObjectDictionary();
+        od.Objects[0x1800] = Record(0x1800, ("0x181", 1));
+        od.Objects[0x1800].SubObjects[1].ParameterValue = "0x80000185";
+        od.Objects[0x1A00] = Record(0x1A00, ("0", 0));
+
+        var pdo = PdoExplainer.Explain(od, transmit: true, nodeId: null).Single();
+
+        pdo.CobId.Should().Be("0x80000185");
+        pdo.CanId.Should().Be("0x185 (11-bit)");
+        pdo.Enabled.Should().BeFalse();
     }
 
     private static CanOpenObject Record(ushort index, params (string Value, byte Sub)[] subs)
@@ -200,11 +226,30 @@ public sealed class PdoEdgeCaseTests : IDisposable
         var path = _files.Write("types.eds", TestFiles.CleanEds + WithObjectList(
             Object(0x3000, "Domain", "0x2", "0x000F") +
             Object(0x3001, "Array", "0x8", "0x0005") +
-            Object(0x3002, "Odd", "0x3", "0x0005")));
+            Object(0x3002, "Odd", "0x3", "0x0005") +
+            Object(0x3003, "Null", "0x0", "0x0005") +
+            Object(0x3004, "Deftype", "0x5", "0x0007") +
+            Object(0x3005, "Defstruct", "0x6", "0x0040")));
 
-        var types = DeviceTools.ListObjects(path, from: "0x3000").Objects.Select(o => o.ObjectType);
+        var objects = DeviceTools.ListObjects(path, from: "0x3000").Objects;
 
-        types.Should().Equal("DOMAIN", "ARRAY", "0x03");
+        objects.Select(o => o.ObjectType).Should().Equal("DOMAIN", "ARRAY", "0x03", "NULL", "DEFTYPE", "DEFSTRUCT");
+        objects[5].DataType.Should().Be("0x0040", "a type that is not a standard type is shown by its index");
+    }
+
+    [Fact]
+    public void Targets_ConstStringAndUntyped_AreChecked()
+    {
+        var pdo = Single(
+            Communication(0x1400, "0x201", "255") +
+            Mapping(0x1600, "3", "0x30000008", "0x30010008", "0x30020008") +
+            Var(0x3000, null, "Constant", "0x0005", "const", "1", pdo: true) +
+            Var(0x3001, null, "Name", "0x0009", "rw", "abc", pdo: true) +
+            string.Format(CultureInfo.InvariantCulture, "\n[3002]\nParameterName=Untyped\nObjectType=0x7\nAccessType=rw\nPDOMapping=1\n"));
+
+        pdo.Notes.Should().ContainSingle().Which.Should().Contain("0x3000:00 (Constant) is read-only but mapped into a receive PDO");
+        pdo.Entries[1].DataType.Should().Be("VISIBLE_STRING");
+        pdo.Entries[2].DataType.Should().BeNull();
     }
 
     private PdoInfo Single(string sections) => Report(sections, "both").Pdos.Should().ContainSingle().Which;

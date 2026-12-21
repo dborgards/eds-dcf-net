@@ -41,8 +41,7 @@ public sealed record FindingInfo(
 /// <param name="DefaultSeverity">error or warning.</param>
 /// <param name="Title">What the rule checks.</param>
 /// <param name="SpecReference">CiA reference, when the rule follows one directly.</param>
-/// <param name="HelpUri">Further documentation, when available.</param>
-public sealed record RuleInfo(string Code, string DefaultSeverity, string Title, string? SpecReference, string? HelpUri);
+public sealed record RuleInfo(string Code, string DefaultSeverity, string Title, string? SpecReference);
 
 /// <summary>Result of <c>describe_device</c>.</summary>
 public sealed record DeviceSummary(

@@ -366,6 +366,57 @@ public sealed class DeviceToolsTests : IDisposable
     }
 
     [Theory]
+    [InlineData("both", "RPDO1", "TPDO1")]
+    [InlineData("", "RPDO1", "TPDO1")]
+    [InlineData("rx", "RPDO1")]
+    [InlineData("RPDO", "RPDO1")]
+    [InlineData(" Transmit ", "TPDO1")]
+    [InlineData("tpdo", "TPDO1")]
+    public void ExplainPdoMapping_DirectionAliases_Work(string direction, params string[] names)
+    {
+        var report = DeviceTools.ExplainPdoMapping(_files.Write("pdo.eds", TestFiles.PdoEds), direction, 1);
+
+        report.Pdos.Select(p => p.Name).Should().Equal(names);
+    }
+
+    [Fact]
+    public void ExplainPdoMapping_DcfWithoutValidNodeId_LeavesNodeIdOpen()
+    {
+        var dcf = File.ReadAllText(TestFiles.Fixture("full_features.dcf")).Replace("NodeID=10", "NodeID=0", StringComparison.Ordinal);
+
+        var report = DeviceTools.ExplainPdoMapping(_files.Write("node0.dcf", dcf));
+
+        report.NodeId.Should().BeNull();
+    }
+
+    [Fact]
+    public void ValidateFile_XdcReaderAbort_IsLib002Finding()
+    {
+        var xdc = File.ReadAllText(TestFiles.Fixture("minimal.xdc")).Replace("nodeID=\"5\"", "nodeID=\"200\"", StringComparison.Ordinal);
+
+        var report = DeviceTools.ValidateFile(_files.Write("node200.xdc", xdc));
+
+        report.Valid.Should().BeFalse();
+        var finding = report.Findings.Should().ContainSingle().Which;
+        finding.Code.Should().Be("LIB002");
+        finding.Message.Should().Contain("nodeID '200'");
+        finding.Rule.Should().Be("The EdsDcfNet reader aborted");
+    }
+
+    [Theory]
+    [InlineData(null, "LIB003", ValidationSeverity.Warning, "warning")]
+    [InlineData("XDD_NOT_IN_CATALOG", "XDD_NOT_IN_CATALOG", ValidationSeverity.Error, "error")]
+    public void ToFinding_ModelIssue_MapsCodeAndSeverity(string? code, string expected, ValidationSeverity severity, string text)
+    {
+        var finding = DeviceTools.ToFinding(new ValidationIssue("DeviceInfo.VendorName", "Too long.", code, severity));
+
+        finding.Code.Should().Be(expected);
+        finding.Severity.Should().Be(text);
+        finding.Section.Should().Be("DeviceInfo.VendorName");
+        (finding.Rule is null).Should().Be(code is not null);
+    }
+
+    [Theory]
     [InlineData("sideways", null, "direction must be*")]
     [InlineData("both", 0, "nodeId must be in 1..127.")]
     [InlineData("both", 128, "nodeId must be in 1..127.")]

@@ -42,16 +42,8 @@ public static class DeviceTools
                 ProfileNumberOverride = (ushort?)profile,
             };
 
-            IReadOnlyList<IniValidationIssue> issues;
-            try
-            {
-                issues = CanOpenIniValidator.ValidateFile(
-                    full, format == DeviceFileFormat.Dcf ? CanOpenIniFormat.Dcf : CanOpenIniFormat.Eds, options);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                throw new McpException("Cannot read '" + full + "': " + ex.Message, ex);
-            }
+            var issues = CanOpenIniValidator.ValidateFile(
+                full, format == DeviceFileFormat.Dcf ? CanOpenIniFormat.Dcf : CanOpenIniFormat.Eds, options);
 
             findings = issues.Select(ToFinding).ToList();
             note = options.IncludeProfileValidation
@@ -60,7 +52,16 @@ public static class DeviceTools
         }
         else
         {
-            findings = DeviceFile.Load(full).ValidateModel().Select(ToFinding).ToList();
+            try
+            {
+                findings = DeviceFile.Load(full).ValidateModel().Select(ToFinding).ToList();
+            }
+            catch (McpException ex) when (ex.InnerException is not null)
+            {
+                // The reader aborted: report it as a finding (LIB002, as in edsdcf-check), not as a tool error.
+                findings = [ToFinding(new ValidationIssue("File", ex.InnerException.Message, "LIB002"))];
+            }
+
             note = "XDD/XDC files are checked with the EdsDcfNet model validator; findings carry no line numbers.";
         }
 
@@ -79,7 +80,7 @@ public static class DeviceTools
         "what it checks, its default severity and the CiA clause it follows.")]
     public static RuleInfo ExplainRule([Description("Rule code, for example VAL001.")] string code)
     {
-        var id = (code ?? string.Empty).Trim().ToUpperInvariant();
+        var id = code.Trim().ToUpperInvariant();
         if (!CanOpenValidationRuleCatalog.TryGet(id, out var rule))
         {
             throw new McpException("Unknown rule code '" + code + "'. Call list_rules for every known code.");
@@ -220,7 +221,7 @@ public static class DeviceTools
         [Description("receive, transmit or both (default).")] string direction = "both",
         [Description("Node-ID (1..127) for resolving $NODEID formulas. Defaults to the node-ID of a DCF/XDC.")] int? nodeId = null)
     {
-        var (receive, transmit) = (direction ?? "both").Trim().ToLowerInvariant() switch
+        var (receive, transmit) = direction.Trim().ToLowerInvariant() switch
         {
             "both" or "" => (true, true),
             "receive" or "rx" or "rpdo" => (true, false),
@@ -275,15 +276,20 @@ public static class DeviceTools
         issue.Value,
         RuleTitle(issue.Code));
 
-    private static FindingInfo ToFinding(ValidationIssue issue) => new(
-        issue.Severity == ValidationSeverity.Error ? "error" : "warning",
-        issue.Code ?? "LIB003",
-        issue.Message,
-        null,
-        issue.Path,
-        null,
-        null,
-        RuleTitle(issue.Code ?? "LIB003"));
+    // Model issues without a code get LIB003, as in edsdcf-check.
+    internal static FindingInfo ToFinding(ValidationIssue issue)
+    {
+        var code = issue.Code ?? "LIB003";
+        return new(
+            issue.Severity == ValidationSeverity.Error ? "error" : "warning",
+            code,
+            issue.Message,
+            null,
+            issue.Path,
+            null,
+            null,
+            RuleTitle(code));
+    }
 
     private static string? RuleTitle(string code) =>
         CanOpenValidationRuleCatalog.TryGet(code, out var rule) ? rule.Title : null;
@@ -292,6 +298,5 @@ public static class DeviceTools
         rule.Id,
         rule.DefaultSeverity == IniValidationSeverity.Error ? "error" : "warning",
         rule.Title,
-        rule.SpecReference,
-        rule.HelpUri?.ToString());
+        rule.SpecReference);
 }

@@ -156,7 +156,7 @@ internal static class PdoExplainer
                 notes.Add(string.Format(CultureInfo.InvariantCulture,
                     "Mapping entry {0} has no value in the file{1}.",
                     Hex.Address(mapping.Index, (byte)i),
-                    mapping.CompactSubObj is > 0 ? " (CompactSubObj: the entries are defined by the device at run time)" : string.Empty));
+                    mapping.CompactSubObj.GetValueOrDefault() > 0 ? " (CompactSubObj: the entries are defined by the device at run time)" : string.Empty));
                 continue;
             }
 
@@ -176,8 +176,8 @@ internal static class PdoExplainer
             // Dummy entries name a standard data type (0x0001..0x001F), like PDO001 of the INI validator.
             if (index is >= 0x0001 and < 0x0020 && CanOpenDataType.IsStandardType(index))
             {
-                targetName = "dummy entry (" + (CanOpenDataType.GetName(index) ?? Hex.Index(index)) + ")";
-                dataType = CanOpenDataType.GetName(index);
+                dataType = CanOpenDataType.GetName(index)!;
+                targetName = "dummy entry (" + dataType + ")";
                 if (sub != 0)
                 {
                     notes.Add(target + ": a dummy entry must use sub-index 00.");
