@@ -325,8 +325,14 @@ internal static class JsonText
 
         private void ReadLiteral(string literal)
         {
-            if (string.CompareOrdinal(_text, _pos, literal, 0, literal.Length) != 0)
+            // CompareOrdinal on .NET Framework throws when fewer than literal.Length
+            // characters remain. Truncated true/false/null must be FormatException.
+            if (_text.Length - _pos < literal.Length ||
+                string.CompareOrdinal(_text, _pos, literal, 0, literal.Length) != 0)
+            {
                 throw Fail("unexpected character '" + _text[_pos] + "'");
+            }
+
             _pos += literal.Length;
         }
 
