@@ -116,6 +116,18 @@ public sealed class PdoEdgeCaseTests : IDisposable
         pdo.Notes.Should().Contain("0x1018:05: the mapped sub-index is not defined in this file.");
         pdo.Notes.Should().Contain(n => n.Contains("write-only but mapped into a transmit PDO", StringComparison.Ordinal));
         pdo.Notes.Should().Contain(n => n.Contains("dummy mapping of 0x0006 is not declared", StringComparison.Ordinal));
+        pdo.Notes.Should().Contain("0x0006:00: dummy entry in a transmit PDO.");
+    }
+
+    [Fact]
+    public void Targets_ProcessInputInReceivePdo_IsReported()
+    {
+        var pdo = Single(
+            Communication(0x1400, "0x201", "255") +
+            Mapping(0x1600, "1", "0x30000008") +
+            Var(0x3000, null, "Input", "0x0005", "rwr", "0", pdo: true));
+
+        pdo.Notes.Should().ContainSingle().Which.Should().Contain("rwr (process input) but mapped into a receive PDO");
     }
 
     [Fact]

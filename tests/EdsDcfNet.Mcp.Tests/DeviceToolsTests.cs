@@ -259,6 +259,15 @@ public sealed class DeviceToolsTests : IDisposable
         details.Access.Should().Be("rww");
     }
 
+    [Fact]
+    public void GetObject_SubIndexZeroOfVar_ReturnsTheObject()
+    {
+        var details = DeviceTools.GetObject(_files.Write("clean.eds", TestFiles.CleanEds), "0x2000:00");
+
+        details.Address.Should().Be("0x2000");
+        details.Name.Should().Be("Speed setpoint");
+    }
+
     [Theory]
     [InlineData("0x3000", "Object 0x3000 is not defined*")]
     [InlineData("0x1018:05", "Sub-index 0x1018:05 is not defined*")]
@@ -298,6 +307,7 @@ public sealed class DeviceToolsTests : IDisposable
         pdo.Notes.Should().Contain(n => n.StartsWith("0x3000:00: the mapped object is not defined", StringComparison.Ordinal));
         pdo.Notes.Should().Contain(n => n.Contains("not PDO-mappable", StringComparison.Ordinal));
         pdo.Notes.Should().Contain(n => n.Contains("96 bits", StringComparison.Ordinal));
+        pdo.Notes.Should().Contain(n => n.Contains("rww (process output) but mapped into a transmit PDO", StringComparison.Ordinal));
     }
 
     [Fact]

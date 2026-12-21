@@ -172,6 +172,11 @@ internal static class PdoExplainer
             {
                 targetName = "dummy entry (" + (CanOpenDataType.GetName(index) ?? Hex.Index(index)) + ")";
                 dataType = CanOpenDataType.GetName(index);
+                if (transmit)
+                {
+                    notes.Add(target + ": dummy entry in a transmit PDO.");
+                }
+
                 if (!od.DummyUsage.TryGetValue(index, out var allowed) || !allowed)
                 {
                     notes.Add(target + ": dummy mapping of " + Hex.Index(index) + " is not declared in [DummyUsage].");
@@ -228,14 +233,23 @@ internal static class PdoExplainer
             notes.Add(target + " (" + name + ") is not PDO-mappable (PDOMapping=0).");
         }
 
+        // Same direction rules as PDO002 of the INI validator: rww is process output (RPDO only),
+        // rwr is process input (TPDO only).
         if (transmit && access is AccessType.WriteOnly)
         {
             notes.Add(target + " (" + name + ") is write-only but mapped into a transmit PDO.");
         }
-
-        if (!transmit && access is AccessType.ReadOnly or AccessType.Constant)
+        else if (transmit && access is AccessType.ReadWriteOutput)
+        {
+            notes.Add(target + " (" + name + ") is rww (process output) but mapped into a transmit PDO.");
+        }
+        else if (!transmit && access is AccessType.ReadOnly or AccessType.Constant)
         {
             notes.Add(target + " (" + name + ") is read-only but mapped into a receive PDO.");
+        }
+        else if (!transmit && access is AccessType.ReadWriteInput)
+        {
+            notes.Add(target + " (" + name + ") is rwr (process input) but mapped into a receive PDO.");
         }
 
         if (type is { } t && CanOpenDataType.TryGetBitLength(t) is { } expected && expected != length)
