@@ -427,10 +427,12 @@ public sealed class DeviceToolsTests : IDisposable
         report.Pdos.Select(p => p.Name).Should().Equal(names);
     }
 
-    [Fact]
-    public void ExplainPdoMapping_DcfWithoutValidNodeId_LeavesNodeIdOpen()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(128)]
+    public void ExplainPdoMapping_DcfWithoutValidNodeId_LeavesNodeIdOpen(int nodeId)
     {
-        var dcf = File.ReadAllText(TestFiles.Fixture("full_features.dcf")).Replace("NodeID=10", "NodeID=0", StringComparison.Ordinal);
+        var dcf = File.ReadAllText(TestFiles.Fixture("full_features.dcf")).Replace("NodeID=10", "NodeID=" + nodeId.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
         var report = DeviceTools.ExplainPdoMapping(_files.Write("node0.dcf", dcf));
 

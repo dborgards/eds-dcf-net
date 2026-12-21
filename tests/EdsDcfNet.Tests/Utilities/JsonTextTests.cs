@@ -78,6 +78,37 @@ public class JsonTextTests
     }
 
     [Fact]
+    public void Parse_ObjectDepthBeyondLimit_ThrowsAtOpeningBrace()
+    {
+        const string prefix = "{\"a\":";
+        var json = string.Concat(Enumerable.Repeat(prefix, JsonText.MaxDepth)) + "{}"
+            + new string('}', JsonText.MaxDepth);
+        var act = () => JsonText.Parse(json);
+
+        act.Should().Throw<FormatException>().WithMessage("Invalid JSON: nesting is deeper than 64 (line 1, column 321).");
+    }
+
+    [Theory]
+    [InlineData("1E3")]
+    [InlineData("1e-3")]
+    public void Parse_NumberWithExponent_KeepsExactText(string json)
+    {
+        JsonText.Parse("\t" + json).Should().BeOfType<JsonNumber>().Which.Text.Should().Be(json);
+    }
+
+    [Theory]
+    [InlineData('!')]
+    [InlineData(':')]
+    [InlineData('G')]
+    [InlineData('g')]
+    public void Parse_UnicodeEscapeWithInvalidDigit_ThrowsAtDigit(char digit)
+    {
+        var act = () => JsonText.Parse("\"\\u00" + digit + "0\"");
+
+        act.Should().Throw<FormatException>().WithMessage("Invalid JSON: invalid \\u escape sequence (line 1, column 6).");
+    }
+
+    [Fact]
     public void Parse_Null_ThrowsArgumentNullException()
     {
         var act = () => JsonText.Parse(null!);
@@ -89,6 +120,8 @@ public class JsonTextTests
     [InlineData("", "unexpected end of input", 1, 1)]
     [InlineData("   // only a comment", "unexpected end of input", 1, 21)]
     [InlineData("{", "unexpected end of input", 1, 2)]
+    [InlineData("{\"a\":1", "unexpected end of input", 1, 7)]
+    [InlineData("\r", "unexpected end of input", 2, 1)]
     [InlineData("[1", "unexpected end of input", 1, 3)]
     [InlineData("{\"a\"", "expected ':' after the property name", 1, 5)]
     [InlineData("{\"a\" 1}", "expected ':' after the property name", 1, 6)]
