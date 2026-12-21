@@ -114,6 +114,31 @@ CanOpenFile.Dcf.WriteFile(dcf, "updated.dcf", CanOpenWriteOptions.Validated);
 
 Stream write overloads do **not** dispose output streams — the caller owns stream lifetime.
 
+### Update an existing text in place (`UpdateString`)
+
+`CanOpenFile.Eds`, `CanOpenFile.Dcf` and `CanOpenFile.Cpj` (not XDD/XDC) can apply a changed model to the **text it came from** instead of regenerating the file:
+
+```csharp
+string UpdateString(string originalText, TModel model)
+string UpdateString(string originalText, TModel model, CanOpenWriteOptions? options)
+```
+
+`WriteToString` writes the canonical form: hex values re-spelled (`0x00000001` becomes `0x1`), sections in the writer's order, comments and blank lines gone. `UpdateString` reads `originalText` with the defaults of `ReadString`, writes that model and `model` in canonical form, and applies only the **difference** of the two to the lines of `originalText`:
+
+- An unchanged model returns `originalText` itself (the same instance). This holds for every file the reader accepts, including the shipped test fixtures.
+- A changed value replaces only the value part of its line; key spelling, spacing around `=`, trailing white space and the line ending stay. A key the file omits (the writer emits a default) is inserted.
+- A removed key loses its line. An added key goes after the nearest preceding key of its section that the text contains, else directly after the section header.
+- A removed section loses its header and every line up to the next header; comment lines directly in front of the next header stay. An added section goes after the nearest preceding section that the text contains, else at the end of the text.
+- Everything else is kept byte for byte: comments, blank lines, order, casing, unknown sections and keys, mixed line endings. Inserted lines use the line ending of the line they follow; a text without a final line ending stays without one when lines are appended.
+- Duplicate keys: the last occurrence (the one the reader uses) is edited. Duplicate sections are one section, as in the reader.
+- A section or key that the reader accepts in a spelling the writer renames is found by its canonical name and edited under its own spelling; only inserted lines use the canonical spelling: `Dummy1` for `Dummy0001` in `[DummyUsage]`, module sections with leading zeros (`[M01SubExt06100]`), and in a DCF `[DeviceCommissioning]` for `[DeviceComissioning]`.
+- After applying a difference, `UpdateString` checks the result: the updated text, read with the format's reader and written canonically, must equal the canonical text of `model` (same sections, keys and values; order and name casing ignored). If it does not, the method throws instead of returning a text that does not carry the model. The check does not run when the model carries no difference to the text.
+- A DCF whose `NodeID` is outside 1..127 is accepted by the lenient reader and refused by `WriteToString`. `UpdateString` accepts the value the text already has, so such a file can be updated and the node id corrected; changing the node id to another out-of-range value throws `DcfWriteException` as in a normal write.
+
+The method works on text. Encoding and byte-order mark stay with the caller (decode, pass the text without a leading U+FEFF, encode again the way the file was read); there are no file or stream overloads. `options` validates the model like `WriteToString`; `Encoding` does not apply, and `NewLine` is used only for a text that has no line ending at all.
+
+**Throws:** `ArgumentNullException` for a null text or model; the reader's exception (for example `EdsParseException`) when `originalText` is not readable; `ModelValidationException` with `CanOpenWriteOptions.Validated`; the format write exception (`EdsWriteException`, `DcfWriteException`, `CpjWriteException`) for values the INI rules reject, and when the change cannot be applied to the text in place: the message names the first differing section or key and says that `WriteToString` writes the model in canonical form.
+
 ---
 
 ## File-write guarantees

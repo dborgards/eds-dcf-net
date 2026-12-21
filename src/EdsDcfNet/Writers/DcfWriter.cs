@@ -303,7 +303,7 @@ public class DcfWriter : IniWriterBase
 
     private static void WriteDeviceCommissioning(StringBuilder sb, DeviceCommissioning dc)
     {
-        if (!CanOpenNodeId.IsInRange(dc.NodeId))
+        if (!CanOpenNodeId.IsInRange(dc.NodeId) && !OutOfRangeNodeIdScope.Allows(dc.NodeId))
         {
             throw new DcfWriteException(
                 string.Format(CultureInfo.InvariantCulture,
