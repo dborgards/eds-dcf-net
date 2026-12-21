@@ -37,7 +37,7 @@ public sealed class PdoEdgeCaseTests : IDisposable
     {
         var pdo = Single(Communication(0x1400, "0x201", "0", inhibit: "soon", timer: "later") + Mapping(0x1600, "1", "0x10010008"));
 
-        pdo.TransmissionType.Should().Be("0 = synchronous, acyclic");
+        pdo.TransmissionType.Should().Be("0 = synchronous (received data takes effect at the next SYNC)");
         pdo.InhibitTime.Should().BeNull();
         pdo.EventTimer.Should().BeNull();
     }

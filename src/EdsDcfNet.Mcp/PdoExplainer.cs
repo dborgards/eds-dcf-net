@@ -287,9 +287,12 @@ internal static class PdoExplainer
         return (name, Hex.DataType(type));
     }
 
+    // CiA 301: for an RPDO every type 0..240 means "apply the received data at the next SYNC";
+    // only a TPDO distinguishes acyclic (0) from every n-th SYNC (1..240).
     private static string TransmissionType(uint type, bool transmit) => type switch
     {
-        0 => "synchronous, acyclic" + (transmit ? " (sent on SYNC after an event)" : string.Empty),
+        <= 240 when !transmit => "synchronous (received data takes effect at the next SYNC)",
+        0 => "synchronous, acyclic (sent on SYNC after an event)",
         <= 240 => string.Format(CultureInfo.InvariantCulture, "synchronous, cyclic every {0} SYNC", type),
         <= 251 => "reserved",
         252 => "RTR-only, synchronous",

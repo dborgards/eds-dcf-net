@@ -368,7 +368,7 @@ public sealed class DeviceToolsTests : IDisposable
         pdo.CobId.Should().Be("$NODEID+0x200");
         pdo.CanId.Should().BeNull();
         pdo.Enabled.Should().BeNull();
-        pdo.TransmissionType.Should().Be("1 = synchronous, cyclic every 1 SYNC");
+        pdo.TransmissionType.Should().Be("1 = synchronous (received data takes effect at the next SYNC)");
         pdo.Notes.Should().Contain(n => n.Contains("depends on the node-ID", StringComparison.Ordinal));
         pdo.Entries.Select(e => e.Target).Should().Equal("0x2000:00", "0x0005:00", "0x1001:00");
         pdo.Entries[1].Name.Should().Be("dummy entry (UNSIGNED8)");
