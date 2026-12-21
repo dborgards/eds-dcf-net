@@ -418,6 +418,38 @@ public class FormatCanOpenOperations<TModel>
             return _writeToString(model);
     }
 
+    /// <summary>
+    /// Shared implementation of the INI formats' <c>UpdateString</c>: reads
+    /// <paramref name="originalText"/> with the format's reader, writes the model that was read and
+    /// <paramref name="model"/> in canonical form and applies the difference to the original lines.
+    /// Not exposed on the base class, because XDD and XDC have no line-level update.
+    /// </summary>
+    private protected string UpdateIniText(
+        string originalText,
+        TModel model,
+        CanOpenWriteOptions? options,
+        string modelParameterName)
+    {
+        ThrowIfNull(originalText, nameof(originalText));
+        ThrowIfNull(model, modelParameterName);
+
+        // The reader throws its own exception type for text it rejects.
+        var original = ReadString(originalText);
+        var canonicalOriginal = WriteToString(original);
+        var canonicalUpdated = WriteToString(model, options);
+        return Writers.IniTextUpdater.Update(
+            originalText,
+            canonicalOriginal,
+            canonicalUpdated,
+            CanOpenWriteOptions.ResolveNewLine(options));
+    }
+
+    private static void ThrowIfNull(object? value, string parameterName)
+    {
+        if (value == null)
+            throw new ArgumentNullException(parameterName);
+    }
+
     private static ReadScopes EnterRead(CanOpenFileOptions? options) => new(options);
 
     private static WriteScope EnterWrite(CanOpenWriteOptions? options) => new(options);

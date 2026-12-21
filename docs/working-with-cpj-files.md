@@ -221,6 +221,18 @@ CanOpenFile.Cpj.WriteFile(cpj, "vendor_tool_modified.cpj");
 // Vendor-specific sections are preserved
 ```
 
+To keep the file's own comments, spelling and line endings as well, update the text instead of regenerating it:
+
+```csharp
+string text = File.ReadAllText("vendor_tool.cpj");
+var cpj = CanOpenFile.Cpj.ReadString(text);
+cpj.Networks[0].Nodes[1].Name = "Pump";
+
+string updated = CanOpenFile.Cpj.UpdateString(text, cpj);   // only the Node1Name line differs
+```
+
+See [`UpdateString`](api-reference.md#update-an-existing-text-in-place-updatestring).
+
 ---
 
 ## See Also

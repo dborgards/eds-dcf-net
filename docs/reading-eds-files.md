@@ -38,6 +38,21 @@ string edsContent = CanOpenFile.Eds.WriteToString(eds);
 
 `Eds.WriteFile` preserves unknown/vendor-specific sections from `AdditionalSections` to keep round-trip fidelity.
 
+### Saving an edited file without reformatting it
+
+`WriteToString` and `WriteFile` regenerate the file in canonical form, which re-spells hex values, reorders sections and drops `;` comments. To change a file that someone maintains by hand, update its text instead:
+
+```csharp
+string text = File.ReadAllText("device.eds");        // you own encoding and BOM
+var eds = CanOpenFile.Eds.ReadString(text);
+eds.DeviceInfo.ProductName = "Valve Controller 2";
+
+string updated = CanOpenFile.Eds.UpdateString(text, eds);
+File.WriteAllText("device.eds", updated);            // only the ProductName line differs
+```
+
+An unchanged model gives back the text itself. See [`UpdateString`](api-reference.md#update-an-existing-text-in-place-updatestring) for the rules (added and removed keys and sections, line endings, duplicates).
+
 ---
 
 ## The `ElectronicDataSheet` Model

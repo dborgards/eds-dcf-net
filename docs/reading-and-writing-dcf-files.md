@@ -129,6 +129,20 @@ Console.WriteLine(dcfContent);
 >
 > **Lenient numbers (v1.15.0):** a malformed `NodeID`, `Baudrate`, `NetNumber`, or `LSS_SerialNumber` no longer aborts a lenient read. The absent-key default is used (`NodeID` 1, `Baudrate` 250, `NetNumber` 0, `LSS_SerialNumber` left unset) and a diagnostic is reported (`INVALID_NODE_ID`, `INVALID_BAUDRATE`, `INVALID_NET_NUMBER`, `INVALID_LSS_SERIAL_NUMBER`). A readable `NodeID` outside 1–127 is kept and reported; `StrictParsing` throws. The same policy applies to numeric `[DeviceInfo]` keys (`INVALID_DEVICE_INFO_NUMBER`). Unmapped commissioning keys are on `DeviceCommissioning.RemainingEntries`.
 
+### Changing a DCF without reformatting it
+
+`WriteToString` regenerates the whole file. To change one parameter value in an existing DCF and keep its comments, spelling and line endings, update the text:
+
+```csharp
+string text = File.ReadAllText("node5.dcf");
+var dcf = CanOpenFile.Dcf.ReadString(text);
+dcf.ObjectDictionary.Objects[0x1017].ParameterValue = "750";
+
+string updated = CanOpenFile.Dcf.UpdateString(text, dcf);   // only the ParameterValue line differs
+```
+
+See [`UpdateString`](api-reference.md#update-an-existing-text-in-place-updatestring) for the rules.
+
 ---
 
 ## Full Round-Trip Example
