@@ -1,6 +1,6 @@
 namespace EdsDcfNet.Checker;
 
-/// <summary>Path helpers shared by the config globs and the SARIF writer.</summary>
+/// <summary>Path helpers for the SARIF writer.</summary>
 internal static class Paths
 {
     /// <summary>
