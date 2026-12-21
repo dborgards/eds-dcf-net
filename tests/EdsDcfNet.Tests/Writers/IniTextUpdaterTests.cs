@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Tests.Writers;
 
+using EdsDcfNet.Exceptions;
 using EdsDcfNet.Writers;
 
 /// <summary>
@@ -641,5 +642,285 @@ public class IniTextUpdaterTests
         var result = Update(original, "[A]\na=1\n", "[A]\na=2\n");
 
         result.Should().Be("[A]\n\ra=2\n\r");
+    }
+
+    // ---------------------------------------------------------------- spellings the reader accepts
+
+    [Fact]
+    public void Update_KeyAlias_RemovedKey_DeletesTheLineOfTheTextsSpelling()
+    {
+        var original = "[DummyUsage]\nDummy1=1\nDummy0002=1\n";
+
+        var result = IniTextUpdater.Update(
+            original,
+            "[DummyUsage]\nDummy0001=1\nDummy0002=1\n",
+            "[DummyUsage]\nDummy0002=1\n",
+            null,
+            IniNameAliases.Eds);
+
+        result.Should().Be("[DummyUsage]\nDummy0002=1\n");
+    }
+
+    [Fact]
+    public void Update_KeyAlias_ChangedKey_KeepsTheTextsSpelling_AndAddedKeyIsCanonical()
+    {
+        var original = "[DummyUsage]\nDummy1=1\n";
+
+        var result = IniTextUpdater.Update(
+            original,
+            "[DummyUsage]\nDummy0001=1\n",
+            "[DummyUsage]\nDummy0001=0\nDummy0002=1\n",
+            null,
+            IniNameAliases.Eds);
+
+        result.Should().Be("[DummyUsage]\nDummy1=0\nDummy0002=1\n");
+    }
+
+    [Fact]
+    public void Update_KeyAlias_TwoSpellingsOfOneKey_ValueFromTheSpellingTheReaderReadsLast()
+    {
+        // Keys are read in the order of their first occurrence: Dummy1, then Dummy0001 wins (a later line of
+        // Dummy1 does not change that).
+        var original = "[DummyUsage]\nDummy1=1\nDummy0001=0\nDummy1=1\n";
+
+        var result = IniTextUpdater.Update(
+            original,
+            "[DummyUsage]\nDummy0001=0\n",
+            "[DummyUsage]\nDummy0001=1\n",
+            null,
+            IniNameAliases.Eds);
+
+        result.Should().Be("[DummyUsage]\nDummy1=1\nDummy0001=1\nDummy1=1\n");
+    }
+
+    [Fact]
+    public void Update_KeyAlias_WithoutAliases_DoesNotFindTheLine()
+    {
+        var original = "[DummyUsage]\nDummy1=1\n";
+
+        var result = IniTextUpdater.Update(
+            original, "[DummyUsage]\nDummy0001=1\n", "[DummyUsage]\nDummy0001=0\n", null);
+
+        result.Should().Be("[DummyUsage]\nDummy0001=0\nDummy1=1\n");
+    }
+
+    [Fact]
+    public void Update_KeyAlias_OnlyInTheSectionOfTheAlias()
+    {
+        var original = "[Other]\nDummy1=1\n";
+
+        var result = IniTextUpdater.Update(
+            original, "[Other]\nDummy1=1\n", "[Other]\nDummy1=0\n", null, IniNameAliases.Eds);
+
+        result.Should().Be("[Other]\nDummy1=0\n");
+    }
+
+    [Fact]
+    public void Update_SectionAlias_ChangedKey_EditsTheSectionUnderItsOwnHeader()
+    {
+        var original = "[DeviceCommissioning]\nNodeID=5\nNodeName=Old\n";
+
+        var result = IniTextUpdater.Update(
+            original,
+            "[DeviceComissioning]\nNodeID=5\nNodeName=Old\n",
+            "[DeviceComissioning]\nNodeID=5\nNodeName=New\n",
+            null,
+            IniNameAliases.Dcf);
+
+        result.Should().Be("[DeviceCommissioning]\nNodeID=5\nNodeName=New\n");
+    }
+
+    [Fact]
+    public void Update_SectionAlias_RemovedSection_DeletesItUnderItsOwnHeader()
+    {
+        var original = "[A]\nx=1\n\n[DeviceCommissioning]\nNodeID=5\n\n[B]\ny=2\n";
+
+        var result = IniTextUpdater.Update(
+            original,
+            "[A]\nx=1\n[DeviceComissioning]\nNodeID=5\n[B]\ny=2\n",
+            "[A]\nx=1\n[B]\ny=2\n",
+            null,
+            IniNameAliases.Dcf);
+
+        result.Should().Be("[A]\nx=1\n\n[B]\ny=2\n");
+    }
+
+    [Fact]
+    public void Update_SectionAlias_BothSpellingsInTheCanonicalOriginal_AreTwoSections()
+    {
+        var original = "[DeviceComissioning]\nNodeID=5\n[DeviceCommissioning]\nNodeID=9\n";
+
+        var result = IniTextUpdater.Update(
+            original,
+            "[DeviceComissioning]\nNodeID=5\n[DeviceCommissioning]\nNodeID=9\n",
+            "[DeviceComissioning]\nNodeID=5\n[DeviceCommissioning]\nNodeID=8\n",
+            null,
+            IniNameAliases.Dcf);
+
+        result.Should().Be("[DeviceComissioning]\nNodeID=5\n[DeviceCommissioning]\nNodeID=8\n");
+    }
+
+    [Fact]
+    public void Update_SectionAlias_ModuleSectionWithLeadingZeros_IsFoundAndKeepsItsName()
+    {
+        var original = "[M01SubExt06100]\nParameterName=Ext\n";
+
+        var result = IniTextUpdater.Update(
+            original,
+            "[M1SubExt6100]\nParameterName=Ext\n",
+            "[M1SubExt6100]\nParameterName=New\n",
+            null,
+            IniNameAliases.Eds);
+
+        result.Should().Be("[M01SubExt06100]\nParameterName=New\n");
+    }
+
+    [Fact]
+    public void Update_SectionAlias_AliasOfAnUnreadSection_IsNotRenamed()
+    {
+        // The canonical original has the section under the name of the text (additional section): identity wins.
+        var original = "[M01SubExt06100]\nx=1\n";
+
+        var result = IniTextUpdater.Update(
+            original, "[M01SubExt06100]\nx=1\n", "[M01SubExt06100]\nx=2\n", null, IniNameAliases.Eds);
+
+        result.Should().Be("[M01SubExt06100]\nx=2\n");
+    }
+
+    // ---------------------------------------------------------------- aliases of the readers
+
+    [Theory]
+    [InlineData("DeviceCommissioning", "DeviceComissioning")]
+    [InlineData("devicecommissioning", "DeviceComissioning")]
+    [InlineData("M01SubExt06100", "M1SubExt6100")]
+    [InlineData("m2subext00ab", "M2SubExtAB")]
+    [InlineData("M1Fixed06000", "M1Fixed6000")]
+    [InlineData("M1Fixed06000sub01", "M1Fixed6000sub1")]
+    public void NameAliases_Dcf_Section_MapsToTheWrittenName(string name, string written)
+        => IniNameAliases.Dcf.Section(name).Should().Be(written);
+
+    [Theory]
+    [InlineData("DeviceComissioning")]
+    [InlineData("M1ModuleInfo")]
+    [InlineData("M1SubExt")]
+    [InlineData("1000sub01")]
+    [InlineData("Topology01")]
+    public void NameAliases_Dcf_Section_HasNoAlias(string name)
+        => IniNameAliases.Dcf.Section(name).Should().BeNull();
+
+    [Fact]
+    public void NameAliases_Eds_And_None_KnowOnlyTheirOwnAliases()
+    {
+        IniNameAliases.Eds.Section("DeviceCommissioning").Should().BeNull();
+        IniNameAliases.Eds.Section("M01SubExt06100").Should().Be("M1SubExt6100");
+        IniNameAliases.None.Section("M01SubExt06100").Should().BeNull();
+        IniNameAliases.None.Key("DummyUsage", "Dummy1").Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("Dummy1", "Dummy0001")]
+    [InlineData("dummy00ab", "Dummy00AB")]
+    [InlineData("Dummy00001", "Dummy0001")]
+    public void NameAliases_Key_DummyUsage_MapsToTheWrittenKey(string key, string written)
+        => IniNameAliases.Eds.Key("DummyUsage", key).Should().Be(written);
+
+    [Theory]
+    [InlineData("DummyUsage", "DummyXYZ")]
+    [InlineData("DummyUsage", "Line1")]
+    [InlineData("Comments", "Dummy1")]
+    [InlineData("MandatoryObjects", "01")]
+    public void NameAliases_Key_HasNoAlias(string section, string key)
+        => IniNameAliases.Eds.Key(section, key).Should().BeNull();
+
+    // ---------------------------------------------------------------- semantic comparison
+
+    [Fact]
+    public void FirstDifference_OrderAndCaseOnly_IsNull()
+        => IniTextUpdater.FirstDifference("[A]\nx=1\ny=2\n[B]\nz=3\n", "[b]\nZ=3\n[a]\nY=2\nX=1\n").Should().BeNull();
+
+    [Theory]
+    [InlineData("[A]\nx=1\n", "[B]\nx=1\n", "section [A] is missing")]
+    [InlineData("[A]\nx=1\n", "[A]\nx=1\n[B]\nx=1\n", "section [B] is unexpected")]
+    [InlineData("[A]\nx=1\ny=2\n", "[A]\nx=1\n", "key y of section [A] is missing")]
+    [InlineData("[A]\nx=1\n", "[A]\nx=1\ny=2\n", "key y of section [A] is unexpected")]
+    [InlineData("[A]\nx=1\n", "[A]\nx=2\n", "key x of section [A] is '2' instead of '1'")]
+    public void FirstDifference_Names_TheFirstDifferingSectionOrKey(string expected, string actual, string message)
+        => IniTextUpdater.FirstDifference(expected, actual).Should().Be(message);
+
+    // ---------------------------------------------------------------- the final check
+
+    private static WriteException Create(string message, Exception? inner)
+        => inner == null ? new EdsWriteException(message) : new EdsWriteException(message, inner);
+
+    private const string EdsText =
+        "[DeviceInfo]\nVendorName=Vendor\n\n[DummyUsage]\nDummy1=1\nDummy0002=1\n";
+
+    private static string Canonicalize(string text)
+        => CanOpenFile.Eds.WriteToString(CanOpenFile.Eds.ReadString(text));
+
+    private static string UpdateDummies(IniNameAliases aliases)
+    {
+        var original = CanOpenFile.Eds.ReadString(EdsText);
+        var edited = CanOpenFile.Eds.ReadString(EdsText);
+        edited.ObjectDictionary.DummyUsage.Remove(1);
+
+        return IniTextUpdater.UpdateAndVerify(
+            EdsText,
+            CanOpenFile.Eds.WriteToString(original),
+            CanOpenFile.Eds.WriteToString(edited),
+            null,
+            aliases,
+            Canonicalize,
+            Create);
+    }
+
+    [Fact]
+    public void UpdateAndVerify_ChangeTheTextCannotExpress_ThrowsWithTheFirstDifferingKey()
+    {
+        // Without the alias the engine does not find Dummy1; the text would still carry the removed entry.
+        var act = () => UpdateDummies(IniNameAliases.None);
+
+        act.Should().Throw<EdsWriteException>()
+            .Which.Message.Should().Contain("key Dummy0001 of section [DummyUsage] is unexpected")
+            .And.Contain("could not be applied to the text in place")
+            .And.Contain("WriteToString writes the model in canonical form");
+    }
+
+    [Fact]
+    public void UpdateAndVerify_ChangeTheTextCanExpress_ReturnsTheUpdatedText()
+        => UpdateDummies(IniNameAliases.Eds).Should().Be(EdsText.Replace("Dummy1=1\n", string.Empty));
+
+    [Fact]
+    public void UpdateAndVerify_EmptyDelta_ReturnsTheOriginalInstanceWithoutReading()
+    {
+        var original = "[A]\nx=1\n";
+
+        var result = IniTextUpdater.UpdateAndVerify(
+            original,
+            "[A]\nx=1\n",
+            "[A]\nx=1\n",
+            null,
+            IniNameAliases.None,
+            _ => throw new InvalidOperationException("the check must not run"),
+            Create);
+
+        result.Should().BeSameAs(original);
+    }
+
+    [Fact]
+    public void UpdateAndVerify_UpdatedTextTheReaderRejects_ThrowsWithTheReaderExceptionAsInner()
+    {
+        var act = () => IniTextUpdater.UpdateAndVerify(
+            "[A]\nx=1\n",
+            "[A]\nx=1\n",
+            "[A]\nx=2\n",
+            null,
+            IniNameAliases.None,
+            _ => throw new EdsParseException("rejected"),
+            Create);
+
+        var thrown = act.Should().Throw<EdsWriteException>().Which;
+        thrown.Message.Should().Contain("rejected by the reader (rejected)");
+        thrown.InnerException.Should().BeOfType<EdsParseException>();
     }
 }

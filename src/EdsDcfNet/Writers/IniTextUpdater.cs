@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Writers;
 
 using System.Text;
+using EdsDcfNet.Exceptions;
 using EdsDcfNet.Parsers;
 
 /// <summary>
@@ -49,7 +50,12 @@ using EdsDcfNet.Parsers;
 /// a text without final terminator stays that way. Deleting the last lines leaves the terminator
 /// of the new last line as it is.</description></item>
 /// </list>
-/// <para>When the delta is empty, the original text instance itself is returned.</para>
+/// <para>Spellings that the reader accepts and the writer renames (<see cref="IniNameAliases"/>) are matched to
+/// the canonical name; existing lines keep their own spelling, inserted lines use the canonical one. When several
+/// spellings of one key occur in a section, the one the reader reads last (order of first occurrence) is edited,
+/// and a removal deletes all of them.</para>
+/// <para>When the delta is empty, the original text instance itself is returned. <see cref="UpdateAndVerify"/>
+/// additionally checks that the result carries the updated model.</para>
 /// </remarks>
 internal static class IniTextUpdater
 {
@@ -61,15 +67,20 @@ internal static class IniTextUpdater
     /// <param name="canonicalOriginal">Canonical text of the model read from <paramref name="originalText"/>.</param>
     /// <param name="canonicalUpdated">Canonical text of the updated model.</param>
     /// <param name="newLine">Terminator for a text that has none, or <see langword="null"/> for <see cref="Environment.NewLine"/>.</param>
+    /// <param name="aliases">
+    /// The spellings the reader accepts and the writer renames, or <see langword="null"/> for none. A name in the
+    /// original text that the canonical original does not contain is looked up under its canonical spelling.
+    /// </param>
     internal static string Update(
         string originalText,
         string canonicalOriginal,
         string canonicalUpdated,
-        string? newLine)
+        string? newLine,
+        IniNameAliases? aliases = null)
     {
         var a = Parse(canonicalOriginal);
         var b = Parse(canonicalUpdated);
-        var lines = Scan(originalText);
+        var lines = Scan(originalText, a, aliases ?? IniNameAliases.None);
         var edits = new Edits();
 
         // Sections of the original (A) that the update (B) no longer has.
@@ -111,6 +122,106 @@ internal static class IniTextUpdater
         return string.Equals(updated, originalText, StringComparison.Ordinal) ? originalText : updated;
     }
 
+    /// <summary>
+    /// <see cref="Update"/>, then a check that the result carries the model: the updated text, read with
+    /// the format's reader and written in canonical form (<paramref name="canonicalize"/>), equals
+    /// <paramref name="canonicalUpdated"/> semantically (<see cref="FirstDifference"/>), even when no line could be changed. An empty delta
+    /// returns the original instance without the check.
+    /// </summary>
+    /// <param name="originalText">The text to update.</param>
+    /// <param name="canonicalOriginal">Canonical text of the model read from <paramref name="originalText"/>.</param>
+    /// <param name="canonicalUpdated">Canonical text of the updated model.</param>
+    /// <param name="newLine">Terminator for a text that has none, or <see langword="null"/> for <see cref="Environment.NewLine"/>.</param>
+    /// <param name="aliases">The spellings the reader accepts and the writer renames.</param>
+    /// <param name="canonicalize">Reads a text with the format's reader and writes it canonically.</param>
+    /// <param name="createWriteException">Creates the format's write exception from a message and an optional inner exception.</param>
+    /// <exception cref="WriteException">The updated text does not carry the model.</exception>
+    internal static string UpdateAndVerify(
+        string originalText,
+        string canonicalOriginal,
+        string canonicalUpdated,
+        string? newLine,
+        IniNameAliases aliases,
+        Func<string, string> canonicalize,
+        Func<string, Exception?, WriteException> createWriteException)
+    {
+        // The fast path: the model carries no difference to the text, nothing to apply or verify. A difference
+        // that no line can express still leaves the text as it is, and the check below catches that.
+        if (FirstDifference(canonicalOriginal, canonicalUpdated) == null)
+            return originalText;
+
+        var updated = Update(originalText, canonicalOriginal, canonicalUpdated, newLine, aliases);
+
+        const string Tail = "The change could not be applied to the text in place; "
+            + "WriteToString writes the model in canonical form.";
+
+        string? difference;
+        try
+        {
+            difference = FirstDifference(canonicalUpdated, canonicalize(updated));
+        }
+        catch (EdsParseException ex)
+        {
+            throw createWriteException(
+                "The updated text is rejected by the reader (" + ex.Message + "). " + Tail,
+                ex);
+        }
+
+        if (difference != null)
+        {
+            throw createWriteException(
+                "The updated text does not carry the model: " + difference + ". " + Tail,
+                null);
+        }
+
+        return updated;
+    }
+
+    /// <summary>
+    /// Compares two canonical texts semantically: same sections and same keys with the same values;
+    /// order is ignored, names are case-insensitive, values ordinal.
+    /// </summary>
+    /// <returns>A description of the first difference, or <see langword="null"/> when there is none.</returns>
+    internal static string? FirstDifference(string canonicalExpected, string canonicalActual)
+    {
+        var expected = Parse(canonicalExpected);
+        var actual = Parse(canonicalActual);
+
+        foreach (var name in expected.NamesInOrder)
+        {
+            if (!actual.TryGetValue(name, out var actualSection))
+                return "section [" + name + "] is missing";
+
+            var expectedKeys = (IniSectionDictionary)expected[name];
+            var actualKeys = (IniSectionDictionary)actualSection;
+            foreach (var entry in expectedKeys.EntriesInOrder())
+            {
+                if (!actualKeys.TryGetValue(entry.Key, out var actualValue))
+                    return "key " + entry.Key + " of section [" + name + "] is missing";
+
+                if (!string.Equals(entry.Value, actualValue, StringComparison.Ordinal))
+                {
+                    return "key " + entry.Key + " of section [" + name + "] is '" + actualValue
+                        + "' instead of '" + entry.Value + "'";
+                }
+            }
+
+            foreach (var entry in actualKeys.EntriesInOrder())
+            {
+                if (!expectedKeys.ContainsKey(entry.Key))
+                    return "key " + entry.Key + " of section [" + name + "] is unexpected";
+            }
+        }
+
+        foreach (var name in actual.NamesInOrder)
+        {
+            if (!expected.ContainsKey(name))
+                return "section [" + name + "] is unexpected";
+        }
+
+        return null;
+    }
+
     private static IniSectionsDictionary Parse(string canonical)
         => (IniSectionsDictionary)IniParser.ParseString(canonical, long.MaxValue, strictParsing: false);
 
@@ -143,9 +254,9 @@ internal static class IniTextUpdater
         {
             foreach (var entry in a.EntriesInOrder())
             {
-                if (!b.ContainsKey(entry.Key) && section.Keys.TryGetValue(entry.Key, out var occurrences))
+                if (!b.ContainsKey(entry.Key) && section.Keys.TryGetValue(entry.Key, out var group))
                 {
-                    foreach (var line in occurrences)
+                    foreach (var line in group.Lines)
                         edits.DeleteLine(line);
                 }
             }
@@ -159,10 +270,10 @@ internal static class IniTextUpdater
             if (unchanged)
                 continue;
 
-            if (section.Keys.TryGetValue(key, out var lineIndexes))
+            if (section.Keys.TryGetValue(key, out var existingGroup))
             {
                 // The reader keeps the last occurrence; edit that one.
-                edits.ReplaceValue(lineIndexes[lineIndexes.Count - 1], value);
+                edits.ReplaceValue(existingGroup.ValueLine, value);
                 continue;
             }
 
@@ -171,7 +282,7 @@ internal static class IniTextUpdater
             {
                 if (section.Keys.TryGetValue(bOrder[j].Key, out var previous))
                 {
-                    anchor = previous[previous.Count - 1];
+                    anchor = previous.Lines[previous.Lines.Count - 1];
                     break;
                 }
             }
@@ -215,7 +326,42 @@ internal static class IniTextUpdater
         /// <summary>Line ranges [start, end) of every occurrence.</summary>
         internal List<(int Start, int End)> Ranges { get; } = new();
 
-        internal Dictionary<string, List<int>> Keys { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The key lines of the section by the canonical name of the key.</summary>
+        internal Dictionary<string, KeyGroup> Keys { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The lines of one key. Several spellings can be one key (<c>Dummy1</c> and <c>Dummy0001</c>); the
+    /// reader walks the keys in the order of their first occurrence and the last one it reads wins.
+    /// </summary>
+    private sealed class KeyGroup
+    {
+        private readonly Dictionary<string, (int First, int Last)> _spellings = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Every line of the key, in text order.</summary>
+        internal List<int> Lines { get; } = new();
+
+        /// <summary>The line the reader takes the value from: the last line of the spelling that comes last.</summary>
+        internal int ValueLine
+        {
+            get
+            {
+                var winner = (First: -1, Last: -1);
+                foreach (var spelling in _spellings.Values)
+                {
+                    if (spelling.First > winner.First)
+                        winner = spelling;
+                }
+
+                return winner.Last;
+            }
+        }
+
+        internal void Add(string spelling, int line)
+        {
+            Lines.Add(line);
+            _spellings[spelling] = _spellings.TryGetValue(spelling, out var known) ? (known.First, line) : (line, line);
+        }
     }
 
     private sealed class ScannedText
@@ -244,7 +390,7 @@ internal static class IniTextUpdater
         }
     }
 
-    private static ScannedText Scan(string text)
+    private static ScannedText Scan(string text, IniSectionsDictionary a, IniNameAliases aliases)
     {
         var result = new ScannedText();
 
@@ -286,6 +432,9 @@ internal static class IniTextUpdater
             if (line.StartsWith('['))
             {
                 var name = HeaderName(line);
+                if (name != null)
+                    name = CanonicalSectionName(name, a, aliases);
+
                 headers.Add((i, name));
                 current = name;
                 discarded = name == null;
@@ -305,15 +454,16 @@ internal static class IniTextUpdater
             if (equalIndex <= 0 || current == null || discarded)
                 continue;
 
-            var key = line.Substring(0, equalIndex).Trim();
+            var spelling = line.Substring(0, equalIndex).Trim();
+            var key = CanonicalKeyName(current, spelling, a, aliases);
             var keys = result.Sections[current].Keys;
-            if (!keys.TryGetValue(key, out var lineIndexes))
+            if (!keys.TryGetValue(key, out var group))
             {
-                lineIndexes = new List<int>();
-                keys[key] = lineIndexes;
+                group = new KeyGroup();
+                keys[key] = group;
             }
 
-            lineIndexes.Add(i);
+            group.Add(spelling, i);
         }
 
         // Section extents: header up to the next header, without the comment lines that directly
@@ -340,10 +490,34 @@ internal static class IniTextUpdater
             var last = end - 1;
             while (last > headerLine && result.Content[last].Trim().Length == 0)
                 last--;
-            section.LastNonBlankLine = last;
+            section.LastNonBlankLine = Math.Max(section.LastNonBlankLine, last);
         }
 
         return result;
+    }
+
+    // A name that the canonical original has is that name. Otherwise the canonical spelling the reader
+    // maps it to, if the canonical original has that; else the name as written.
+    private static string CanonicalSectionName(string name, IniSectionsDictionary a, IniNameAliases aliases)
+    {
+        if (a.ContainsKey(name))
+            return name;
+
+        var alias = aliases.Section(name);
+        return alias != null && a.ContainsKey(alias) ? alias : name;
+    }
+
+    private static string CanonicalKeyName(
+        string canonicalSection,
+        string key,
+        IniSectionsDictionary a,
+        IniNameAliases aliases)
+    {
+        if (!a.TryGetValue(canonicalSection, out var keys) || keys.ContainsKey(key))
+            return key;
+
+        var alias = aliases.Key(canonicalSection, key);
+        return alias != null && keys.ContainsKey(alias) ? alias : key;
     }
 
     private static bool IsComment(string rawLine)

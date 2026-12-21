@@ -428,20 +428,30 @@ public class FormatCanOpenOperations<TModel>
         string originalText,
         TModel model,
         CanOpenWriteOptions? options,
-        string modelParameterName)
+        string modelParameterName,
+        Writers.IniNameAliases aliases,
+        Func<string, Exception?, WriteException> createWriteException,
+        Func<TModel, IDisposable?>? enterWriteScopeOfOriginal = null)
     {
         ThrowIfNull(originalText, nameof(originalText));
         ThrowIfNull(model, modelParameterName);
 
         // The reader throws its own exception type for text it rejects.
         var original = ReadString(originalText);
+
+        // What the reader accepted from the text must be writable for the comparison, the update
+        // and the final check, even where the writer would refuse it in a new file.
+        using var scope = enterWriteScopeOfOriginal?.Invoke(original);
         var canonicalOriginal = WriteToString(original);
         var canonicalUpdated = WriteToString(model, options);
-        return Writers.IniTextUpdater.Update(
+        return Writers.IniTextUpdater.UpdateAndVerify(
             originalText,
             canonicalOriginal,
             canonicalUpdated,
-            CanOpenWriteOptions.ResolveNewLine(options));
+            CanOpenWriteOptions.ResolveNewLine(options),
+            aliases,
+            updated => WriteToString(ReadString(updated)),
+            createWriteException);
     }
 
     private static void ThrowIfNull(object? value, string parameterName)

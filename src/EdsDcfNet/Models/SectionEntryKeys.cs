@@ -222,6 +222,21 @@ internal static class SectionEntryKeys
         return ushort.TryParse(indexText, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out index);
     }
 
+    /// <summary>
+    /// The key the writer emits for the <c>[DummyUsage]</c> key <paramref name="key"/>
+    /// (<c>Dummy{index:X4}</c>): the reader takes the index from any hexadecimal spelling
+    /// (<c>Dummy1</c>, <c>Dummy0001</c>, <c>Dummy00001</c>).
+    /// </summary>
+    internal static bool TryGetWrittenDummyUsageKey(string key, out string writtenKey)
+    {
+        writtenKey = string.Empty;
+        if (!TryParseDummyUsageKey(key, out var index))
+            return false;
+
+        writtenKey = "Dummy" + index.ToString("X4", CultureInfo.InvariantCulture);
+        return true;
+    }
+
     /// <summary><see langword="true"/> for a <c>[DummyUsage]</c> key the reader maps onto the model.</summary>
     internal static bool IsDummyUsageKey(string key) => TryParseDummyUsageKey(key, out _);
 

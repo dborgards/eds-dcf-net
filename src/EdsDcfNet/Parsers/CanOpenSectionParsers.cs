@@ -906,6 +906,35 @@ internal static class CanOpenSectionParsers
         return TryParseFixedObjectSuffix(suffix, out _, out _, out _);
     }
 
+    /// <summary>
+    /// The name the writers emit for a module section the module parser loads under a different
+    /// spelling: <c>[M{n}SubExtxxxx]</c>, <c>[M{n}Fixedxxxx]</c> and <c>[M{n}Fixedxxxxsubx]</c> are
+    /// matched by module number and hexadecimal index, so leading zeros in the module number or in
+    /// the indexes are accepted (<c>[M01SubExt01000]</c>), while the writers emit
+    /// <c>M{n}SubExt{index:X}</c>. <see langword="false"/> when the name is not one of these three
+    /// forms.
+    /// </summary>
+    internal static bool TryGetWrittenModuleSectionName(string sectionName, out string writtenName)
+    {
+        writtenName = string.Empty;
+        if (!TrySplitModuleSectionName(sectionName, out var moduleNumber, out _, out var suffix))
+            return false;
+
+        if (TryParseSubExtSuffix(suffix, out var extensionIndex))
+        {
+            writtenName = string.Format(CultureInfo.InvariantCulture, "M{0}SubExt{1:X}", moduleNumber, extensionIndex);
+            return true;
+        }
+
+        if (!TryParseFixedObjectSuffix(suffix, out var index, out var subIndex, out var isSubObject))
+            return false;
+
+        writtenName = isSubObject
+            ? string.Format(CultureInfo.InvariantCulture, "M{0}Fixed{1:X}sub{2:X}", moduleNumber, index, subIndex)
+            : string.Format(CultureInfo.InvariantCulture, "M{0}Fixed{1:X}", moduleNumber, index);
+        return true;
+    }
+
     private static bool TryGetNamedModuleSectionKind(string suffix, out ModuleSectionKind kind)
     {
         foreach (var named in NamedModuleSections)

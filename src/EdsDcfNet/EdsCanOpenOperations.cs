@@ -259,6 +259,12 @@ public sealed class EdsCanOpenOperations : FormatCanOpenOperations<ElectronicDat
     /// See <see cref="UpdateString(string, ElectronicDataSheet, CanOpenWriteOptions?)"/> for the rules.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="originalText"/> or <paramref name="eds"/> is <see langword="null"/>.</exception>
+    /// <exception cref="EdsWriteException">
+    /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
+    /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
+    /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model
+    /// in canonical form in that case. The check is skipped when the model carries no difference to the text.
+    /// </exception>
     public string UpdateString(string originalText, ElectronicDataSheet eds)
         => UpdateString(originalText, eds, options: null);
 
@@ -301,6 +307,10 @@ public sealed class EdsCanOpenOperations : FormatCanOpenOperations<ElectronicDat
     /// ending stays without one when lines are appended at its end.</description></item>
     /// <item><description>For duplicate keys the last occurrence (the one the reader uses) is edited; duplicate sections
     /// are one section, as in the reader.</description></item>
+    /// <item><description>A section or key that the reader accepts in a spelling the writer renames is found by its canonical name
+    /// and edited under its own spelling; only inserted lines use the canonical spelling. Such spellings are
+    /// <c>Dummy1</c> for <c>Dummy0001</c> in <c>[DummyUsage]</c>, module sections with leading zeros (<c>[M01SubExt06100]</c>)
+    /// and, in a DCF, <c>[DeviceCommissioning]</c> for <c>[DeviceComissioning]</c>.</description></item>
     /// </list>
     /// <para>
     /// The method works on text: the caller owns bytes, encoding and byte-order mark and passes the decoded text
@@ -313,9 +323,21 @@ public sealed class EdsCanOpenOperations : FormatCanOpenOperations<ElectronicDat
     /// Thrown when <see cref="CanOpenWriteOptions.ValidateBeforeWrite"/> is enabled and the model has validation issues.
     /// </exception>
     /// <exception cref="EdsParseException"><paramref name="originalText"/> is rejected by the reader (the exception <c>ReadString</c> throws).</exception>
+    /// <exception cref="EdsWriteException">
+    /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
+    /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
+    /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model
+    /// in canonical form in that case. The check is skipped when the model carries no difference to the text.
+    /// </exception>
     public string UpdateString(string originalText, ElectronicDataSheet eds, CanOpenWriteOptions? options)
     {
-        return UpdateIniText(originalText, eds, options, nameof(eds));
+        return UpdateIniText(
+            originalText,
+            eds,
+            options,
+            nameof(eds),
+            IniNameAliases.Eds,
+            static (message, inner) => new EdsWriteException(message, inner!));
     }
 }
 #pragma warning restore CA1822

@@ -284,8 +284,8 @@ public class DcfReader : CanOpenReaderBase, IFileReader<DeviceConfigurationFile>
 
     #region DCF-only parsing methods
 
-    private const string NormativeCommissioningSection = "DeviceComissioning";
-    private const string CommonCommissioningSection = "DeviceCommissioning";
+    internal const string NormativeCommissioningSection = "DeviceComissioning";
+    internal const string CommonCommissioningSection = "DeviceCommissioning";
 
     private static DeviceCommissioning ParseDeviceCommissioning(
         DeviceConfigurationFile dcf,
