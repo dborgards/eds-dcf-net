@@ -462,23 +462,30 @@ public class FormatCanOpenOperations<TModel>
             numericKey);
     }
 
-    private protected string UpdateXmlText(
+    private protected static string UpdateXmlText<T>(
+        FormatCanOpenOperations<T> format,
         string originalText,
-        TModel model,
+        T model,
         CanOpenWriteOptions? options,
         string modelParameterName,
         Func<string, Exception?, WriteException> createWriteException)
+        where T : class, Models.ICanOpenFileModel
     {
         ThrowIfNull(originalText, nameof(originalText));
         ThrowIfNull(model, modelParameterName);
-        var original = ReadString(originalText);
-        _ensureValidForWrite(model, options);
+        var original = format.ReadString(originalText);
+        var identity = Writers.XmlUpdateRules.Identity(original.DeviceInfo, model.DeviceInfo, createWriteException);
+        var target = identity is null ? model : (T)model.WithDeviceInfo(identity);
+        format._ensureValidForWrite(target, options);
 
-        // Both sides use the same canonical line endings, even when the caller
-        // specifies a different fallback for newly inserted XML.
-        return Writers.XmlTextUpdater.UpdateAndVerify(
-            originalText, WriteToString(original), WriteToString(model), options?.NewLine ?? Environment.NewLine,
-            updated => WriteToString(ReadString(updated)), createWriteException);
+        // A writer projection can hide an edit even when the canonical texts are equal.
+        // Reuse the already parsed source in that case and the verification read otherwise.
+        var actual = original;
+        var result = Writers.XmlTextUpdater.UpdateAndVerify(
+            originalText, format.WriteToString(original), format.WriteToString(target), options?.NewLine ?? Environment.NewLine,
+            updated => format.WriteToString(actual = format.ReadString(updated)), createWriteException);
+        Writers.XmlUpdateRules.Verify(original, model, actual, createWriteException);
+        return result;
     }
 
     private protected static void ThrowIfNull(object? value, string parameterName)

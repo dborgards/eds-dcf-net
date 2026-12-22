@@ -9,6 +9,9 @@ namespace EdsDcfNet.Models;
 /// </summary>
 internal interface ICanOpenFileModel
 {
+    /// <summary>Shallow copy for XML updates with a separately owned device identity.</summary>
+    ICanOpenFileModel WithDeviceInfo(DeviceInfo info);
+
     /// <summary>File information section.</summary>
     EdsFileInfo FileInfo { get; set; }
 

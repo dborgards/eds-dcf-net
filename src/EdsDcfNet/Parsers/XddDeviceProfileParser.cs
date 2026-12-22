@@ -112,6 +112,7 @@ internal static class XddDeviceProfileParser
             deviceInfo.RevisionNumber = revision;
         }
 
+        deviceInfo.XmlIdentityBaseline = (deviceInfo.OrderCode, deviceInfo.RevisionNumber);
         return deviceInfo;
     }
 

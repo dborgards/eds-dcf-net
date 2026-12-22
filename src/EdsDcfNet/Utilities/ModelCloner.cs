@@ -21,6 +21,7 @@ internal static class ModelCloner
             ProductNumber = source.ProductNumber,
             RevisionNumber = source.RevisionNumber,
             OrderCode = source.OrderCode,
+            XmlIdentityBaseline = source.XmlIdentityBaseline,
             SupportedBaudRates = new BaudRates
             {
                 BaudRate10 = source.SupportedBaudRates.BaudRate10,

@@ -30,7 +30,8 @@ public class DeviceInfo
     /// Product revision number according to identity object sub-index 03h (Unsigned32).
     /// </summary>
     /// <remarks>
-    /// For XDD and XDC the typed <see cref="Versions"/> list is authoritative. While that list is not
+    /// XDD and XDC <c>UpdateString</c> applies edits to this number to a single numeric FW entry,
+    /// rejecting ambiguous changes. For full writes the typed <see cref="Versions"/> list is authoritative. While that list is not
     /// empty the XDD/XDC writer writes exactly the list and this property has no effect on the output.
     /// Only when <see cref="Versions"/> is empty (a model read from EDS or DCF) and this number is not 0
     /// the writer outputs it as one <c>version</c> element of type <see cref="DeviceVersionType.Firmware"/>
@@ -45,13 +46,16 @@ public class DeviceInfo
     /// Order code for this product (max 245 characters).
     /// </summary>
     /// <remarks>
-    /// The XDD/XDC reader sets this to the first entry of <see cref="OrderNumbers"/>. For XDD and XDC
-    /// that list is authoritative: while it is not empty the writer writes exactly the list and a
-    /// changed <see cref="OrderCode"/> only affects EDS and DCF. Only when <see cref="OrderNumbers"/>
+    /// The XDD/XDC reader sets this to the first entry of <see cref="OrderNumbers"/>.
+    /// <c>UpdateString</c> applies edits to that entry and rejects conflicting changes.
+    /// A full XDD/XDC write uses the list while it is nonempty. Only when <see cref="OrderNumbers"/>
     /// is empty (a model read from EDS or DCF) a non-empty value is written as the single
     /// <c>orderNumber</c> element.
     /// </remarks>
     public string OrderCode { get; set; } = string.Empty;
+
+    // Repeated saves can use the same edited model with newer source text.
+    internal (string OrderCode, uint RevisionNumber)? XmlIdentityBaseline { get; set; }
 
     /// <summary>
     /// Typed, ordered <c>version</c> elements of the XDD/XDC <c>DeviceIdentity</c>.
