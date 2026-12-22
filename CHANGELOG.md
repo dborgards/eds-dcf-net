@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.21.0-beta.2](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0-beta.1...v1.21.0-beta.2) (2026-12-22)
+
+### ✨ Features
+
+* **validation:** warn about an object mapped twice in one PDO ([#780](https://github.com/dborgards/eds-dcf-net/issues/780)) ([57c0f16](https://github.com/dborgards/eds-dcf-net/commit/57c0f169d1e8ee9b6659a56ddec850fc4938e7ad))
+
 ## [1.21.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.20.0...v1.21.0-beta.1) (2026-12-22)
 
 ### ✨ Features
