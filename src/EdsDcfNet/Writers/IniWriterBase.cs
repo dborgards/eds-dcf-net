@@ -513,8 +513,8 @@ public abstract class IniWriterBase
                && string.Equals(subObj.DefaultValue, parent.DefaultValue, StringComparison.Ordinal)
                && subObj.PdoMapping == parent.PdoMapping
                && subObj.DeclaredSrdoMapping == parent.DeclaredSrdoMapping
-               && string.IsNullOrEmpty(subObj.LowLimit)
-               && string.IsNullOrEmpty(subObj.HighLimit);
+               && string.Equals(subObj.LowLimit ?? "", parent.LowLimit ?? "", StringComparison.Ordinal)
+               && string.Equals(subObj.HighLimit ?? "", parent.HighLimit ?? "", StringComparison.Ordinal);
     }
 
     private static bool HasNonCompactExclusiveFields(CanOpenSubObject subObj)
@@ -545,14 +545,7 @@ public abstract class IniWriterBase
                 IniRoundTripText.WriteSectionHeader(
                     sb,
                     string.Format(CultureInfo.InvariantCulture, "{0:X}Name", obj.Index));
-                WriteKeyValue(sb, "NrOfEntries", names.Count.ToString(CultureInfo.InvariantCulture));
-                foreach (var entry in names)
-                {
-                    WriteKeyValue(sb, entry.Key.ToString(CultureInfo.InvariantCulture), entry.Value);
-                }
-
-                WriteCompactListRemainingEntries(sb, keptEntries, names.Keys);
-
+                WriteCompactListContent(sb, names, keptEntries);
                 sb.AppendLine();
             });
     }
@@ -893,14 +886,31 @@ public abstract class IniWriterBase
         => WriteRemainingEntries(sb, entries, key => SectionEntryKeys.IsCountedListKey(key, countKey, generatedCount));
 
     /// <summary>
-    /// Kept entries of a compact sub-object list. <c>NrOfEntries</c> and the sub-indexes in
-    /// <paramref name="generatedSubIndexes"/> the writer emitted are skipped.
+    /// Counts every populated sub-index in the output, including entries without a matching
+    /// member. A kept spelling of a generated index neither adds a slot nor overrides the value.
     /// </summary>
-    private protected static void WriteCompactListRemainingEntries(
+    private protected static void WriteCompactListContent(
         StringBuilder sb,
-        OrderedStringDictionary? entries,
-        ICollection<byte> generatedSubIndexes)
-        => WriteRemainingEntries(sb, entries, key => SectionEntryKeys.IsAppliedCompactListKey(key, generatedSubIndexes));
+        SortedDictionary<byte, string> generated,
+        OrderedStringDictionary? kept)
+    {
+        var count = generated.Count;
+        if (kept != null)
+        {
+            var indexes = new HashSet<byte>(generated.Keys);
+            foreach (var entry in kept)
+            {
+                if (!string.IsNullOrEmpty(entry.Value) && SectionEntryKeys.TryParseCompactListSubIndex(entry.Key, out var index))
+                    indexes.Add(index);
+            }
+            count = indexes.Count;
+        }
+        WriteKeyValue(sb, "NrOfEntries", count.ToString(CultureInfo.InvariantCulture));
+        foreach (var entry in generated)
+            WriteKeyValue(sb, entry.Key.ToString(CultureInfo.InvariantCulture), entry.Value);
+
+        WriteRemainingEntries(sb, kept, key => SectionEntryKeys.IsAppliedCompactListKey(key, generated.Keys));
+    }
 
     /// <summary>
     /// Extension point for format-specific sub-object fields.
