@@ -54,6 +54,9 @@ The static EDS tests follow CiA 312-2 **v1.0.0 (2008-04-11)**, referencing CiA 4
   and 11. Check present objects and mandatory sub-indices; absence of optional objects is
   allowed. Expanded and compact arrays use the same attribute rules; generated compact
   entries retain the template's source location, explicit entries take precedence.
+- For array counts at sub-index `00h`, the checker accepts `const` (CiA 401-1 v3.1.0
+  Tables 39, 89 and 131) and the existing `ro` spelling. The count remains an
+  unmapped UNSIGNED8. Each data channel keeps its own access rule.
 - Check object/data type, access type, fixed mapping flags and explicitly declared fixed defaults. Numeric defaults
   are compared semantically, including Boolean spellings and real numbers. Manufacturer-specific
   types/defaults and unspecified defaults are left to the generic validator, not invented.

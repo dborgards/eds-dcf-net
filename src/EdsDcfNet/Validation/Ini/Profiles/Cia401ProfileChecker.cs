@@ -9,9 +9,16 @@ internal sealed class Cia401ProfileChecker
     private const ushort Profile = 401;
     private static readonly ushort[] PrimaryObjects = { 0x6000, 0x6200, 0x6401, 0x6411 };
     private static readonly HashSet<int> KnownObjects = new(Cia401Profile.Objects.Select(o => (int)o.Index));
+    // CiA 401-1 v3.1.0 Tables 39, 89 and 131 specify const. Older files also use ro.
+    private static readonly ProfileEntry ArrayCount = new(5, "ro|const", Mapping: false);
     private readonly ProfileCheckContext _context;
+    private readonly ProfileObjectChecks _checks;
 
-    internal Cia401ProfileChecker(ProfileCheckContext context) => _context = context;
+    internal Cia401ProfileChecker(ProfileCheckContext context)
+    {
+        _context = context;
+        _checks = new(context, "CiA 401");
+    }
 
     internal void Check(uint? functions, int offset, RawSection? source)
     {
@@ -101,10 +108,7 @@ internal sealed class Cia401ProfileChecker
             _context.Add("PRF001.cia401-array-count-missing", section, null, "Profile array " + Hex(index) + "h requires sub-index 0.");
         if (countSection is not null)
         {
-            _context.CheckNumber(countSection, "ObjectType", 7, 7);
-            _context.CheckNumber(countSection, "DataType", 5);
-            _context.CheckAccess(countSection, "ro");
-            _context.CheckBoolean(countSection, "PDOMapping", false);
+            _checks.Value(countSection, ArrayCount);
             CheckCount(countSection, "DefaultValue", definition.MaximumCount);
             if (_context.IsDcf)
                 CheckCount(countSection, "ParameterValue", definition.MaximumCount);

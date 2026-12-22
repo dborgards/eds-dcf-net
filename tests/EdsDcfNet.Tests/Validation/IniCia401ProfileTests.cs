@@ -9,6 +9,47 @@ using static EdsDcfNet.Tests.IniProfileValidationTests;
 public sealed class IniCia401ProfileTests
 {
     [Theory]
+    [InlineData(CanOpenIniFormat.Eds, "const")]
+    [InlineData(CanOpenIniFormat.Dcf, "CoNsT")]
+    [InlineData(CanOpenIniFormat.Eds, "ro")]
+    [InlineData(CanOpenIniFormat.Dcf, "RO")]
+    public void ArrayCounts_AcceptConstantAndReadOnlyAcrossIoFunctions(CanOpenIniFormat format, string access)
+    {
+        var text = Device("0x000F0191", Array("6000", 5, "ro"), Array("6200", 5, "rw", "0"),
+            Array("6401", 3, "ro"), Array("6411", 3, "rw", "0"), Scalar("6423", 1, "rw", "0", 0));
+        foreach (var index in new[] { "6000", "6200", "6401", "6411" })
+            text = text.Replace(Scalar(index + "sub0", 5, "ro", "1", 0), Scalar(index + "sub0", 5, access, "1", 0));
+
+        Check(text, format).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("rw")]
+    [InlineData("wo")]
+    [InlineData("")]
+    public void ArrayCount_InvalidAccessReportsTheCountMember(string access)
+    {
+        var array = Array("6000", 5, "ro").Replace(Scalar("6000sub0", 5, "ro", "1", 0),
+            Scalar("6000sub0", 5, access, "1", 0));
+
+        var issue = Check(Device("0x00010191", array)).Should().ContainSingle().Which;
+        issue.Cause.Should().Be("PRF002.access-type");
+        issue.Section.Should().Be("6000sub0");
+        issue.Key.Should().Be("AccessType");
+        issue.Line.Should().BePositive();
+        issue.Message.Should().Contain("ro").And.Contain("const");
+    }
+
+    [Fact]
+    public void ArrayCount_ConstantAccessDoesNotRelaxChannelRules()
+    {
+        var array = Array("6000", 5, "ro").Replace("AccessType=ro", "AccessType=const");
+        var issue = Check(Device("0x00010191", array)).Should().ContainSingle().Which;
+        issue.Section.Should().Be("6000sub1");
+        issue.Cause.Should().Be("PRF002.access-type");
+    }
+
+    [Theory]
     [InlineData("6001")]
     [InlineData("61ff")]
     [InlineData("6230")]
