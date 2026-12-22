@@ -595,6 +595,15 @@
               }
             },
             {
+              "id": "MND006",
+              "shortDescription": {
+                "text": "Vendor-ID is 0"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
               "id": "DCF001",
               "shortDescription": {
                 "text": "DCF without configured NodeID"

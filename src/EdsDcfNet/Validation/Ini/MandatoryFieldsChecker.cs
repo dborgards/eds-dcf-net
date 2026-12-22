@@ -102,6 +102,12 @@ internal sealed class MandatoryFieldsChecker
 
         RequireText(section, "VendorName", 244);
         var vendorNumber = RequireUnsigned(section, "VendorNumber", 32);
+        if (vendorNumber == 0)
+        {
+            Add(Severity.Warning, "MND006.vendor-id-zero", section, section.Get("VendorNumber"), "VendorNumber",
+                "VendorNumber is 0, which identifies no manufacturer; enter the vendor-ID assigned by CiA.");
+        }
+
         RequireText(section, "ProductName", 243);
         var productNumber = RequireUnsigned(section, "ProductNumber", 32);
         var revisionNumber = RequireUnsigned(section, "RevisionNumber", 32);
