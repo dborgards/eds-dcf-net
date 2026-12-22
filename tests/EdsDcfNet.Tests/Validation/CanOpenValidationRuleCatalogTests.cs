@@ -23,13 +23,72 @@ public class CanOpenValidationRuleCatalogTests
     public void All_MatchesEveryCodeTheIniValidatorEmits()
     {
         var source = Path.Combine(FindRepoRoot(), "src", "EdsDcfNet", "Validation", "Ini");
-        var emitted = Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories)
-            .SelectMany(file => RuleCode.Matches(File.ReadAllText(file)).Cast<Match>())
-            .Select(m => m.Groups[1].Value)
-            .Concat(IniReaderCodes().Values)
-            .ToHashSet(StringComparer.Ordinal);
+        var files = Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Select(File.ReadAllText)
+            .Select(text => Regex.Replace(text, @"(?m)^\s*///.*$", string.Empty))
+            .ToArray();
 
-        CanOpenValidationRuleCatalog.All.Select(r => r.Id).Should().BeEquivalentTo(emitted);
+        // Raw checks pass a fully qualified identifier. Only the optional library
+        // pass uses bare fallback codes. Catch a missing suffix even if another
+        // emission of the same rule does have one.
+        var bare = files.SelectMany(text => RuleCode.Matches(text).Cast<Match>())
+            .Select(m => m.Groups[1].Value).ToArray();
+        bare.Should().BeEquivalentTo(new[] { "LIB001", "LIB002", "LIB003" });
+        var qualified = new Regex("\"([A-Z]{3}[0-9]{3}\\.[a-z0-9]+(?:-[a-z0-9]+)*)\"", RegexOptions.CultureInvariant);
+        var causes = files.SelectMany(text => qualified.Matches(text).Cast<Match>())
+            .Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var catalog = CanOpenValidationRuleCatalog.All;
+        catalog.SelectMany(rule => rule.Causes).Should().BeEquivalentTo(causes);
+        var emitted = causes.Select(c => c.Substring(0, 6)).Concat(bare).Concat(IniReaderCodes().Values).ToHashSet(StringComparer.Ordinal);
+        catalog.Select(r => r.Id).Should().BeEquivalentTo(emitted);
+    }
+
+    [Fact]
+    public void GetCauses_SupportsModelRulesAndUnknownIds()
+    {
+        CanOpenValidationRuleCatalog.GetCauses("ini_text_not_round_trippable")
+            .Should().Contain("INI_TEXT_NOT_ROUND_TRIPPABLE.key-comment");
+        CanOpenValidationRuleCatalog.GetCauses(ValidationIssueCodes.XddLexicalValueInvalid)
+            .Should().Contain("XDD_LEXICAL_VALUE_INVALID.enumeration");
+        CanOpenValidationRuleCatalog.GetCauses("unknown").Should().BeEmpty();
+        CanOpenValidationRuleCatalog.GetCauses(null!).Should().BeEmpty();
+        CanOpenValidationRuleCatalog.GetCauses("prf004").Should().HaveCount(9);
+    }
+
+    [Theory]
+    [InlineData("", "device-type-unreadable")]
+    [InlineData("[1000]\nDefaultValue=0xFFFF0191\n[67FF]\nDefaultValue=bad", "logical-functions-unreadable")]
+    [InlineData("[1000]\nDefaultValue=0xFFFF0191", "no-usable-logical-device")]
+    [InlineData("[1000]\n[1000sub0]\nDefaultValue=2\n[1000sub1]\nDefaultValue=406\n[1000sub2]\nDefaultValue=401", "fd-encoder-unresolved")]
+    [InlineData("[1000]\nDefaultValue=999", "profile-unsupported")]
+    [InlineData("[1000]\nDefaultValue=0x01010191", "cia401-generic-only")]
+    [InlineData("[1000]\nDefaultValue=408", "cia408-resolution-reserved")]
+    [InlineData("[1000]\nDefaultValue=0x42000198", "cia408-pq-conflict")]
+    [InlineData("[1000]\nDefaultValue=0x20000198", "cia408-control-mode-unknown")]
+    public void ValidateString_ProfileGap_KeepsCauseAcrossOverride(string text, string suffix)
+    {
+        var options = new CanOpenIniValidationOptions
+        {
+            IncludeProfileValidation = true,
+            SeverityOverrides = new Dictionary<string, IniValidationSeverity?> { ["prf004"] = IniValidationSeverity.Error },
+        };
+
+        var issues = CanOpenIniValidator.ValidateString(text, CanOpenIniFormat.Eds, null, options);
+
+        issues.Should().Contain(i => i.Code == "PRF004" && i.Cause == "PRF004." + suffix && i.Severity == IniValidationSeverity.Error);
+        foreach (var issue in issues)
+        {
+            CanOpenValidationRuleCatalog.GetCauses(issue.Code).Should().Contain(issue.Cause!);
+        }
+    }
+
+    [Fact]
+    public void ValidateString_SameCode_DistinguishesMalformedHeaderFromMissingEquals()
+    {
+        var issues = CanOpenIniValidator.ValidateString("[bad\n[ok]\nvalue", CanOpenIniFormat.Eds);
+
+        issues.Where(i => i.Code == "INI001").Select(i => i.Cause)
+            .Should().Equal("INI001.malformed-section", "INI001.missing-equals");
     }
 
     [Fact]

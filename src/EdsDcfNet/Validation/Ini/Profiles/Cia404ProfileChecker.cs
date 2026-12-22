@@ -17,9 +17,9 @@ internal sealed class Cia404ProfileChecker(ProfileCheckContext context)
         if (functions is { } flags)
         {
             if ((flags & 0x7800) != 0 || ((flags >> 7) & 15) > 2)
-                context.Add("PRF003", source, context.ValueKey(source), "CiA 404 device type uses reserved bits or a reserved specific function.");
+                context.Add("PRF003.cia404-reserved-functions", source, context.ValueKey(source), "CiA 404 device type uses reserved bits or a reserved specific function.");
             if ((flags & 0x7F) == 0)
-                context.Add("PRF003", source, context.ValueKey(source), "CiA 404 declares no function block.");
+                context.Add("PRF003.cia404-no-function", source, context.ValueKey(source), "CiA 404 declares no function block.");
             if ((flags & 1) != 0)
                 Require(0x6000);
             if ((flags & 0x10) != 0)
@@ -59,7 +59,7 @@ internal sealed class Cia404ProfileChecker(ProfileCheckContext context)
             for (var bank = 0; bank <= 0x3000; bank += 0x1000)
                 if (context.Document.Get(Hex(index + bank)) is not null)
                     return;
-            context.Add("PRF001", source, null, "CiA 404 requires one representation of x" + Hex(index & 0xFFF)
+            context.Add("PRF001.cia404-representation-missing", source, null, "CiA 404 requires one representation of x" + Hex(index & 0xFFF)
                 + "h (" + Hex(index) + "h, " + Hex(index + 0x1000) + "h, " + Hex(index + 0x2000) + "h or " + Hex(index + 0x3000) + "h).");
         }
     }
@@ -70,7 +70,7 @@ internal sealed class Cia404ProfileChecker(ProfileCheckContext context)
         if (Cia404Profile.Entry(index) is not { } entry)
         {
             if (index is 0x6113 or 0x6416 || family is >= 6 and <= 14 && index is not (0x67FE or 0x67FF))
-                context.Add("PRF002", section, null, "CiA 404 reserves object index " + section.Name + "h.");
+                context.Add("PRF002.reserved-index", section, null, "CiA 404 reserves object index " + section.Name + "h.");
             return;
         }
         context.CheckListing(index + offset, section);
@@ -80,11 +80,11 @@ internal sealed class Cia404ProfileChecker(ProfileCheckContext context)
             var euromap = index is 0x611E or 0x6152 or 0x6162 or >= 0x61E0 and <= 0x61E4 or 0x660C
                 or 0x6622 or 0x6623 or 0x6630 or 0x6E00 || (index & 0xFFF) is 0x60A or 0x60B;
             if (euromap && (specific is not (1 or 2) || index == 0x6E00 && specific != 2))
-                context.Add("PRF003", section, null, "CiA 404-2 object disagrees with the EUROMAP selector in the device type.");
+                context.Add("PRF003.cia404-euromap-selector", section, null, "CiA 404-2 object disagrees with the EUROMAP selector in the device type.");
             // The legacy edition defines device objects without a device FB bit.
             var block = family == 6 ? 5 : family;
             if (block <= 5 && (flags & (1u << block)) == 0)
-                context.Add("PRF003", section, null, "CiA 404 object is present but its function block bit is clear.");
+                context.Add("PRF003.cia404-function-clear", section, null, "CiA 404 object is present but its function block bit is clear.");
         }
         if (index is 0x61E0 or 0x6602 or 0x6603 or 0x6610 or 0x6622 or 0x6623 or 0x6630 or 0x6E00 or 0x6F60)
         {
@@ -101,12 +101,12 @@ internal sealed class Cia404ProfileChecker(ProfileCheckContext context)
     internal void CheckNode()
     {
         if (context.Document.Get("1001") is { } errors)
-            _checks.Values(errors, value => (value & 0x20) != 0 ? "reserves error register bit 5." : null);
+            _checks.Values(errors, value => (value & 0x20) != 0 ? new("PRF003.cia404-error-register", "reserves error register bit 5.") : null);
         if (context.Document.Get("1029") is { } behaviour)
         {
             context.CheckListing(0x1029, behaviour);
             _checks.Array(behaviour, new(5, "rw", false, "0"), 7,
-                problem: value => value > 2 ? "error behaviour must be in 0..2." : null);
+                problem: value => value > 2 ? new("PRF003.cia404-error-behaviour", "error behaviour must be in 0..2.") : null);
         }
     }
 }

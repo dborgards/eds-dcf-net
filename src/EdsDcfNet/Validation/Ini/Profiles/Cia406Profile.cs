@@ -65,17 +65,17 @@ internal static class Cia406Profile
         _ => (1, 254)
     };
 
-    internal static string? Problem(int index, ulong value, bool rotary) => index switch
+    internal static ProfileProblem? Problem(int index, ulong value, bool rotary) => index switch
     {
-        0x6004 when rotary && value > int.MaxValue => "rotary position must fit in 31 bits.",
-        0x6008 when rotary && value > long.MaxValue => "high-resolution rotary position must fit in 63 bits.",
-        0x6000 or 0x6500 when (value & 0xFE0) != 0 => "reserves operating bits 5 to 11.",
-        0x6503 or 0x6504 when (value & 0xFFC) != 0 => "reserves alarm bits 2 to 11.",
-        0x6505 or 0x6506 when (value & 0xE00) != 0 => "reserves warning bits 9 to 11.",
-        0x650E when (value & 7) is < 1 or > 3 => "encoder class must be C1, C2 or C3.",
+        0x6004 when rotary && value > int.MaxValue => new("PRF003.cia406-rotary-position", "rotary position must fit in 31 bits."),
+        0x6008 when rotary && value > long.MaxValue => new("PRF003.cia406-high-resolution-position", "high-resolution rotary position must fit in 63 bits."),
+        0x6000 or 0x6500 when (value & 0xFE0) != 0 => new("PRF003.cia406-operating-bits", "reserves operating bits 5 to 11."),
+        0x6503 or 0x6504 when (value & 0xFFC) != 0 => new("PRF003.cia406-alarm-bits", "reserves alarm bits 2 to 11."),
+        0x6505 or 0x6506 when (value & 0xE00) != 0 => new("PRF003.cia406-warning-bits", "reserves warning bits 9 to 11."),
+        0x650E when (value & 7) is < 1 or > 3 => new("PRF003.cia406-encoder-class", "encoder class must be C1, C2 or C3."),
         0x650E when (value & 0xF10) != 0 || (value & 0x20) != 0 && (value & 0xC0) != 0
-            => "device capability uses reserved bits or a reserved safety type.",
-        0x6510 when value == 0 => "high-resolution revolution count must be positive.",
+            => new("PRF003.cia406-capability-bits", "device capability uses reserved bits or a reserved safety type."),
+        0x6510 when value == 0 => new("PRF003.cia406-revolution-count", "high-resolution revolution count must be positive."),
         _ => null
     };
 }

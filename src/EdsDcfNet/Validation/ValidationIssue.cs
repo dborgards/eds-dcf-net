@@ -59,6 +59,12 @@ public sealed class ValidationIssue
     /// </summary>
     public string? Code { get; }
 
+    /// <summary>
+    /// Stable identifier for a specific cause of a multi-cause model rule, or null when none applies.
+    /// See <see cref="CanOpenValidationRuleCatalog.GetCauses"/>.
+    /// </summary>
+    public string? Cause { get; internal init; }
+
     /// <summary>Gets the severity. Existing constructors produce <see cref="ValidationSeverity.Error"/>.</summary>
     public ValidationSeverity Severity { get; }
 

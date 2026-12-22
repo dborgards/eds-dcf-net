@@ -48,17 +48,17 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         if (encoder is < 1 or > 11 || ((flags >> 8) & 7) is not (0 or 7)
             || (fdDeclaration.HasValue ? srdo != 0 : srdo is not (0 or 6 or 7)) || (flags & 0xC000) != 0)
         {
-            context.Add("PRF003", fdDeclaration?.Section ?? source, fdDeclaration?.Key ?? context.ValueKey(source),
+            context.Add("PRF003.cia406-device-type", fdDeclaration?.Section ?? source, fdDeclaration?.Key ?? context.ValueKey(source),
                 "CiA 406 device type uses reserved encoder, PDO, SRDO or compatibility bits.");
         }
         if (capabilities is not { } caps)
             return;
         if (encoder == 11 && (caps & 8) == 0)
-            context.Add("PRF003", capability, context.ValueKey(capability), "CiA 406 encoder type 0Bh requires high resolution in 650Eh.");
+            context.Add("PRF003.cia406-high-resolution-required", capability, context.ValueKey(capability), "CiA 406 encoder type 0Bh requires high resolution in 650Eh.");
         if (fdDeclaration.HasValue && (caps & 32) != 0)
-            context.Add("PRF003", capability, context.ValueKey(capability), "CiA 406-F reserves CANopen Safety support.");
+            context.Add("PRF003.cia406-fd-safety", capability, context.ValueKey(capability), "CiA 406-F reserves CANopen Safety support.");
         else if (srdo is 0 or 6 or 7 && (srdo != 0) != ((caps & 32) != 0))
-            context.Add("PRF003", capability, context.ValueKey(capability), "CiA 406 SRDO selection and safety capability disagree.");
+            context.Add("PRF003.cia406-srdo-capability", capability, context.ValueKey(capability), "CiA 406 SRDO selection and safety capability disagree.");
     }
 
     private HashSet<int> RequiredObjects(uint? type, uint? capabilities, int offset, bool fd)
@@ -115,7 +115,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
     {
         if (fd && index is (>= 0x6100 and <= 0x6102 or >= 0x6120 and <= 0x612D or 0x61FE or 0x61FF))
         {
-            context.Add("PRF002", section, null, "CiA 406-F does not support CANopen Safety objects.");
+            context.Add("PRF002.cia406-fd-safety-object", section, null, "CiA 406-F does not support CANopen Safety objects.");
             return;
         }
 
@@ -143,13 +143,13 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         var maximum = index switch { 0x6100 => 3, 0x6101 => 7, _ => 4 };
         var count = _checks.Member(record, 0, new(5, "ro|const", false, safety ? null : "2", false), true);
         if (count is not null)
-            _checks.Values(count, n => n < (safety ? 1u : 2u) || n > (ulong)maximum ? "parameter count is outside its supported range." : null);
+            _checks.Values(count, n => n < (safety ? 1u : 2u) || n > (ulong)maximum ? new("PRF003.cia406-parameter-count", "parameter count is outside its supported range.") : null);
 
         if (safety)
         {
             var direction = _checks.Member(record, 1, new(6, "ro|rw", Srdo: false), true);
             if (direction is not null)
-                _checks.MemberValues(record, 1, direction, n => (n & ~9UL) != 0 ? "reserves these direction bits." : null);
+                _checks.MemberValues(record, 1, direction, n => (n & ~9UL) != 0 ? new("PRF003.cia406-direction-bits", "reserves these direction bits.") : null);
             _checks.Member(record, 2, new(7, "ro|rw", Srdo: false), false);
             _checks.Member(record, 3, new(0x1B, "ro|rw", Srdo: false), false);
             if (index == 0x6100) return;
@@ -158,7 +158,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         var access = safety ? "ro|rw" : "rw";
         var selector = _checks.Member(record, first, new(5, access, Srdo: false), true);
         if (selector is not null)
-            _checks.MemberValues(record, (byte)first, selector, n => n is < 1 or > 5 ? "position source must be in 1..5." : null);
+            _checks.MemberValues(record, (byte)first, selector, n => n is < 1 or > 5 ? new("PRF003.cia406-position-source", "position source must be in 1..5.") : null);
         for (var sub = first + 1; sub <= maximum; sub++)
             _checks.Member(record, sub, new(6, access, !safety, sub == first + 1 ? "100" : "1", false), false);
     }
@@ -179,7 +179,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         {
             if (Number(section.GetValue(key)) is { } value && Number(otherSection.GetValue(otherKey)) is { } other
                 && (mask ? (value & ~other) != 0 : value != other))
-                context.Add("PRF003", section, key, "CiA 406 value disagrees with " + related.Name + ".");
+                context.Add(mask ? "PRF003.cia406-unsupported-bits" : "PRF003.cia406-serial-mismatch", section, key, "CiA 406 value disagrees with " + related.Name + ".");
         }
     }
 
@@ -215,6 +215,6 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         if (context.Document.Get("1029") is not { } errors) return;
         context.CheckListing(0x1029, errors);
         _checks.Array(errors, new(5, "rw", false, "0", false), 2,
-            first: new(5, "rw", false, "1", false), problem: v => v > 2 ? "error behaviour must be in 0..2." : null);
+            first: new(5, "rw", false, "1", false), problem: v => v > 2 ? new("PRF003.cia406-error-behaviour", "error behaviour must be in 0..2.") : null);
     }
 }

@@ -46,7 +46,7 @@ For SARIF 2.1.0, run the checker from the repository root so files below it have
 
 ## Per-rule and per-file settings
 
-To make an octal literal fail CI while allowing other warnings, run `edsdcf-check --severity VAL005=error devices/`. The repeatable `--severity` option accepts `error`, `warning` or `none`. Use `--list-rules --format json` to look up IDs and their default severities.
+To make an octal literal fail CI while allowing other warnings, run `edsdcf-check --severity VAL005=error devices/`. The repeatable `--severity` option accepts `error`, `warning` or `none`. Use `--list-rules --format json` to look up IDs, their default severities and the list of stable `causes`. JSON findings include `cause` when available. For example, `VAL003.below-minimum` and `VAL003.above-maximum` share the severity override `VAL003`.
 
 For shared settings, save a configuration file such as `checker.json` and run `edsdcf-check --config checker.json devices/`.
 

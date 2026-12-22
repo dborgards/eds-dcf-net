@@ -68,7 +68,7 @@ internal sealed class RawIniDocument
             {
                 if (line[^1] != ']' || line.Length < 3)
                 {
-                    findings.Add(new Finding(Severity.Error, "INI001", sourceName, lineNumber, null, null, null,
+                    findings.Add(Finding.Create(Severity.Error, "INI001.malformed-section", sourceName, lineNumber, null, null, null,
                         "Malformed section header '" + line + "'."));
                     current = null;
                     continue;
@@ -77,7 +77,7 @@ internal sealed class RawIniDocument
                 var name = line[1..^1].Trim();
                 if (document.Sections.TryGetValue(name, out var existing))
                 {
-                    findings.Add(new Finding(Severity.Error, "INI002", sourceName, lineNumber, name, null, null,
+                    findings.Add(Finding.Create(Severity.Error, "INI002.duplicate-section", sourceName, lineNumber, name, null, null,
                         "Duplicate section; first defined on line " + existing.Line.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                         ". Readers merge or drop duplicate keys unpredictably."));
                     current = existing;
@@ -97,14 +97,14 @@ internal sealed class RawIniDocument
 
             if (separator <= 0)
             {
-                findings.Add(new Finding(Severity.Error, "INI001", sourceName, lineNumber, current?.Name, null, null,
+                findings.Add(Finding.Create(Severity.Error, "INI001.missing-equals", sourceName, lineNumber, current?.Name, null, null,
                     "Line is neither a section header nor a 'Key=Value' entry: '" + line + "'."));
                 continue;
             }
 
             if (current is null)
             {
-                findings.Add(new Finding(Severity.Error, "INI004", sourceName, lineNumber, null, null, null,
+                findings.Add(Finding.Create(Severity.Error, "INI004.outside-section", sourceName, lineNumber, null, null, null,
                     "Entry outside of any section: '" + line + "'."));
                 continue;
             }
@@ -113,7 +113,7 @@ internal sealed class RawIniDocument
             var value = line[(separator + 1)..].Trim();
             if (current.Entries.TryGetValue(key, out var previous))
             {
-                findings.Add(new Finding(Severity.Warning, "INI003", sourceName, lineNumber, current.Name, key, value,
+                findings.Add(Finding.Create(Severity.Warning, "INI003.duplicate-key", sourceName, lineNumber, current.Name, key, value,
                     "Duplicate key; previous value '" + previous.Value + "' on line " +
                     previous.Line.ToString(System.Globalization.CultureInfo.InvariantCulture) + " is overridden."));
             }

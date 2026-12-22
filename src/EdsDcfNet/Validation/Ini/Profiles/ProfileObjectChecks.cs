@@ -6,6 +6,8 @@ using static ProfileCheckContext;
 internal sealed record ProfileEntry(ushort Type, string Access, bool? Mapping = false, string? Default = null,
     bool? Srdo = null);
 
+internal readonly record struct ProfileProblem(string Cause, string Message);
+
 /// <summary>Source-aware checks for profile entries, including compact arrays and DCF overrides.</summary>
 internal sealed class ProfileObjectChecks(ProfileCheckContext context, string profile)
 {
@@ -15,14 +17,14 @@ internal sealed class ProfileObjectChecks(ProfileCheckContext context, string pr
             context.CheckNumber(section, "ObjectType", 7, 7);
         context.CheckNumber(section, "DataType", entry.Type);
         if (!entry.Access.Split('|').Contains(section.GetValue("AccessType"), StringComparer.OrdinalIgnoreCase))
-            context.Add("PRF002", section, "AccessType", profile + " permits AccessType=" + entry.Access + ".");
+            context.Add("PRF002.access-type", section, "AccessType", profile + " permits AccessType=" + entry.Access + ".");
         if (entry.Mapping is { } mapping)
             context.CheckBoolean(section, "PDOMapping", mapping);
         if (entry.Srdo is { } srdo)
             context.CheckBoolean(section, "SRDOMapping", srdo);
         if (entry.Default is { } expected && section.Get("DefaultValue") is { } actual
             && !SameValue(actual.Value, expected, entry.Type))
-            context.Add("PRF002", section, actual.Key, profile + " expects DefaultValue=" + expected + ".");
+            context.Add("PRF002.default-value", section, actual.Key, profile + " expects DefaultValue=" + expected + ".");
     }
 
     internal RawSection? Member(RawSection parent, int sub, ProfileEntry entry, bool required)
@@ -39,16 +41,16 @@ internal sealed class ProfileObjectChecks(ProfileCheckContext context, string pr
     }
 
     private void MissingMember(RawSection parent, int sub)
-        => context.Add("PRF001", parent, null, profile + " object " + parent.Name + "h requires sub-index " + Hex(sub) + ".");
+        => context.Add("PRF001.sub-index-missing", parent, null, profile + " object " + parent.Name + "h requires sub-index " + Hex(sub) + ".");
 
-    internal void Values(RawSection section, Func<ulong, string?> problem)
+    internal void Values(RawSection section, Func<ulong, ProfileProblem?> problem)
     {
         CheckRange(section, "DefaultValue", problem);
         if (context.IsDcf)
             CheckRange(section, "ParameterValue", problem);
     }
 
-    internal void MemberValues(RawSection parent, byte sub, RawSection member, Func<ulong, string?> problem)
+    internal void MemberValues(RawSection parent, byte sub, RawSection member, Func<ulong, ProfileProblem?> problem)
     {
         CheckRange(member, "DefaultValue", problem);
         var (section, key) = context.EffectiveMember(ConfiguredValues(context, parent), sub, member);
@@ -56,21 +58,21 @@ internal sealed class ProfileObjectChecks(ProfileCheckContext context, string pr
             CheckRange(section, key, problem);
     }
 
-    private void CheckRange(RawSection section, string key, Func<ulong, string?> problem, bool signedWord = false)
+    private void CheckRange(RawSection section, string key, Func<ulong, ProfileProblem?> problem, bool signedWord = false)
     {
-        if (section.GetValue(key) is { } raw && LiteralBits(raw, signedWord) is { } value && problem(value) is { } message)
-            context.Add("PRF003", section, key, profile + " " + message);
+        if (section.GetValue(key) is { } raw && LiteralBits(raw, signedWord) is { } value && problem(value) is { } finding)
+            context.Add(finding.Cause, section, key, profile + " " + finding.Message);
     }
 
     internal void Array(RawSection parent, ProfileEntry channel, int maximum, int minimum = 1,
-        Func<ulong, string?>? problem = null, ProfileEntry? first = null, bool requireFirst = true,
+        Func<ulong, ProfileProblem?>? problem = null, ProfileEntry? first = null, bool requireFirst = true,
         bool allowCountMapping = false, bool signedWord = false)
     {
         context.CheckNumber(parent, "ObjectType", 8, 7);
         var compact = Number(parent.GetValue("CompactSubObj")) ?? 0;
         var count = context.Document.Get(parent.Name + "sub0");
-        string? CheckCount(ulong n) => n < (ulong)minimum || n > (ulong)maximum
-            ? "highest sub-index must be in " + Hex(minimum) + "h.." + Hex(maximum) + "h." : null;
+        ProfileProblem? CheckCount(ulong n) => n < (ulong)minimum || n > (ulong)maximum
+            ? new("PRF003.highest-sub-index", "highest sub-index must be in " + Hex(minimum) + "h.." + Hex(maximum) + "h.") : null;
 
         if (compact > maximum || (count is null && compact > 0 && compact < minimum))
             CheckRange(parent, "CompactSubObj", CheckCount);
@@ -103,7 +105,7 @@ internal sealed class ProfileObjectChecks(ProfileCheckContext context, string pr
             if (sub > maximum)
             {
                 if (member is not null)
-                    context.Add("PRF003", member, null, profile + " sub-index exceeds " + Hex(maximum) + "h.");
+                    context.Add("PRF003.sub-index-excess", member, null, profile + " sub-index exceeds " + Hex(maximum) + "h.");
                 continue;
             }
             var special = sub == 1 && first is not null;

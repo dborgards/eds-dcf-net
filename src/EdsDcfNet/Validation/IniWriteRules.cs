@@ -12,7 +12,7 @@ using EdsDcfNet.Writers;
 /// <remarks>
 /// These rules stay out of <see cref="CanOpenModelValidator"/> because that validator runs for
 /// every format, including XDD/XDC, where the same characters are legal XML text.
-/// The writer calls <see cref="TryReject"/> for every section name, key, and value it emits,
+/// The writer calls <see cref="TryReject(string, IniTextSlot, out string)"/> for every section name, key, and value it emits,
 /// independent of <see cref="CanOpenWriteOptions"/>.
 /// </remarks>
 internal static class IniWriteRules
@@ -66,7 +66,11 @@ internal static class IniWriteRules
     /// read back unchanged. <paramref name="message"/> explains which rule failed.
     /// </summary>
     internal static bool TryReject(string? text, IniTextSlot slot, out string message)
+        => TryReject(text, slot, out message, out _);
+
+    private static bool TryReject(string? text, IniTextSlot slot, out string message, out string? cause)
     {
+        cause = null;
         if (text is null)
         {
             if (slot == IniTextSlot.Value)
@@ -76,6 +80,7 @@ internal static class IniWriteRules
             }
 
             message = EmptyMessage(slot);
+            cause = ValidationIssueCodes.IniTextNotRoundTrippable + ".empty";
             return true;
         }
 
@@ -84,6 +89,7 @@ internal static class IniWriteRules
             if (slot == IniTextSlot.Key)
             {
                 message = EmptyMessage(slot);
+                cause = ValidationIssueCodes.IniTextNotRoundTrippable + ".empty";
                 return true;
             }
 
@@ -97,6 +103,7 @@ internal static class IniWriteRules
                 CultureInfo.InvariantCulture,
                 "INI {0} must not have leading or trailing whitespace. The file would not round-trip.",
                 SlotLabel(slot));
+            cause = ValidationIssueCodes.IniTextNotRoundTrippable + ".outer-whitespace";
             return true;
         }
 
@@ -105,18 +112,21 @@ internal static class IniWriteRules
             if (text.Contains('=') || text.Contains('[') || text.Contains(']'))
             {
                 message = "INI key must not contain '=', '[' or ']'. The file would not round-trip.";
+                cause = ValidationIssueCodes.IniTextNotRoundTrippable + ".key-delimiter";
                 return true;
             }
 
             if (text[0] == ';')
             {
                 message = "INI key must not start with ';'. The file would not round-trip.";
+                cause = ValidationIssueCodes.IniTextNotRoundTrippable + ".key-comment";
                 return true;
             }
         }
         else if (slot == IniTextSlot.SectionName && text.Contains(']'))
         {
             message = "INI section name must not contain ']'. The file would not round-trip.";
+            cause = ValidationIssueCodes.IniTextNotRoundTrippable + ".section-delimiter";
             return true;
         }
 
@@ -134,6 +144,7 @@ internal static class IniWriteRules
                 "INI {0} contains control character U+{1:X4}. A tab is allowed only inside a value; other C0 controls are not allowed. The file would not round-trip.",
                 SlotLabel(slot),
                 (int)character);
+            cause = ValidationIssueCodes.IniTextNotRoundTrippable + ".control-character";
             return true;
         }
 
@@ -732,10 +743,10 @@ internal static class IniWriteRules
 
     private static void Check(string? text, IniTextSlot slot, string path, List<ValidationIssue> issues)
     {
-        if (!TryReject(text, slot, out var message))
+        if (!TryReject(text, slot, out var message, out var cause))
             return;
 
-        issues.Add(new ValidationIssue(path, message, ValidationIssueCodes.IniTextNotRoundTrippable));
+        issues.Add(new ValidationIssue(path, message, ValidationIssueCodes.IniTextNotRoundTrippable) { Cause = cause });
     }
 
     /// <summary>

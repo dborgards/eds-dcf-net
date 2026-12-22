@@ -157,6 +157,7 @@ public static class Reports
                 title = r.Title,
                 specReference = r.SpecReference,
                 helpUri = r.HelpUri,
+                causes = r.Causes,
             });
             writer.WriteLine(JsonSerializer.Serialize(payload, JsonOptions));
             return;

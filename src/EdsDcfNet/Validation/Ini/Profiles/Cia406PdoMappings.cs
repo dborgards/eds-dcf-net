@@ -65,19 +65,19 @@ internal static class Cia406PdoMappings
         context.CheckNumber(record, "ObjectType", 9);
         var count = checks.Member(record, 0, new(5, "ro|const", Srdo: false), true);
         if (count is not null)
-            checks.Values(count, n => n is < 2 or > 6 ? "TPDO highest sub-index must be in 2..6." : null);
+            checks.Values(count, n => n is < 2 or > 6 ? new("PRF003.cia406-tpdo-highest", "TPDO highest sub-index must be in 2..6.") : null);
         var id = checks.Member(record, 1, new(7, "ro|rw|const", Srdo: false), true);
         if (firstDevice && id?.GetValue("DefaultValue") is { } raw && CobId(raw, out var formula) is { } cob)
         {
             var expected = 0x180u + ((uint)ordinal << 8);
             var baseId = cob & ~0x40000000u;
             if (formula ? baseId != expected : baseId <= expected || baseId > expected + 127)
-                context.Add("PRF002", id, "DefaultValue", "CiA 406 expects COB-ID 0x" + Hex((int)expected) + " + node-ID.");
+                context.Add("PRF002.cia406-cob-id", id, "DefaultValue", "CiA 406 expects COB-ID 0x" + Hex((int)expected) + " + node-ID.");
         }
         checks.Member(record, 2, new(5, "ro|rw|const", false, ordinal == 0 ? "254" : "1", false), true);
         checks.Member(record, 3, new(6, "rw", false, "0", false), false);
         if (context.Document.Get(record.Name + "sub4") is { } reserved)
-            context.Add("PRF002", reserved, null, "CiA 406 reserves TPDO communication sub-index 4.");
+            context.Add("PRF002.cia406-tpdo-reserved", reserved, null, "CiA 406 reserves TPDO communication sub-index 4.");
         checks.Member(record, 5, new(6, "rw", false, "0", false), false);
         checks.Member(record, 6, new(5, "rw", false, "0", false), false);
     }
