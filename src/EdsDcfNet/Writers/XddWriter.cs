@@ -471,9 +471,14 @@ public class XddWriter
 
         AddUniqueIdRefAttribute(elem, obj.UniqueIdRef, projection);
 
-        if (obj.SubNumber.HasValue)
+        // XML writes every expanded member and has no CompactSubObj template.
+        // A compact INI count can be absent or refer only to explicit members.
+        var subNumber = obj.CompactSubObj.GetValueOrDefault() > 0 && obj.SubObjects.Count > 0
+            ? obj.DescribedSubIndexCount()
+            : obj.SubNumber;
+        if (subNumber.HasValue)
             elem.Add(new XAttribute("subNumber",
-                obj.SubNumber.Value.ToString(CultureInfo.InvariantCulture)));
+                subNumber.Value.ToString(CultureInfo.InvariantCulture)));
 
         AddCanOpenObjectXdcAttributes(elem, obj);
         AddPreservedObjectAttributes(elem, obj.XddPreservedAttributes);
