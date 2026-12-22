@@ -431,7 +431,7 @@ internal static class IniWriteRules
             return;
 
         // The writer emits Lines as the highest line number, so a gap would leave a Line<n> missing
-        // inside Lines. An empty Line<n> the reader kept in RemainingEntries fills its gap.
+        // inside Lines. A legacy Line<n> kept in RemainingEntries also fills its gap.
         foreach (var number in comments.CommentLines.Keys.Where(key => key < 1).OrderBy(key => key))
         {
             issues.Add(new ValidationIssue(

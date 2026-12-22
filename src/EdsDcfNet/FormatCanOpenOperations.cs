@@ -444,6 +444,13 @@ public class FormatCanOpenOperations<TModel>
         using var scope = enterWriteScopeOfOriginal?.Invoke(original);
         var canonicalOriginal = WriteToString(original);
         var canonicalUpdated = WriteToString(model, options);
+        Func<string, string, bool>? numericKey = null;
+        if (model is Models.ICanOpenFileModel target)
+        {
+            // Removing a synthesized member may leave both canonical texts identical.
+            Writers.IniUpdateRules.CheckCompactRemovals((original as Models.ICanOpenFileModel)!, target, createWriteException);
+            numericKey = (name, key) => Writers.IniUpdateRules.IsNumber(target, name, key);
+        }
         return Writers.IniTextUpdater.UpdateAndVerify(
             originalText,
             canonicalOriginal,
@@ -451,7 +458,8 @@ public class FormatCanOpenOperations<TModel>
             CanOpenWriteOptions.ResolveNewLine(options),
             aliases,
             updated => WriteToString(ReadString(updated)),
-            createWriteException);
+            createWriteException,
+            numericKey);
     }
 
     private protected string UpdateXmlText(

@@ -3,8 +3,7 @@ namespace EdsDcfNet.Tests.Integration;
 using EdsDcfNet;
 
 /// <summary>
-/// <c>[Comments]</c> (CiA 306-1 v1.4.0 § 6.6.5) with an empty <c>Line&lt;n&gt;</c>: the reader
-/// does not store an empty line in <c>CommentLines</c>, so the entry is kept verbatim.
+/// A present but empty <c>Line&lt;n&gt;</c> is part of the numbered comments.
 /// </summary>
 public class EmptyCommentLineTests
 {
@@ -39,8 +38,8 @@ public class EmptyCommentLineTests
         var written = CanOpenFile.Eds.WriteToString(eds);
 
         // Assert
-        eds.Comments!.CommentLines.Should().BeEmpty();
-        eds.Comments.RemainingEntries.Should().Equal(new Dictionary<string, string> { ["Line1"] = "" });
+        eds.Comments!.CommentLines[1].Should().BeEmpty();
+        eds.Comments.RemainingEntries.Should().BeEmpty();
         SectionLines(written, "Comments").Should().Equal("Lines=1", "Line1=");
     }
 

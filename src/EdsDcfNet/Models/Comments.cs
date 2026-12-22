@@ -46,7 +46,7 @@ public class Comments
     /// <summary>
     /// The <c>Lines</c> value the EDS/DCF writers emit for these comments: the number of
     /// <see cref="CommentLines"/>, raised to the highest line number so a gap never hides a line, and
-    /// to an empty <c>Line&lt;n&gt;</c> the reader kept inside the file's own count
+    /// to a legacy <c>Line&lt;n&gt;</c> retained inside the file's own count
     /// (<see cref="RemainingEntries"/>), so such a file keeps its <c>Lines</c>.
     /// </summary>
     internal ushort WrittenLineCount()
@@ -82,6 +82,7 @@ public class Comments
     /// <summary>
     /// List of comment lines (max 249 characters each).
     /// Key is the line number (1-based, contiguous for a validated EDS/DCF write), value is the comment text.
+    /// A blank INI line is an empty string. A missing line has no entry.
     /// </summary>
     public Dictionary<int, string> CommentLines { get; } = new();
 

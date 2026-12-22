@@ -1334,7 +1334,7 @@ public abstract class CanOpenReaderBase
     /// or returns <see langword="null"/> if the section is absent.
     /// </summary>
     protected Comments? ParseComments(Dictionary<string, Dictionary<string, string>> sections)
-        => CanOpenSectionParsers.ParseComments(sections);
+        => CanOpenSectionParsers.ParseComments(sections, keepBlankLines: false);
 
     /// <summary>
     /// Parses the <c>[SupportedModules]</c> section and each module's <c>ModuleInfo</c>
