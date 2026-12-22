@@ -442,8 +442,7 @@ public static class IniParser
             }
         }
 
-        section.Set(key, value);
-        IniKeyLines.Record(sections, currentSection, key, lineNumber);
+        section.Set(key, value, lineNumber);
     }
 
     private static void ParseSectionHeader(
