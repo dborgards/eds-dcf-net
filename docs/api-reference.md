@@ -176,8 +176,24 @@ and contents, leaving surrounding whitespace and comments in place.
 After any change the updated XML is read and written again. If it cannot
 represent the canonical model, the update throws `XddWriteException` or
 `XdcWriteException`. This includes ambiguous edits to repeated elements.
-Invalid input raises the same exception as `ReadString`. Only data represented
-by the format writer participates in the comparison.
+Invalid input raises the same exception as `ReadString`.
+
+Editing `DeviceInfo.OrderCode` updates the first order number. Editing
+`RevisionNumber` updates the single numeric FW version or adds a missing one.
+For multiple or nonnumeric firmware versions, edit `Versions` directly.
+Conflicting list and scalar edits throw. The caller's lists stay unchanged.
+A full write still uses the lists when present.
+
+Even if the canonical XML is unchanged, the updater checks that edited access
+types and defaults survive a read. If an object needs directional access
+(`rwr` or `rww`), its linked parameter must encode that direction. To remove an
+inherited default, clear it on the parameter as well. Check other references
+before editing a shared parameter. Use `PdoMappingMode` to restore TPDO or
+RPDO explicitly. Switching `PdoMapping` off and on selects optional mapping.
+
+When reading bytes with a legacy XML declaration such as `windows-1252` on
+modern .NET, register the code page provider in the application before reading
+with `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)`.
 
 #### EDS, DCF and CPJ
 

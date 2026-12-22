@@ -169,8 +169,9 @@ public sealed class XddCanOpenOperations : FormatCanOpenOperations<ElectronicDat
     /// <exception cref="ArgumentNullException">The text or model is null.</exception>
     /// <exception cref="EdsParseException">The original XML cannot be read.</exception>
     /// <exception cref="ModelValidationException">Requested validation failed.</exception>
-    /// <exception cref="XddWriteException">Writing failed or reading the update back did not reproduce the canonical model.</exception>
+    /// <exception cref="XddWriteException">Writing failed, identity edits conflict,
+    /// or the result cannot reproduce the canonical model, edited access types or default values.</exception>
     public string UpdateString(string originalText, ElectronicDataSheet xdd, CanOpenWriteOptions? options)
-        => UpdateXmlText(originalText, xdd, options, nameof(xdd),
+        => UpdateXmlText(this, originalText, xdd, options, nameof(xdd),
             static (message, inner) => new XddWriteException(message, inner!));
 }

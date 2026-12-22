@@ -167,8 +167,9 @@ public sealed class XdcCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// <exception cref="ArgumentNullException">The text or model is null.</exception>
     /// <exception cref="EdsParseException">The original XML cannot be read.</exception>
     /// <exception cref="ModelValidationException">Requested validation failed.</exception>
-    /// <exception cref="XdcWriteException">Writing failed or reading the update back did not reproduce the canonical model.</exception>
+    /// <exception cref="XdcWriteException">Writing failed, identity edits conflict,
+    /// or the result cannot reproduce the canonical model, edited access types or default values.</exception>
     public string UpdateString(string originalText, DeviceConfigurationFile xdc, CanOpenWriteOptions? options)
-        => UpdateXmlText(originalText, xdc, options, nameof(xdc),
+        => UpdateXmlText(this, originalText, xdc, options, nameof(xdc),
             static (message, inner) => new XdcWriteException(message, inner!));
 }

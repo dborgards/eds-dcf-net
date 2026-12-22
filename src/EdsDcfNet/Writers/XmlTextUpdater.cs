@@ -169,7 +169,7 @@ internal sealed class XmlTextUpdater
                 Replace(child, string.Empty);
         }
 
-        var pending = new List<string>();
+        var pending = new List<XNode>();
         foreach (var (key, node) in wanted)
         {
             old.TryGetValue(key, out var previous);
@@ -178,7 +178,7 @@ internal sealed class XmlTextUpdater
             {
                 // A missing writer default stays absent until it changes.
                 if (changed)
-                    pending.Add(Fragment(node));
+                    pending.Add(node);
                 continue;
             }
 
@@ -187,7 +187,7 @@ internal sealed class XmlTextUpdater
             {
                 var at = _spans[slot].Start;
                 var separator = Separator(at);
-                _edits.Add(new(at, at, string.Join(separator, pending) + separator));
+                _edits.Add(new(at, at, Join(pending, separator) + separator));
                 pending.Clear();
             }
             var firstEdit = _edits.Count;
@@ -215,12 +215,12 @@ internal sealed class XmlTextUpdater
         {
             var last = parent.Nodes().LastOrDefault(n => n is not XText);
             var separator = last is null ? string.Empty : Separator(_spans[last].Start);
-            Insert(parent, separator + string.Join(separator, pending));
+            Insert(parent, separator + Join(pending, separator));
         }
         else
         {
             var end = _spans[(XNode)((XDocument)source).Root!].End;
-            _edits.Add(new(end, end, string.Join(_newLine, pending)));
+            _edits.Add(new(end, end, Join(pending, _newLine)));
         }
     }
 
@@ -246,6 +246,33 @@ internal sealed class XmlTextUpdater
 
     private string Fragment(XNode node)
         => node.ToString(SaveOptions.DisableFormatting).Replace("\r\n", "\n").Replace("\n", _newLine);
+
+    private string Join(List<XNode> nodes, string separator)
+    {
+        if (separator.EndsWith('\t'))
+        {
+            foreach (var element in nodes.OfType<XElement>())
+                Indent(element, separator);
+        }
+        return string.Join(separator, nodes.Select(Fragment));
+
+        // Change indentation in the newly inserted writer subtree only. Leave
+        // text values and mixed content alone, including embedded line breaks.
+        static void Indent(XElement element, string prefix)
+        {
+            if (!element.HasElements)
+                return;
+            var childPrefix = prefix + "\t";
+            var text = element.Nodes().OfType<XText>().ToList();
+            if (text.All(t => string.IsNullOrWhiteSpace(t.Value)))
+            {
+                foreach (var whitespace in text)
+                    whitespace.Value = whitespace.NextNode is null ? prefix : childPrefix;
+            }
+            foreach (var child in element.Elements())
+                Indent(child, childPrefix);
+        }
+    }
 
     // Names in legacy documents can be unqualified or use different prefixes.
     // Key repeated objects by their parsed hex index, never their file position.
