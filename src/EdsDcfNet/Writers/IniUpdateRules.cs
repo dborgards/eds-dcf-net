@@ -9,18 +9,18 @@ using EdsDcfNet.Utilities;
 /// <summary>Model-dependent EDS and DCF rules for updating existing INI text.</summary>
 internal static class IniUpdateRules
 {
-    internal static void CheckCompactRemovals(ICanOpenFileModel original, ICanOpenFileModel updated,
+    internal static void CheckCompactRemovals(ICanOpenFileModel updated,
         Func<string, Exception?, WriteException> failure)
     {
         foreach (var pair in updated.ObjectDictionary.Objects)
         {
-            var limit = IniWriterBase.GetCompactMaxSubIndex(pair.Value);
-            if (limit == 0 || !original.ObjectDictionary.Objects.TryGetValue(pair.Key, out var previous))
+            var limit = Math.Min(pair.Value.ExpandedCompactLimit, IniWriterBase.GetCompactMaxSubIndex(pair.Value));
+            if (limit == 0)
                 continue;
 
-            foreach (var subIndex in previous.SubObjects.Keys)
+            for (var subIndex = 0; subIndex <= limit; subIndex++)
             {
-                if (subIndex <= limit && !pair.Value.SubObjects.ContainsKey(subIndex))
+                if (!pair.Value.SubObjects.ContainsKey((byte)subIndex))
                 {
                     throw failure(FormattableString.Invariant(
                         $"CompactSubObj would recreate removed sub-object 0x{pair.Key:X4}:{subIndex:X2}. Reduce or clear CompactSubObj before updating."), null);

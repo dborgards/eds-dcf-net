@@ -243,6 +243,10 @@ public class CanOpenObject
     /// </summary>
     public byte? CompactSubObj { get; set; }
 
+    // The INI reader fills 00h through this limit. A new template may legitimately
+    // omit all those members, so only a gap in a previously expanded range is a removal.
+    internal byte ExpandedCompactLimit { get; set; }
+
     /// <summary>
     /// Object links (related objects grouped together).
     /// </summary>

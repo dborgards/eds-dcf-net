@@ -448,7 +448,7 @@ public class FormatCanOpenOperations<TModel>
         if (model is Models.ICanOpenFileModel target)
         {
             // Removing a synthesized member may leave both canonical texts identical.
-            Writers.IniUpdateRules.CheckCompactRemovals((original as Models.ICanOpenFileModel)!, target, createWriteException);
+            Writers.IniUpdateRules.CheckCompactRemovals(target, createWriteException);
             numericKey = (name, key) => Writers.IniUpdateRules.IsNumber(target, name, key);
         }
         return Writers.IniTextUpdater.UpdateAndVerify(

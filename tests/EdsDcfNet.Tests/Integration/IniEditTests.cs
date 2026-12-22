@@ -2,6 +2,7 @@ namespace EdsDcfNet.Tests.Integration;
 
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
+using EdsDcfNet.Utilities;
 using EdsDcfNet.Writers;
 
 public class IniEditTests
@@ -177,6 +178,42 @@ public class IniEditTests
             Index = 0x2001, ParameterName = "New", ObjectType = 8, DataType = 5, CompactSubObj = 2
         });
         CanOpenFile.Eds.UpdateString(source, model).Should().Contain("CompactSubObj=2");
+    }
+
+    [Fact]
+    public void RebuiltCompactTemplate_CanOmitMembersAtAnExistingIndex()
+    {
+        var source = Compact("lf.eds");
+        var model = CanOpenFile.Eds.ReadString(source);
+        var previous = model.ObjectDictionary.Objects[0x2000];
+        var replacement = new CanOpenObject
+        {
+            Index = previous.Index, ParameterName = previous.ParameterName, ObjectType = previous.ObjectType,
+            CompactSubObj = previous.CompactSubObj, DataType = previous.DataType, AccessType = previous.AccessType,
+            PdoMappingMode = previous.PdoMappingMode, DefaultValue = previous.DefaultValue,
+            LowLimit = previous.LowLimit, HighLimit = previous.HighLimit
+        };
+        model.ObjectDictionary.Objects[0x2000] = replacement;
+        CanOpenFile.Eds.UpdateString(source, model).Should().BeSameAs(source);
+
+        replacement.SubObjects[1] = previous.SubObjects[1];
+        replacement.SubObjects[1].ParameterName = "Override";
+        var updated = CanOpenFile.Eds.UpdateString(source, model);
+        var members = CanOpenFile.Eds.ReadString(updated).ObjectDictionary.Objects[0x2000].SubObjects;
+        members[1].ParameterName.Should().Be("Override");
+        members.Keys.Should().BeEquivalentTo(new byte[] { 0, 1, 2, 3 });
+    }
+
+    [Fact]
+    public void ClonedCompactObject_StillDetectsRemovalOfAllMembers()
+    {
+        var source = Compact("lf.dcf");
+        var model = CanOpenFile.Dcf.ReadString(source);
+        var clone = ModelCloner.CloneObject(model.ObjectDictionary.Objects[0x2000]);
+        model.ObjectDictionary.Objects[0x2000] = clone;
+        clone.SubObjects.Clear();
+        Action action = () => CanOpenFile.Dcf.UpdateString(source, model);
+        action.Should().Throw<DcfWriteException>().WithMessage("*CompactSubObj*0x2000:00*");
     }
 
     [Fact]

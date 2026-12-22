@@ -191,7 +191,7 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="originalText"/> or <paramref name="dcf"/> is <see langword="null"/>.</exception>
     /// <exception cref="DcfWriteException">
-    /// A removed sub-object would be recreated by <c>CompactSubObj</c>. Reduce or clear the template first.
+    /// <c>CompactSubObj</c> would recreate a member removed from a reader-expanded object. Reduce or clear the template first.
     /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
     /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
     /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model
@@ -261,7 +261,7 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// </exception>
     /// <exception cref="EdsParseException"><paramref name="originalText"/> is rejected by the reader (the exception <c>ReadString</c> throws).</exception>
     /// <exception cref="DcfWriteException">
-    /// A removed sub-object would be recreated by <c>CompactSubObj</c>. Reduce or clear the template first.
+    /// <c>CompactSubObj</c> would recreate a member removed from a reader-expanded object. Reduce or clear the template first.
     /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
     /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
     /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model
