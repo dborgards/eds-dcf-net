@@ -187,6 +187,8 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// which changed values, added or removed keys and added or removed sections are applied line by line.
     /// </returns>
     /// <remarks>
+    /// Since 1.21.0-beta.1, deleting a section also removes the comment block directly above its header.
+    /// A blank line separates a preamble from the header.
     /// See <see cref="UpdateString(string, DeviceConfigurationFile, CanOpenWriteOptions?)"/> for the rules.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="originalText"/> or <paramref name="dcf"/> is <see langword="null"/>.</exception>
@@ -232,7 +234,10 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// <item><description>A removed key loses its line. An added key is inserted after the nearest preceding key of its
     /// section that the text contains, else directly after the section header.</description></item>
     /// <item><description>A removed section loses its immediately preceding comment block, header and body.
-    /// A blank line separates a preamble from the header. Comments attached to the next header stay.</description></item>
+    /// A blank line separates a preamble from the header. Comments attached to the next header stay.
+    /// Version 1.20.0 kept the preceding block. Since 1.21.0-beta.1 it goes with the removed section.
+    /// Changing an object index removes the old section and writes a new one without carrying over its comments.
+    /// </description></item>
     /// <item><description>An added section goes after the nearest preceding section that the text contains, else at the end;
     /// it is preceded by a blank line when the text separates its sections that way.</description></item>
     /// <item><description>Inserted lines use the line ending of the neighbouring line. A text without a final line

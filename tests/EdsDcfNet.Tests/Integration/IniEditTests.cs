@@ -11,6 +11,47 @@ public class IniEditTests
         => File.ReadAllText(Path.Combine("Fixtures", "RoundTrip", name));
 
     [Theory]
+    [InlineData("lf.eds", false)]
+    [InlineData("lf.eds", true)]
+    [InlineData("lf.dcf", false)]
+    [InlineData("lf.dcf", true)]
+    public void DeleteOrReindex_OnlyKeepsCommentsOutsideTheRemovedSection(string file, bool reindex)
+    {
+        var source = Load(file).Replace("[6000]", "; apart\n\n; in front\n[6000]\n; inside")
+            .Replace("[6040]", "; after\n\n; next\n[6040]");
+        string updated;
+        if (file == "lf.dcf")
+        {
+            var model = CanOpenFile.Dcf.ReadString(source);
+            Edit(model.ObjectDictionary);
+            updated = CanOpenFile.Dcf.UpdateString(source, model);
+        }
+        else
+        {
+            var model = CanOpenFile.Eds.ReadString(source);
+            Edit(model.ObjectDictionary);
+            updated = CanOpenFile.Eds.UpdateString(source, model);
+        }
+
+        updated.Should().Contain("; apart").And.Contain("; next\n[6040]")
+            .And.NotContain("[6000]").And.NotContain("; in front").And.NotContain("; inside").And.NotContain("; after");
+        updated.Contains("[6001]", StringComparison.Ordinal).Should().Be(reindex);
+
+        void Edit(ObjectDictionary dictionary)
+        {
+            var obj = dictionary.Objects[0x6000];
+            dictionary.Objects.Remove(0x6000);
+            dictionary.OptionalObjects.Remove(0x6000);
+            if (reindex)
+            {
+                obj.Index = 0x6001;
+                dictionary.Objects.Add(obj.Index, obj);
+                dictionary.OptionalObjects.Add(obj.Index);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("DeviceComissioning", "0x05", "0x2F")]
     [InlineData("DeviceCommissioning", "0X005", "0X02F")]
     [InlineData("DeviceComissioning", "0x0a", "0x2f")]
