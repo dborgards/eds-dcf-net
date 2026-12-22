@@ -397,6 +397,7 @@ The following stable suffixes follow the code and a dot. New causes may be added
 | `PDO002` | `dummy-in-tpdo`, `not-mappable`, `rpdo-process-input`, `rpdo-read-only`, `tpdo-process-output`, `tpdo-write-only` |
 | `PDO003` | `compact-count-length`, `data-type-length`, `dummy-length` |
 | `PDO004` | `length-exceeded` |
+| `PDO005` | `object-repeated` |
 | `MND001` | `commissioning-missing`, `device-info-missing`, `file-info-missing`, `mandatory-objects-missing` |
 | `MND002` | `eds-version-defaulted`, `entry-empty`, `entry-missing` |
 | `MND003` | `baud-rate-unsupported`, `boolean`, `commissioning-spelling`, `date-format`, `eds-version-format`, `granularity-range`, `manager-boolean`, `text-too-long`, `time-format`, `unsigned16`, `unsigned32`, `unsigned8`, `version-byte`, `version-major-minor`, `version-major-overflow` |

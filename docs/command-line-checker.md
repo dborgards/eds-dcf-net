@@ -199,6 +199,7 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | PDO002 | error/warning | Mapped object not PDO-mappable, wrong access direction (`ro`/`const`/`rwr` not in an RPDO, `wo`/`rww` not in a TPDO), dummy in TPDO (compact maps included; synthesized compact sub-index 0 is UNSIGNED8, read-only, not mappable) |
 | PDO003 | error | Mapping length does not match the mapped data type (compact maps included; synthesized compact sub-index 0 is 8 bits) |
 | PDO004 | error | PDO maps more than 64 bits (compact `[XXXXValue]` maps included) |
+| PDO005 | warning | Object mapped more than once in the same PDO (compact `[XXXXValue]` maps included; dummy entries may repeat). CiA 301 does not forbid it, but it is usually a mistake |
 | MND001 | error | Mandatory section missing (`[FileInfo]`, `[DeviceInfo]`, `[MandatoryObjects]`, DCF `[DeviceComissioning]`) |
 | MND002 | warning | Mandatory `[FileInfo]`/`[DeviceInfo]`/`[DeviceComissioning]` entry missing or empty |
 | MND003 | error/warning | Entry value has the wrong type/format (UNSIGNED8/16/32, BOOLEAN 0/1, `X.Y`, `hh:mm(AM\|PM)`, `mm-dd-yyyy`, max. length, Granularity 0..64, Baudrate). `FileVersion`/`FileRevision`: warning only for a genuine major.minor form (`1.0`, `1,0`); hex and signed literals are errors |

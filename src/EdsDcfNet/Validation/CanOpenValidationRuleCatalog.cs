@@ -79,6 +79,7 @@ public static class CanOpenValidationRuleCatalog
         Rule("PDO002", Error, "Mapped object is not PDO-mappable or has the wrong access direction", Cia301),
         Rule("PDO003", Error, "Mapping length does not match the mapped data type", Cia301),
         Rule("PDO004", Error, "PDO maps more than 64 bits", Cia301),
+        Rule("PDO005", Warning, "Object is mapped more than once in the same PDO", null),
 
         Rule("MND001", Error, "Mandatory section is missing", "CiA 306-1 Tables 1, 2, 4 and 12"),
         Rule("MND002", Warning, "Mandatory FileInfo/DeviceInfo/DeviceComissioning entry is missing or empty", "CiA 306-1 Tables 1, 2 and 12"),
@@ -227,6 +228,7 @@ public static class CanOpenValidationRuleCatalog
             "tpdo-process-output", "tpdo-write-only");
         Add("PDO003", "compact-count-length", "data-type-length", "dummy-length");
         Add("PDO004", "length-exceeded");
+        Add("PDO005", "object-repeated");
         Add("MND001", "commissioning-missing", "device-info-missing", "file-info-missing",
             "mandatory-objects-missing");
         Add("MND002", "eds-version-defaulted", "entry-empty", "entry-missing");

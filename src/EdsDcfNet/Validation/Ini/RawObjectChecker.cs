@@ -1204,6 +1204,8 @@ internal sealed class RawObjectChecker
 
         var isTx = index >= 0x1A00;
         var totalBits = 0;
+        var firstSlots = new Dictionary<(ushort Index, byte SubIndex), byte>();
+        var compactRepeatReported = false;
         foreach (var subIndex in slots)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -1239,6 +1241,30 @@ internal sealed class RawObjectChecker
             totalBits += length;
 
             CheckMappedObject(section, entry, mappedIndex, mappedSub, length, isTx);
+
+            // Dummy entries only fill gaps and may repeat.
+            if (mappedIndex < 0x0020)
+            {
+                continue;
+            }
+
+            var target = (mappedIndex, mappedSub);
+            if (!firstSlots.TryGetValue(target, out var firstSlot))
+            {
+                firstSlots.Add(target, subIndex);
+                continue;
+            }
+
+            // Every slot of a compact template shares one line, so it is reported once.
+            var isTemplate = ReferenceEquals(section, parent);
+            if (isTemplate && compactRepeatReported)
+            {
+                continue;
+            }
+
+            compactRepeatReported |= isTemplate;
+            Add(Severity.Warning, "PDO005.object-repeated", section, entry, string.Format(CultureInfo.InvariantCulture,
+                "Mapped object 0x{0:X4}sub{1:X} is already mapped by sub-index 0x{2:X2} of the same PDO.", mappedIndex, mappedSub, firstSlot));
         }
 
         if (totalBits > 64)
