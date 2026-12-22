@@ -134,4 +134,25 @@ public sealed class XdcCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// </exception>
     public override string WriteToString(DeviceConfigurationFile xdc, CanOpenWriteOptions? options)
         => base.WriteToString(xdc, options);
+
+    /// <summary>Applies changes to the original XDC text, retaining untouched XML verbatim.</summary>
+    public string UpdateString(string originalText, DeviceConfigurationFile xdc)
+        => UpdateString(originalText, xdc, options: null);
+
+    /// <summary>
+    /// Updates the source text of a XDC model. An unchanged model returns the same string.
+    /// Attribute edits retain their quotes. New attributes go at the end of the start tag.
+    /// New children precede the next surviving sibling in writer order, or go at the end.
+    /// Removed elements lose their own markup. The caller handles encoding and the byte-order mark.
+    /// </summary>
+    /// <param name="originalText">Decoded XML accepted by the default reader.</param>
+    /// <param name="xdc">The edited model.</param>
+    /// <param name="options">Write validation and fallback line ending for new content.</param>
+    /// <exception cref="ArgumentNullException">The text or model is null.</exception>
+    /// <exception cref="EdsParseException">The original XML cannot be read.</exception>
+    /// <exception cref="ModelValidationException">Requested validation failed.</exception>
+    /// <exception cref="XdcWriteException">Writing failed or reading the update back did not reproduce the canonical model.</exception>
+    public string UpdateString(string originalText, DeviceConfigurationFile xdc, CanOpenWriteOptions? options)
+        => UpdateXmlText(originalText, xdc, options, nameof(xdc),
+            static (message, inner) => new XdcWriteException(message, inner!));
 }

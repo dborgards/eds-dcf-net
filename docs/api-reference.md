@@ -116,12 +116,46 @@ Stream write overloads do **not** dispose output streams — the caller owns str
 
 ### Update an existing text in place (`UpdateString`)
 
-`CanOpenFile.Eds`, `CanOpenFile.Dcf` and `CanOpenFile.Cpj` (not XDD/XDC) can apply a changed model to the **text it came from** instead of regenerating the file:
+All five format entry points can apply a changed model to the **text it came from**.
 
 ```csharp
 string UpdateString(string originalText, TModel model)
 string UpdateString(string originalText, TModel model, CanOpenWriteOptions? options)
 ```
+
+Pass the decoded text without a byte-order mark. The caller owns the original
+encoding and byte-order mark. An unchanged model returns the same string
+instance. The options overload applies the same model validation as
+`WriteToString`, including for an unchanged model.
+
+#### XDD and XDC
+
+```csharp
+var xdc = CanOpenFile.Xdc.ReadString(text);
+xdc.DeviceCommissioning.NodeId = 42;
+string updated = CanOpenFile.Xdc.UpdateString(text, xdc);
+```
+
+The updater compares the canonical XML before and after the edit and applies
+the changes at their original character positions. Untouched text keeps its
+declaration, prefixes, comments, processing instructions, whitespace and line
+endings. A changed attribute keeps its delimiter and spacing. New attributes
+go after existing attributes. Removing an attribute also removes its leading
+separator. Object indices and sub-indices are matched by hexadecimal value.
+
+A new child goes immediately before the next surviving sibling in writer
+order, or at the end of the parent. Inserted siblings reuse the surrounding
+indentation and the first line ending in the file, falling back to
+`options.NewLine` when needed. Removing an element removes its own markup
+and contents, leaving surrounding whitespace and comments in place.
+
+After any change the updated XML is read and written again. If it cannot
+represent the canonical model, the update throws `XddWriteException` or
+`XdcWriteException`. This includes ambiguous edits to repeated elements.
+Invalid input raises the same exception as `ReadString`. Only data represented
+by the format writer participates in the comparison.
+
+#### EDS, DCF and CPJ
 
 `WriteToString` writes the canonical form: hex values re-spelled (`0x00000001` becomes `0x1`), sections in the writer's order, comments and blank lines gone. `UpdateString` reads `originalText` with the defaults of `ReadString`, writes that model and `model` in canonical form, and applies only the **difference** of the two to the lines of `originalText`:
 

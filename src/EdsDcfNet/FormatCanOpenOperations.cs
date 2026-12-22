@@ -454,6 +454,25 @@ public class FormatCanOpenOperations<TModel>
             createWriteException);
     }
 
+    private protected string UpdateXmlText(
+        string originalText,
+        TModel model,
+        CanOpenWriteOptions? options,
+        string modelParameterName,
+        Func<string, Exception?, WriteException> createWriteException)
+    {
+        ThrowIfNull(originalText, nameof(originalText));
+        ThrowIfNull(model, modelParameterName);
+        var original = ReadString(originalText);
+        _ensureValidForWrite(model, options);
+
+        // Both sides use the same canonical line endings, even when the caller
+        // specifies a different fallback for newly inserted XML.
+        return Writers.XmlTextUpdater.UpdateAndVerify(
+            originalText, WriteToString(original), WriteToString(model), options?.NewLine ?? Environment.NewLine,
+            updated => WriteToString(ReadString(updated)), createWriteException);
+    }
+
     private static void ThrowIfNull(object? value, string parameterName)
     {
         if (value == null)
