@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.0-beta.4](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0-beta.3...v1.21.0-beta.4) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **validation:** accept const for CiA 401 array counts ([#796](https://github.com/dborgards/eds-dcf-net/issues/796)) ([9a04ff3](https://github.com/dborgards/eds-dcf-net/commit/9a04ff3f88096ac486e880a420bd89e9f6643b7b))
+* **xml:** allow updates of models exported from EDS and DCF ([#795](https://github.com/dborgards/eds-dcf-net/issues/795)) ([e64fa10](https://github.com/dborgards/eds-dcf-net/commit/e64fa10cbf7ce9b389373f69425d514bd0e7c027))
+
 ## [1.21.0-beta.3](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0-beta.2...v1.21.0-beta.3) (2026-12-22)
 
 ### ✨ Features
