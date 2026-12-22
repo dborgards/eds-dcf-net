@@ -902,6 +902,8 @@ public abstract class CanOpenReaderBase
             ObjectType = CanOpenObjectType.Var,
             DataType = parent.DataType ?? 0,
             DefaultValue = parent.DefaultValue,
+            LowLimit = parent.LowLimit,
+            HighLimit = parent.HighLimit,
             PdoMapping = parent.PdoMapping,
             DeclaredSrdoMapping = parent.DeclaredSrdoMapping
         };

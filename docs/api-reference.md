@@ -128,7 +128,15 @@ bool canConfigure = CanOpenFile.Dcf.SupportsSubObjectKey(obj.SubObjects[0], "Par
 
 The methods follow the same CiA 306-1 Table 7 rules as `WriteToString` and
 `UpdateString`. For example, an expanded ARRAY carries limits on its members.
-A compact ARRAY can also carry them on its template. A DOMAIN omits limits and
+A compact ARRAY can also carry them on its template. The reader copies both
+limits to synthesized members 1 through 254 within the compact range. The
+count at sub-index zero and explicit member sections keep their own limits.
+Clearing `CompactSubObj` writes the inherited limits on each expanded member.
+Compact name, value and denotation lists count populated sub-indices in
+`NrOfEntries`, including preserved entries without a matching member. Empty
+values, vendor keys and indices outside 1 through 254 do not add to the count.
+
+A DOMAIN omits limits and
 PDO mapping. A lenient read can still load unsupported values and report
 `INI_OBJECT_KEY_NOT_SUPPORTED`.
 
