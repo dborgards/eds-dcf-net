@@ -89,6 +89,66 @@ public sealed class IniCia406ProfileTests
     }
 
     [Fact]
+    public void ClassicDiagnostics_AllowEitherMappingAndRequireTheSupportedIndicators()
+    {
+        var entries = ClassTwo();
+        Set(entries, "6504", "DefaultValue", "1");
+        Set(entries, "6506", "DefaultValue", "0x100");
+        var issues = Check(Text(entries));
+        issues.Should().HaveCount(2).And.OnlyContain(i => i.Cause == "PRF001.object-missing");
+        issues.Should().ContainSingle(i => i.Message.Contains("6503", StringComparison.Ordinal))
+            .And.ContainSingle(i => i.Message.Contains("6505", StringComparison.Ordinal));
+        foreach (var mapping in new[] { 0, 1 })
+        {
+            Add(entries, "6503", 6, "ro", "0", mapping);
+            Add(entries, "6505", 6, "ro", "0", mapping);
+            Check(Text(entries)).Should().BeEmpty();
+        }
+        Set(entries, "6503", "SRDOMapping", "1");
+        Check(Text(entries)).Should().ContainSingle().Which.Cause.Should().Be("PRF002.srdo-mapping");
+    }
+
+    [Theory]
+    [InlineData("0x00020196", "1", false)]
+    [InlineData("0x00020196", "2", true)]
+    [InlineData("0x00020196", "3", true)]
+    [InlineData("0x00060196", "2", true)]
+    [InlineData("0x000A0196", "3", true)]
+    [InlineData("0x000B0196", "2", true)]
+    [InlineData("0x000C0196", "2", false)]
+    public void ClassicCyclicTimer_FollowsClassAndEncoderType(string type, string capability, bool required)
+    {
+        var entries = Rotary(type);
+        Add(entries, "650E", 6, "ro", capability, 0);
+        var issues = Check(Text(entries));
+        issues.Any(i => i.Cause == "PRF001.object-missing" && i.Message.Contains("6200", StringComparison.Ordinal))
+            .Should().Be(required);
+        CanOpenDeviceProfiles.DescribeString(Text(entries), CanOpenIniFormat.Eds).Objects
+            .Single(o => o.Index == 0x6200).Requirement.Should()
+            .Be(required ? CanOpenProfileRequirement.Required : CanOpenProfileRequirement.Optional);
+    }
+
+    [Theory]
+    [InlineData("6504", "0", "PRF003.cia406-no-alarms")]
+    [InlineData("6506", "0x0000", "PRF003.cia406-no-warnings")]
+    public void EmptyFactoryMask_WarnsOnlyForAnExplicitZero(string index, string zero, string cause)
+    {
+        var entries = Rotary();
+        Add(entries, index, 6, "const", zero, 0);
+        Set(entries, index, "ParameterValue", "1");
+        foreach (var format in new[] { CanOpenIniFormat.Eds, CanOpenIniFormat.Dcf })
+        {
+            var issue = Check(Text(entries), format).Should().ContainSingle().Which;
+            (issue.Cause, issue.Section, issue.Key, issue.Value, issue.Severity).Should()
+                .Be((cause, index, "DefaultValue", zero, IniValidationSeverity.Warning));
+            issue.Line.Should().BePositive();
+        }
+        Set(entries, index, "DefaultValue", null);
+        Set(entries, index, "ParameterValue", "0");
+        Check(Text(entries), CanOpenIniFormat.Dcf).Should().BeEmpty();
+    }
+
+    [Fact]
     public void ValidateString_ClassTwo_RequiresScalingAndOnlySupportedDiagnostics()
     {
         var entries = ClassTwo();
@@ -515,7 +575,8 @@ public sealed class IniCia406ProfileTests
         var entries = Rotary();
         Add(entries, "650E", 6, "ro", "2", 0);
         foreach (var index in new[] { "6001", "6002", "6003" }) Add(entries, index, 7, "rw", null, 0);
-        foreach (var index in new[] { "6504", "6506" }) Add(entries, index, 6, "ro", "0", 0);
+        Add(entries, "6200", 6, "rw", "0", 0);
+        foreach (var index in new[] { "6504", "6506" }) Add(entries, index, 6, "ro", null, 0);
         foreach (var index in new[] { "6507", "6508", "650B" }) Add(entries, index, 7, "ro", "1", 0);
         Add(entries, "6509", 4, "ro", "0", 0);
         entries["650A"] = Array("650A", 4, "ro").Replace("PDOMapping=1", "PDOMapping=0");
