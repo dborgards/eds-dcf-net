@@ -9,12 +9,17 @@ internal static class Cia406PdoMappings
     {
         var slot = FactoryPdoMapping.PdoOffset(offset);
         var info = context.Document.Get("DeviceInfo");
-        var explicitPdos = info?.GetValue("NrOfTXPDO") is not null && !(Number(info.GetValue("CompactPDO")) > 0);
+        // CiA 406-C §7.4.1 and 406-F §7.3.1 require TPDO 1 and 2 even when
+        // the file claims zero. A missing count leaves the description incomplete.
+        var checkMissingTpdos = info?.GetValue("NrOfTXPDO") is not null &&
+            Number(info.GetValue("CompactPDO")).GetValueOrDefault() == 0;
         var type = factory & 255;
         var generic = (factory & 0x700) == 0;
         var checks = new ProfileObjectChecks(context, "CiA 406");
         var multiple = fd ? context.Document.Get("1000sub2") is not null : source.Name != "1000";
-        FactoryPdoMapping.CheckDisabled(context, slot, multiple, 4, "CiA 406");
+        // The manufacturer-specific range starts at PDO 5 in both directions
+        // (CiA 406-C §7.4.8 and 406-F §7.3.8).
+        FactoryPdoMapping.CheckDisabled(context, slot, multiple, exempt: 4, profile: "CiA 406");
         for (var ordinal = 0; ordinal < (type == 11 ? 3 : 2); ordinal++)
         {
             var index = 0x1800 + slot + ordinal;
@@ -24,13 +29,13 @@ internal static class Cia406PdoMappings
                 context.CheckListing(index, communication);
                 CheckCommunication(context, checks, communication, ordinal, offset == 0);
             }
-            else if (explicitPdos)
+            else if (checkMissingTpdos)
                 context.Missing(index, source);
 
             var mapping = FactoryPdoMapping.Find(context, index + 0x200);
             if (context.Document.Get(Hex(index + 0x200)) is not { } record || mapping is null)
             {
-                if (explicitPdos && communication is not null)
+                if (checkMissingTpdos && communication is not null)
                     context.Missing(index + 0x200, communication);
                 continue;
             }
