@@ -1,8 +1,10 @@
 namespace EdsDcfNet.Writers;
 
+using System.Globalization;
 using System.Text;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Parsers;
+using EdsDcfNet.Utilities;
 
 /// <summary>
 /// Applies the semantic difference between two canonical INI texts to an existing text, line
@@ -242,6 +244,28 @@ internal static class IniTextUpdater
         return false;
     }
 
+    // Optional values whose lines can be present in the input but absent
+    // from both writer outputs. An old unsupported value becomes visible
+    // on re-read if its replacement object now supports the key.
+    private static readonly HashSet<string> OptionalObjectKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "DataType", "DefaultValue", "LowLimit", "HighLimit"
+    };
+
+    private static bool BecomesWritable(IniSectionDictionary a, IniSectionDictionary b, string key)
+        => OptionalObjectKeys.Contains(key)
+           && ObjectType(a) is byte before
+           && ObjectTypeKeyMatrix.IsNotSupported(before, a.ContainsKey("CompactSubObj"), key)
+           && ObjectType(b) is byte after
+           && !ObjectTypeKeyMatrix.IsNotSupported(after, b.ContainsKey("CompactSubObj"), key);
+
+    // Only canonical writer values participate. Vendor sections can contain
+    // arbitrary strings under the same name.
+    private static byte? ObjectType(IniSectionDictionary keys)
+        => keys.TryGetValue("ObjectType", out var value) && value.StartsWith("0x", StringComparison.Ordinal)
+            && byte.TryParse(value[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var type)
+            ? type : null;
+
     private static void ApplyKeyDelta(
         TextSection section,
         IniSectionDictionary? a,
@@ -252,11 +276,11 @@ internal static class IniTextUpdater
 
         if (a != null)
         {
-            foreach (var entry in a.EntriesInOrder())
+            foreach (var entry in section.Keys)
             {
-                if (!b.ContainsKey(entry.Key) && section.Keys.TryGetValue(entry.Key, out var group))
+                if (!b.ContainsKey(entry.Key) && (a.ContainsKey(entry.Key) || BecomesWritable(a, b, entry.Key)))
                 {
-                    foreach (var line in group.Lines)
+                    foreach (var line in entry.Value.Lines)
                         edits.DeleteLine(line);
                 }
             }

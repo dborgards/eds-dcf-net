@@ -14,6 +14,30 @@ public class IniTextUpdaterTests
 
     // ---------------------------------------------------------------- empty delta
 
+    [Theory]
+    [InlineData("ObjectType=0x8", "ObjectType=0x9")]
+    [InlineData("ObjectType=0x8", "ObjectType=0x2")]
+    [InlineData("ObjectType=0x8", "Key=Other")]
+    [InlineData("ObjectType=0x8\nCompactSubObj=1", "ObjectType=0x7")]
+    [InlineData("ObjectType=vendor", "ObjectType=0x7")]
+    [InlineData("ObjectType=0xZZ", "ObjectType=0x7")]
+    [InlineData("Key=Vendor", "Key=Other")]
+    public void Update_NoNewlyWritableKey_LeavesUnmodelledLineAlone(string before, string after)
+    {
+        var a = "[2000]\n" + before + "\n";
+        var b = "[2000]\n" + after + "\n";
+        Update(a + "LowLimit=1\n", a, b).Should().Contain("LowLimit=1\n");
+    }
+
+    [Fact]
+    public void Update_ExpandedToCompact_RemovesStaleValueAndRewritesReplacement()
+    {
+        const string a = "[2000]\nObjectType=0x8\n";
+        const string b = a + "CompactSubObj=2\nDefaultValue=7\n";
+        var updated = Update(a + "DefaultValue = 5\nLowLimit=1\n", a, b);
+        updated.Should().EndWith("DefaultValue = 7\n").And.NotContain("LowLimit");
+    }
+
     [Fact]
     public void Update_EmptyDelta_ReturnsOriginalInstance()
     {

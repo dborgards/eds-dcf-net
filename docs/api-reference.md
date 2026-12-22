@@ -185,6 +185,7 @@ by the format writer participates in the comparison.
 - An unchanged model returns `originalText` itself (the same instance). This holds for every file the reader accepts, including the shipped test fixtures.
 - A changed value replaces only the value part of its line; key spelling, spacing around `=`, trailing white space and the line ending stay. A key the file omits (the writer emits a default) is inserted.
 - A removed key loses its line. An added key goes after the nearest preceding key of its section that the text contains, else directly after the section header.
+- When a replacement object starts supporting a previously unsupported key, the new object controls its value. For example, replacing an expanded ARRAY with a VAR without limits removes any old limit lines from the object section. Unrelated edits leave unsupported lines intact.
 - A removed section loses its header and every line up to the next header; comment lines directly in front of the next header stay. An added section goes after the nearest preceding section that the text contains, else at the end of the text.
 - Everything else is kept byte for byte: comments, blank lines, order, casing, unknown sections and keys, mixed line endings. Inserted lines use the line ending of the line they follow; a text without a final line ending stays without one when lines are appended.
 - Duplicate keys: the last occurrence (the one the reader uses) is edited. Duplicate sections are one section, as in the reader.
