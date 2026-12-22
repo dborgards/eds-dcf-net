@@ -8,6 +8,7 @@ using static ProfileCheckContext;
 /// <summary>Static CiA 408 v2.2.0 core and process-value checks; no device behaviour claims.</summary>
 internal sealed class Cia408ProfileChecker
 {
+    private const ushort Profile = 408;
     private readonly ProfileCheckContext _context;
     private bool _nodeChecked;
 
@@ -137,12 +138,10 @@ internal sealed class Cia408ProfileChecker
 
     private RawSection? Find(ushort index, int offset, HashSet<ushort> required, RawSection? source)
     {
+        if (required.Contains(index)) _context.Require(Profile, index + offset, source);
+        else _context.Allow(Profile, index + offset);
         var section = _context.Document.Get(Hex(index + offset));
-        if (section is null)
-        {
-            if (required.Contains(index)) _context.Missing(index + offset, source);
-        }
-        else _context.CheckListing(index + offset, section);
+        if (section is not null) _context.CheckListing(index + offset, section);
         return section;
     }
 
@@ -150,14 +149,15 @@ internal sealed class Cia408ProfileChecker
     {
         // §8.6.7 requires product code and revision. Communication objects are node-wide.
         var identity = _context.Document.Get("1018");
-        if (identity is null) _context.Missing(0x1018, source);
-        else
+        _context.Require(Profile, 0x1018, source);
+        if (identity is not null)
         {
             var identityCount = Number(identity.GetValue("CompactSubObj")) ?? 0;
             CheckMember(identity, 2, new(7, "ro", 0), true, identityCount >= 2);
             CheckMember(identity, 3, new(7, "ro", 0), true, identityCount >= 3);
         }
         // §8.6.8/Table 56: optional object, mandatory members if present.
+        _context.Allow(Profile, 0x1029);
         if (_context.Document.Get("1029") is not { } error) return;
         _context.CheckListing(0x1029, error);
         _context.CheckNumber(error, "ObjectType", 8, 7);

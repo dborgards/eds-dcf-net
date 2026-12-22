@@ -6,6 +6,7 @@ using static ProfileCheckContext;
 /// <summary>CiA 312-2 v1.0.0 static I/O rules; not shared with other profiles.</summary>
 internal sealed class Cia401ProfileChecker
 {
+    private const ushort Profile = 401;
     private static readonly ushort[] PrimaryObjects = { 0x6000, 0x6200, 0x6401, 0x6411 };
     private static readonly HashSet<int> KnownObjects = new(Cia401Profile.Objects.Select(o => (int)o.Index));
     private readonly ProfileCheckContext _context;
@@ -27,36 +28,39 @@ internal sealed class Cia401ProfileChecker
                 _context.Add("PRF004.cia401-generic-only", source, _context.ValueKey(source), "Only the generic CiA 401-1 functions of this module are checked.");
         }
 
-        var missing = new HashSet<int>();
+        var required = new HashSet<int>();
         for (var function = 0; function < PrimaryObjects.Length; function++)
         {
             _context.Token.ThrowIfCancellationRequested();
             var index = PrimaryObjects[function] + offset;
             var primary = _context.Document.Get(Hex(index));
             var declared = functions.HasValue && (functions.Value & (1u << function)) != 0;
-            if (declared && primary is null)
+            if (declared)
             {
-                missing.Add(function);
-                _context.Missing(index, source);
+                required.Add(function);
+                _context.Require(Profile, index, source);
             }
             if (primary is not null && functions.HasValue && !declared)
                 _context.Add("PRF003.cia401-function-clear", primary, null, Hex(index) + "h is present but its I/O function bit is clear.");
         }
 
-        if (_context.Document.Get(Hex(0x6401 + offset)) is { } analogue && _context.Document.Get(Hex(0x6423 + offset)) is null)
-            _context.Missing(0x6423 + offset, analogue);
+        if (_context.Document.Get(Hex(0x6401 + offset)) is { } analogue)
+            _context.Require(Profile, 0x6423 + offset, analogue);
 
         foreach (var definition in Cia401Profile.Objects)
         {
             _context.Token.ThrowIfCancellationRequested();
             var index = definition.Index + offset;
             var section = _context.Document.Get(Hex(index));
+            if (section is not null || !functions.HasValue || definition.Function < 0
+                || (functions.Value & (1u << definition.Function)) != 0)
+                _context.Allow(Profile, index);
             if (section is null)
                 continue;
             _context.CheckListing(index, section);
             if (definition.Function >= 0 && definition.Index != PrimaryObjects[definition.Function]
-                && _context.Document.Get(Hex(PrimaryObjects[definition.Function] + offset)) is null && missing.Add(definition.Function))
-                _context.Missing(PrimaryObjects[definition.Function] + offset, section);
+                && required.Add(definition.Function))
+                _context.Require(Profile, PrimaryObjects[definition.Function] + offset, section);
             CheckObject(definition, index, section);
             CheckCountCoherence(definition, offset, section);
         }

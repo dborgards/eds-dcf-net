@@ -1,0 +1,231 @@
+namespace EdsDcfNet.Tests;
+
+using System.Globalization;
+using System.Text.RegularExpressions;
+using EdsDcfNet.Validation;
+using static EdsDcfNet.Tests.IniProfileValidationTests;
+
+public class CanOpenDeviceProfilesTests
+{
+    private static readonly string[] Fixtures =
+    {
+        "cia401-digital.eds", "cia401-missing-input.eds", "cia402-drive.eds", "cia404-measurement.eds",
+        "cia406-encoder.eds", "cia408-valve.eds",
+    };
+
+    public static TheoryData<string> FixtureNames => new(Fixtures);
+
+    [Theory]
+    [MemberData(nameof(FixtureNames))]
+    public void DescribeString_AnyObjectRemoved_MissingObjectsAgreeWithFindings(string fixture)
+    {
+        var text = File.ReadAllText(PathOf(fixture));
+        var indices = Regex.Matches(text, @"^\[([0-9A-Fa-f]{4})\]", RegexOptions.Multiline)
+            .Cast<Match>().Select(m => m.Groups[1].Value).ToArray();
+
+        AssertAgreement(text);
+        foreach (var index in indices)
+            AssertAgreement(text.Replace("[" + index + "]", "[Removed" + index + "]"));
+    }
+
+    [Theory]
+    [InlineData(401, 0x1F)]
+    [InlineData(402, 0x7F)]
+    [InlineData(404, 0x7FF)]
+    [InlineData(406, 0x1F)]
+    [InlineData(408, 0x1F)]
+    public void DescribeString_AnyFunctionBits_MissingObjectsAgreeWithFindings(int profile, int lastFunctions)
+    {
+        for (var functions = 0; functions <= lastFunctions; functions++)
+            AssertAgreement(Device(TypeOf(profile, functions)));
+    }
+
+    [Theory]
+    [MemberData(nameof(FixtureNames))]
+    public void DescribeString_ProfileObjects_AreOrderedAndStateTheirPresence(string fixture)
+    {
+        var text = File.ReadAllText(PathOf(fixture));
+
+        var objects = CanOpenDeviceProfiles.DescribeString(text, CanOpenIniFormat.Eds).Objects;
+
+        objects.Select(o => o.Index).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+        objects.Should().Contain(o => o.Requirement == CanOpenProfileRequirement.Required)
+            .And.Contain(o => o.Requirement == CanOpenProfileRequirement.Optional)
+            .And.OnlyContain(o => o.IsPresent == text.Contains("[" + Hex(o.Index) + "]", StringComparison.OrdinalIgnoreCase))
+            .And.OnlyContain(o => fixture.Contains(o.Profile.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public void DescribeString_DeclaredInputs_RequireInputsAndLeaveOutOtherFunctions()
+    {
+        var objects = Describe(Device("0x00010191", Array("6000", 5, "ro"))).Objects;
+
+        Find(objects, 0x6000).Should().BeEquivalentTo(
+            new { Profile = 401, Requirement = CanOpenProfileRequirement.Required, IsPresent = true });
+        Find(objects, 0x6002).Should().BeEquivalentTo(
+            new { Profile = 401, Requirement = CanOpenProfileRequirement.Optional, IsPresent = false });
+        objects.Should().NotContain(o => o.Index == 0x6200 || o.Index == 0x6401);
+    }
+
+    [Fact]
+    public void DescribeString_ObjectOfUndeclaredFunction_IsListedWhenPresent()
+    {
+        var objects = Describe(Device("0x00010191", Array("6000", 5, "ro"), Array("6206", 5, "rw"))).Objects;
+
+        Find(objects, 0x6206).IsPresent.Should().BeTrue();
+        Find(objects, 0x6200).Should().BeEquivalentTo(
+            new { Requirement = CanOpenProfileRequirement.Required, IsPresent = false });
+    }
+
+    [Fact]
+    public void DescribeString_SecondLogicalDevice_AddsItsOffsetAndProfile()
+    {
+        var objects = Describe(Device("0xFFFF0191",
+            Scalar("67FF", 7, "ro", "0x00010191", 0), Scalar("6FFF", 7, "ro", "0x00020192", 0))).Objects;
+
+        Find(objects, 0x6000).Profile.Should().Be(401);
+        Find(objects, 0x6840).Should().BeEquivalentTo(
+            new { Profile = 402, Requirement = CanOpenProfileRequirement.Required, IsPresent = false });
+    }
+
+    [Fact]
+    public void DescribeString_MissingCia404Representation_NamesTheAlternatives()
+    {
+        var described = Enumerable.Range(1, 0x7F)
+            .SelectMany(functions => Describe(Device(TypeOf(404, functions))).Objects)
+            .Where(o => o.Alternatives.Count > 0).ToArray();
+
+        described.Should().NotBeEmpty();
+        described.Should().OnlyContain(o => !o.IsPresent && o.Requirement == CanOpenProfileRequirement.Required
+            && o.Alternatives.Count == 3
+            && o.Alternatives.All(a => a != o.Index && (a & 0xFFF) == (o.Index & 0xFFF)));
+    }
+
+    [Fact]
+    public void DescribeString_PresentCia404Representation_IsRequiredWithoutAlternatives()
+    {
+        var missing = Enumerable.Range(1, 0x7F)
+            .Select(functions => (Type: TypeOf(404, functions), Description: Describe(Device(TypeOf(404, functions)))))
+            .First(d => d.Description.Objects.Any(o => o.Alternatives.Count > 0));
+        var open = missing.Description.Objects.First(o => o.Alternatives.Count > 0);
+        var chosen = open.Alternatives[1];
+
+        var objects = Describe(Device(missing.Type, Array(Hex(chosen), 4, "ro"))).Objects;
+
+        Find(objects, chosen).Should().BeEquivalentTo(
+            new { Requirement = CanOpenProfileRequirement.Required, IsPresent = true });
+        Find(objects, chosen).Alternatives.Should().BeEmpty();
+        objects.Should().NotContain(o => o.Index == open.Index && o.Requirement == CanOpenProfileRequirement.Required);
+    }
+
+    [Fact]
+    public void DescribeString_Dcf_UsesTheConfiguredDeviceType()
+    {
+        var text = Device("0x00010191").Replace("DefaultValue=0x00010191", "DefaultValue=0x00010191\nParameterValue=0x00020191");
+
+        Describe(text).Objects.Should().Contain(o => o.Index == 0x6000).And.NotContain(o => o.Index == 0x6200);
+        CanOpenDeviceProfiles.DescribeString(text, CanOpenIniFormat.Dcf).Objects
+            .Should().Contain(o => o.Index == 0x6200).And.NotContain(o => o.Index == 0x6000);
+    }
+
+    [Fact]
+    public void DescribeString_ProfileOverride_ReplacesTheDeclaredProfile()
+    {
+        var description = CanOpenDeviceProfiles.DescribeString(Device("0x00010191"), CanOpenIniFormat.Eds, 408);
+
+        description.Objects.Should().NotBeEmpty().And.OnlyContain(o => o.Profile == 408);
+    }
+
+    [Theory]
+    [InlineData("0x00000000")]
+    [InlineData("0x0001019A")]
+    [InlineData("unreadable")]
+    public void DescribeString_NoRuleSet_IsEmptyAndIncomplete(string type)
+    {
+        var description = Describe(Device(type));
+
+        description.Objects.Should().BeEmpty();
+        description.IsComplete.Should().BeFalse();
+    }
+
+    [Fact]
+    public void DescribeString_EmptyText_IsEmptyAndIncomplete()
+        => Describe("").Should().BeEquivalentTo(new { Objects = System.Array.Empty<object>(), IsComplete = false });
+
+    [Fact]
+    public void DescribeString_UnknownFunctions_RuleNothingOut()
+    {
+        var description = CanOpenDeviceProfiles.DescribeString("[DeviceInfo]\n", CanOpenIniFormat.Eds, 401);
+
+        description.IsComplete.Should().BeFalse();
+        description.Objects.Should().Contain(o => o.Index == 0x6000).And.Contain(o => o.Index == 0x6411)
+            .And.OnlyContain(o => o.Requirement == CanOpenProfileRequirement.Optional);
+    }
+
+    [Fact]
+    public void Supported_EveryProfileNumber_AgreesWithTheRuleSets()
+    {
+        var checkedProfiles = Enumerable.Range(300, 300).Where(profile => !CanOpenIniValidator
+            .ValidateString(Device(TypeOf(profile, 1)), CanOpenIniFormat.Eds, "profile.eds",
+                new CanOpenIniValidationOptions { IncludeProfileValidation = true })
+            .Any(i => i.Message.Contains("has no implemented static rule set", StringComparison.Ordinal)));
+
+        CanOpenDeviceProfiles.Supported.Select(p => (int)p).Should().Equal(checkedProfiles);
+    }
+
+    [Fact]
+    public void DescribeFile_ExistingFile_EqualsDescribeString()
+    {
+        var path = PathOf("cia402-drive.eds");
+
+        CanOpenDeviceProfiles.DescribeFile(path, CanOpenIniFormat.Eds)
+            .Should().BeEquivalentTo(Describe(File.ReadAllText(path)));
+    }
+
+    [Fact]
+    public void Describe_NullInput_Throws()
+    {
+        FluentActions.Invoking(() => CanOpenDeviceProfiles.DescribeString(null!, CanOpenIniFormat.Eds))
+            .Should().Throw<ArgumentNullException>().WithParameterName("text");
+        FluentActions.Invoking(() => CanOpenDeviceProfiles.DescribeFile(null!, CanOpenIniFormat.Eds))
+            .Should().Throw<ArgumentNullException>().WithParameterName("filePath");
+    }
+
+    [Fact]
+    public void DescribeString_UnknownFormat_Throws()
+        => FluentActions.Invoking(() => CanOpenDeviceProfiles.DescribeString("", (CanOpenIniFormat)99))
+            .Should().Throw<ArgumentOutOfRangeException>().WithParameterName("format");
+
+    [Fact]
+    public void DescribeString_CancelledToken_Throws()
+        => FluentActions.Invoking(() => CanOpenDeviceProfiles.DescribeString(
+                Device("0x00010191"), CanOpenIniFormat.Eds, cancellationToken: new CancellationToken(true)))
+            .Should().Throw<OperationCanceledException>();
+
+    private static void AssertAgreement(string text)
+    {
+        var findings = Check(text);
+        var reported = findings.Select(f => Regex.Match(f.Message, "^Required profile object ([0-9A-F]+)h is missing"))
+            .Where(m => m.Success).Select(m => Convert.ToUInt16(m.Groups[1].Value, 16)).Distinct();
+
+        var description = Describe(text);
+
+        description.Objects.Where(o => o.Requirement == CanOpenProfileRequirement.Required && !o.IsPresent && o.Alternatives.Count == 0)
+            .Select(o => o.Index).Should().BeEquivalentTo(reported);
+        description.IsComplete.Should().Be(!findings.Any(f => f.Code == "PRF004"));
+    }
+
+    private static CanOpenProfileDescription Describe(string text)
+        => CanOpenDeviceProfiles.DescribeString(text, CanOpenIniFormat.Eds);
+
+    private static CanOpenProfileObject Find(IReadOnlyList<CanOpenProfileObject> objects, int index)
+        => objects.Single(o => o.Index == index);
+
+    private static string TypeOf(int profile, int functions)
+        => "0x" + ((functions << 16) | profile).ToString("X8", CultureInfo.InvariantCulture);
+
+    private static string Hex(int index) => index.ToString("X4", CultureInfo.InvariantCulture);
+
+    private static string PathOf(string fixture)
+        => Path.Combine(AppContext.BaseDirectory, "Fixtures", "Profiles", fixture);
+}

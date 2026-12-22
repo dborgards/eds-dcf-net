@@ -12,13 +12,16 @@ internal sealed class ProfileCheckContext
     private readonly List<IniValidationIssue> _issues;
     private readonly HashSet<uint> _optional = new();
     private readonly bool _isDcf;
+    private readonly ProfileDescription? _description;
 
-    internal ProfileCheckContext(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token)
+    internal ProfileCheckContext(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token,
+        ProfileDescription? description = null)
     {
         _file = file;
         Document = document;
         _isDcf = isDcf;
         _issues = issues;
+        _description = description;
         Token = token;
     }
 
@@ -125,8 +128,35 @@ internal sealed class ProfileCheckContext
     internal string ValueKey(RawSection? section)
         => _isDcf && section?.GetValue("ParameterValue") is not null ? "ParameterValue" : "DefaultValue";
 
-    internal void Missing(int index, RawSection? source)
-        => Add("PRF001.object-missing", source, null, "Required profile object " + Hex(index) + "h is missing.");
+    /// <summary>Whether optional objects are asked for; collecting them is skipped otherwise.</summary>
+    internal bool IsDescribing => _description is not null;
+
+    /// <summary>States that the profile requires an object, and reports it when it is missing.</summary>
+    internal void Require(ushort profile, int index, RawSection? source)
+    {
+        _description?.Require(profile, index);
+        if (Document.Get(Hex(index)) is null)
+            Add("PRF001.object-missing", source, null, "Required profile object " + Hex(index) + "h is missing.");
+    }
+
+    /// <summary>States that one of several indices has to exist; the caller reports it when none does.</summary>
+    internal bool RequireOneOf(ushort profile, IReadOnlyList<ushort> indices)
+    {
+        var present = indices.Where(i => Document.Get(Hex(i)) is not null).ToList();
+        if (present.Count == 0)
+        {
+            _description?.Require(profile, indices[0], indices.Skip(1).ToList().AsReadOnly());
+            return false;
+        }
+
+        // Every representation the file has belongs to the requirement.
+        foreach (var index in present)
+            _description?.Require(profile, index);
+        return true;
+    }
+
+    /// <summary>States that the profile defines an object for this device without requiring it.</summary>
+    internal void Allow(ushort profile, int index) => _description?.Allow(profile, index);
 
     internal void Add(string cause, RawSection? section, string? key, string message)
     {

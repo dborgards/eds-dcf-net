@@ -3,6 +3,11 @@ namespace EdsDcfNet.Validation;
 /// <summary>CiA 406-B v1.1.0 §6 types, 406-C and 406-F Annex A access attributes.</summary>
 internal static class Cia406Profile
 {
+    internal static bool IsKnown(int index)
+        => Scalar(index, false, null) is not null || Channel(index) is not null || IsParameterRecord(index);
+
+    internal static bool IsParameterRecord(int index) => index is 0x6031 or 0x6041 or 0x6051 or 0x6100 or 0x6101;
+
     internal static ProfileEntry? Scalar(int index, bool linear, uint? declaredType)
     {
         // §5.4 gives signed linear positions. The individual tables also list unsigned types.
