@@ -37,7 +37,20 @@ internal static class FormatWriteDiagnostics
         if (model.Comments != null)
             Entries("Comments.RemainingEntries", model.Comments.RemainingEntries);
         if (model.DynamicChannels != null)
+        {
             Entries("DynamicChannels.RemainingEntries", model.DynamicChannels.RemainingEntries);
+            var segments = model.DynamicChannels.Segments;
+            for (var i = 0; i < segments.Count; i++)
+            {
+                var path = FormattableString.Invariant($"DynamicChannels.Segments[{i}]");
+                var segment = segments[i];
+                if (segment.PPOffsetAddressDifference.HasValue)
+                    Omit(path + ".PPOffsetAddressDifference");
+                if (segment.Dir is AccessType.Constant or AccessType.ReadWrite or AccessType.ReadWriteInput)
+                    result.Add(new(WriteDiagnosticKind.Reduced, path + ".Dir",
+                        "XML uses " + XddFormatHelper.DynamicChannelAccessTypeToString(segment.Dir) + "."));
+            }
+        }
 
         if (model.FileInfo.Description.Length > 0) Omit("FileInfo.Description");
         if (model.FileInfo.FileRevision != 0) Omit("FileInfo.FileRevision");
@@ -98,16 +111,49 @@ internal static class FormatWriteDiagnostics
 
         var info = model.DeviceInfo;
         if (process != null) Omit("ApplicationProcess");
-        if (model.FileInfo.FileVersionText != null)
+        if (XddProfileBuilder.FileVersionAttribute(model.FileInfo) != model.FileInfo.FileVersion.ToString(CultureInfo.InvariantCulture))
             result.Add(new(WriteDiagnosticKind.Reduced, "FileInfo.FileVersionText", "INI writes the numeric FileVersion."));
         if (info.SupportedBaudRates.BaudRate100) Omit("DeviceInfo.SupportedBaudRates.BaudRate100");
         if (info.SupportedBaudRates.AutoBaudRate) Omit("DeviceInfo.SupportedBaudRates.AutoBaudRate");
+        if (XddFormatHelper.GetDefaultBaudRateString(info.SupportedBaudRates) !=
+            XddFormatHelper.PreferredBaudRateString(info.SupportedBaudRates))
+            Omit("DeviceInfo.SupportedBaudRates/@defaultValue");
         if (info.SelfStartingDevice) Omit("DeviceInfo.SelfStartingDevice");
         if (info.SdoRequestingDevice) Omit("DeviceInfo.SdoRequestingDevice");
         if (info.FlyingMaster) Omit("DeviceInfo.FlyingMaster");
         if (info.SdoManager) Omit("DeviceInfo.SdoManager");
         if (info.ConfigurationManager) Omit("DeviceInfo.ConfigurationManager");
         if (info.LayerSettingServiceMaster) Omit("DeviceInfo.LayerSettingServiceMaster");
+
+        if (model is DeviceConfigurationFile dcf)
+        {
+            var dc = dcf.DeviceCommissioning;
+            // The XML reader also retains lexical forms of ordinary numeric
+            // values. Only report an active value the DCF scalar cannot carry.
+            if (dc.Baudrate == 0 && !string.IsNullOrWhiteSpace(dc.ActualBaudRateLexical)
+                && dc.Baudrate == dc.ActualBaudRateLexicalBaseline)
+                Omit("DeviceCommissioning/@actualBaudRate");
+            if (dc.NetworkNumberLexical != null && dc.NetNumber == dc.NetworkNumberLexicalBaseline &&
+                !uint.TryParse(dc.NetworkNumberLexical, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                Omit("DeviceCommissioning/@networkNumber");
+        }
+
+        if (model.DynamicChannels != null)
+        {
+            var segments = model.DynamicChannels.Segments;
+            for (var i = 0; i < segments.Count; i++)
+            {
+                var segment = segments[i];
+                var path = FormattableString.Invariant($"DynamicChannels.Segments[{i}]");
+                if (segment.BitAlignment.HasValue) Omit(path + ".BitAlignment");
+                if (segment.MaxNumber.HasValue && segment.MaxNumber != XddProfileBuilder.DeriveMaxNumber(segment.Range))
+                    Omit(path + ".MaxNumber");
+                if (!string.IsNullOrWhiteSpace(segment.AddressOffsetLexical) &&
+                    segment.PPOffset == segment.AddressOffsetLexicalBaseline &&
+                    !uint.TryParse(segment.AddressOffsetLexical, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _))
+                    Omit(path + "/@addressOffset");
+            }
+        }
 
         // Match the scalar mirrors populated by XddDeviceProfileParser. Only one
         // numeric firmware version and the first order number can be carried over.
@@ -135,6 +181,10 @@ internal static class FormatWriteDiagnostics
 
         if (preserved != null)
         {
+            var network = XddPreservedContentWriter.NetworkFileInfo(preserved, model.FileInfo);
+            foreach (var name in XddPreservedContent.FileAttributeNames)
+                if (XddPreservedContent.FileInfoField(network, name) != XddPreservedContent.FileInfoField(model.FileInfo, name))
+                    Omit("NetworkProfileBody/@" + name);
             foreach (var group in preserved.Elements)
                 foreach (var element in group.Value)
                     if (!IsGeneratedDefault(group.Key, element))
@@ -151,10 +201,15 @@ internal static class FormatWriteDiagnostics
             var obj = pair.Value;
             var path = ObjectPath(pair.Key);
             Member(path, obj.UniqueIdRef, obj.PdoMappingMode, obj.XddPreservedAttributes);
+            if (obj.ObjFlagsLexical != null && obj.ObjFlags == obj.ObjFlagsLexicalBaseline)
+                Omit(path + "/@objFlags");
             foreach (var member in obj.SubObjects)
             {
                 var sub = member.Value;
-                Member(SubPath(path, member.Key), sub.UniqueIdRef, sub.PdoMappingMode, sub.XddPreservedAttributes);
+                var subPath = SubPath(path, member.Key);
+                Member(subPath, sub.UniqueIdRef, sub.PdoMappingMode, sub.XddPreservedAttributes);
+                if (sub.ObjFlagsLexical != null && sub.ObjFlags == sub.ObjFlagsLexicalBaseline)
+                    Omit(subPath + "/@objFlags");
             }
         }
 

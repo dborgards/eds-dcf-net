@@ -189,6 +189,108 @@ public class WriteDiagnosticTests
     }
 
     [Fact]
+    public void XdcToDcf_ReportsActiveCommissioningAndFileMetadataOnly()
+    {
+        var source = Load("crlf.xdc")
+            .Replace("actualBaudRate=\"250 Kbps\"", "actualBaudRate=\"auto-baudRate\"")
+            .Replace("networkNumber=\"1\"", "networkNumber=\"4294967296\"")
+            .Replace("Network_CANopen\" fileName=\"sample-node.dcf\"", "Network_CANopen\" fileName=\"network.xdc\"");
+        var model = CanOpenFile.Xdc.ReadString(source);
+        var paths = CanOpenFile.Dcf.GetWriteDiagnostics(model).Select(d => d.Path);
+        paths.Should().BeEquivalentTo(new[]
+        {
+            "NetworkProfileBody/@fileName", "DeviceCommissioning/@actualBaudRate", "DeviceCommissioning/@networkNumber"
+        });
+        CanOpenFile.Xdc.WriteToString(model).Should().Contain("4294967296").And.Contain("auto-baudRate");
+
+        model.DeviceCommissioning.NetNumber = uint.MaxValue;
+        model.DeviceCommissioning.Baudrate = 100;
+        model.FileInfo.FileName = "edited.dcf";
+        CanOpenFile.Dcf.GetWriteDiagnostics(model).Should().BeEmpty();
+        CanOpenFile.Dcf.WriteToString(model).Should().Contain("Baudrate=100").And.Contain("NetNumber=4294967295");
+    }
+
+    [Fact]
+    public void XdcToDcf_NumericAndClearedValuesAreRepresentable()
+    {
+        var xml = Load("crlf.xdc").Replace("actualBaudRate=\"250 Kbps\"", "actualBaudRate=\"100 Kbps\"")
+            .Replace("networkNumber=\"1\"", "networkNumber=\"+4294967295\"");
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        CanOpenFile.Dcf.GetWriteDiagnostics(model).Should().BeEmpty();
+        model.DeviceCommissioning.Baudrate = 0;
+        CanOpenFile.Dcf.GetWriteDiagnostics(model).Should().BeEmpty();
+        var empty = CanOpenFile.Xdc.ReadString(Load("crlf.xdc").Replace("actualBaudRate=\"250 Kbps\"", "actualBaudRate=\"\""));
+        CanOpenFile.Dcf.GetWriteDiagnostics(empty).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void DcfWithoutRetainedXml_DoesNotReportItsNativeChannelOrCommissioning()
+    {
+        var model = CanOpenFile.Dcf.ReadString(Load("lf.dcf"));
+        model.DynamicChannels = new DynamicChannels();
+        model.DynamicChannels.Segments.Add(new DynamicChannelSegment
+        {
+            Type = 1, Range = "0x1600-0x160F", PPOffsetAddressDifference = 8, PPOffset = uint.MaxValue
+        });
+        CanOpenFile.Dcf.GetWriteDiagnostics(model).Should().BeEmpty();
+        CanOpenFile.Xdc.GetWriteDiagnostics(model).Should().Contain(d =>
+            d.Path == "DynamicChannels.Segments[0].PPOffsetAddressDifference");
+    }
+
+    [Fact]
+    public void DynamicChannel_ReportsOnlyPropertiesWithoutAnEquivalent()
+    {
+        var xml = Load("lf.xdd").Replace("</ApplicationLayers>",
+            "<dynamicChannels><dynamicChannel dataType='07' accessType='readOnly' startIndex='1600' endIndex='17FF' " +
+            "maxNumber='3' addressOffset='0100000000' bitAlignment='0'/></dynamicChannels></ApplicationLayers>");
+        var model = CanOpenFile.Xdd.ReadString(xml);
+        var segment = model.DynamicChannels!.Segments.Single();
+        CanOpenFile.Eds.GetWriteDiagnostics(model).Select(d => d.Path).Should().BeEquivalentTo(new[]
+        {
+            "DynamicChannels.Segments[0].BitAlignment", "DynamicChannels.Segments[0].MaxNumber",
+            "DynamicChannels.Segments[0]/@addressOffset"
+        });
+        CanOpenFile.Xdd.GetWriteDiagnostics(model).Should().BeEmpty();
+        segment.BitAlignment = null;
+        segment.MaxNumber = 512;
+        segment.PPOffset = 1;
+        CanOpenFile.Eds.GetWriteDiagnostics(model).Should().BeEmpty();
+
+        segment.PPOffsetAddressDifference = 0;
+        segment.Dir = AccessType.ReadWriteInput;
+        CanOpenFile.Xdd.GetWriteDiagnostics(model).Select(d => d.Path).Should().BeEquivalentTo(new[]
+        {
+            "DynamicChannels.Segments[0].PPOffsetAddressDifference", "DynamicChannels.Segments[0].Dir"
+        });
+        var shared = CanOpenFile.Xdd.ReadString(xml.Replace("0100000000", "0000000001")
+            .Replace("maxNumber='3' ", "").Replace("bitAlignment='0'", ""));
+        CanOpenFile.Eds.GetWriteDiagnostics(shared).Should().BeEmpty();
+        shared.DynamicChannels!.Segments.Add(new DynamicChannelSegment { Dir = AccessType.ReadWrite });
+        shared.DynamicChannels.Segments.Add(new DynamicChannelSegment { Dir = AccessType.Constant });
+        CanOpenFile.Xdd.GetWriteDiagnostics(shared).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void IniConversion_ReportsActiveFlagsVersionAndNonDefaultBaudPreference()
+    {
+        var xml = Load("lf.xdd").Replace("index=\"2000\"", "index=\"2000\" objFlags='0100000000'")
+            .Replace("subIndex=\"01\"", "subIndex=\"01\" objFlags='0100000000'")
+            .Replace("fileVersion=\"1\"", "fileVersion=\"vendor\"")
+            .Replace("defaultValue=\"250 Kbps\"", "defaultValue=\"auto-baudRate\"");
+        var model = CanOpenFile.Xdd.ReadString(xml);
+        CanOpenFile.Eds.GetWriteDiagnostics(model).Select(d => d.Path).Should().BeEquivalentTo(new[]
+        {
+            "FileInfo.FileVersionText", "DeviceInfo.SupportedBaudRates/@defaultValue",
+            "ObjectDictionary.Objects[0x2000]/@objFlags", "ObjectDictionary.Objects[0x1018].SubObjects[0x01]/@objFlags"
+        });
+        model.DeviceInfo.SupportedBaudRates.BaudRate10 = true;
+        model.FileInfo.FileVersion = 2;
+        model.ObjectDictionary.Objects[0x2000].ObjFlags = 3;
+        model.ObjectDictionary.Objects[0x1018].SubObjects[1].ObjFlags = 1;
+        CanOpenFile.Eds.GetWriteDiagnostics(model).Should().BeEmpty();
+    }
+
+    [Fact]
     public void NullArguments_UseFormatSpecificNames()
     {
         Action eds = () => CanOpenFile.Eds.GetWriteDiagnostics(null!);

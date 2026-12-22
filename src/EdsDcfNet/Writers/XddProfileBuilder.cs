@@ -78,7 +78,7 @@ internal static class XddProfileBuilder
 
     // The read text stays while the number is unchanged since the read; a text without a baseline was
     // assigned by the caller. fileVersion is a free xsd:string.
-    private static string FileVersionAttribute(EdsFileInfo fileInfo)
+    internal static string FileVersionAttribute(EdsFileInfo fileInfo)
     {
         var number = fileInfo.FileVersion.ToString(CultureInfo.InvariantCulture);
         if (fileInfo.FileVersionText == null)
@@ -285,7 +285,7 @@ internal static class XddProfileBuilder
     /// Inclusive index span of <paramref name="range"/>, <c>1</c> for a single index,
     /// or <c>0</c> when the range cannot be parsed or the end index is below the start.
     /// </summary>
-    private static uint DeriveMaxNumber(string range)
+    internal static uint DeriveMaxNumber(string range)
     {
         SplitRange(range, out var startText, out var endText);
         if (!TryParseHexIndex(startText, out var start))

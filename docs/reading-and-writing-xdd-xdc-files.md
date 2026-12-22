@@ -338,7 +338,8 @@ names, hexadecimal dictionary indexes or locations in retained XML.
 
 - XDD/XDC report each INI module and tool (including its child sections), connected
   modules, additional sections, unmapped entries, object links, directional access
-  and INI-specific file, commissioning and safety fields. CiA 311 module management
+  and INI-specific file, commissioning and safety fields. Dynamic channels report
+  the optional address difference and access modes that XML reduces. CiA 311 module management
   describes different data from the CiA 306 module lists.
 - EDS/DCF report the application process, extra order numbers and versions,
   supported 100 kbit/s and automatic rates, XML-specific features, references,
@@ -346,6 +347,11 @@ names, hexadecimal dictionary indexes or locations in retained XML.
   The first order number and one numeric firmware version can survive through
   `OrderCode` and `RevisionNumber`. The check compares the actual scalar values.
   A configured 100 kbit/s commissioning rate can still be written to DCF.
+  An automatic commissioning rate, a network number above 32 bits and separate
+  network profile file attributes are reported while the XML writer still uses
+  their retained values. The check also covers non-default baud preferences,
+  oversized object flags and channel offsets, bit alignment and channel limits
+  that cannot be derived from the index range.
 
 The check inspects the current model without changing it. It covers these known
 format differences. It does not validate the document, predict every spelling or
