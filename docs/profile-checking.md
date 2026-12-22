@@ -223,7 +223,7 @@ checker applies common and type-specific requirements only.
 | Condition | Required objects checked |
 | --- | --- |
 | All classes | `1010h:01h`, `6000h`, `6004h`, `6500h`–`6502h`. Types 6–10 require `6005h`. Type 10 additionally requires `6020h` and type 11 requires `6008h`. A rotary revolution count of zero requires `6510h`. |
-| C2 and C3 | `6002h`, `6003h`, `6504h`, `6506h`–`650Bh`, plus `6001h` on rotary encoders. Nonzero support masks require `6503h` or `6505h`. Speed, acceleration and jerk arrays require their corresponding parameter records. Type 10 also requires `6010h` and all three motion arrays. |
+| C2 and C3 | `6002h`, `6003h`, `6504h`, `6506h`–`650Bh`, plus `6001h` on rotary encoders and `6200h` for classic linear and rotary encoders. Nonzero support masks require `6503h` or `6505h`. Speed, acceleration and jerk arrays require their corresponding parameter records. Type 10 also requires `6010h` and all three motion arrays. |
 | C3 | Heartbeat, identity members 1–4, `600Ch`, `6503h`, `6505h` and `650Dh`. Additional requirements include linear speed, multi-sensor offsets, rotary `6510h`, type 11 offsets and the high-resolution position and work-area objects when capability bit 3 is set. |
 
 The checker compares alarm and warning bits with their support masks, and `650Bh` with
@@ -241,9 +241,19 @@ unless a positive `CompactPDO` supplies the records implicitly. Thus an explicit
 Omitting the count suppresses those missing-record checks for a partial description.
 Generic defaults map `6004h:00h` or `6020h:01h`, and TPDO 3 maps 64-bit `6008h`.
 The profile pass accepts both the v4.1.0 sub-index 0 and the C/F tables' sub-index 1 for
-that last mapping. Generic PDO validation still checks the actual target. The legacy cyclic
-timer `6200h` is checked when present. Part B Annex A lists it for C2/C3 but §6.4.20 and
-the mapping annexes reserve it.
+that last mapping. Generic PDO validation still checks the actual target.
+
+For classic CANopen the checker follows **CiA 406 v4.1.0** for two edition-dependent
+rules. Tables 163 and 169 allow both PDO mapping choices for alarms (`6503h`) and
+warnings (`6505h`). Tables A.1 and A.3 require the cyclic timer (`6200h`) for linear
+and rotary C2 and C3 encoders. Part B Annex A also lists it, although §6.4.20 and
+the newer access tables reserve it. For **CANopen FD**, 406-F Table A.1 applies.
+The checker does not require the timer and retains the transmit mapping check.
+
+An explicit zero factory support mask in `6504h` or `6506h` produces a `PRF003`
+warning (v4.1.0 §§8.7.6 and 8.7.8, 406-B §§6.7.6 and 6.7.8). An omitted default
+says nothing about support. In a DCF the configured mask still determines which
+diagnostic objects C2 requires, independently of the check on the factory default.
 
 The factory disablement rule applies to **both RPDOs and TPDOs 5–512**
 (CiA 406-C §7.4.8 and 406-F §7.3.8). For a single encoder, it starts at

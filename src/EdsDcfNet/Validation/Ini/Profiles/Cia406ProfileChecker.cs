@@ -79,6 +79,8 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         if (capabilities is not { } caps || (caps & 7) is not (2 or 3))
             return required;
         required.UnionWith([0x6002, 0x6003, 0x6504, 0x6506, 0x6507, 0x6508, 0x6509, 0x650A, 0x650B]);
+        // CiA 406 v4.1 Tables A.1 and A.3. The FD access table reserves 6200h.
+        if (!fd && (linear || rotary)) required.Add(0x6200);
         if (rotary) required.Add(0x6001);
         if (type == 10) required.UnionWith([0x6010, 0x6030, 0x6040, 0x6050]);
         if (Read(0x6504) > 0) required.Add(0x6503);
@@ -119,7 +121,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         for (var index = 0x6000; index <= 0x67FF; index++)
         {
             context.Token.ThrowIfCancellationRequested();
-            if (Cia406Profile.IsKnown(index) && !(fd && IsSafety(index))
+            if (Cia406Profile.IsKnown(index) && !(fd && (index == 0x6200 || IsSafety(index)))
                 && (!IsOtherEncoderType(index, type) || context.Document.Get(Hex(index + offset)) is not null))
                 context.Allow(Profile, index + offset);
         }
@@ -147,9 +149,16 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
             return;
         }
 
-        if (Cia406Profile.Scalar(index, type is >= 6 and <= 10, Number(section.GetValue("DataType"))) is { } entry)
+        if (Cia406Profile.Scalar(index, type is >= 6 and <= 10, Number(section.GetValue("DataType")), fd) is { } entry)
         {
             _checks.Value(section, entry);
+            if (index is 0x6504 or 0x6506 && Number(section.GetValue("DefaultValue")) == 0)
+            {
+                if (index == 0x6504)
+                    context.Add("PRF003.cia406-no-alarms", section, "DefaultValue", "CiA 406 requires support for at least one alarm.");
+                else
+                    context.Add("PRF003.cia406-no-warnings", section, "DefaultValue", "CiA 406 requires support for at least one warning.");
+            }
             _checks.Values(section, value => Cia406Profile.Problem(index, value, type is >= 1 and <= 5 or 11));
         }
         else if (Cia406Profile.Channel(index) is { } channel)

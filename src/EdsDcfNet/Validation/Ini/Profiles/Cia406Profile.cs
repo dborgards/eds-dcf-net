@@ -8,7 +8,7 @@ internal static class Cia406Profile
 
     internal static bool IsParameterRecord(int index) => index is 0x6031 or 0x6041 or 0x6051 or 0x6100 or 0x6101;
 
-    internal static ProfileEntry? Scalar(int index, bool linear, uint? declaredType)
+    internal static ProfileEntry? Scalar(int index, bool linear, uint? declaredType, bool fd = false)
     {
         // §5.4 gives signed linear positions. The individual tables also list unsigned types.
         var position = linear && declaredType == 4 ? CanOpenDataType.Integer32 : CanOpenDataType.Unsigned32;
@@ -24,7 +24,9 @@ internal static class Cia406Profile
             0x61FE => new(5, "rw", false, "0", false),
             0x6500 => new(6, "ro", Srdo: false),
             0x6501 or 0x6502 or 0x6507 or 0x6508 or 0x650B or 0x67FF => new(7, "ro|const", Srdo: false),
-            0x6503 or 0x6505 => new(6, "ro", true, Srdo: false),
+            // CiA 406 v4.1 Tables 163 and 169 leave PDO mapping optional.
+            // CANopen FD uses the transmit mapping in 406-F Table A.1.
+            0x6503 or 0x6505 => new(6, "ro", fd ? true : null, Srdo: false),
             0x6504 or 0x6506 or 0x650E => new(6, "ro|const", Srdo: false),
             0x6509 => new(4, "ro", Srdo: false),
             0x650D => new(5, "ro|const", Srdo: false),

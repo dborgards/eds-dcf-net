@@ -178,6 +178,21 @@ public sealed class IniCia406CommunicationTests
     }
 
     [Fact]
+    public void FdClassTwo_RetainsTransmitMappingWithoutRequiringTheLegacyTimer()
+    {
+        var entries = FdDevice("1");
+        Add(entries, "650E", 6, "ro", "2", 0);
+        Add(entries, "6503", 6, "ro", "0", 0);
+        Add(entries, "6505", 6, "ro", "0", 0);
+        var issues = Check(Text(entries));
+        issues.Should().NotContain(i => i.Message.Contains("6200", StringComparison.Ordinal));
+        CanOpenDeviceProfiles.DescribeString(Text(entries), CanOpenIniFormat.Eds).Objects
+            .Should().NotContain(o => o.Index == 0x6200);
+        issues.Where(i => i.Cause == "PRF002.pdo-mapping").Select(i => i.Section)
+            .Should().BeEquivalentTo(new[] { "6503", "6505" });
+    }
+
+    [Fact]
     public void ValidateString_FdClassThree_RejectsSafetyObjectsWithoutRequiringPartners()
     {
         var entries = FdDevice("1");
