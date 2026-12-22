@@ -202,6 +202,45 @@ public class CanOpenDeviceProfilesTests
     }
 
     [Fact]
+    public void DescribeString_UnknownCia404Functions_ListEveryFunction()
+        => CanOpenDeviceProfiles.DescribeString("[DeviceInfo]\n", CanOpenIniFormat.Eds, 404).Objects
+            .Should().Contain(o => o.Index == 0x6000).And.Contain(o => o.Index == 0x6600);
+
+    [Fact]
+    public void DescribeString_UnknownFunctionsWithDependentObject_RequirementReplacesOption()
+    {
+        var text = Array("6206", 5, "rw");
+
+        var objects = CanOpenDeviceProfiles.DescribeString(text, CanOpenIniFormat.Eds, 401).Objects;
+
+        Find(objects, 0x6200).Requirement.Should().Be(CanOpenProfileRequirement.Required);
+        Find(objects, 0x6000).Requirement.Should().Be(CanOpenProfileRequirement.Optional);
+    }
+
+    [Fact]
+    public void DescribeString_ObjectRequiredByTwoProfiles_NamesTheFirst()
+    {
+        var objects = Describe(Device("0xFFFF0198", Scalar("67FF", 7, "ro", "0x20800198", 0),
+            Scalar("6FFF", 7, "ro", "0x00010196", 0), Scalar("6D0E", 6, "ro", "3", 0))).Objects;
+
+        Find(objects, 0x1018).Should().BeEquivalentTo(
+            new { Profile = 408, Requirement = CanOpenProfileRequirement.Required, IsPresent = false });
+        Find(objects, 0x1017).Profile.Should().Be(406);
+    }
+
+    [Fact]
+    public void DescribeString_FdEncoder_LeavesOutSafetyObjects()
+    {
+        var text = "[1000]\nParameterName=Device type\nObjectType=8\nSubNumber=2\n"
+            + Scalar("1000sub0", 5, "ro", "1", 0) + Scalar("1000sub1", 7, "ro", "0x00010196", 0);
+
+        var objects = Describe(text).Objects;
+
+        objects.Should().Contain(o => o.Index == 0x6004).And.Contain(o => o.Index == 0x6001)
+            .And.NotContain(o => o.Index >= 0x6100 && o.Index <= 0x61FF);
+    }
+
+    [Fact]
     public void Supported_EveryProfileNumber_AgreesWithTheRuleSets()
     {
         var checkedProfiles = Enumerable.Range(300, 300).Where(profile => !CanOpenIniValidator
