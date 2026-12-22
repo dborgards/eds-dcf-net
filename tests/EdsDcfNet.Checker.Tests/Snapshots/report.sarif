@@ -526,6 +526,15 @@
               }
             },
             {
+              "id": "PDO005",
+              "shortDescription": {
+                "text": "Object is mapped more than once in the same PDO"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
               "id": "MND001",
               "shortDescription": {
                 "text": "Mandatory section is missing"
