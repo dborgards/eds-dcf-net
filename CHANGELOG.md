@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.21.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.20.0...v1.21.0-beta.1) (2026-12-22)
+
+### ✨ Features
+
+* **ini:** expose writable keys for objects and sub-objects ([#772](https://github.com/dborgards/eds-dcf-net/issues/772)) ([9b22d82](https://github.com/dborgards/eds-dcf-net/commit/9b22d828830f5806b8d85bad0a2db4d3d828f4ab))
+* report known cross-format write losses before export ([#775](https://github.com/dborgards/eds-dcf-net/issues/775)) ([15cabfa](https://github.com/dborgards/eds-dcf-net/commit/15cabfad78ccb45908996835f10bcacf0e337416))
+* **validation:** expose stable causes alongside rule codes ([#770](https://github.com/dborgards/eds-dcf-net/issues/770)) ([e75851d](https://github.com/dborgards/eds-dcf-net/commit/e75851dbd9e348fdf5858299b9e3a8f6bfef137d))
+* **xml:** update XDD and XDC text while preserving source formatting ([#771](https://github.com/dborgards/eds-dcf-net/issues/771)) ([d4f2148](https://github.com/dborgards/eds-dcf-net/commit/d4f2148a2941fdb7cea27c7613b64516a8742419))
+
+### 🐛 Bug Fixes
+
+* **ini:** preserve numeric notation and detect compact member removals ([#777](https://github.com/dborgards/eds-dcf-net/issues/777)) ([8061da2](https://github.com/dborgards/eds-dcf-net/commit/8061da20e0810705ba83a84c8d602bf90fbea787))
+* **ini:** remove stale optional values when replacing objects ([#773](https://github.com/dborgards/eds-dcf-net/issues/773)) ([33621c6](https://github.com/dborgards/eds-dcf-net/commit/33621c671211870d2799f499311e68a81d3cc135))
+* **xml:** count expanded compact members when writing subNumber ([#774](https://github.com/dborgards/eds-dcf-net/issues/774)) ([6d821c0](https://github.com/dborgards/eds-dcf-net/commit/6d821c0ea7eaab48831efaf3772368a104e4673c))
+
 ## [1.20.0](https://github.com/dborgards/eds-dcf-net/compare/v1.19.0...v1.20.0) (2026-12-21)
 
 ### ✨ Features
