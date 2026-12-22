@@ -279,6 +279,74 @@ The raw file scan uses `File.OpenText` and has no input-size limit or ISO-8859-1
 
 `CanOpenValidationRuleCatalog.All` lists the rules. Use `TryGet(id, out var rule)` for a case-insensitive lookup. Each `ValidationRule` has an `Id`, `DefaultSeverity`, `Title`, and optional `SpecReference` and `HelpUri`. For a rule that can produce both warnings and errors, the catalog lists the higher severity. Read the finding's `Severity` for the actual occurrence.
 
+Use `issue.Cause` to select a localized explanation without parsing `Message`.
+For example, `PRF004.cia408-resolution-reserved` identifies the reserved CiA 408
+resolution selector. `Code` remains `PRF004` for every profile coverage gap.
+Severity overrides and `edsdcf-check.json` still use only the rule code.
+Fall back to the rule code for unknown or null causes, including diagnostics
+from optional library passes and issues constructed by callers.
+
+`ValidationRule.Causes` lists the full identifiers. Use
+`CanOpenValidationRuleCatalog.GetCauses(code)` for either INI or model codes.
+The following stable suffixes follow the code and a dot. New causes may be added.
+
+| Rule code | Cause suffixes |
+| --- | --- |
+| `INI001` | `malformed-section`, `missing-equals` |
+| `INI002` | `duplicate-object`, `duplicate-section`, `duplicate-sub-index` |
+| `INI003` | `duplicate-key` |
+| `INI004` | `outside-section` |
+| `OBJ001` | `invalid-number`, `unknown-type` |
+| `OBJ002` | `invalid-number` |
+| `OBJ003` | `undefined-basic-type`, `undefined-complex-type` |
+| `OBJ004` | `data-type-missing` |
+| `OBJ005` | `access-invalid`, `access-missing` |
+| `OBJ006` | `compact-on-scalar`, `compact-with-sub-number`, `count-mismatch`, `count-missing`, `sub-indices-on-scalar`, `sub-number-too-small` |
+| `OBJ007` | `highest-too-high`, `highest-too-low`, `sub-zero-missing` |
+| `OBJ008` | `parent-missing` |
+| `OBJ009` | `compact-count-invalid`, `pdo-mapping-invalid`, `sub-number-invalid` |
+| `OBJ010` | `name-missing`, `name-too-long` |
+| `OBJ011` | `padded-companion`, `padded-object`, `padded-sub-index` |
+| `VAL001` | `invalid-literal`, `invalid-octal-digit`, `invalid-typed-value`, `out-of-range` |
+| `VAL002` | `limits-reversed` |
+| `VAL003` | `above-maximum`, `below-minimum` |
+| `VAL004` | `above-maximum`, `below-minimum` |
+| `VAL005` | `octal-literal` |
+| `VAL006` | `non-numeric-limits` |
+| `VAL007` | `hex-real` |
+| `VAL008` | `above-compact-range`, `sub-index-missing` |
+| `FRM001` | `invalid-operand`, `mixed-subtraction`, `syntax` |
+| `FRM002` | `node-id-position` |
+| `FRM003` | `non-integer` |
+| `FRM004` | `result-overflow` |
+| `FRM005` | `subtraction` |
+| `STD001` | `data-type-mismatch` |
+| `PRF001` | `cia401-array-count-missing`, `cia401-first-channel-missing`, `cia401-sub-index-missing`, `cia402-sub-index-missing`, `cia404-representation-missing`, `cia408-sub-index-missing`, `fd-description-missing`, `logical-description-missing`, `object-missing`, `sub-index-missing` |
+| `PRF002` | `access-type`, `cia401-absent-function-pdo`, `cia401-additional-pdo`, `cia401-cob-id`, `cia401-pdo-highest`, `cia401-tpdo-reserved`, `cia406-cob-id`, `cia406-fd-safety-object`, `cia406-tpdo-reserved`, `compact-count`, `data-type`, `default-value`, `mapping-count-fixed`, `mapping-count-range`, `mapping-word`, `object-type`, `optional-list-required`, `pdo-enabled`, `pdo-mapping`, `reserved-index`, `srdo-mapping` |
+| `PRF003` | `cia401-channel-mismatch`, `cia401-channel-range`, `cia401-compact-count`, `cia401-error-behaviour`, `cia401-error-register`, `cia401-function-clear`, `cia401-interrupt-bits`, `cia401-no-function`, `cia401-output-error-mode`, `cia401-reserved-functions`, `cia401-si-unit`, `cia401-sync-overflow`, `cia402-drive-type`, `cia402-reserved-mode`, `cia402-reserved-mode-bit`, `cia402-unsupported-mode`, `cia402-version`, `cia404-alarm-type`, `cia404-and-group`, `cia404-controller-mode`, `cia404-controller-output`, `cia404-decimal-digits`, `cia404-error-behaviour`, `cia404-error-register`, `cia404-euromap-code`, `cia404-euromap-selector`, `cia404-fault-mode`, `cia404-filter-type`, `cia404-function-clear`, `cia404-no-function`, `cia404-operating-mode`, `cia404-reserved-bits`, `cia404-reserved-functions`, `cia404-si-unit`, `cia404-teds-command`, `cia406-alarm-bits`, `cia406-capability-bits`, `cia406-device-type`, `cia406-direction-bits`, `cia406-encoder-class`, `cia406-error-behaviour`, `cia406-fd-safety`, `cia406-high-resolution-position`, `cia406-high-resolution-required`, `cia406-operating-bits`, `cia406-parameter-count`, `cia406-position-source`, `cia406-revolution-count`, `cia406-rotary-position`, `cia406-serial-mismatch`, `cia406-srdo-capability`, `cia406-tpdo-highest`, `cia406-unsupported-bits`, `cia406-warning-bits`, `cia408-control-mode-conflict`, `cia408-control-mode-reserved`, `cia408-error-behaviour`, `cia408-error-count`, `cia408-mode-source-reserved`, `cia408-process-count`, `cia408-reserved-device-bit`, `fd-description-excess`, `fd-device-count`, `fd-encoder-declaration`, `first-profile-mismatch`, `highest-sub-index`, `logical-description-gap`, `profile-override-mismatch`, `single-logical-device`, `sub-index-excess` |
+| `PRF004` | `cia401-generic-only`, `cia408-control-mode-unknown`, `cia408-pq-conflict`, `cia408-resolution-reserved`, `device-type-unreadable`, `fd-encoder-unresolved`, `logical-functions-unreadable`, `no-usable-logical-device`, `profile-unsupported` |
+| `LST001` | `count-invalid`, `count-mismatch`, `count-missing` |
+| `LST002` | `section-missing` |
+| `LST003` | `object-unlisted` |
+| `LST004` | `duplicate-listing` |
+| `LST005` | `mandatory-object-misplaced`, `mandatory-object-missing` |
+| `LST006` | `index-invalid`, `position-invalid` |
+| `LST007` | `wrong-list` |
+| `PDO001` | `dummy-type-invalid`, `object-missing` |
+| `PDO002` | `dummy-in-tpdo`, `not-mappable`, `rpdo-process-input`, `rpdo-read-only`, `tpdo-process-output`, `tpdo-write-only` |
+| `PDO003` | `compact-count-length`, `data-type-length`, `dummy-length` |
+| `PDO004` | `length-exceeded` |
+| `MND001` | `commissioning-missing`, `device-info-missing`, `file-info-missing`, `mandatory-objects-missing` |
+| `MND002` | `eds-version-defaulted`, `entry-empty`, `entry-missing` |
+| `MND003` | `baud-rate-unsupported`, `boolean`, `commissioning-spelling`, `date-format`, `eds-version-format`, `granularity-range`, `manager-boolean`, `text-too-long`, `time-format`, `unsigned16`, `unsigned32`, `unsigned8`, `version-byte`, `version-major-minor`, `version-major-overflow` |
+| `MND004` | `no-baud-rate` |
+| `MND005` | `identity-mismatch`, `pdo-count` |
+| `DCF001` | `node-id-missing` |
+| `DCF002` | `node-id-invalid` |
+| `DCF003` | `duplicate-commissioning` |
+| `INI_TEXT_NOT_ROUND_TRIPPABLE` | `empty`, `outer-whitespace`, `key-delimiter`, `key-comment`, `section-delimiter`, `control-character` |
+| `XDD_LEXICAL_VALUE_INVALID` | `empty-access-list`, `enumeration`, `schema-type` |
+
 ```csharp
 using System.Collections.Generic;
 using EdsDcfNet.Validation;

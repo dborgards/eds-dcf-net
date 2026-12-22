@@ -255,6 +255,8 @@ public sealed class CliOptionTests : IDisposable
         json.RootElement.GetArrayLength().Should().Be(EdsDcfNet.Validation.CanOpenValidationRuleCatalog.All.Count);
         json.RootElement[0].GetProperty("id").GetString().Should().Be("INI001");
         json.RootElement[0].GetProperty("defaultSeverity").GetString().Should().Be("error");
+        json.RootElement[0].GetProperty("causes").EnumerateArray().Select(c => c.GetString())
+            .Should().BeEquivalentTo(new[] { "INI001.malformed-section", "INI001.missing-equals" });
     }
 
     [Fact]

@@ -61,9 +61,9 @@ internal sealed class Cia408ProfileChecker
         if ((flags & 0x8000) != 0)
             Conflict(source, "CiA 408 reserves bit 31 of the device type.");
         if (resolution == 0)
-            Gap(source, "CiA 408 parameter resolution cannot be determined (Table 53 reserves dtprs=00b).");
+            Gap(source, "PRF004.cia408-resolution-reserved", "CiA 408 parameter resolution cannot be determined (Table 53 reserves dtprs=00b).");
         if (resolution == 2 && (flags & (1u << 9)) != 0)
-            Gap(source, "CiA 408 32-bit pQ requirements conflict between chapter 9 and the PDO tables; no additional pQ objects were inferred.");
+            Gap(source, "PRF004.cia408-pq-conflict", "CiA 408 32-bit pQ requirements conflict between chapter 9 and the PDO tables; no additional pQ objects were inferred.");
     }
 
     private HashSet<ushort> CheckControlModes(uint flags, uint resolution, RawSection? source, RawSection? section)
@@ -71,20 +71,20 @@ internal sealed class Cia408ProfileChecker
         const string unknownMode = "CiA 408 control mode is unknown or manufacturer-specific; mode-dependent conditions were not fully checked.";
         var required = RequiredObjects(flags, resolution, null);
         var values = DeclaredValues(section).ToArray();
-        if (values.Length == 0) Gap(section ?? source, unknownMode);
+        if (values.Length == 0) Gap(section ?? source, "PRF004.cia408-control-mode-unknown", unknownMode);
         foreach (var entry in values)
         {
             var mode = Mode(entry.Value);
             required.UnionWith(RequiredObjects(flags, resolution, mode));
             if (mode is null or <= 0)
-                _context.Add("PRF004", section, entry.Key, unknownMode);
+                _context.Add("PRF004.cia408-control-mode-unknown", section, entry.Key, unknownMode);
             else if (mode > 15)
-                _context.Add("PRF003", section, entry.Key, "CiA 408 reserves control modes 16..127 (Table 82).");
+                _context.Add("PRF003.cia408-control-mode-reserved", section, entry.Key, "CiA 408 reserves control modes 16..127 (Table 82).");
             else if (resolution > 0)
             {
                 var selectedMode = mode.Value;
                 if (!SupportsMode(flags, resolution, selectedMode))
-                    _context.Add("PRF003", section, entry.Key, "CiA 408 control mode disagrees with the device type capabilities/resolution.");
+                    _context.Add("PRF003.cia408-control-mode-conflict", section, entry.Key, "CiA 408 control mode disagrees with the device type capabilities/resolution.");
             }
         }
         return required;
@@ -169,7 +169,7 @@ internal sealed class Cia408ProfileChecker
         if (!generatedCount)
         {
             var count = CheckMember(error, 0, new(5, "ro", 0, "2"), true);
-            CheckCount(count, 2, 2, "CiA 408 error behaviour highest sub-index must be 2.");
+            CheckCount(count, 2, 2, "PRF003.cia408-error-count", "CiA 408 error behaviour highest sub-index must be 2.");
         }
         for (var sub = 1; sub <= 2; sub++)
         {
@@ -196,7 +196,7 @@ internal sealed class Cia408ProfileChecker
             }
         }
         if (Number(value) is > 2)
-            _context.Add("PRF003", source, key, "CiA 408 error behaviour must be in 0..2.");
+            _context.Add("PRF003.cia408-error-behaviour", source, key, "CiA 408 error behaviour must be in 0..2.");
     }
 
     private void CheckRecord(RawSection section, Cia408Record definition)
@@ -205,11 +205,11 @@ internal sealed class Cia408ProfileChecker
         // Chapter-9 object entries permit 1..3, unlike the type definitions' fixed 3 in §8.7.1.
         var compact = Number(section.GetValue("CompactSubObj")) ?? 0;
         if (compact > 3)
-            _context.Add("PRF003", section, "CompactSubObj", "CiA 408 process record highest sub-index must be in 1..3.");
+            _context.Add("PRF003.cia408-process-count", section, "CompactSubObj", "CiA 408 process record highest sub-index must be in 1..3.");
         if (compact == 0 || _context.Document.Get(section.Name + "sub0") is not null)
         {
             var count = CheckMember(section, 0, new(5, "ro", 0), true);
-            CheckCount(count, 1, 3, "CiA 408 process record highest sub-index must be in 1..3.");
+            CheckCount(count, 1, 3, "PRF003.cia408-process-count", "CiA 408 process record highest sub-index must be in 1..3.");
         }
         CheckMember(section, 1, definition.Value, true, compact >= 1);
         CheckMember(section, 2, new(5, "rw|ro", definition.UnitMappable ? null : 0, definition.Unit), false, compact >= 2);
@@ -227,7 +227,7 @@ internal sealed class Cia408ProfileChecker
             CheckValue(member, value, generated: true);
         }
         else if (required)
-            _context.Add("PRF001", parent, null, "CiA 408 object " + parent.Name + "h requires sub-index " + Hex(subIndex) + ".");
+            _context.Add("PRF001.cia408-sub-index-missing", parent, null, "CiA 408 object " + parent.Name + "h requires sub-index " + Hex(subIndex) + ".");
         return member;
     }
 
@@ -236,20 +236,20 @@ internal sealed class Cia408ProfileChecker
         if (!generated) _context.CheckNumber(section, "ObjectType", 7, 7);
         _context.CheckNumber(section, "DataType", value.DataType);
         if (!value.Access.Split('|').Contains(section.GetValue("AccessType"), StringComparer.OrdinalIgnoreCase))
-            _context.Add("PRF002", section, "AccessType", "CiA 408 permits AccessType=" + value.Access + ".");
+            _context.Add("PRF002.access-type", section, "AccessType", "CiA 408 permits AccessType=" + value.Access + ".");
         if (value.Mapping is { } mapping && !SameValue(section.GetValue("PDOMapping") ?? "0", mapping == 0 ? "0" : "1", 1))
-            _context.Add("PRF002", section, "PDOMapping", "CiA 408 fixes this entry's PDO mapping permission.");
+            _context.Add("PRF002.pdo-mapping", section, "PDOMapping", "CiA 408 fixes this entry's PDO mapping permission.");
         if (!SameValue(section.GetValue("SRDOMapping") ?? "0", "0", 1))
-            _context.Add("PRF002", section, "SRDOMapping", "CiA 408 forbids SRDO mapping for this entry.");
+            _context.Add("PRF002.srdo-mapping", section, "SRDOMapping", "CiA 408 forbids SRDO mapping for this entry.");
         if (value.Default is { } expected && section.Get("DefaultValue") is { } entry && !SameValue(entry.Value, expected, value.DataType))
-            _context.Add("PRF002", section, "DefaultValue", "CiA 408 fixes DefaultValue to " + expected + "; ParameterValue is separate.");
+            _context.Add("PRF002.default-value", section, "DefaultValue", "CiA 408 fixes DefaultValue to " + expected + "; ParameterValue is separate.");
     }
 
-    private void CheckCount(RawSection? section, uint minimum, uint maximum, string message)
+    private void CheckCount(RawSection? section, uint minimum, uint maximum, string cause, string message)
     {
         foreach (var entry in DeclaredValues(section))
             if (Number(entry.Value) is { } count && (count < minimum || count > maximum))
-                _context.Add("PRF003", section, entry.Key, message);
+                _context.Add(cause, section, entry.Key, message);
     }
 
     private IEnumerable<RawEntry> DeclaredValues(RawSection? section)
@@ -268,9 +268,9 @@ internal sealed class Cia408ProfileChecker
     {
         foreach (var entry in DeclaredValues(section))
             if (Mode(entry.Value) is { } value && value > maximum)
-                _context.Add("PRF003", section, entry.Key, "CiA 408 reserves this mode/source value.");
+                _context.Add("PRF003.cia408-mode-source-reserved", section, entry.Key, "CiA 408 reserves this mode/source value.");
     }
 
-    private void Conflict(RawSection? section, string message) => _context.Add("PRF003", section, _context.ValueKey(section), message);
-    private void Gap(RawSection? section, string message) => _context.Add("PRF004", section, _context.ValueKey(section), message);
+    private void Conflict(RawSection? section, string message) => _context.Add("PRF003.cia408-reserved-device-bit", section, _context.ValueKey(section), message);
+    private void Gap(RawSection? section, string cause, string message) => _context.Add(cause, section, _context.ValueKey(section), message);
 }

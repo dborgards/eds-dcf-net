@@ -59,7 +59,7 @@ internal sealed class Cia402ProfileChecker(ProfileCheckContext context)
     internal void Check(uint? functions, int offset, RawSection? source)
     {
         if (functions is { } flags && (flags & 0xFF) is not (1 or 2 or 4 or 0x41 or 0x42 or 0x44))
-            context.Add("PRF003", source, context.ValueKey(source), "Unknown CiA 402 drive type or reserved mapping flags.");
+            context.Add("PRF003.cia402-drive-type", source, context.ValueKey(source), "Unknown CiA 402 drive type or reserved mapping flags.");
 
         var supported = context.Document.Get(Hex(0x6502 + offset));
         var factory = Number(supported?.GetValue("DefaultValue"));
@@ -67,9 +67,9 @@ internal sealed class Cia402ProfileChecker(ProfileCheckContext context)
         if (supported is not null)
         {
             if ((factory & 0x8000) == 0x8000)
-                context.Add("PRF003", supported, "DefaultValue", "CiA 402 reserves bit 15 of the supported drive modes.");
+                context.Add("PRF003.cia402-reserved-mode-bit", supported, "DefaultValue", "CiA 402 reserves bit 15 of the supported drive modes.");
             if ((configured & 0x8000) == 0x8000)
-                context.Add("PRF003", supported, "ParameterValue", "CiA 402 reserves bit 15 of the supported drive modes.");
+                context.Add("PRF003.cia402-reserved-mode-bit", supported, "ParameterValue", "CiA 402 reserves bit 15 of the supported drive modes.");
         }
 
         // A DCF selection cannot remove hardware requirements of the factory declaration.
@@ -99,7 +99,7 @@ internal sealed class Cia402ProfileChecker(ProfileCheckContext context)
             if (index is 0x67FE or 0x67FF)
                 context.CheckBoolean(section, "PDOMapping", false);
             if (index == 0x67FE && Number(context.Value(section)) > 0x00FFFFFF)
-                context.Add("PRF003", section, context.ValueKey(section), "The high byte of the CiA 402 version is reserved.");
+                context.Add("PRF003.cia402-version", section, context.ValueKey(section), "The high byte of the CiA 402 version is reserved.");
         }
 
         foreach (var (index, first, second, requiredFor) in Pairs)
@@ -130,7 +130,7 @@ internal sealed class Cia402ProfileChecker(ProfileCheckContext context)
             var member = context.Document.Get(parent.Name + "sub" + Hex(sub));
             if (member is null && (compact == 0 || sub > compact))
             {
-                context.Add("PRF001", parent, null, "CiA 402 object " + parent.Name + "h requires sub-index " + Hex(sub) + ".");
+                context.Add("PRF001.cia402-sub-index-missing", parent, null, "CiA 402 object " + parent.Name + "h requires sub-index " + Hex(sub) + ".");
                 continue;
             }
             if (sub == 0)
@@ -177,9 +177,9 @@ internal sealed class Cia402ProfileChecker(ProfileCheckContext context)
             _ => -1,
         };
         if (bit < 0)
-            context.Add("PRF003", section, key, "CiA 402 reserves this mode of operation.");
+            context.Add("PRF003.cia402-reserved-mode", section, key, "CiA 402 reserves this mode of operation.");
         else if ((mask & (1u << bit)) == 0)
-            context.Add("PRF003", section, key, "CiA 402 selected mode is absent from the supported drive modes in "
+            context.Add("PRF003.cia402-unsupported-mode", section, key, "CiA 402 selected mode is absent from the supported drive modes in "
                 + Hex(0x6502 + offset) + "h.");
     }
 }

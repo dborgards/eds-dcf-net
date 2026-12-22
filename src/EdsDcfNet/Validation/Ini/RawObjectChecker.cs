@@ -100,7 +100,7 @@ internal sealed class RawObjectChecker
                 foreach (var sub in subs.Values)
                 {
                     _cancellationToken.ThrowIfCancellationRequested();
-                    Add(Severity.Error, "OBJ008", sub, null, null,
+                    Add(Severity.Error, "OBJ008.parent-missing", sub, null, null,
                         "Sub-index section without a parent object section [" + UnpaddedIndex(index) + "].");
                 }
             }
@@ -124,7 +124,7 @@ internal sealed class RawObjectChecker
         var entry = commissioning?.Get("NodeID");
         if (commissioning is null || entry is null || string.IsNullOrWhiteSpace(entry.Value))
         {
-            _findings.Add(new Finding(Severity.Warning, "DCF001", _file, commissioning?.Line, commissioning?.Name ?? "DeviceComissioning", "NodeID", null,
+            _findings.Add(Finding.Create(Severity.Warning, "DCF001.node-id-missing", _file, commissioning?.Line, commissioning?.Name ?? "DeviceComissioning", "NodeID", null,
                 "DCF has no configured NodeID; $NODEID formulas are checked for the whole range 1..127."));
             return allNodeIds;
         }
@@ -142,7 +142,7 @@ internal sealed class RawObjectChecker
             // Reported below.
         }
 
-        _findings.Add(new Finding(Severity.Error, "DCF002", _file, entry.Line, commissioning.Name, entry.Key, entry.Value,
+        _findings.Add(Finding.Create(Severity.Error, "DCF002.node-id-invalid", _file, entry.Line, commissioning.Name, entry.Key, entry.Value,
             "NodeID must be a number in the range 1..127."));
         return allNodeIds;
     }
@@ -160,7 +160,7 @@ internal sealed class RawObjectChecker
                 if (!IsUnpaddedHex(indexText, index))
                 {
                     // CanOpenReaderBase.ParseObject probes only ToHexInvariant(index).
-                    Add(Severity.Error, "OBJ011", section, null, null, string.Format(CultureInfo.InvariantCulture,
+                    Add(Severity.Error, "OBJ011.padded-object", section, null, null, string.Format(CultureInfo.InvariantCulture,
                         "Object section [{0}] is zero-padded. EdsDcfNet reads only [{1}].",
                         section.Name,
                         UnpaddedIndex(index)));
@@ -169,7 +169,7 @@ internal sealed class RawObjectChecker
                 if (_objects.TryGetValue(index, out var existingObject))
                 {
                     // e.g. [40] and [0040]: different INI sections, same object index.
-                    Add(Severity.Error, "INI002", section, null, null, string.Format(CultureInfo.InvariantCulture,
+                    Add(Severity.Error, "INI002.duplicate-object", section, null, null, string.Format(CultureInfo.InvariantCulture,
                         "Object {0} is already described by [{1}] (line {2}); readers keep only one of them.",
                         Hex4(index), existingObject.Name, existingObject.Line));
 
@@ -197,7 +197,7 @@ internal sealed class RawObjectChecker
                 if (!IsUnpaddedHex(indexText, subObjectIndex) || !IsUnpaddedHex(subSuffix, sub))
                 {
                     // CanOpenReaderBase.ParseSubObject probes only "{index:X}sub{sub:X}".
-                    Add(Severity.Error, "OBJ011", section, null, null, string.Format(CultureInfo.InvariantCulture,
+                    Add(Severity.Error, "OBJ011.padded-sub-index", section, null, null, string.Format(CultureInfo.InvariantCulture,
                         "Sub-index section [{0}] is zero-padded. EdsDcfNet reads only [{1}sub{2}].",
                         section.Name,
                         UnpaddedIndex(subObjectIndex),
@@ -213,7 +213,7 @@ internal sealed class RawObjectChecker
                 if (subs.TryGetValue(sub, out var existing))
                 {
                     // e.g. [1018sub1] and [1018sub01]: different INI sections, same sub-index.
-                    Add(Severity.Error, "INI002", section, null, null, string.Format(CultureInfo.InvariantCulture,
+                    Add(Severity.Error, "INI002.duplicate-sub-index", section, null, null, string.Format(CultureInfo.InvariantCulture,
                         "Sub-index 0x{0:X2} of {1} is already described by [{2}] (line {3}); readers keep only one of them.",
                         sub, Hex4(subObjectIndex), existing.Name, existing.Line));
 
@@ -258,17 +258,17 @@ internal sealed class RawObjectChecker
             var count = 0;
             if (countEntry is null)
             {
-                Add(Severity.Error, "LST001", list, null, null, "SupportedObjects is missing.");
+                Add(Severity.Error, "LST001.count-missing", list, null, null, "SupportedObjects is missing.");
             }
             else if (!TryParseInt(countEntry.Value, out count))
             {
-                Add(Severity.Error, "LST001", list, countEntry, "SupportedObjects is not a valid number.");
+                Add(Severity.Error, "LST001.count-invalid", list, countEntry, "SupportedObjects is not a valid number.");
             }
 
             var entryCount = list.Entries.Keys.Count(k => !k.Equals("SupportedObjects", StringComparison.OrdinalIgnoreCase));
             if (countEntry is not null && entryCount != count)
             {
-                Add(Severity.Error, "LST001", list, countEntry, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Error, "LST001.count-mismatch", list, countEntry, string.Format(CultureInfo.InvariantCulture,
                     "SupportedObjects={0} but the section contains {1} entries.", count, entryCount));
             }
 
@@ -282,7 +282,7 @@ internal sealed class RawObjectChecker
 
                 if (!TryParseInt(entry.Key, out var position) || position < 1 || position > count)
                 {
-                    Add(Severity.Error, "LST006", list, entry, string.Format(CultureInfo.InvariantCulture,
+                    Add(Severity.Error, "LST006.position-invalid", list, entry, string.Format(CultureInfo.InvariantCulture,
                         "List position '{0}' is outside 1..{1}.", entry.Key, count));
                 }
 
@@ -293,13 +293,13 @@ internal sealed class RawObjectChecker
                 }
                 catch (EdsParseException)
                 {
-                    Add(Severity.Error, "LST006", list, entry, "Entry is not a valid object index.");
+                    Add(Severity.Error, "LST006.index-invalid", list, entry, "Entry is not a valid object index.");
                     continue;
                 }
 
                 if (listed.TryGetValue(index, out var otherList))
                 {
-                    Add(Severity.Error, "LST004", list, entry,
+                    Add(Severity.Error, "LST004.duplicate-listing", list, entry,
                         "Object " + Hex4(index) + " is already listed in [" + otherList + "].");
                     continue;
                 }
@@ -309,13 +309,13 @@ internal sealed class RawObjectChecker
                 var expectedList = index is >= 0x2000 and <= 0x5FFF ? "ManufacturerObjects" : "OptionalObjects";
                 if (listName != "MandatoryObjects" && listName != expectedList)
                 {
-                    Add(Severity.Warning, "LST007", list, entry,
+                    Add(Severity.Warning, "LST007.wrong-list", list, entry,
                         "Object " + Hex4(index) + " belongs in [" + expectedList + "] (CiA 306-1 Table 4: 2000h-5FFFh manufacturer, others optional).");
                 }
 
                 if (!_objects.ContainsKey(index))
                 {
-                    Add(Severity.Error, "LST002", list, entry,
+                    Add(Severity.Error, "LST002.section-missing", list, entry,
                         "Listed object " + Hex4(index) + " has no [" + UnpaddedIndex(index) + "] section.");
                 }
             }
@@ -326,7 +326,7 @@ internal sealed class RawObjectChecker
             _cancellationToken.ThrowIfCancellationRequested();
             if (!listed.ContainsKey(index))
             {
-                Add(Severity.Error, "LST003", section, null, null,
+                Add(Severity.Error, "LST003.object-unlisted", section, null, null,
                     "Object is not listed in [MandatoryObjects], [OptionalObjects] or [ManufacturerObjects]; EdsDcfNet and other list-driven tools ignore it.");
             }
         }
@@ -336,12 +336,12 @@ internal sealed class RawObjectChecker
             _cancellationToken.ThrowIfCancellationRequested();
             if (!_objects.ContainsKey(mandatory))
             {
-                _findings.Add(new Finding(Severity.Error, "LST005", _file, null, Hex4(mandatory), null, null,
+                _findings.Add(Finding.Create(Severity.Error, "LST005.mandatory-object-missing", _file, null, Hex4(mandatory), null, null,
                     "Mandatory CiA 301 object " + Hex4(mandatory) + " is missing."));
             }
             else if (listed.TryGetValue(mandatory, out var listName) && listName != "MandatoryObjects")
             {
-                Add(Severity.Warning, "LST005", _objects[mandatory], null, null,
+                Add(Severity.Warning, "LST005.mandatory-object-misplaced", _objects[mandatory], null, null,
                     "Mandatory object " + Hex4(mandatory) + " is listed in [" + listName + "] instead of [MandatoryObjects].");
             }
         }
@@ -370,7 +370,7 @@ internal sealed class RawObjectChecker
             if (compactSubObj is > 0 &&
                 objectType is CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType)
             {
-                Add(Severity.Error, "OBJ006", section, section.Get("CompactSubObj"),
+                Add(Severity.Error, "OBJ006.compact-on-scalar", section, section.Get("CompactSubObj"),
                     "Object with ObjectType VAR/DOMAIN/DEFTYPE must not have a non-zero CompactSubObj (ObjectType defaults to VAR when omitted). Compact arrays use ARRAY (0x8).");
             }
 
@@ -403,12 +403,12 @@ internal sealed class RawObjectChecker
 
                     if (highestBeyond is null)
                     {
-                        Add(Severity.Error, "OBJ006", section, section.Get("SubNumber"),
+                        Add(Severity.Error, "OBJ006.compact-with-sub-number", section, section.Get("SubNumber"),
                             "SubNumber is not supported together with a non-zero CompactSubObj; it shall be 0, empty or absent.");
                     }
                     else if (subNumber.Value < highestBeyond.Value)
                     {
-                        Add(Severity.Error, "OBJ006", section, section.Get("SubNumber"), string.Format(CultureInfo.InvariantCulture,
+                        Add(Severity.Error, "OBJ006.sub-number-too-small", section, section.Get("SubNumber"), string.Format(CultureInfo.InvariantCulture,
                             "SubNumber={0} does not cover expanded sub-index {1} above CompactSubObj range 1..{2}.",
                             subNumber.Value, highestBeyond.Value, compactMax));
                     }
@@ -420,14 +420,14 @@ internal sealed class RawObjectChecker
             }
             else if (subNumber is null)
             {
-                Add(Severity.Error, "OBJ006", section, null, null,
+                Add(Severity.Error, "OBJ006.count-missing", section, null, null,
                     "ARRAY/RECORD object has neither SubNumber nor CompactSubObj.");
             }
             else if (subNumber.Value != subCount &&
                      !(subNumber.Value == 0 && subCount == 1 && subs!.ContainsKey(0)))
             {
                 // SubNumber=0 with only [XXXXsub0] is accepted like in CanOpenModelValidator.
-                Add(Severity.Error, "OBJ006", section, section.Get("SubNumber"), string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Error, "OBJ006.count-mismatch", section, section.Get("SubNumber"), string.Format(CultureInfo.InvariantCulture,
                     "SubNumber={0} but {1} sub-index section(s) exist.", subNumber.Value, subCount));
             }
 
@@ -471,7 +471,7 @@ internal sealed class RawObjectChecker
         {
             if (subCount > 0 || subNumber is > 0)
             {
-                Add(Severity.Error, "OBJ006", section, section.Get("SubNumber"),
+                Add(Severity.Error, "OBJ006.sub-indices-on-scalar", section, section.Get("SubNumber"),
                     "Object with ObjectType VAR/DOMAIN/DEFTYPE must not have sub-indices.");
             }
 
@@ -508,13 +508,13 @@ internal sealed class RawObjectChecker
         }
         catch (EdsParseException)
         {
-            Add(Severity.Error, "OBJ001", section, entry, "ObjectType is not a valid number.");
+            Add(Severity.Error, "OBJ001.invalid-number", section, entry, "ObjectType is not a valid number.");
             return null;
         }
 
         if (Array.IndexOf(ValidObjectTypes, objectType) < 0)
         {
-            Add(Severity.Error, "OBJ001", section, entry, string.Format(CultureInfo.InvariantCulture,
+            Add(Severity.Error, "OBJ001.unknown-type", section, entry, string.Format(CultureInfo.InvariantCulture,
                 "ObjectType 0x{0:X} is not a valid CiA 306 object code (0x0, 0x2, 0x5-0x9).", objectType));
             return null;
         }
@@ -527,11 +527,11 @@ internal sealed class RawObjectChecker
         var entry = section.Get("ParameterName");
         if (entry is null || string.IsNullOrWhiteSpace(entry.Value))
         {
-            Add(Severity.Error, "OBJ010", section, entry, "Mandatory entry ParameterName is missing or empty (CiA 306-1 Table 7).");
+            Add(Severity.Error, "OBJ010.name-missing", section, entry, "Mandatory entry ParameterName is missing or empty (CiA 306-1 Table 7).");
         }
         else if (entry.Value.Length > MaxParameterNameLength)
         {
-            Add(Severity.Error, "OBJ010", section, entry, string.Format(CultureInfo.InvariantCulture,
+            Add(Severity.Error, "OBJ010.name-too-long", section, entry, string.Format(CultureInfo.InvariantCulture,
                 "ParameterName has {0} characters; CiA 306 allows at most {1}.", entry.Value.Length, MaxParameterNameLength));
         }
     }
@@ -547,7 +547,7 @@ internal sealed class RawObjectChecker
                 return;
             }
 
-            _findings.Add(new Finding(Severity.Error, "OBJ007", _file, _objects[index].Line, _objects[index].Name, null, null,
+            _findings.Add(Finding.Create(Severity.Error, "OBJ007.sub-zero-missing", _file, _objects[index].Line, _objects[index].Name, null, null,
                 "ARRAY/RECORD object has no sub-index 0 section ([" + UnpaddedIndex(index) + "sub0])."));
             return;
         }
@@ -575,12 +575,12 @@ internal sealed class RawObjectChecker
         var maxSub = subs.Keys.Where(k => k != 0xFF).DefaultIfEmpty((byte)0).Max();
         if (highest < maxSub)
         {
-            Add(Severity.Error, "OBJ007", sub0, value, string.Format(CultureInfo.InvariantCulture,
+            Add(Severity.Error, "OBJ007.highest-too-low", sub0, value, string.Format(CultureInfo.InvariantCulture,
                 "Sub-index 0 announces highest sub-index {0}, but sub-index {1} is defined.", highest, maxSub));
         }
         else if (highest > maxSub)
         {
-            Add(Severity.Warning, "OBJ007", sub0, value, string.Format(CultureInfo.InvariantCulture,
+            Add(Severity.Warning, "OBJ007.highest-too-high", sub0, value, string.Format(CultureInfo.InvariantCulture,
                 "Sub-index 0 announces highest sub-index {0}, but the highest defined sub-index is {1}.", highest, maxSub));
         }
     }
@@ -597,7 +597,7 @@ internal sealed class RawObjectChecker
         var dataTypeEntry = section.Get("DataType");
         if (dataTypeEntry is null || string.IsNullOrWhiteSpace(dataTypeEntry.Value))
         {
-            Add(Severity.Error, "OBJ004", section, dataTypeEntry, "DataType is missing.");
+            Add(Severity.Error, "OBJ004.data-type-missing", section, dataTypeEntry, "DataType is missing.");
             return null;
         }
 
@@ -608,7 +608,7 @@ internal sealed class RawObjectChecker
         }
         catch (EdsParseException)
         {
-            Add(Severity.Error, "OBJ002", section, dataTypeEntry, "DataType is not a valid number.");
+            Add(Severity.Error, "OBJ002.invalid-number", section, dataTypeEntry, "DataType is not a valid number.");
             return null;
         }
 
@@ -616,12 +616,12 @@ internal sealed class RawObjectChecker
         {
             if (dataType < 0x0020)
             {
-                Add(Severity.Error, "OBJ003", section, dataTypeEntry, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Error, "OBJ003.undefined-basic-type", section, dataTypeEntry, string.Format(CultureInfo.InvariantCulture,
                     "DataType 0x{0:X4} is not a defined CANopen basic data type.", dataType));
             }
             else if (!PredefinedComplexTypes.Contains(dataType) && !_objects.ContainsKey(dataType))
             {
-                Add(Severity.Warning, "OBJ003", section, dataTypeEntry, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Warning, "OBJ003.undefined-complex-type", section, dataTypeEntry, string.Format(CultureInfo.InvariantCulture,
                     "DataType 0x{0:X4} is neither a standard type nor defined by a [{0:X4}] DEFTYPE/DEFSTRUCT section; values are not checked.", dataType));
             }
 
@@ -649,7 +649,7 @@ internal sealed class RawObjectChecker
         var hasLimits = section.GetValue("LowLimit") is not null || section.GetValue("HighLimit") is not null;
         if (hasLimits && !ValueSupport.IsNumeric(dataType))
         {
-            Add(Severity.Warning, "VAL006", section, section.Get("LowLimit") ?? section.Get("HighLimit"),
+            Add(Severity.Warning, "VAL006.non-numeric-limits", section, section.Get("LowLimit") ?? section.Get("HighLimit"),
                 "LowLimit/HighLimit are only meaningful for numeric data types, not " + ValueSupport.TypeName(dataType) + ".");
             return new CheckedValues(dataType, evaluations);
         }
@@ -665,7 +665,7 @@ internal sealed class RawObjectChecker
 
             if (hasLow && hasHigh && lowValue.CompareTo(highValue) > 0)
             {
-                Add(Severity.Error, "VAL002", section, section.Get("LowLimit"),
+                Add(Severity.Error, "VAL002.limits-reversed", section, section.Get("LowLimit"),
                     "LowLimit " + lowValue + " is greater than HighLimit " + highValue + NodeSuffix(low!, high!, nodeId) + ".");
             }
 
@@ -676,16 +676,16 @@ internal sealed class RawObjectChecker
                     continue;
                 }
 
-                var code = key == "DefaultValue" ? "VAL003" : "VAL004";
+                var isDefault = key == "DefaultValue";
                 if (hasLow && value.CompareTo(lowValue) < 0)
                 {
-                    Add(Severity.Error, code, section, section.Get(key),
+                    Add(Severity.Error, isDefault ? "VAL003.below-minimum" : "VAL004.below-minimum", section, section.Get(key),
                         key + " " + value + " is below LowLimit " + lowValue + NodeSuffix(evaluation, low!, nodeId) + ".");
                 }
 
                 if (hasHigh && value.CompareTo(highValue) > 0)
                 {
-                    Add(Severity.Error, code, section, section.Get(key),
+                    Add(Severity.Error, isDefault ? "VAL003.above-maximum" : "VAL004.above-maximum", section, section.Get(key),
                         key + " " + value + " is above HighLimit " + highValue + NodeSuffix(evaluation, high!, nodeId) + ".");
                 }
             }
@@ -867,7 +867,7 @@ internal sealed class RawObjectChecker
                 subIndex,
                 UnpaddedIndex(index),
                 subName);
-        Add(Severity.Error, "VAL008", valueSection, entry, message);
+        Add(Severity.Error, compactMax.HasValue ? "VAL008.above-compact-range" : "VAL008.sub-index-missing", valueSection, entry, message);
     }
 
     private void CheckAppliedListValue(
@@ -892,13 +892,13 @@ internal sealed class RawObjectChecker
             {
                 if (hasLow && value.CompareTo(lowValue) < 0)
                 {
-                    Add(Severity.Error, "VAL004", valueSection, entry,
+                    Add(Severity.Error, "VAL004.below-minimum", valueSection, entry,
                         "ParameterValue " + value + " is below LowLimit " + lowValue + NodeSuffix(evaluation, low!, nodeId) + ".");
                 }
 
                 if (hasHigh && value.CompareTo(highValue) > 0)
                 {
-                    Add(Severity.Error, "VAL004", valueSection, entry,
+                    Add(Severity.Error, "VAL004.above-maximum", valueSection, entry,
                         "ParameterValue " + value + " is above HighLimit " + highValue + NodeSuffix(evaluation, high!, nodeId) + ".");
                 }
             }
@@ -926,14 +926,14 @@ internal sealed class RawObjectChecker
             if (ValueSupport.IsInteger(dataType) && ValueSupport.IsOctalLiteral(value) && value.All(c => c is >= '0' and <= '7'))
             {
                 var octal = Convert.ToUInt64(value, 8);
-                Add(Severity.Warning, "VAL005", section, entry, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Warning, "VAL005.octal-literal", section, entry, string.Format(CultureInfo.InvariantCulture,
                     "Leading zero makes this an octal literal (= {0} decimal). Use '{1}' or '0x{0:X}' if decimal was intended.",
                     octal, value.TrimStart('0').Length == 0 ? "0" : value.TrimStart('0')));
             }
 
             if (ValueSupport.IsReal(dataType) && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             {
-                Add(Severity.Warning, "VAL007", section, entry,
+                Add(Severity.Warning, "VAL007.hex-real", section, entry,
                     "Hexadecimal literal for " + ValueSupport.TypeName(dataType) + "; REAL values should be written as decimal floating point numbers.");
                 return null;
             }
@@ -963,28 +963,28 @@ internal sealed class RawObjectChecker
     {
         if (!ValueSupport.IsInteger(dataType))
         {
-            Add(Severity.Error, "FRM003", section, entry,
+            Add(Severity.Error, "FRM003.non-integer", section, entry,
                 "$NODEID formulas are only allowed for integer data types, not " + ValueSupport.TypeName(dataType) + ".");
             return null;
         }
 
         if (!ValueSupport.TrySplitFormula(value, out var terms, out var prefixForm))
         {
-            Add(Severity.Error, "FRM001", section, entry,
+            Add(Severity.Error, "FRM001.syntax", section, entry,
                 "Invalid $NODEID formula. CiA 306 allows only '$NODEID' followed by '+<number>' offsets.");
             return null;
         }
 
         if (prefixForm)
         {
-            Add(Severity.Error, "FRM002", section, entry,
+            Add(Severity.Error, "FRM002.node-id-position", section, entry,
                 "$NODEID must appear at the beginning (CiA 306-1 clause 6.3); otherwise the entry is not a formula and not a valid number. Write '$NODEID+" + terms[0].Operand + "'.");
             return null;
         }
 
         if (terms.Count > 1 && terms.Any(t => t.Sign < 0))
         {
-            Add(Severity.Error, "FRM001", section, entry,
+            Add(Severity.Error, "FRM001.mixed-subtraction", section, entry,
                 "Mixed or repeated '-' offsets are not supported; use '$NODEID' with '+<number>' offsets (CiA 306) or a single '$NODEID-<number>'.");
             return null;
         }
@@ -998,14 +998,14 @@ internal sealed class RawObjectChecker
             }
             catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException)
             {
-                Add(Severity.Error, "FRM001", section, entry, "Formula operand '" + operandText + "' is not a valid number.");
+                Add(Severity.Error, "FRM001.invalid-operand", section, entry, "Formula operand '" + operandText + "' is not a valid number.");
                 return null;
             }
         }
 
         if (terms.Any(t => t.Sign < 0))
         {
-            Add(Severity.Warning, "FRM005", section, entry,
+            Add(Severity.Warning, "FRM005.subtraction", section, entry,
                 "Subtraction is not part of the CiA 306 formula syntax ($NODEID {\"+\" number}); other tools may reject it.");
         }
 
@@ -1023,7 +1023,7 @@ internal sealed class RawObjectChecker
             }
             catch (Exception ex) when (ex is FormatException or OverflowException or EdsParseException or ArgumentException)
             {
-                Add(Severity.Error, "FRM004", section, entry, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Error, "FRM004.result-overflow", section, entry, string.Format(CultureInfo.InvariantCulture,
                     "Formula evaluates to {0} for node-ID {1}, which does not fit {2}.",
                     result, nodeId, ValueSupport.RangeDescription(dataType)));
                 return null;
@@ -1035,24 +1035,28 @@ internal sealed class RawObjectChecker
 
     private void ReportInvalidValue(RawSection section, RawEntry entry, ushort dataType, string value, Exception ex)
     {
+        string cause;
         string reason;
         if (ValueSupport.IsInteger(dataType) || dataType == CanOpenDataType.Boolean)
         {
+            cause = ex is OverflowException ? "VAL001.out-of-range" : "VAL001.invalid-literal";
             reason = ex is OverflowException
                 ? "Value does not fit " + ValueSupport.RangeDescription(dataType) + "."
                 : "Value is not a valid " + ValueSupport.RangeDescription(dataType) + " literal.";
 
             if (ValueSupport.IsOctalLiteral(value) && value.Any(c => c is '8' or '9'))
             {
+                cause = "VAL001.invalid-octal-digit";
                 reason += " A leading zero marks an octal literal, so digits 8/9 are invalid.";
             }
         }
         else
         {
+            cause = "VAL001.invalid-typed-value";
             reason = "Value is not valid for " + ValueSupport.TypeName(dataType) + ": " + ex.Message;
         }
 
-        Add(Severity.Error, "VAL001", section, entry, reason);
+        Add(Severity.Error, cause, section, entry, reason);
     }
 
     private void CheckAccessType(RawSection section)
@@ -1060,13 +1064,13 @@ internal sealed class RawObjectChecker
         var entry = section.Get("AccessType");
         if (entry is null || string.IsNullOrWhiteSpace(entry.Value))
         {
-            Add(Severity.Error, "OBJ005", section, entry, "AccessType is missing.");
+            Add(Severity.Error, "OBJ005.access-missing", section, entry, "AccessType is missing.");
             return;
         }
 
         if (!AccessTypes.Contains(entry.Value.Trim()))
         {
-            Add(Severity.Error, "OBJ005", section, entry,
+            Add(Severity.Error, "OBJ005.access-invalid", section, entry,
                 "AccessType must be one of ro, wo, rw, rwr, rww, const.");
         }
     }
@@ -1081,7 +1085,7 @@ internal sealed class RawObjectChecker
 
         if (ParseFlag(entry.Value) is null)
         {
-            Add(Severity.Warning, "OBJ009", section, entry, "PDOMapping should be 0 or 1.");
+            Add(Severity.Warning, "OBJ009.pdo-mapping-invalid", section, entry, "PDOMapping should be 0 or 1.");
         }
     }
 
@@ -1092,7 +1096,7 @@ internal sealed class RawObjectChecker
         var expected = ExpectedDataType(index, subIndex);
         if (expected.HasValue && expected.Value != dataType)
         {
-            Add(Severity.Error, "STD001", section, entry, string.Format(CultureInfo.InvariantCulture,
+            Add(Severity.Error, "STD001.data-type-mismatch", section, entry, string.Format(CultureInfo.InvariantCulture,
                 "CiA 301 defines this entry as {0}, but DataType is {1}.",
                 ValueSupport.TypeName(expected.Value), ValueSupport.TypeName(dataType)));
         }
@@ -1259,7 +1263,7 @@ internal sealed class RawObjectChecker
 
             if (anchor is not null)
             {
-                Add(Severity.Error, "PDO004", anchor, null, null, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Error, "PDO004.length-exceeded", anchor, null, null, string.Format(CultureInfo.InvariantCulture,
                     "PDO mapping [{0}] maps {1} bits; a CAN frame carries at most 64.", Hex4(index), totalBits));
             }
         }
@@ -1350,7 +1354,7 @@ internal sealed class RawObjectChecker
             // Dummy mapping: index is the data type.
             if (!CanOpenDataType.IsStandardType(index) || sub != 0)
             {
-                Add(Severity.Error, "PDO001", section, entry, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Error, "PDO001.dummy-type-invalid", section, entry, string.Format(CultureInfo.InvariantCulture,
                     "Mapping 0x{0:X8} references {1}, which is neither an object nor a valid dummy data type (index 0x0001-0x001F, sub-index 0).",
                     ((uint)index << 16) | ((uint)sub << 8) | (uint)length, target));
                 return;
@@ -1359,12 +1363,12 @@ internal sealed class RawObjectChecker
             var dummyBits = CanOpenDataType.TryGetBitLength(index);
             if (isTx)
             {
-                Add(Severity.Warning, "PDO002", section, entry, "Dummy entry " + target + " mapped into a TPDO.");
+                Add(Severity.Warning, "PDO002.dummy-in-tpdo", section, entry, "Dummy entry " + target + " mapped into a TPDO.");
             }
 
             if (dummyBits.HasValue && dummyBits.Value != length)
             {
-                Add(Severity.Error, "PDO003", section, entry, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Error, "PDO003.dummy-length", section, entry, string.Format(CultureInfo.InvariantCulture,
                     "Dummy entry {0} has length {1} bits, but {2} is {3} bits.", target, length, ValueSupport.TypeName(index), dummyBits.Value));
             }
 
@@ -1398,15 +1402,15 @@ internal sealed class RawObjectChecker
             {
                 // Synthesized sub-index 0 is UNSIGNED8, read-only, and not PDO-mappable,
                 // even when the file has no explicit [XXXXsubN] sections at all.
-                Add(Severity.Error, "PDO002", section, entry, "Mapped object " + target + " is not PDO-mappable (PDOMapping is not 1).");
+                Add(Severity.Error, "PDO002.not-mappable", section, entry, "Mapped object " + target + " is not PDO-mappable (PDOMapping is not 1).");
                 if (!isTx)
                 {
-                    Add(Severity.Error, "PDO002", section, entry, "Mapped object " + target + " is ro and cannot be written by an RPDO.");
+                    Add(Severity.Error, "PDO002.rpdo-read-only", section, entry, "Mapped object " + target + " is ro and cannot be written by an RPDO.");
                 }
 
                 if (length != 8)
                 {
-                    Add(Severity.Error, "PDO003", section, entry, string.Format(CultureInfo.InvariantCulture,
+                    Add(Severity.Error, "PDO003.compact-count-length", section, entry, string.Format(CultureInfo.InvariantCulture,
                         "Mapping length {0} bits does not match UNSIGNED8 (8 bits) of {1}.", length, target));
                 }
 
@@ -1416,33 +1420,33 @@ internal sealed class RawObjectChecker
 
         if (mapped is null)
         {
-            Add(Severity.Error, "PDO001", section, entry, "Mapped object " + target + " does not exist.");
+            Add(Severity.Error, "PDO001.object-missing", section, entry, "Mapped object " + target + " does not exist.");
             return;
         }
 
         if (ParseFlag(mapped.GetValue("PDOMapping")) != true)
         {
-            Add(Severity.Error, "PDO002", section, entry, "Mapped object " + target + " is not PDO-mappable (PDOMapping is not 1).");
+            Add(Severity.Error, "PDO002.not-mappable", section, entry, "Mapped object " + target + " is not PDO-mappable (PDOMapping is not 1).");
         }
 
         var access = mapped.GetValue("AccessType")?.ToLowerInvariant();
         if (!isTx && access is "ro" or "const")
         {
-            Add(Severity.Error, "PDO002", section, entry, "Mapped object " + target + " is " + access + " and cannot be written by an RPDO.");
+            Add(Severity.Error, "PDO002.rpdo-read-only", section, entry, "Mapped object " + target + " is " + access + " and cannot be written by an RPDO.");
         }
         else if (!isTx && access is "rwr")
         {
             // rwr is ReadWriteInput: process input, mapped in a TPDO only.
-            Add(Severity.Error, "PDO002", section, entry, "Mapped object " + target + " is rwr (process input) and cannot be written by an RPDO.");
+            Add(Severity.Error, "PDO002.rpdo-process-input", section, entry, "Mapped object " + target + " is rwr (process input) and cannot be written by an RPDO.");
         }
         else if (isTx && access is "wo")
         {
-            Add(Severity.Error, "PDO002", section, entry, "Mapped object " + target + " is write-only and cannot be sent in a TPDO.");
+            Add(Severity.Error, "PDO002.tpdo-write-only", section, entry, "Mapped object " + target + " is write-only and cannot be sent in a TPDO.");
         }
         else if (isTx && access is "rww")
         {
             // rww is ReadWriteOutput: process output, mapped in an RPDO only.
-            Add(Severity.Error, "PDO002", section, entry, "Mapped object " + target + " is rww (process output) and cannot be sent in a TPDO.");
+            Add(Severity.Error, "PDO002.tpdo-process-output", section, entry, "Mapped object " + target + " is rww (process output) and cannot be sent in a TPDO.");
         }
 
         var dataTypeText = mapped.GetValue("DataType");
@@ -1457,7 +1461,7 @@ internal sealed class RawObjectChecker
             var bits = CanOpenDataType.TryGetBitLength(dataType);
             if (bits.HasValue && bits.Value != length)
             {
-                Add(Severity.Error, "PDO003", section, entry, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Error, "PDO003.data-type-length", section, entry, string.Format(CultureInfo.InvariantCulture,
                     "Mapping length {0} bits does not match {1} ({2} bits) of {3}.",
                     length, ValueSupport.TypeName(dataType), bits.Value, target));
             }
@@ -1486,7 +1490,7 @@ internal sealed class RawObjectChecker
         {
             if (report)
             {
-                Add(Severity.Error, "OBJ009", section, entry, key + " is not a valid UNSIGNED8 number (0..255).");
+                Add(Severity.Error, key == "SubNumber" ? "OBJ009.sub-number-invalid" : "OBJ009.compact-count-invalid", section, entry, key + " is not a valid UNSIGNED8 number (0..255).");
             }
 
             return null;
@@ -1616,7 +1620,7 @@ internal sealed class RawObjectChecker
                 continue;
             }
 
-            Add(Severity.Error, "OBJ011", section, null, null, string.Format(CultureInfo.InvariantCulture,
+            Add(Severity.Error, "OBJ011.padded-companion", section, null, null, string.Format(CultureInfo.InvariantCulture,
                 "{0} section [{1}] is zero-padded. EdsDcfNet reads only [{2}{3}].",
                 label,
                 section.Name,
@@ -1668,9 +1672,9 @@ internal sealed class RawObjectChecker
 
     private static string Hex4(ushort index) => index.ToString("X4", CultureInfo.InvariantCulture);
 
-    private void Add(Severity severity, string code, RawSection section, RawEntry? entry, string message) =>
-        _findings.Add(new Finding(severity, code, _file, entry?.Line ?? section.Line, section.Name, entry?.Key, entry?.Value, message));
+    private void Add(Severity severity, string cause, RawSection section, RawEntry? entry, string message) =>
+        _findings.Add(Finding.Create(severity, cause, _file, entry?.Line ?? section.Line, section.Name, entry?.Key, entry?.Value, message));
 
-    private void Add(Severity severity, string code, RawSection section, string? key, string? value, string message) =>
-        _findings.Add(new Finding(severity, code, _file, section.Line, section.Name, key, value, message));
+    private void Add(Severity severity, string cause, RawSection section, string? key, string? value, string message) =>
+        _findings.Add(Finding.Create(severity, cause, _file, section.Line, section.Name, key, value, message));
 }
