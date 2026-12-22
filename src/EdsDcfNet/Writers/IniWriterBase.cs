@@ -443,7 +443,7 @@ public abstract class IniWriterBase
             if (fromModel > 0)
                 return fromModel;
 
-            return DescribedSubIndexCount(obj);
+            return obj.DescribedSubIndexCount();
         }
 
         byte maxExpandedBeyondCompact = 0;
@@ -1090,7 +1090,7 @@ public abstract class IniWriterBase
 
         bool IsWritten(string key) => IsObjectKeyWritten(obj, key);
 
-        var subNumberToWrite = obj.SubNumber ?? DescribedSubIndexCount(obj);
+        var subNumberToWrite = obj.SubNumber ?? obj.DescribedSubIndexCount();
         var writesSubNumber = IsWritten("SubNumber")
             ? subNumberToWrite > 0 || obj.SubObjects.Count > 0
             : obj.SubObjects.Count > 0;
@@ -1185,19 +1185,6 @@ public abstract class IniWriterBase
         {
             WriteModuleFixedSubObject(sb, moduleNumber, index, subEntry.Key, subEntry.Value);
         }
-    }
-
-    /// <summary>
-    /// Count of described sub-indices, including 00h and excluding FFh.
-    /// Byte keys without FFh hold at most 255 entries, so the count fits in a byte.
-    /// </summary>
-    private static byte DescribedSubIndexCount(CanOpenObject obj)
-    {
-        var count = obj.SubObjects.Count;
-        if (obj.SubObjects.ContainsKey(0xFF))
-            count--;
-
-        return (byte)count;
     }
 
     private static void WriteModuleFixedSubObject(

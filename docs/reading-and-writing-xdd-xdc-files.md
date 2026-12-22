@@ -302,6 +302,10 @@ Module management uses a schema choice: adding the first interface replaces a si
 
 ## XDD/XDC vs EDS/DCF
 
+The INI reader expands a `CompactSubObj` template into individual members. XDD and XDC
+write those members explicitly and derive `subNumber` from the expanded set, including
+sub-index `00h` and excluding `FFh`. The source model keeps its original INI count.
+
 | Feature | EDS/DCF | XDD/XDC |
 |---------|---------|---------|
 | Format | INI text | XML |

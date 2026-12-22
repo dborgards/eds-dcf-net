@@ -804,9 +804,7 @@ public static class CanOpenModelValidator
         {
             // CanOpenObject.SubNumber does not count sub-index FFh, and a byte cannot
             // represent a 00h–FFh set. CiA 306-1 clause 6.6.3.2 still counts sub-index 00h.
-            var describedSubObjectCount = obj.SubObjects.ContainsKey(0xFF)
-                ? obj.SubObjects.Count - 1
-                : obj.SubObjects.Count;
+            var describedSubObjectCount = obj.DescribedSubIndexCount();
             if (obj.SubNumber.Value != describedSubObjectCount)
             {
                 issues.Add(new ValidationIssue(
