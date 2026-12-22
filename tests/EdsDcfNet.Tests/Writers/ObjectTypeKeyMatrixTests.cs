@@ -35,6 +35,68 @@ public class ObjectTypeKeyMatrixTests
         CanOpenObjectType.Domain
     };
 
+    [Theory]
+    [InlineData(CanOpenObjectType.Null)]
+    [InlineData(CanOpenObjectType.Domain)]
+    [InlineData(CanOpenObjectType.DefType)]
+    [InlineData(CanOpenObjectType.DefStruct)]
+    [InlineData(CanOpenObjectType.Var)]
+    [InlineData(CanOpenObjectType.Array)]
+    [InlineData(CanOpenObjectType.Record)]
+    public void SupportsKey_PopulatedValues_MatchesBothWriters(byte objectType)
+    {
+        var obj = StructuredObject(objectType);
+        var member = obj.SubObjects[1];
+        member.ObjectType = objectType;
+        member.DefaultValue = "1";
+        member.LowLimit = "0";
+        member.HighLimit = "2";
+        member.ParameterValue = obj.ParameterValue = "1";
+        var dcf = ValidCanOpenModelBuilder.CreateValidDcf();
+        AddManufacturerObject(dcf, obj);
+
+        var edsText = CanOpenFile.Eds.WriteToString(EdsWith(obj));
+        var dcfText = CanOpenFile.Dcf.WriteToString(dcf);
+
+        foreach (var key in StructuredValueKeys.Concat(new[] { "ParameterValue", "ParameterName", "ObjectType", "SubNumber" }))
+        {
+            CanOpenFile.Eds.SupportsObjectKey(obj, key).Should().Be(SectionKeys(edsText, "2000").Contains(key), key);
+            CanOpenFile.Dcf.SupportsObjectKey(obj, key).Should().Be(SectionKeys(dcfText, "2000").Contains(key), key);
+            CanOpenFile.Eds.SupportsSubObjectKey(member, key).Should().Be(SectionKeys(edsText, "2000sub1").Contains(key), key);
+            CanOpenFile.Dcf.SupportsSubObjectKey(member, key).Should().Be(SectionKeys(dcfText, "2000sub1").Contains(key), key);
+        }
+    }
+
+    [Fact]
+    public void SupportsObjectKey_CompactTemplate_TracksCurrentLayout()
+    {
+        var obj = new CanOpenObject { ObjectType = CanOpenObjectType.Array };
+        CanOpenFile.Dcf.SupportsObjectKey(obj, "datatype").Should().BeFalse();
+        CanOpenFile.Dcf.SupportsObjectKey(obj, "SubNumber").Should().BeTrue();
+        obj.CompactSubObj = 2;
+        CanOpenFile.Eds.SupportsObjectKey(obj, "dAtAtYpE").Should().BeTrue();
+        CanOpenFile.Eds.SupportsObjectKey(obj, "subnumber").Should().BeFalse();
+        obj.SubObjects[3] = Var(3, "Extra", 5);
+        CanOpenFile.Eds.SupportsObjectKey(obj, "subnumber").Should().BeTrue();
+        CanOpenFile.Dcf.SupportsObjectKey(obj, "VendorKey").Should().BeFalse();
+        CanOpenFile.Dcf.SupportsSubObjectKey(obj.SubObjects[3], "uploadfile").Should().BeFalse();
+        CanOpenFile.Dcf.SupportsSubObjectKey(obj.SubObjects[3], "paramrefd").Should().BeTrue();
+        CanOpenFile.Eds.SupportsObjectKey(new CanOpenObject(), "SubNumber").Should().BeFalse();
+    }
+
+    [Fact]
+    public void SupportsKey_NullArguments_NameTheParameter()
+    {
+        Action obj = () => CanOpenFile.Eds.SupportsObjectKey(null!, "key");
+        Action member = () => CanOpenFile.Dcf.SupportsSubObjectKey(null!, "key");
+        Action objectKey = () => CanOpenFile.Dcf.SupportsObjectKey(new CanOpenObject(), null!);
+        Action memberKey = () => CanOpenFile.Eds.SupportsSubObjectKey(new CanOpenSubObject(), null!);
+        obj.Should().Throw<ArgumentNullException>().WithParameterName("obj");
+        member.Should().Throw<ArgumentNullException>().WithParameterName("subObject");
+        objectKey.Should().Throw<ArgumentNullException>().WithParameterName("key");
+        memberKey.Should().Throw<ArgumentNullException>().WithParameterName("key");
+    }
+
     #region Writer
 
     [Theory]

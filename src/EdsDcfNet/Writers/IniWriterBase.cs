@@ -363,6 +363,30 @@ public abstract class IniWriterBase
     {
     }
 
+    internal static bool SupportsObjectKey(CanOpenObject obj, string key, bool dcf)
+    {
+        if (!(dcf ? SectionEntryKeys.IsDcfObjectKey(key) : SectionEntryKeys.IsEdsObjectKey(key)))
+            return false;
+
+        if (key.Equals("SubNumber", StringComparison.OrdinalIgnoreCase))
+        {
+            // Compact templates need no count unless an expanded member is out of range.
+            var maximum = GetCompactMaxSubIndex(obj);
+            if (maximum > 0)
+                return ResolveSubNumberForWrite(obj, maximum, useCompact: true) > 0;
+            if (obj.SubObjects.Count > 0)
+                return true; // tolerant write retains even a scalar's expanded sub-objects
+        }
+
+        return IsObjectKeyWritten(obj, key);
+    }
+
+    internal static bool SupportsSubObjectKey(CanOpenSubObject subObject, string key, bool dcf)
+    {
+        return (dcf ? SectionEntryKeys.IsDcfSubObjectKey(key) : SectionEntryKeys.IsEdsSubObjectKey(key))
+            && IsSubObjectKeyWritten(subObject, key);
+    }
+
     /// <summary>
     /// <see langword="false"/> when CiA 306-1 Table 7 marks <paramref name="key"/> as not supported
     /// for <paramref name="obj"/>, so the object writer omits it. Shared with the validated-write

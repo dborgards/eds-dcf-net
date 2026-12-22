@@ -114,6 +114,29 @@ CanOpenFile.Dcf.WriteFile(dcf, "updated.dcf", CanOpenWriteOptions.Validated);
 
 Stream write overloads do **not** dispose output streams — the caller owns stream lifetime.
 
+### Check which EDS and DCF keys are writable
+
+Editors can ask the target writer whether it supports a model-backed INI key
+before offering an edit. Both methods accept case-insensitive key names.
+
+```csharp
+var obj = eds.ObjectDictionary.Objects[0x2100];
+bool canEditLimit = CanOpenFile.Eds.SupportsObjectKey(obj, "LowLimit");
+bool canConfigure = CanOpenFile.Dcf.SupportsSubObjectKey(obj.SubObjects[0], "ParameterValue");
+```
+
+The methods follow the same CiA 306-1 Table 7 rules as `WriteToString` and
+`UpdateString`. For example, an expanded ARRAY carries limits on its members.
+A compact ARRAY can also carry them on its template. A DOMAIN omits limits and
+PDO mapping. A lenient read can still load unsupported values and report
+`INI_OBJECT_KEY_NOT_SUPPORTED`.
+
+Support describes the key in that section. Unset optional values can be
+omitted, compact storage can represent a member implicitly, and validated
+writes still check the model. A compact parent writes `SubNumber` only with
+an expanded member above its compact range. Unknown and vendor keys return
+false even when the file preserves them as remaining entries.
+
 ### Update an existing text in place (`UpdateString`)
 
 All five format entry points can apply a changed model to the **text it came from**.

@@ -39,6 +39,37 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     {
     }
 
+#pragma warning disable CA1822 // Instance API exposed via CanOpenFile.Dcf.
+    /// <summary>
+    /// Whether the DCF writer supports the named model key for this object and its current compact layout.
+    /// Optional values can still be omitted when unset. Unknown and vendor keys return false.
+    /// </summary>
+    /// <param name="obj">The object to edit.</param>
+    /// <param name="key">Case-insensitive INI key, for example <c>LowLimit</c>.</param>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    public bool SupportsObjectKey(CanOpenObject obj, string key)
+    {
+        ThrowIfNull(obj, nameof(obj));
+        ThrowIfNull(key, nameof(key));
+        return IniWriterBase.SupportsObjectKey(obj, key, dcf: true);
+    }
+
+    /// <summary>
+    /// Whether the DCF writer supports the named model key for this sub-index section.
+    /// Optional values can still be omitted when unset. Unknown and vendor keys return false.
+    /// </summary>
+    /// <param name="subObject">The sub-object to edit.</param>
+    /// <param name="key">Case-insensitive INI key, for example <c>LowLimit</c>.</param>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    public bool SupportsSubObjectKey(CanOpenSubObject subObject, string key)
+    {
+        ThrowIfNull(subObject, nameof(subObject));
+        ThrowIfNull(key, nameof(key));
+        return IniWriterBase.SupportsSubObjectKey(subObject, key, dcf: true);
+    }
+
+#pragma warning restore CA1822
+
     /// <summary>
     /// Writes a DCF to disk.
     /// </summary>
