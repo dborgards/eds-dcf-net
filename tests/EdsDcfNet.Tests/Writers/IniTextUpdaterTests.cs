@@ -15,6 +15,28 @@ public class IniTextUpdaterTests
     // ---------------------------------------------------------------- empty delta
 
     [Theory]
+    [InlineData("M1Fixed6000", "SubNumber", true)]
+    [InlineData("M1SubExt6000", "CompactSubObj", true)]
+    [InlineData("M1SubExt6000", "SubNumber", true)]
+    [InlineData("6000sub1", "SubNumber", false)]
+    [InlineData("M1Fixed6000sub0", "CompactSubObj", false)]
+    public void Update_CountsOnlyBecomeWritableOnObjects(string name, string key, bool removed)
+    {
+        var section = "[" + name + "]\n";
+        var before = section + "ObjectType=0x7\n";
+        var after = section + "ObjectType=0x8\n";
+        Update(before + key + "=1\n", before, after).Should().Be(removed ? after : after + key + "=1\n");
+    }
+
+    [Fact]
+    public void Update_SubObjectValueBecomesWritable()
+    {
+        const string before = "[6000sub1]\nObjectType=0x8\n";
+        const string after = "[6000sub1]\nObjectType=0x7\n";
+        Update(before + "DefaultValue=7\n", before, after).Should().Be(after);
+    }
+
+    [Theory]
     [InlineData("ObjectType=0x8", "ObjectType=0x9")]
     [InlineData("ObjectType=0x8", "ObjectType=0x2")]
     [InlineData("ObjectType=0x8", "Key=Other")]

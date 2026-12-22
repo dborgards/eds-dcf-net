@@ -138,6 +138,39 @@ public class UpdateStringTests
     // ---------------------------------------------------------------- corpus: object added / removed
 
     [Theory]
+    [InlineData("SubNumber=2")]
+    [InlineData("CompactSubObj=2")]
+    [InlineData("SubNumber=2\nCompactSubObj=2")]
+    public void UpdateString_ReplaceScalarWithEmptyArray_RemovesOldCounts(string counts)
+    {
+        var text = LoadText("lf.eds") + "\n" + counts + "\n";
+        var eds = CanOpenFile.Eds.ReadString(text);
+        eds.ObjectDictionary.Objects[0x2000] = new CanOpenObject
+        {
+            Index = 0x2000, ObjectType = 8, ParameterName = "Array"
+        };
+        var result = CanOpenFile.Eds.UpdateString(text, eds);
+        result[result.IndexOf("[2000]", StringComparison.Ordinal)..].Should()
+            .NotContain("SubNumber").And.NotContain("CompactSubObj");
+        CanOpenFile.Eds.ReadString(result).ObjectDictionary.Objects[0x2000].SubObjects.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void UpdateString_SubExtensionWithoutObjectType_UsesImplicitVar()
+    {
+        var text = LoadText("lf.eds") + "\n[SupportedModules]\nNrOfEntries=1\n[M1ModuleInfo]\nProductName=Module\n" +
+            "[M1SubExtends]\nNrOfEntries=1\n1=0x6100\n[M01SubExt06100]\nParameterName=Value\n" +
+            "ObjectType=8\nLowLimit=1\nHighLimit=9\nDefaultValue=7\nCount=1\n";
+        var eds = CanOpenFile.Eds.ReadString(text);
+        var extension = eds.SupportedModules[0].SubExtensionDefinitions[0x6100];
+        extension.ObjectType = null;
+        extension.LowLimit = extension.HighLimit = extension.DefaultValue = null;
+        var result = CanOpenFile.Eds.UpdateString(text, eds);
+        result[result.IndexOf("[M01SubExt06100]", StringComparison.Ordinal)..].Should()
+            .NotContain("ObjectType").And.NotContain("LowLimit").And.NotContain("HighLimit").And.NotContain("DefaultValue");
+    }
+
+    [Theory]
     [InlineData("lf.eds", "0x8")]
     [InlineData("lf.dcf", "0x8")]
     [InlineData("lf.eds", "0x9")]

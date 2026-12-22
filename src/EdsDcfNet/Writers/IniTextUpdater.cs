@@ -107,7 +107,7 @@ internal static class IniTextUpdater
                 continue;
             }
 
-            ApplyKeyDelta(textSection!, aKeys, bKeys, edits);
+            ApplyKeyDelta(name, textSection!, aKeys, bKeys, edits);
         }
 
         foreach (var (name, keys) in added)
@@ -247,26 +247,34 @@ internal static class IniTextUpdater
     // Optional values whose lines can be present in the input but absent
     // from both writer outputs. An old unsupported value becomes visible
     // on re-read if its replacement object now supports the key.
-    private static readonly HashSet<string> OptionalObjectKeys = new(StringComparer.OrdinalIgnoreCase)
+    private static bool BecomesWritable(string name, IniSectionDictionary a, IniSectionDictionary b, string key)
     {
-        "DataType", "DefaultValue", "LowLimit", "HighLimit"
-    };
+        var extension = CanOpenSectionParsers.TryClassifyModuleSection(name, out _, out var kind)
+            && kind == ModuleSectionKind.SubExtension;
+        if (!extension && name.IndexOf("sub", StringComparison.OrdinalIgnoreCase) > 0
+            && !Models.SectionEntryKeys.IsEdsSubObjectKey(key))
+            return false; // SubNumber and CompactSubObj never apply to a sub-index.
 
-    private static bool BecomesWritable(IniSectionDictionary a, IniSectionDictionary b, string key)
-        => OptionalObjectKeys.Contains(key)
-           && ObjectType(a) is byte before
-           && ObjectTypeKeyMatrix.IsNotSupported(before, a.ContainsKey("CompactSubObj"), key)
-           && ObjectType(b) is byte after
-           && !ObjectTypeKeyMatrix.IsNotSupported(after, b.ContainsKey("CompactSubObj"), key);
+        return ObjectType(a, extension) is byte before
+            && ObjectTypeKeyMatrix.IsNotSupported(before, a.ContainsKey("CompactSubObj"), key)
+            && ObjectType(b, extension) is byte after
+            && !ObjectTypeKeyMatrix.IsNotSupported(after, b.ContainsKey("CompactSubObj"), key);
+    }
 
     // Only canonical writer values participate. Vendor sections can contain
     // arbitrary strings under the same name.
-    private static byte? ObjectType(IniSectionDictionary keys)
-        => keys.TryGetValue("ObjectType", out var value) && value.StartsWith("0x", StringComparison.Ordinal)
+    private static byte? ObjectType(IniSectionDictionary keys, bool extension)
+    {
+        if (!keys.TryGetValue("ObjectType", out var value))
+            return extension ? CanOpenObjectType.Var : null;
+
+        return value.StartsWith("0x", StringComparison.Ordinal)
             && byte.TryParse(value[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var type)
             ? type : null;
+    }
 
     private static void ApplyKeyDelta(
+        string name,
         TextSection section,
         IniSectionDictionary? a,
         IniSectionDictionary b,
@@ -278,7 +286,7 @@ internal static class IniTextUpdater
         {
             foreach (var entry in section.Keys)
             {
-                if (!b.ContainsKey(entry.Key) && (a.ContainsKey(entry.Key) || BecomesWritable(a, b, entry.Key)))
+                if (!b.ContainsKey(entry.Key) && (a.ContainsKey(entry.Key) || BecomesWritable(name, a, b, entry.Key)))
                 {
                     foreach (var line in entry.Value.Lines)
                         edits.DeleteLine(line);
