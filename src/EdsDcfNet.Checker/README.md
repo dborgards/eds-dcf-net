@@ -164,6 +164,7 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | MND003 | error/warning | Entry value has the wrong type/format (UNSIGNED8/16/32, BOOLEAN 0/1, `X.Y`, `hh:mm(AM\|PM)`, `mm-dd-yyyy`, max. length, Granularity 0..64, Baudrate). `FileVersion`/`FileRevision`: warning only for a genuine major.minor form (`1.0`, `1,0`); hex and signed literals are errors |
 | MND004 | warning | No `BaudRate_xxx=1` |
 | MND005 | error/warning | `VendorNumber`/`ProductNumber`/`RevisionNumber` differ from `[1018subN]` (`ParameterValue` on DCF, otherwise `DefaultValue`; padded names such as `[1018sub01]` count); more PDOs described than `NrOfRxPDO`/`NrOfTxPDO` |
+| MND006 | warning | `VendorNumber` is 0: a placeholder that identifies no manufacturer |
 | DCF001 | warning | DCF without configured `NodeID` |
 | DCF002 | error | DCF `NodeID` outside 1..127 |
 | DCF003 | warning | DCF has both `[DeviceComissioning]` and `[DeviceCommissioning]`; the normative single-`m` section is read, the other is ignored (like `DcfReader`) |
