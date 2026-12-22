@@ -20,11 +20,28 @@ public class IniValidationCauseTests
     [InlineData("[2000]\nDataType=5\nDefaultValue=$NODEID+", "FRM001.syntax")]
     [InlineData("[2000]\nDataType=5\nDefaultValue=08", "VAL001.invalid-octal-digit")]
     [InlineData("[2000]\nDataType=8\nDefaultValue=abc", "VAL001.invalid-typed-value")]
+    [InlineData("[2000]\nDataType=5\nDefaultValue=000", "VAL005.octal-literal")]
+    [InlineData("[2000]\nDataType=9\nHighLimit=abc", "VAL006.non-numeric-limits")]
     public void ValidateString_InvalidSource_IdentifiesCause(string source, string cause)
     {
         var issues = CanOpenIniValidator.ValidateString(source, CanOpenIniFormat.Eds);
 
         issues.Should().Contain(i => i.Cause == cause && i.Code == cause.Substring(0, 6));
+    }
+
+    [Theory]
+    [InlineData("0", "11", "VAL003.below-minimum", "VAL004.above-maximum")]
+    [InlineData("11", "0", "VAL003.above-maximum", "VAL004.below-minimum")]
+    public void ValidateString_OutsideLimits_DistinguishesDefaultFromConfiguredValue(
+        string factory, string configured, string defaultCause, string configuredCause)
+    {
+        var text = "[2000]\nDataType=5\nAccessType=rw\nLowLimit=1\nHighLimit=10\n"
+            + "DefaultValue=" + factory + "\nParameterValue=" + configured;
+
+        var issues = CanOpenIniValidator.ValidateString(text, CanOpenIniFormat.Dcf);
+
+        issues.Should().Contain(i => i.Key == "DefaultValue" && i.Cause == defaultCause);
+        issues.Should().Contain(i => i.Key == "ParameterValue" && i.Cause == configuredCause);
     }
 
     [Fact]
