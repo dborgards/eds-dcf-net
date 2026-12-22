@@ -1,8 +1,10 @@
 namespace EdsDcfNet.Writers;
 
+using System.Globalization;
 using System.Text;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Parsers;
+using EdsDcfNet.Utilities;
 
 /// <summary>
 /// Applies the semantic difference between two canonical INI texts to an existing text, line
@@ -105,7 +107,7 @@ internal static class IniTextUpdater
                 continue;
             }
 
-            ApplyKeyDelta(textSection!, aKeys, bKeys, edits);
+            ApplyKeyDelta(name, textSection!, aKeys, bKeys, edits);
         }
 
         foreach (var (name, keys) in added)
@@ -242,7 +244,37 @@ internal static class IniTextUpdater
         return false;
     }
 
+    // Optional values whose lines can be present in the input but absent
+    // from both writer outputs. An old unsupported value becomes visible
+    // on re-read if its replacement object now supports the key.
+    private static bool BecomesWritable(string name, IniSectionDictionary a, IniSectionDictionary b, string key)
+    {
+        var extension = CanOpenSectionParsers.TryClassifyModuleSection(name, out _, out var kind)
+            && kind == ModuleSectionKind.SubExtension;
+        if (!extension && name.IndexOf("sub", StringComparison.OrdinalIgnoreCase) > 0
+            && !Models.SectionEntryKeys.IsEdsSubObjectKey(key))
+            return false; // SubNumber and CompactSubObj never apply to a sub-index.
+
+        return ObjectType(a, extension) is byte before
+            && ObjectTypeKeyMatrix.IsNotSupported(before, a.ContainsKey("CompactSubObj"), key)
+            && ObjectType(b, extension) is byte after
+            && !ObjectTypeKeyMatrix.IsNotSupported(after, b.ContainsKey("CompactSubObj"), key);
+    }
+
+    // Only canonical writer values participate. Vendor sections can contain
+    // arbitrary strings under the same name.
+    private static byte? ObjectType(IniSectionDictionary keys, bool extension)
+    {
+        if (!keys.TryGetValue("ObjectType", out var value))
+            return extension ? CanOpenObjectType.Var : null;
+
+        return value.StartsWith("0x", StringComparison.Ordinal)
+            && byte.TryParse(value[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var type)
+            ? type : null;
+    }
+
     private static void ApplyKeyDelta(
+        string name,
         TextSection section,
         IniSectionDictionary? a,
         IniSectionDictionary b,
@@ -252,11 +284,11 @@ internal static class IniTextUpdater
 
         if (a != null)
         {
-            foreach (var entry in a.EntriesInOrder())
+            foreach (var entry in section.Keys)
             {
-                if (!b.ContainsKey(entry.Key) && section.Keys.TryGetValue(entry.Key, out var group))
+                if (!b.ContainsKey(entry.Key) && (a.ContainsKey(entry.Key) || BecomesWritable(name, a, b, entry.Key)))
                 {
-                    foreach (var line in group.Lines)
+                    foreach (var line in entry.Value.Lines)
                         edits.DeleteLine(line);
                 }
             }

@@ -14,6 +14,52 @@ public class IniTextUpdaterTests
 
     // ---------------------------------------------------------------- empty delta
 
+    [Theory]
+    [InlineData("M1Fixed6000", "SubNumber", true)]
+    [InlineData("M1SubExt6000", "CompactSubObj", true)]
+    [InlineData("M1SubExt6000", "SubNumber", true)]
+    [InlineData("6000sub1", "SubNumber", false)]
+    [InlineData("M1Fixed6000sub0", "CompactSubObj", false)]
+    public void Update_CountsOnlyBecomeWritableOnObjects(string name, string key, bool removed)
+    {
+        var section = "[" + name + "]\n";
+        var before = section + "ObjectType=0x7\n";
+        var after = section + "ObjectType=0x8\n";
+        Update(before + key + "=1\n", before, after).Should().Be(removed ? after : after + key + "=1\n");
+    }
+
+    [Fact]
+    public void Update_SubObjectValueBecomesWritable()
+    {
+        const string before = "[6000sub1]\nObjectType=0x8\n";
+        const string after = "[6000sub1]\nObjectType=0x7\n";
+        Update(before + "DefaultValue=7\n", before, after).Should().Be(after);
+    }
+
+    [Theory]
+    [InlineData("ObjectType=0x8", "ObjectType=0x9")]
+    [InlineData("ObjectType=0x8", "ObjectType=0x2")]
+    [InlineData("ObjectType=0x8", "Key=Other")]
+    [InlineData("ObjectType=0x8\nCompactSubObj=1", "ObjectType=0x7")]
+    [InlineData("ObjectType=vendor", "ObjectType=0x7")]
+    [InlineData("ObjectType=0xZZ", "ObjectType=0x7")]
+    [InlineData("Key=Vendor", "Key=Other")]
+    public void Update_NoNewlyWritableKey_LeavesUnmodelledLineAlone(string before, string after)
+    {
+        var a = "[2000]\n" + before + "\n";
+        var b = "[2000]\n" + after + "\n";
+        Update(a + "LowLimit=1\n", a, b).Should().Contain("LowLimit=1\n");
+    }
+
+    [Fact]
+    public void Update_ExpandedToCompact_RemovesStaleValueAndRewritesReplacement()
+    {
+        const string a = "[2000]\nObjectType=0x8\n";
+        const string b = a + "CompactSubObj=2\nDefaultValue=7\n";
+        var updated = Update(a + "DefaultValue = 5\nLowLimit=1\n", a, b);
+        updated.Should().EndWith("DefaultValue = 7\n").And.NotContain("LowLimit");
+    }
+
     [Fact]
     public void Update_EmptyDelta_ReturnsOriginalInstance()
     {
