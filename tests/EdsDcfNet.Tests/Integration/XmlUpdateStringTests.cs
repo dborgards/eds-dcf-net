@@ -45,6 +45,29 @@ public class XmlUpdateStringTests
         CanOpenFile.Xdc.WriteToString(CanOpenFile.Xdc.ReadString(result)).Should().Be(CanOpenFile.Xdc.WriteToString(model));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateString_ReorderedParameters_MoveSourceWithItsEdits(bool edit)
+    {
+        const string first = "<parameter uniqueID = 'A' offset='1' />";
+        const string second = "<parameter uniqueID='B'/>";
+        const string gap = "\n        ";
+        var text = Load().Replace("</co:DeviceFunction>", "</co:DeviceFunction>" +
+            "<co:ApplicationProcess><parameterList>" + first + gap + second +
+            "</parameterList></co:ApplicationProcess>");
+        var model = CanOpenFile.Xdd.ReadString(text);
+        var parameters = model.ApplicationProcess!.ParameterList;
+        parameters.Reverse();
+        if (edit)
+            parameters[1].Offset = "2";
+
+        var updated = CanOpenFile.Xdd.UpdateString(text, model);
+
+        var moved = edit ? first.Replace("'1'", "'2'") : first;
+        updated.Should().Be(text.Replace(first + gap + second, second + gap + moved));
+    }
+
     [Fact]
     public void UpdateString_QuotedAttribute_PreservesQuoteSpacesAndInlineMarkup()
     {
@@ -189,6 +212,8 @@ public class XmlUpdateStringTests
 
     [Theory]
     [InlineData("<root/>", "<root><child /></root>")]
+    [InlineData("<root><a></a><b/></root>", "<root><a>new</a><b id='2'/></root>")]
+    [InlineData("<root><a></a><b/></root>", "<root><b id='2'/></root>")]
     [InlineData("<root/>", "<root /><?after ok?>")]
     [InlineData("<root><?vendor old?></root>", "<root><?vendor new?></root>")]
     [InlineData("<root>\n\t<a />\n</root>", "<root>\n\t<b />\n\t<a />\n</root>")]

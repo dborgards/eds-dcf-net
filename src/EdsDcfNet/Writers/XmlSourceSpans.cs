@@ -11,7 +11,10 @@ using System.Xml.Linq;
 internal sealed class XmlSourceSpans
 {
     internal readonly record struct Span(int Start, int End);
-    internal readonly record struct Tag(string Name, int Close, int Content, int EndTag);
+    internal readonly record struct Tag(string Name, int Close, int Content, int EndTag)
+    {
+        internal bool SelfClosing => Close == EndTag;
+    }
     private static readonly char[] NameEnd = { ' ', '\t', '\r', '\n', '/', '>' };
     private static readonly char[] Quotes = { '"', '\'' };
     private readonly Dictionary<XObject, Span> _spans = new();
@@ -64,9 +67,11 @@ internal sealed class XmlSourceSpans
         }
 
         var content = _text.IndexOf('>', position) + 1;
-        var close = content - (element.IsEmpty ? 2 : 1);
-        var endTag = element.IsEmpty ? close : _text.IndexOf('<', Scan(element, content));
+        // Take the spelling from the source even for an element without children.
+        var selfClosing = _text[content - 2] == '/';
+        var close = content - (selfClosing ? 2 : 1);
+        var endTag = selfClosing ? close : _text.IndexOf('<', Scan(element, content));
         _tags.Add(element, new(name, close, content, endTag));
-        return element.IsEmpty ? content : _text.IndexOf('>', endTag) + 1;
+        return selfClosing ? content : _text.IndexOf('>', endTag) + 1;
     }
 }

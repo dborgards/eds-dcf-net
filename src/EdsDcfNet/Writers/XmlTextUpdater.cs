@@ -43,7 +43,7 @@ internal sealed class XmlTextUpdater
             var source = Parse(text);
             var updater = new XmlTextUpdater(text, source, fallback);
             updater.UpdateChildren(source, Parse(before), Parse(after));
-            var result = updater.Apply();
+            var result = updater.Apply(0, text.Length, 0);
             if (canonicalize(result) != after)
                 throw failure(message, null);
             return result;
@@ -57,12 +57,12 @@ internal sealed class XmlTextUpdater
     private static XDocument Parse(string xml)
         => SecureXmlParser.ParseDocument(xml, "XDD/XDC", "Invalid XML during update.");
 
-    private string Apply()
+    private string Apply(int start, int end, int firstEdit)
     {
-        var result = new StringBuilder(_text.Length);
-        var position = 0;
+        var result = new StringBuilder(end - start);
+        var position = start;
         // Inserts at the same offset keep writer order and precede replacements.
-        foreach (var edit in _edits.OrderBy(e => e.Start).ThenBy(e => e.End))
+        foreach (var edit in _edits.Skip(firstEdit).OrderBy(e => e.Start).ThenBy(e => e.End))
         {
             if (edit.Start < position)
                 throw new EdsParseException("Overlapping edits in mixed XML content.");
@@ -70,7 +70,7 @@ internal sealed class XmlTextUpdater
             result.Append(edit.Replacement);
             position = edit.End;
         }
-        return result.Append(_text, position, _text.Length - position).ToString();
+        return result.Append(_text, position, end - position).ToString();
     }
 
     private void Replace(XObject item, string value)
@@ -152,12 +152,22 @@ internal sealed class XmlTextUpdater
                 ? (key.Kind, key.Id, 0) : key;
             actual[lookup] = node;
         }
-        var old = Children(before).ToDictionary(pair => pair.Key, pair => pair.Node);
+        var original = Children(before).ToList();
+        var old = original.ToDictionary(pair => pair.Key, pair => pair.Node);
         var wanted = Children(after).ToList();
         var retained = new HashSet<Key>(wanted.Select(pair => pair.Key));
-        foreach (var key in old.Keys)
-            if (!retained.Contains(key) && actual.TryGetValue(key, out var removed))
-                Replace(removed, string.Empty);
+        // Compare writer order only. Source order can differ from both writer
+        // outputs, for example when a dictionary is sorted during serialization.
+        var slots = new Queue<XNode>();
+        foreach (var (key, _) in original)
+        {
+            if (!actual.TryGetValue(key, out var child))
+                continue;
+            if (retained.Contains(key))
+                slots.Enqueue(child);
+            else
+                Replace(child, string.Empty);
+        }
 
         var pending = new List<string>();
         foreach (var (key, node) in wanted)
@@ -172,19 +182,31 @@ internal sealed class XmlTextUpdater
                 continue;
             }
 
+            var slot = slots.Dequeue();
             if (pending.Count > 0)
             {
-                var at = _spans[current].Start;
+                var at = _spans[slot].Start;
                 var separator = Separator(at);
                 _edits.Add(new(at, at, string.Join(separator, pending) + separator));
                 pending.Clear();
             }
-            if (!changed)
-                continue;
-            if (current is XElement element)
-                UpdateElement(element, (XElement)previous, (XElement)node);
-            else
-                Replace(current, Fragment(node));
+            var firstEdit = _edits.Count;
+            if (changed)
+            {
+                if (current is XElement element)
+                    UpdateElement(element, (XElement)previous, (XElement)node);
+                else
+                    Replace(current, Fragment(node));
+            }
+            if (current != slot)
+            {
+                // Render just this subtree, including concurrent edits, then
+                // move it as one replacement. Keep spacing between siblings.
+                var span = _spans[current];
+                var moved = Apply(span.Start, span.End, firstEdit);
+                _edits.RemoveRange(firstEdit, _edits.Count - firstEdit);
+                Replace(slot, moved);
+            }
         }
 
         if (pending.Count == 0)
@@ -212,7 +234,7 @@ internal sealed class XmlTextUpdater
     private void Insert(XElement parent, string content)
     {
         var tag = _spans[parent];
-        if (parent.IsEmpty)
+        if (tag.SelfClosing)
             _edits.Add(new(tag.Close, tag.Content, ">" + content + "</" + tag.Name + ">"));
         else
         {
