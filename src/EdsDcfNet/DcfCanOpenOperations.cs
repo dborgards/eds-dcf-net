@@ -1,5 +1,6 @@
 namespace EdsDcfNet;
 
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
 using EdsDcfNet.Parsers;
@@ -13,6 +14,21 @@ using EdsDcfNet.Writers;
 public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigurationFile>
 {
     internal static DcfCanOpenOperations Instance { get; } = new();
+
+    /// <summary>
+    /// Reports known cross-format omissions and reductions before writing DCF.
+    /// This read-only check neither serializes nor validates the model.
+    /// </summary>
+    /// <param name="dcf">The model to write, including any data retained from another format.</param>
+    /// <returns>One diagnostic per affected field, section or subtree. An empty list
+    /// does not guarantee a lossless lexical round trip.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Instance API exposed via CanOpenFile.Dcf.")]
+    public IReadOnlyList<WriteDiagnostic> GetWriteDiagnostics(DeviceConfigurationFile dcf)
+    {
+        ThrowIfNull(dcf, nameof(dcf));
+        return FormatWriteDiagnostics.ForIni(dcf, dcf.ApplicationProcess, dcf.XddPreserved);
+    }
 
     private DcfCanOpenOperations()
         : base(

@@ -1,5 +1,6 @@
 namespace EdsDcfNet;
 
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
 using EdsDcfNet.Parsers;
@@ -20,6 +21,21 @@ using EdsDcfNet.Writers;
 public sealed class XdcCanOpenOperations : FormatCanOpenOperations<DeviceConfigurationFile>
 {
     internal static XdcCanOpenOperations Instance { get; } = new();
+
+    /// <summary>
+    /// Reports known cross-format omissions and reductions before writing XDC.
+    /// This read-only check neither serializes nor validates the model.
+    /// </summary>
+    /// <param name="xdc">The model to write, including any data retained from another format.</param>
+    /// <returns>One diagnostic per affected field, section or subtree. An empty list
+    /// does not guarantee a lossless lexical round trip.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Instance API exposed via CanOpenFile.Xdc.")]
+    public IReadOnlyList<WriteDiagnostic> GetWriteDiagnostics(DeviceConfigurationFile xdc)
+    {
+        ThrowIfNull(xdc, nameof(xdc));
+        return FormatWriteDiagnostics.ForXml(xdc, xdc.ApplicationProcess);
+    }
 
     private XdcCanOpenOperations()
         : base(
