@@ -79,14 +79,10 @@ internal sealed class Cia402ProfileChecker(ProfileCheckContext context)
         {
             context.Token.ThrowIfCancellationRequested();
             var actualIndex = index + offset;
-            if (context.Document.Get(Hex(actualIndex)) is not { } section)
-            {
-                if (index is 0x6040 or 0x6041 or 0x6502)
-                    context.Missing(actualIndex, source);
-                else if ((requiredFor & modes) != 0 || (multiple && index is 0x6060 or 0x6061))
-                    context.Missing(actualIndex, supported);
+            var core = index is 0x6040 or 0x6041 or 0x6502;
+            var required = core || (requiredFor & modes) != 0 || (multiple && index is 0x6060 or 0x6061);
+            if (context.Object(actualIndex, required, core ? source : supported) is not { } section)
                 continue;
-            }
 
             context.CheckListing(actualIndex, section);
             CheckVariable(section, type, access, allowConstant: index == 0x6502);
@@ -106,13 +102,11 @@ internal sealed class Cia402ProfileChecker(ProfileCheckContext context)
         {
             context.Token.ThrowIfCancellationRequested();
             var actualIndex = index + offset;
-            if (context.Document.Get(Hex(actualIndex)) is { } parent)
+            if (context.Object(actualIndex, (modes & requiredFor) != 0, supported) is { } parent)
             {
                 context.CheckListing(actualIndex, parent);
                 CheckPair(parent, index, first, second);
             }
-            else if ((modes & requiredFor) != 0)
-                context.Missing(actualIndex, supported);
         }
 
         if (source is not null && FactoryFunctions(source, functions) is { } declared && (declared & 0xFF) is 1 or 2 or 4)

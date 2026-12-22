@@ -16,6 +16,40 @@ profile number, retaining the declared function bits; a contradictory declaratio
 Use automatic detection for mixed-profile devices. `--no-library` does not disable raw profile
 checks. All `PRF` diagnostics participate in severity overrides, quiet mode, JSON and SARIF.
 
+## Querying objects from an editor
+
+`CanOpenDeviceProfiles.Supported` lists the decimal profile numbers with static
+rules. Use `DescribeString` in the `EdsDcfNet.Validation` namespace to inspect a
+source document without extracting indices from diagnostic messages.
+
+```csharp
+var objects = CanOpenDeviceProfiles.DescribeString(text, CanOpenIniFormat.Dcf);
+foreach (var obj in objects)
+{
+    if (obj.Requirement == CanOpenProfileRequirement.Required && !obj.IsPresent)
+        Console.WriteLine($"CiA {obj.Profile} needs {obj.Index:X4}h");
+}
+```
+
+The overload with `isDcf: true` selects the same dialect. Both accept an optional
+`profileNumberOverride` and a cancellation token. The result is a read-only
+snapshot ordered by actual index and then profile. Logical-device offsets are
+already applied. A section counts as present even when its attributes are
+invalid or it is missing from the object list.
+
+The checker makes the same decisions for both APIs. Missing required indices
+correspond to `PRF001.object-missing` before severity overrides. An optional
+entry is known to the selected rules without an individual requirement in
+this document. Other constraints can still apply, including function bits,
+conditional group requirements and choices among numeric representations.
+For example, one of four CiA 404 representations may be required without
+any particular one being mandatory. An unlisted index is outside the returned
+tables. The list is not a complete catalogue of permissible CANopen objects.
+
+An unsupported profile contributes no entries. When only part of a declaration
+can be understood, the known requirements still apply. Use profile validation
+alongside the query for `PRF004` diagnostics, sub-index checks and value constraints.
+
 ## Selection and diagnostics
 
 Detection reads the low 16 bits of object `1000h`; the selected profile interprets its high

@@ -8,6 +8,9 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
 {
     internal void CheckNode()
     {
+        context.Optional(0x1001);
+        context.Optional(0x1019);
+        context.Optional(0x1029);
         CheckNodeValues("1001", "PRF003.cia401-error-register", static value => (value & 0x20) != 0,
             "CiA 401 reserves device-specific error register bit 5.");
         CheckNodeValues("1019", "PRF003.cia401-sync-overflow", static value => value is 1 or > 240,
@@ -64,6 +67,8 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         {
             context.Token.ThrowIfCancellationRequested();
             var index = layout.Index + pdoOffset;
+            context.Optional(index - 0x200);
+            context.Optional(index);
             if ((functions & (1u << layout.Function)) == 0)
             {
                 // §6.1 leaves unused PDOs available for configuration, but not active at reset.
@@ -72,23 +77,18 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
             }
             var transmit = layout.Index >= 0x1A00;
             var target = primaryObjects[layout.Function] + offset;
-            var communication = context.Document.Get(Hex(index - 0x200));
-            var mapping = context.Document.Get(Hex(index));
             // CiA 306 permits implicit PDOs. For partial descriptions without a PDO
             // declaration, apply the member tests to records that are actually present.
             var declared = info?.GetValue(transmit ? "NrOfTXPDO" : "NrOfRXPDO") is not null;
+            var primary = context.Document.Get(Hex(target));
+            var required = !implicitPdos && declared && primary is not null &&
+                (layout.FirstChannel == 1 || FactoryChannels(primary) >= layout.FirstChannel);
+            var communication = context.Object(index - 0x200, required, primary);
             if (communication is not null)
                 CheckCommunication(communication, transmit, layout.Index & 3, offset);
-            else if (!implicitPdos && declared && context.Document.Get(Hex(target)) is { } primary
-                && (layout.FirstChannel == 1 || FactoryChannels(primary) >= layout.FirstChannel))
-                context.Missing(index - 0x200, primary);
 
-            if (mapping is null)
-            {
-                if (communication is not null && !implicitPdos)
-                    context.Missing(index, communication);
+            if (context.Object(index, communication is not null && !implicitPdos, communication) is not { } mapping)
                 continue;
-            }
 
             CheckRecord(index, mapping);
             var factory = FactoryPdoMapping.Find(context, index)!;

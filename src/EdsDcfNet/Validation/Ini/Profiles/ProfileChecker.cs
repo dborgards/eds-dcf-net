@@ -13,9 +13,10 @@ internal sealed class ProfileChecker
     private readonly Cia406ProfileChecker _cia406;
     private readonly Cia408ProfileChecker _cia408;
 
-    internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token)
+    internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token,
+        ProfileObjectSet? descriptions = null)
     {
-        _context = new(file, document, isDcf, issues, token);
+        _context = new(file, document, isDcf, issues, token, descriptions);
         _cia401 = new(_context);
         _cia402 = new(_context);
         _cia404 = new(_context);
@@ -113,6 +114,7 @@ internal sealed class ProfileChecker
                 return false;
         }
 
+        _context.Profile = 406;
         var checks = new ProfileObjectChecks(_context, "CiA 406-F");
         checks.Value(count, new(5, "ro|const", Srdo: false));
         var countKey = _context.ValueKey(count);
@@ -170,6 +172,7 @@ internal sealed class ProfileChecker
 
     private void CheckDevice(ushort profile, uint? functions, int offset, RawSection? source)
     {
+        _context.Profile = profile;
         switch (profile)
         {
             case 401: _cia401.Check(functions, offset, source); break;

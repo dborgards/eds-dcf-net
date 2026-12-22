@@ -26,6 +26,8 @@ internal static class Cia404PdoMappings
             return;
         foreach (var (index, words) in Layouts)
         {
+            context.Optional(index + slot - 0x200);
+            context.Optional(index + slot);
             var communication = Hex(index + slot - 0x200);
             CheckDefault(2, 255);
             CheckDefault(3, 0);

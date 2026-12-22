@@ -359,6 +359,10 @@ The raw file scan uses `File.OpenText` and has no input-size limit or ISO-8859-1
 
 `CanOpenValidationRuleCatalog.All` lists the rules. Use `TryGet(id, out var rule)` for a case-insensitive lookup. Each `ValidationRule` has an `Id`, `DefaultSeverity`, `Title`, and optional `SpecReference` and `HelpUri`. For a rule that can produce both warnings and errors, the catalog lists the higher severity. Read the finding's `Severity` for the actual occurrence.
 
+Use [`CanOpenDeviceProfiles.DescribeString`](profile-checking.md#querying-objects-from-an-editor)
+to list required and optional indices for an EDS or DCF, including missing objects.
+The read-only `CanOpenDeviceProfiles.Supported` list names the available profile numbers.
+
 Use `issue.Cause` to select a localized explanation without parsing `Message`.
 For example, `PRF004.cia408-resolution-reserved` identifies the reserved CiA 408
 resolution selector. `Code` remains `PRF004` for every profile coverage gap.

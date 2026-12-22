@@ -23,22 +23,16 @@ internal static class Cia406PdoMappings
         for (var ordinal = 0; ordinal < (type == 11 ? 3 : 2); ordinal++)
         {
             var index = 0x1800 + slot + ordinal;
-            var communication = context.Document.Get(Hex(index));
+            var communication = context.Object(index, checkMissingTpdos, source);
             if (communication is not null)
             {
                 context.CheckListing(index, communication);
                 CheckCommunication(context, checks, communication, ordinal, offset == 0);
             }
-            else if (checkMissingTpdos)
-                context.Missing(index, source);
 
-            var mapping = FactoryPdoMapping.Find(context, index + 0x200);
-            if (context.Document.Get(Hex(index + 0x200)) is not { } record || mapping is null)
-            {
-                if (checkMissingTpdos && communication is not null)
-                    context.Missing(index + 0x200, communication);
+            if (context.Object(index + 0x200, checkMissingTpdos && communication is not null, communication) is not { } record)
                 continue;
-            }
+            var mapping = FactoryPdoMapping.Find(context, index + 0x200)!;
             context.CheckListing(index + 0x200, record);
             context.CheckNumber(record, "ObjectType", 9);
             checks.Member(record, 0, new(5, "ro|rw|const", Srdo: false), true);
@@ -89,6 +83,7 @@ internal static class Cia406PdoMappings
 
     private static void CheckSrdo(ProfileCheckContext context, int index, int target, int length, int bits)
     {
+        context.Optional(index);
         var mapping = FactoryPdoMapping.Find(context, index);
         if (mapping?.Count is not { } count) return;
         mapping.CheckFixedCount(length, "CiA 406");

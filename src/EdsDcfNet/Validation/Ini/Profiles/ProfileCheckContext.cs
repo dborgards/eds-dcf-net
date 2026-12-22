@@ -13,13 +13,15 @@ internal sealed class ProfileCheckContext
     private readonly HashSet<uint> _optional = new();
     private readonly bool _isDcf;
 
-    internal ProfileCheckContext(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token)
+    internal ProfileCheckContext(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token,
+        ProfileObjectSet? descriptions = null)
     {
         _file = file;
         Document = document;
         _isDcf = isDcf;
         _issues = issues;
         Token = token;
+        Descriptions = descriptions;
     }
 
     internal void ReadObjectLists()
@@ -125,8 +127,20 @@ internal sealed class ProfileCheckContext
     internal string ValueKey(RawSection? section)
         => _isDcf && section?.GetValue("ParameterValue") is not null ? "ParameterValue" : "DefaultValue";
 
-    internal void Missing(int index, RawSection? source)
-        => Add("PRF001.object-missing", source, null, "Required profile object " + Hex(index) + "h is missing.");
+    internal ProfileObjectSet? Descriptions { get; }
+    internal ushort Profile { get; set; }
+
+    internal void Optional(int index) => Descriptions?.Record(Profile, index, required: false);
+
+    // Decide presence and record the requirement together for both public entry points.
+    internal RawSection? Object(int index, bool required, RawSection? source)
+    {
+        Descriptions?.Record(Profile, index, required);
+        var section = Document.Get(Hex(index));
+        if (required && section is null)
+            Add("PRF001.object-missing", source, null, "Required profile object " + Hex(index) + "h is missing.");
+        return section;
+    }
 
     internal void Add(string cause, RawSection? section, string? key, string message)
     {

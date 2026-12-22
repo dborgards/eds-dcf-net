@@ -137,27 +137,22 @@ internal sealed class Cia408ProfileChecker
 
     private RawSection? Find(ushort index, int offset, HashSet<ushort> required, RawSection? source)
     {
-        var section = _context.Document.Get(Hex(index + offset));
-        if (section is null)
-        {
-            if (required.Contains(index)) _context.Missing(index + offset, source);
-        }
-        else _context.CheckListing(index + offset, section);
+        var section = _context.Object(index + offset, required.Contains(index), source);
+        if (section is not null) _context.CheckListing(index + offset, section);
         return section;
     }
 
     private void CheckNode(RawSection? source)
     {
         // §8.6.7 requires product code and revision. Communication objects are node-wide.
-        var identity = _context.Document.Get("1018");
-        if (identity is null) _context.Missing(0x1018, source);
-        else
+        if (_context.Object(0x1018, required: true, source) is { } identity)
         {
             var identityCount = Number(identity.GetValue("CompactSubObj")) ?? 0;
             CheckMember(identity, 2, new(7, "ro", 0), true, identityCount >= 2);
             CheckMember(identity, 3, new(7, "ro", 0), true, identityCount >= 3);
         }
         // §8.6.8/Table 56: optional object, mandatory members if present.
+        _context.Optional(0x1029);
         if (_context.Document.Get("1029") is not { } error) return;
         _context.CheckListing(0x1029, error);
         _context.CheckNumber(error, "ObjectType", 8, 7);

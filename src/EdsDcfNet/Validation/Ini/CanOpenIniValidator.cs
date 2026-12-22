@@ -161,7 +161,7 @@ public static class CanOpenIniValidator
         }
     }
 
-    private static void ThrowIfNull(
+    internal static void ThrowIfNull(
         object? value,
         [System.Runtime.CompilerServices.CallerArgumentExpression("value")] string parameterName = "")
     {

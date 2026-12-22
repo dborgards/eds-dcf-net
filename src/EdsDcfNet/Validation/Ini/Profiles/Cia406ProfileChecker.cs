@@ -26,8 +26,17 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         foreach (var index in required)
         {
             context.Token.ThrowIfCancellationRequested();
-            if (context.Document.Get(Hex(index + offset)) is null)
-                context.Missing(index + offset, source);
+            context.Object(index + offset, required: true, source);
+        }
+        if (context.Descriptions is not null)
+        {
+            for (var index = 0x6000; index <= 0x67FF; index++)
+            {
+                context.Token.ThrowIfCancellationRequested();
+                if (!ExcludedForFd(index, fd) && (Cia406Profile.Scalar(index, type is >= 6 and <= 10, null) is not null
+                    || Cia406Profile.Channel(index) is not null || IsParameterRecord(index)))
+                    context.Optional(index + offset);
+            }
         }
         foreach (var (index, section) in context.Objects(0x6000 + offset, 0x67FF + offset))
             CheckObject(index - offset, offset, section, type, fd);
@@ -111,9 +120,14 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         uint? Read(int index) => Number(context.Value(context.Document.Get(Hex(index + offset))));
     }
 
+    private static bool ExcludedForFd(int index, bool fd)
+        => fd && index is (>= 0x6100 and <= 0x6102 or >= 0x6120 and <= 0x612D or 0x61FE or 0x61FF);
+
+    private static bool IsParameterRecord(int index) => index is 0x6031 or 0x6041 or 0x6051 or 0x6100 or 0x6101;
+
     private void CheckObject(int index, int offset, RawSection section, uint? type, bool fd)
     {
-        if (fd && index is (>= 0x6100 and <= 0x6102 or >= 0x6120 and <= 0x612D or 0x61FE or 0x61FF))
+        if (ExcludedForFd(index, fd))
         {
             context.Add("PRF002.cia406-fd-safety-object", section, null, "CiA 406-F does not support CANopen Safety objects.");
             return;
@@ -129,7 +143,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
             var (minimum, maximum) = Cia406Profile.Bounds(index);
             _checks.Array(section, channel, maximum, minimum, requireFirst: index != 0x61FF);
         }
-        else if (index is 0x6031 or 0x6041 or 0x6051 or 0x6100 or 0x6101)
+        else if (IsParameterRecord(index))
             CheckParameters(section, index);
         else
             return;
@@ -188,30 +202,30 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         if (!_storeChecked)
         {
             _storeChecked = true;
-            if (context.Document.Get("1010") is { } store)
+            if (context.Object(0x1010, required: true, source) is { } store)
             {
                 context.CheckListing(0x1010, store);
                 context.CheckNumber(store, "ObjectType", 8);
                 _checks.Member(store, 1, new(7, "rw", Srdo: false), true);
             }
-            else context.Missing(0x1010, source);
+            context.Optional(0x1017);
+            context.Optional(0x1018);
         }
         if (!classThree || _classThreeChecked) return;
         _classThreeChecked = true;
-        if (context.Document.Get("1017") is { } heartbeat)
+        if (context.Object(0x1017, required: true, source) is { } heartbeat)
         {
             context.CheckListing(0x1017, heartbeat);
             _checks.Value(heartbeat, new(6, "rw", Srdo: false));
         }
-        else context.Missing(0x1017, source);
-        if (context.Document.Get("1018") is { } identity)
+        if (context.Object(0x1018, required: true, source) is { } identity)
             for (var sub = 1; sub <= 4; sub++)
                 _checks.Member(identity, sub, new(7, "ro|const", Srdo: false), true);
-        else context.Missing(0x1018, source);
     }
 
     internal void CheckNode()
     {
+        context.Optional(0x1029);
         if (context.Document.Get("1029") is not { } errors) return;
         context.CheckListing(0x1029, errors);
         _checks.Array(errors, new(5, "rw", false, "0", false), 2,
