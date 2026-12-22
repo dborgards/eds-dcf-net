@@ -1173,8 +1173,13 @@ internal sealed class RawObjectChecker
         var compactMax = compact is > 0 ? Math.Min((int)compact.Value, 254) : 0;
         var valueSection = _isDcf ? GetValueSection(index) : null;
 
+        // A DCF with a valid NodeID has one effective value for every $NODEID formula.
+        byte? nodeId = _nodeIds.Length == 1 ? _nodeIds[0] : null;
+
         var numberOfEntries = int.MaxValue;
-        if (subs is not null && subs.TryGetValue(0, out var sub0) && TryParseInt(MappingValue(sub0) ?? string.Empty, out var count))
+        var countValue = subs is not null && subs.TryGetValue(0, out var sub0) ? MappingValue(sub0) : null;
+        var hasReadableCount = TryParseInt(countValue ?? string.Empty, out var count, nodeId);
+        if (hasReadableCount)
         {
             numberOfEntries = count;
         }
@@ -1183,6 +1188,8 @@ internal sealed class RawObjectChecker
             // No explicit sub-index 0: the reader synthesizes it with DefaultValue = CompactSubObj.
             numberOfEntries = compact.Value;
         }
+
+        var countIsUnreadable = countValue is not null && !hasReadableCount;
 
         var slots = new SortedSet<byte>();
         if (subs is not null)
@@ -1214,8 +1221,7 @@ internal sealed class RawObjectChecker
                 continue;
             }
 
-            if (!TryResolveMappingEntry(subIndex, subs, parent, compactMax, valueSection, out var section, out var entry, out var raw) ||
-                raw.Contains('$'))
+            if (!TryResolveMappingEntry(subIndex, subs, parent, compactMax, valueSection, out var section, out var entry, out var raw))
             {
                 continue;
             }
@@ -1223,11 +1229,11 @@ internal sealed class RawObjectChecker
             uint mapping;
             try
             {
-                mapping = ValueConverter.ParseInteger(raw);
+                mapping = ValueConverter.ParseInteger(raw, nodeId);
             }
-            catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException)
+            catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException)
             {
-                continue; // reported by value checks
+                continue; // reported by value checks, or a formula without a known node-ID
             }
 
             if (mapping == 0)
@@ -1242,8 +1248,9 @@ internal sealed class RawObjectChecker
 
             CheckMappedObject(section, entry, mappedIndex, mappedSub, length, isTx);
 
-            // Dummy entries only fill gaps and may repeat.
-            if (mappedIndex < 0x0020)
+            // Dummy entries only fill gaps and may repeat. Without a readable number of entries
+            // it is not known which slots are active.
+            if (mappedIndex < 0x0020 || countIsUnreadable)
             {
                 continue;
             }
@@ -1318,6 +1325,7 @@ internal sealed class RawObjectChecker
             var applies = (subs is not null && subs.ContainsKey(subIndex)) || (subIndex >= 1 && subIndex <= compactMax);
             if (applies)
             {
+                // "2" and "02" address the same slot: like the reader, the last non-empty one wins.
                 foreach (var candidate in valueSection.Entries.Values)
                 {
                     if (!SectionEntryKeys.TryParseCompactListSubIndex(candidate.Key, out var keySub) || keySub != subIndex ||
@@ -1329,6 +1337,10 @@ internal sealed class RawObjectChecker
                     section = valueSection;
                     entry = candidate;
                     raw = candidate.Value.Trim();
+                }
+
+                if (section is not null)
+                {
                     return true;
                 }
             }
@@ -1527,11 +1539,11 @@ internal sealed class RawObjectChecker
     private static bool? ParseFlag(string? value) =>
         value is not null && TryParseInt(value, out var flag) && flag is 0 or 1 ? flag == 1 : null;
 
-    private static bool TryParseInt(string value, out int result)
+    private static bool TryParseInt(string value, out int result, byte? nodeId = null)
     {
         try
         {
-            var parsed = ValueConverter.ParseInteger(value);
+            var parsed = ValueConverter.ParseInteger(value, nodeId);
             if (parsed <= int.MaxValue && !string.IsNullOrWhiteSpace(value))
             {
                 result = (int)parsed;

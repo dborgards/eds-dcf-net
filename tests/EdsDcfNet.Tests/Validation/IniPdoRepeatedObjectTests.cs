@@ -77,6 +77,61 @@ public class IniPdoRepeatedObjectTests
         Repeats(Objects + mapping).Should().ContainSingle();
     }
 
+    [Theory]
+    [InlineData("0x20010008", "0x20000008", null)]
+    [InlineData("0x20000008", "0x20010008", "02")]
+    public void ValidateString_TwoKeysForOneCompactSlot_LastOneCounts(string first, string last, string? expectedKey)
+    {
+        // Slot 1 maps 0x2001; "2" and "02" both address slot 2.
+        var text = Objects + "[1A00]\nObjectType=8\nDataType=7\nAccessType=rw\nCompactSubObj=2\nDefaultValue=0\n" +
+            "[1A00Value]\nNrOfEntries=3\n1=0x20010008\n2=" + first + "\n02=" + last + "\n";
+
+        Repeats(text, CanOpenIniFormat.Dcf).Select(i => i.Key).Should().Equal(expectedKey is null ? [] : [expectedKey]);
+
+        var slot = CanOpenFile.Dcf.ReadString(text + ReadableDcf).ObjectDictionary.Objects[0x1A00].SubObjects[2];
+        slot.ParameterValue.Should().Be(last, "the checker follows the reader");
+    }
+
+    [Theory]
+    [InlineData("5", 1)]
+    [InlineData("4", 0)]
+    [InlineData("", 0)]
+    public void ValidateString_MappingWordWithNodeId_IsResolvedForTheConfiguredNode(string nodeId, int expected)
+    {
+        // 0x2002sub1 for node 5, sub-index 0 for node 4.
+        var text = Objects + Mapping("1A00", "2", "0x20020108", "$NODEID+0x200200FB") + Node(nodeId);
+
+        Repeats(text, CanOpenIniFormat.Dcf).Should().HaveCount(expected);
+        Repeats(text).Should().BeEmpty("an EDS has no node-ID");
+    }
+
+    [Theory]
+    [InlineData("1", 0)]
+    [InlineData("2", 1)]
+    [InlineData("127", 1)]
+    [InlineData("", 0)]
+    public void ValidateString_NumberOfEntriesWithNodeId_IsResolvedForTheConfiguredNode(string nodeId, int expected)
+    {
+        var text = Objects + "[1A00]\nObjectType=8\nDataType=7\nAccessType=rw\nCompactSubObj=2\nDefaultValue=0\n" +
+            "[1A00sub0]\nObjectType=7\nDataType=5\nAccessType=rw\nDefaultValue=2\nParameterValue=$NODEID\n" +
+            "[1A00Value]\nNrOfEntries=2\n1=0x20000008\n2=0x20000008\n" + Node(nodeId);
+
+        Repeats(text, CanOpenIniFormat.Dcf).Should().HaveCount(expected);
+    }
+
+    [Fact]
+    public void ValidateString_NumberOfEntriesUnreadable_DoesNotWarn() =>
+        Repeats(Objects + Mapping("1A00", "$NODEID", "0x20000008", "0x20000008")).Should().BeEmpty();
+
+    [Fact]
+    public void ValidateString_MappingWordWithNodeId_IsCheckedByTheOtherPdoRules()
+    {
+        var text = Objects + Mapping("1A00", "1", "$NODEID+0x30000003") + Node("5");
+
+        CanOpenIniValidator.ValidateString(text, CanOpenIniFormat.Dcf).Should().Contain(i => i.Code == "PDO001" && i.Section == "1A00sub1");
+        CanOpenIniValidator.ValidateString(text, CanOpenIniFormat.Eds).Should().NotContain(i => i.Code == "PDO001");
+    }
+
     [Fact]
     public void ValidateString_RuleTurnedOff_DoesNotWarn()
     {
@@ -89,6 +144,11 @@ public class IniPdoRepeatedObjectTests
 
     private static List<IniValidationIssue> Repeats(string text, CanOpenIniFormat format = CanOpenIniFormat.Eds) =>
         CanOpenIniValidator.ValidateString(text, format).Where(i => i.Code == "PDO005").ToList();
+
+    // What the reader needs to load [1A00].
+    private const string ReadableDcf = "[DeviceInfo]\nVendorName=Vendor\n[OptionalObjects]\nSupportedObjects=1\n1=0x1A00\n[DeviceComissioning]\nNodeID=5\n";
+
+    private static string Node(string nodeId) => "[DeviceComissioning]\nNodeID=" + nodeId + "\n";
 
     private static string Mapping(string index, string count, params string[] entries) =>
         "[" + index + "]\nObjectType=9\n[" + index + "sub0]\nObjectType=7\nDataType=5\nAccessType=rw\nDefaultValue=" + count + "\n" +
