@@ -121,6 +121,11 @@ internal static class XddFormatHelper
         if (baudRates.DefaultValueLexical != null && baudRates.DefaultValueFlagsBaseline == baudRates.FlagMask())
             return baudRates.DefaultValueLexical;
 
+        return PreferredBaudRateString(baudRates);
+    }
+
+    internal static string PreferredBaudRateString(BaudRates baudRates)
+    {
         if (baudRates.BaudRate250) return "250 Kbps";
         if (baudRates.BaudRate500) return "500 Kbps";
         if (baudRates.BaudRate125) return "125 Kbps";

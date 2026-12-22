@@ -3,7 +3,12 @@ namespace EdsDcfNet.Validation;
 /// <summary>CiA 406-B v1.1.0 §6 types, 406-C and 406-F Annex A access attributes.</summary>
 internal static class Cia406Profile
 {
-    internal static ProfileEntry? Scalar(int index, bool linear, uint? declaredType)
+    internal static bool IsKnown(int index)
+        => Scalar(index, false, null) is not null || Channel(index) is not null || IsParameterRecord(index);
+
+    internal static bool IsParameterRecord(int index) => index is 0x6031 or 0x6041 or 0x6051 or 0x6100 or 0x6101;
+
+    internal static ProfileEntry? Scalar(int index, bool linear, uint? declaredType, bool fd = false)
     {
         // §5.4 gives signed linear positions. The individual tables also list unsigned types.
         var position = linear && declaredType == 4 ? CanOpenDataType.Integer32 : CanOpenDataType.Unsigned32;
@@ -19,7 +24,9 @@ internal static class Cia406Profile
             0x61FE => new(5, "rw", false, "0", false),
             0x6500 => new(6, "ro", Srdo: false),
             0x6501 or 0x6502 or 0x6507 or 0x6508 or 0x650B or 0x67FF => new(7, "ro|const", Srdo: false),
-            0x6503 or 0x6505 => new(6, "ro", true, Srdo: false),
+            // CiA 406 v4.1 Tables 163 and 169 leave PDO mapping optional.
+            // CANopen FD uses the transmit mapping in 406-F Table A.1.
+            0x6503 or 0x6505 => new(6, "ro", fd ? true : null, Srdo: false),
             0x6504 or 0x6506 or 0x650E => new(6, "ro|const", Srdo: false),
             0x6509 => new(4, "ro", Srdo: false),
             0x650D => new(5, "ro|const", Srdo: false),
@@ -65,17 +72,17 @@ internal static class Cia406Profile
         _ => (1, 254)
     };
 
-    internal static string? Problem(int index, ulong value, bool rotary) => index switch
+    internal static ProfileProblem? Problem(int index, ulong value, bool rotary) => index switch
     {
-        0x6004 when rotary && value > int.MaxValue => "rotary position must fit in 31 bits.",
-        0x6008 when rotary && value > long.MaxValue => "high-resolution rotary position must fit in 63 bits.",
-        0x6000 or 0x6500 when (value & 0xFE0) != 0 => "reserves operating bits 5 to 11.",
-        0x6503 or 0x6504 when (value & 0xFFC) != 0 => "reserves alarm bits 2 to 11.",
-        0x6505 or 0x6506 when (value & 0xE00) != 0 => "reserves warning bits 9 to 11.",
-        0x650E when (value & 7) is < 1 or > 3 => "encoder class must be C1, C2 or C3.",
+        0x6004 when rotary && value > int.MaxValue => new("PRF003.cia406-rotary-position", "rotary position must fit in 31 bits."),
+        0x6008 when rotary && value > long.MaxValue => new("PRF003.cia406-high-resolution-position", "high-resolution rotary position must fit in 63 bits."),
+        0x6000 or 0x6500 when (value & 0xFE0) != 0 => new("PRF003.cia406-operating-bits", "reserves operating bits 5 to 11."),
+        0x6503 or 0x6504 when (value & 0xFFC) != 0 => new("PRF003.cia406-alarm-bits", "reserves alarm bits 2 to 11."),
+        0x6505 or 0x6506 when (value & 0xE00) != 0 => new("PRF003.cia406-warning-bits", "reserves warning bits 9 to 11."),
+        0x650E when (value & 7) is < 1 or > 3 => new("PRF003.cia406-encoder-class", "encoder class must be C1, C2 or C3."),
         0x650E when (value & 0xF10) != 0 || (value & 0x20) != 0 && (value & 0xC0) != 0
-            => "device capability uses reserved bits or a reserved safety type.",
-        0x6510 when value == 0 => "high-resolution revolution count must be positive.",
+            => new("PRF003.cia406-capability-bits", "device capability uses reserved bits or a reserved safety type."),
+        0x6510 when value == 0 => new("PRF003.cia406-revolution-count", "high-resolution revolution count must be positive."),
         _ => null
     };
 }

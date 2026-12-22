@@ -31,6 +31,18 @@ public sealed record IniValidationIssue(
     string? Value,
     string Message)
 {
+    /// <summary>
+    /// Stable identifier for the specific reason, for example <c>VAL003.below-minimum</c>.
+    /// Can be null for caller-created issues or diagnostics without a catalogued cause.
+    /// Severity overrides still use <see cref="Code"/>.
+    /// </summary>
+    public string? Cause { get; internal init; }
+
+    internal static IniValidationIssue Create(
+        IniValidationSeverity severity, string cause, string file, int? line,
+        string? section, string? key, string? value, string message)
+        => new(severity, cause[..cause.IndexOf('.')], file, line, section, key, value, message) { Cause = cause };
+
     /// <summary>Formats the issue as a compiler-style single line.</summary>
     public string ToDisplayString()
     {

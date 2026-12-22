@@ -12,13 +12,16 @@ internal sealed class ProfileCheckContext
     private readonly List<IniValidationIssue> _issues;
     private readonly HashSet<uint> _optional = new();
     private readonly bool _isDcf;
+    private readonly ProfileDescription? _description;
 
-    internal ProfileCheckContext(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token)
+    internal ProfileCheckContext(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token,
+        ProfileDescription? description = null)
     {
         _file = file;
         Document = document;
         _isDcf = isDcf;
         _issues = issues;
+        _description = description;
         Token = token;
     }
 
@@ -56,14 +59,14 @@ internal sealed class ProfileCheckContext
         {
             Token.ThrowIfCancellationRequested();
             if (Document.Get(Hex(index + offset)) is { } section)
-                Add("PRF002", section, null, profile + " reserves object index " + Hex(index) + "h in this logical device.");
+                Add("PRF002.reserved-index", section, null, profile + " reserves object index " + Hex(index) + "h in this logical device.");
         }
     }
 
     internal void CheckListing(int index, RawSection section)
     {
         if (!_optional.Contains((uint)index))
-            Add("PRF002", section, null, "Profile object " + Hex(index) + "h must be listed in [OptionalObjects] (including conditionally required profile objects).");
+            Add("PRF002.optional-list-required", section, null, "Profile object " + Hex(index) + "h must be listed in [OptionalObjects] (including conditionally required profile objects).");
     }
 
     internal void CheckNumber(RawSection section, string key, uint expected, uint? absentDefault = null)
@@ -71,7 +74,13 @@ internal sealed class ProfileCheckContext
         var value = section.GetValue(key);
         var actual = value is null ? absentDefault : Number(value);
         if (actual != expected)
-            Add("PRF002", section, key, string.Format(CultureInfo.InvariantCulture, "Profile expects {0}={1}.", key, expected));
+            Add(key switch
+            {
+                "DataType" => "PRF002.data-type",
+                "ObjectType" => "PRF002.object-type",
+                "CompactSubObj" => "PRF002.compact-count",
+                _ => "PRF002.default-value",
+            }, section, key, string.Format(CultureInfo.InvariantCulture, "Profile expects {0}={1}.", key, expected));
     }
 
     /// <summary>
@@ -84,7 +93,7 @@ internal sealed class ProfileCheckContext
         var value = section.GetValue(key);
         bool? actual = value is null ? absentDefault : Boolean(value);
         if (actual != expected)
-            Add("PRF002", section, key, string.Format(CultureInfo.InvariantCulture, "Profile expects {0}={1}.", key, expected ? 1 : 0));
+            Add(key == "PDOMapping" ? "PRF002.pdo-mapping" : "PRF002.srdo-mapping", section, key, string.Format(CultureInfo.InvariantCulture, "Profile expects {0}={1}.", key, expected ? 1 : 0));
     }
 
     internal static bool? Boolean(string value)
@@ -106,7 +115,7 @@ internal sealed class ProfileCheckContext
     internal void CheckAccess(RawSection section, string expected)
     {
         if (!string.Equals(section.GetValue("AccessType"), expected, StringComparison.OrdinalIgnoreCase))
-            Add("PRF002", section, "AccessType", "Profile expects AccessType=" + expected + ".");
+            Add("PRF002.access-type", section, "AccessType", "Profile expects AccessType=" + expected + ".");
     }
 
     internal string? Value(RawSection? section) => section?.GetValue(ValueKey(section));
@@ -119,13 +128,40 @@ internal sealed class ProfileCheckContext
     internal string ValueKey(RawSection? section)
         => _isDcf && section?.GetValue("ParameterValue") is not null ? "ParameterValue" : "DefaultValue";
 
-    internal void Missing(int index, RawSection? source)
-        => Add("PRF001", source, null, "Required profile object " + Hex(index) + "h is missing.");
+    /// <summary>Whether optional objects are asked for; collecting them is skipped otherwise.</summary>
+    internal bool IsDescribing => _description is not null;
 
-    internal void Add(string code, RawSection? section, string? key, string message)
+    /// <summary>States that the profile requires an object, and reports it when it is missing.</summary>
+    internal void Require(ushort profile, int index, RawSection? source)
+    {
+        _description?.Require(profile, index);
+        if (Document.Get(Hex(index)) is null)
+            Add("PRF001.object-missing", source, null, "Required profile object " + Hex(index) + "h is missing.");
+    }
+
+    /// <summary>States that one of several indices has to exist; the caller reports it when none does.</summary>
+    internal bool RequireOneOf(ushort profile, IReadOnlyList<ushort> indices)
+    {
+        var present = indices.Where(i => Document.Get(Hex(i)) is not null).ToList();
+        if (present.Count == 0)
+        {
+            _description?.Require(profile, indices[0], indices.Skip(1).ToList().AsReadOnly());
+            return false;
+        }
+
+        // Every representation the file has belongs to the requirement.
+        foreach (var index in present)
+            _description?.Require(profile, index);
+        return true;
+    }
+
+    /// <summary>States that the profile defines an object for this device without requiring it.</summary>
+    internal void Allow(ushort profile, int index) => _description?.Allow(profile, index);
+
+    internal void Add(string cause, RawSection? section, string? key, string message)
     {
         var entry = key is null ? null : section?.Get(key);
-        _issues.Add(new(IniValidationSeverity.Warning, code, _file, entry?.Line ?? section?.Line,
+        _issues.Add(IniValidationIssue.Create(IniValidationSeverity.Warning, cause, _file, entry?.Line ?? section?.Line,
             section?.Name, key, entry?.Value, message));
     }
 

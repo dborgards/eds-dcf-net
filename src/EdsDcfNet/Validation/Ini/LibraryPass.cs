@@ -61,7 +61,7 @@ internal static class LibraryPass
                 null,
                 null,
                 null,
-                issue.Path + ": " + issue.Message));
+                issue.Path + ": " + issue.Message) { Cause = issue.Cause });
         }
     }
 

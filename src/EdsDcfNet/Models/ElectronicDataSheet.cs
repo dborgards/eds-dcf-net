@@ -19,6 +19,13 @@ public class ElectronicDataSheet : ICanOpenFileModel
     /// </summary>
     public DeviceInfo DeviceInfo { get; set; } = new();
 
+    ICanOpenFileModel ICanOpenFileModel.WithDeviceInfo(DeviceInfo info)
+    {
+        var copy = (ElectronicDataSheet)MemberwiseClone();
+        copy.DeviceInfo = info;
+        return copy;
+    }
+
     /// <summary>
     /// Object dictionary containing all CANopen objects.
     /// </summary>

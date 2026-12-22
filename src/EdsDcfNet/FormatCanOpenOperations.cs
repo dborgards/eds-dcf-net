@@ -444,6 +444,13 @@ public class FormatCanOpenOperations<TModel>
         using var scope = enterWriteScopeOfOriginal?.Invoke(original);
         var canonicalOriginal = WriteToString(original);
         var canonicalUpdated = WriteToString(model, options);
+        Func<string, string, bool>? numericKey = null;
+        if (model is Models.ICanOpenFileModel target)
+        {
+            // Removing a synthesized member may leave both canonical texts identical.
+            Writers.IniUpdateRules.CheckCompactRemovals(target, createWriteException);
+            numericKey = (name, key) => Writers.IniUpdateRules.IsNumber(target, name, key);
+        }
         return Writers.IniTextUpdater.UpdateAndVerify(
             originalText,
             canonicalOriginal,
@@ -451,10 +458,37 @@ public class FormatCanOpenOperations<TModel>
             CanOpenWriteOptions.ResolveNewLine(options),
             aliases,
             updated => WriteToString(ReadString(updated)),
-            createWriteException);
+            createWriteException,
+            numericKey);
     }
 
-    private static void ThrowIfNull(object? value, string parameterName)
+    private protected static string UpdateXmlText<T>(
+        FormatCanOpenOperations<T> format,
+        string originalText,
+        T model,
+        CanOpenWriteOptions? options,
+        string modelParameterName,
+        Func<string, Exception?, WriteException> createWriteException)
+        where T : class, Models.ICanOpenFileModel
+    {
+        ThrowIfNull(originalText, nameof(originalText));
+        ThrowIfNull(model, modelParameterName);
+        var original = format.ReadString(originalText);
+        var identity = Writers.XmlUpdateRules.Identity(original.DeviceInfo, model.DeviceInfo, createWriteException);
+        var target = identity is null ? model : (T)model.WithDeviceInfo(identity);
+        format._ensureValidForWrite(target, options);
+
+        // A writer projection can hide an edit even when the canonical texts are equal.
+        // Reuse the already parsed source in that case and the verification read otherwise.
+        var actual = original;
+        var result = Writers.XmlTextUpdater.UpdateAndVerify(
+            originalText, format.WriteToString(original), format.WriteToString(target), options?.NewLine ?? Environment.NewLine,
+            updated => format.WriteToString(actual = format.ReadString(updated)), createWriteException);
+        Writers.XmlUpdateRules.Verify(original, model, actual, createWriteException);
+        return result;
+    }
+
+    private protected static void ThrowIfNull(object? value, string parameterName)
     {
         if (value == null)
             throw new ArgumentNullException(parameterName);

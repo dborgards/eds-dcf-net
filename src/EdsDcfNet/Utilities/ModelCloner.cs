@@ -21,6 +21,7 @@ internal static class ModelCloner
             ProductNumber = source.ProductNumber,
             RevisionNumber = source.RevisionNumber,
             OrderCode = source.OrderCode,
+            XmlIdentityBaseline = source.XmlIdentityBaseline,
             SupportedBaudRates = new BaudRates
             {
                 BaudRate10 = source.SupportedBaudRates.BaudRate10,
@@ -107,6 +108,7 @@ internal static class ModelCloner
             XddPreservedAttributes = XddPreservedContent.CloneAttributes(source.XddPreservedAttributes),
             SubNumber = source.SubNumber,
             CompactSubObj = source.CompactSubObj,
+            ExpandedCompactLimit = source.ExpandedCompactLimit,
             ParameterValue = source.ParameterValue,
             Denotation = source.Denotation,
             UploadFile = source.UploadFile,

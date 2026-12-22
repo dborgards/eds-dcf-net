@@ -286,13 +286,7 @@ public class DcfWriter : IniWriterBase
                 IniRoundTripText.WriteSectionHeader(
                     sb,
                     string.Format(CultureInfo.InvariantCulture, "{0:X}{1}", obj.Index, suffix));
-                WriteKeyValue(sb, "NrOfEntries", entries.Count.ToString(CultureInfo.InvariantCulture));
-                foreach (var entry in entries)
-                {
-                    WriteKeyValue(sb, entry.Key.ToString(CultureInfo.InvariantCulture), entry.Value);
-                }
-
-                WriteCompactListRemainingEntries(sb, kept, entries.Keys);
+                WriteCompactListContent(sb, entries, kept);
                 sb.AppendLine();
             });
     }

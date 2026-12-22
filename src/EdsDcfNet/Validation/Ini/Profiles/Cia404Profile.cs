@@ -81,23 +81,23 @@ internal static class Cia404Profile
         _ => null
     };
 
-    internal static string? Problem(int index, ulong value) => Canonical(index) switch
+    internal static ProfileProblem? Problem(int index, ulong value) => Canonical(index) switch
     {
         0x6101 or 0x6131 or 0x6301 or 0x6331 or 0x6406 or 0x6415 or 0x6434 or 0x6458
-            when (value & 255) != 0 => "reserves the low byte of an SI unit.",
+            when (value & 255) != 0 => new("PRF003.cia404-si-unit", "reserves the low byte of an SI unit."),
         0x6102 or 0x6132 or 0x6302 or 0x6332 or 0x6407 or 0x6435 or 0x6459 when value > 9
-            => "allows 0 to 9 decimal digits.",
-        0x6112 or 0x6312 when value is >= 2 and <= 9 => "reserves operating modes 2 to 9.",
-        0x611C when value is 1 or > 3 => "reserves this TEDS command.",
-        0x61A0 when value is >= 5 and <= 99 => "reserves filter types 5 to 99.",
-        0x6340 or 0x6506 when value > 1 => "allows fault modes 0 and 1.",
-        >= 0x6410 and <= 0x6414 when value is > 1000 and < 0xFC18 => "limits controller output to ±1000.",
-        0x6423 when value is >= 4 and <= 127 => "reserves controller modes 4 to 127.",
-        0x6160 or 0x6425 or 0x6509 when value > 15 => "reserves bits 4 to 7.",
-        0x6508 when value is >= 8 and <= 0x11 or > 0x17 => "reserves this alarm type.",
-        0x660C when value > 8 => "allows AND groups 0 to 8.",
+            => new("PRF003.cia404-decimal-digits", "allows 0 to 9 decimal digits."),
+        0x6112 or 0x6312 when value is >= 2 and <= 9 => new("PRF003.cia404-operating-mode", "reserves operating modes 2 to 9."),
+        0x611C when value is 1 or > 3 => new("PRF003.cia404-teds-command", "reserves this TEDS command."),
+        0x61A0 when value is >= 5 and <= 99 => new("PRF003.cia404-filter-type", "reserves filter types 5 to 99."),
+        0x6340 or 0x6506 when value > 1 => new("PRF003.cia404-fault-mode", "allows fault modes 0 and 1."),
+        >= 0x6410 and <= 0x6414 when value is > 1000 and < 0xFC18 => new("PRF003.cia404-controller-output", "limits controller output to ±1000."),
+        0x6423 when value is >= 4 and <= 127 => new("PRF003.cia404-controller-mode", "reserves controller modes 4 to 127."),
+        0x6160 or 0x6425 or 0x6509 when value > 15 => new("PRF003.cia404-reserved-bits", "reserves bits 4 to 7."),
+        0x6508 when value is >= 8 and <= 0x11 or > 0x17 => new("PRF003.cia404-alarm-type", "reserves this alarm type."),
+        0x660C when value > 8 => new("PRF003.cia404-and-group", "allows AND groups 0 to 8."),
         0x6E00 when (value & 255) != 0x4B || ((value >> 8) & 255) is not (1 or 2) || value >> 24 == 0
-            => "requires EUROMAP 75 code 4Bh, profile code 1 or 2 and a nonzero version.",
+            => new("PRF003.cia404-euromap-code", "requires EUROMAP 75 code 4Bh, profile code 1 or 2 and a nonzero version."),
         _ => null
     };
 }

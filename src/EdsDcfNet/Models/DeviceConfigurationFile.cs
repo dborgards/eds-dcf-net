@@ -19,6 +19,13 @@ public class DeviceConfigurationFile : ICanOpenFileModel
     /// </summary>
     public DeviceInfo DeviceInfo { get; set; } = new();
 
+    ICanOpenFileModel ICanOpenFileModel.WithDeviceInfo(DeviceInfo info)
+    {
+        var copy = (DeviceConfigurationFile)MemberwiseClone();
+        copy.DeviceInfo = info;
+        return copy;
+    }
+
     /// <summary>
     /// Device commissioning section (DCF-specific).
     /// Contains node ID, baudrate, and network configuration.

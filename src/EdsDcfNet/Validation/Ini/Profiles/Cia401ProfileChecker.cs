@@ -6,11 +6,19 @@ using static ProfileCheckContext;
 /// <summary>CiA 312-2 v1.0.0 static I/O rules; not shared with other profiles.</summary>
 internal sealed class Cia401ProfileChecker
 {
+    private const ushort Profile = 401;
     private static readonly ushort[] PrimaryObjects = { 0x6000, 0x6200, 0x6401, 0x6411 };
     private static readonly HashSet<int> KnownObjects = new(Cia401Profile.Objects.Select(o => (int)o.Index));
+    // CiA 401-1 v3.1.0 Tables 39, 89 and 131 specify const. Older files also use ro.
+    private static readonly ProfileEntry ArrayCount = new(5, "ro|const", Mapping: false);
     private readonly ProfileCheckContext _context;
+    private readonly ProfileObjectChecks _checks;
 
-    internal Cia401ProfileChecker(ProfileCheckContext context) => _context = context;
+    internal Cia401ProfileChecker(ProfileCheckContext context)
+    {
+        _context = context;
+        _checks = new(context, "CiA 401");
+    }
 
     internal void Check(uint? functions, int offset, RawSection? source)
     {
@@ -18,45 +26,48 @@ internal sealed class Cia401ProfileChecker
         if (functions is { } flags)
         {
             if ((flags & 15) == 0)
-                _context.Add("PRF003", source, _context.ValueKey(source), "CiA 401 declares no digital or analogue I/O function.");
+                _context.Add("PRF003.cia401-no-function", source, _context.ValueKey(source), "CiA 401 declares no digital or analogue I/O function.");
             if ((flags & 0x70) != 0 || flags >> 8 is >= 8 and <= 128)
-                _context.Add("PRF003", source, _context.ValueKey(source), "CiA 401 device type uses reserved function bits.");
+                _context.Add("PRF003.cia401-reserved-functions", source, _context.ValueKey(source), "CiA 401 device type uses reserved function bits.");
             if (flags >> 8 == 0)
                 CheckReservedIndices(offset);
             else if (flags >> 8 is < 8 or > 128)
-                _context.Add("PRF004", source, _context.ValueKey(source), "Only the generic CiA 401-1 functions of this module are checked.");
+                _context.Add("PRF004.cia401-generic-only", source, _context.ValueKey(source), "Only the generic CiA 401-1 functions of this module are checked.");
         }
 
-        var missing = new HashSet<int>();
+        var required = new HashSet<int>();
         for (var function = 0; function < PrimaryObjects.Length; function++)
         {
             _context.Token.ThrowIfCancellationRequested();
             var index = PrimaryObjects[function] + offset;
             var primary = _context.Document.Get(Hex(index));
             var declared = functions.HasValue && (functions.Value & (1u << function)) != 0;
-            if (declared && primary is null)
+            if (declared)
             {
-                missing.Add(function);
-                _context.Missing(index, source);
+                required.Add(function);
+                _context.Require(Profile, index, source);
             }
             if (primary is not null && functions.HasValue && !declared)
-                _context.Add("PRF003", primary, null, Hex(index) + "h is present but its I/O function bit is clear.");
+                _context.Add("PRF003.cia401-function-clear", primary, null, Hex(index) + "h is present but its I/O function bit is clear.");
         }
 
-        if (_context.Document.Get(Hex(0x6401 + offset)) is { } analogue && _context.Document.Get(Hex(0x6423 + offset)) is null)
-            _context.Missing(0x6423 + offset, analogue);
+        if (_context.Document.Get(Hex(0x6401 + offset)) is { } analogue)
+            _context.Require(Profile, 0x6423 + offset, analogue);
 
         foreach (var definition in Cia401Profile.Objects)
         {
             _context.Token.ThrowIfCancellationRequested();
             var index = definition.Index + offset;
             var section = _context.Document.Get(Hex(index));
+            if (section is not null || !functions.HasValue || definition.Function < 0
+                || (functions.Value & (1u << definition.Function)) != 0)
+                _context.Allow(Profile, index);
             if (section is null)
                 continue;
             _context.CheckListing(index, section);
             if (definition.Function >= 0 && definition.Index != PrimaryObjects[definition.Function]
-                && _context.Document.Get(Hex(PrimaryObjects[definition.Function] + offset)) is null && missing.Add(definition.Function))
-                _context.Missing(PrimaryObjects[definition.Function] + offset, section);
+                && required.Add(definition.Function))
+                _context.Require(Profile, PrimaryObjects[definition.Function] + offset, section);
             CheckObject(definition, index, section);
             CheckCountCoherence(definition, offset, section);
         }
@@ -74,7 +85,7 @@ internal sealed class Cia401ProfileChecker
             if (section.Name.Length == 4 && int.TryParse(section.Name, NumberStyles.AllowHexSpecifier,
                 CultureInfo.InvariantCulture, out var index) && index - offset is >= 0x6000 and <= 0x67FD
                 && !KnownObjects.Contains(index - offset))
-                _context.Add("PRF002", section, null, "CiA 401-1 reserves object index " + section.Name + "h in this logical device.");
+                _context.Add("PRF002.reserved-index", section, null, "CiA 401-1 reserves object index " + section.Name + "h in this logical device.");
         }
     }
 
@@ -92,15 +103,12 @@ internal sealed class Cia401ProfileChecker
         var compact = Number(section.GetValue("CompactSubObj")) ?? 0;
         var countSection = _context.Document.Get(Hex(index) + "sub0");
         if (compact > definition.MaximumCount)
-            _context.Add("PRF003", section, "CompactSubObj", "Profile array exceeds its supported channel range.");
+            _context.Add("PRF003.cia401-compact-count", section, "CompactSubObj", "Profile array exceeds its supported channel range.");
         if (countSection is null && compact == 0)
-            _context.Add("PRF001", section, null, "Profile array " + Hex(index) + "h requires sub-index 0.");
+            _context.Add("PRF001.cia401-array-count-missing", section, null, "Profile array " + Hex(index) + "h requires sub-index 0.");
         if (countSection is not null)
         {
-            _context.CheckNumber(countSection, "ObjectType", 7, 7);
-            _context.CheckNumber(countSection, "DataType", 5);
-            _context.CheckAccess(countSection, "ro");
-            _context.CheckBoolean(countSection, "PDOMapping", false);
+            _checks.Value(countSection, ArrayCount);
             CheckCount(countSection, "DefaultValue", definition.MaximumCount);
             if (_context.IsDcf)
                 CheckCount(countSection, "ParameterValue", definition.MaximumCount);
@@ -118,7 +126,7 @@ internal sealed class Cia401ProfileChecker
             if (child is null && !generated)
             {
                 if (sub == 1)
-                    _context.Add("PRF001", section, null, "Profile array " + Hex(index) + "h requires sub-index 1.");
+                    _context.Add("PRF001.cia401-first-channel-missing", section, null, "Profile array " + Hex(index) + "h requires sub-index 1.");
                 continue;
             }
 
@@ -137,7 +145,7 @@ internal sealed class Cia401ProfileChecker
     private void CheckCount(RawSection section, string key, int maximum)
     {
         if (Number(section.GetValue(key)) is { } count && (count == 0 || count > maximum))
-            _context.Add("PRF003", section, key, "Profile array count is outside its supported channel range.");
+            _context.Add("PRF003.cia401-channel-range", section, key, "Profile array count is outside its supported channel range.");
     }
 
     internal static void CheckConfiguredValue(
@@ -160,16 +168,16 @@ internal sealed class Cia401ProfileChecker
     {
         if (Number(section.GetValue(key)) is not { } value)
             return;
-        var problem = index switch
+        ProfileProblem? problem = index switch
         {
-            0x1029 when value > 2 => "Error behaviour must be 0, 1 or 2.",
-            0x6421 when value > 31 => "Analog interrupt trigger bits 5 to 7 are reserved.",
-            0x6443 when value > 1 => "Analog output error mode must be 0 or 1.",
-            0x6430 or 0x6450 when (value & 0xFF) != 0 => "The low byte of a CiA 401 SI unit is reserved.",
+            0x1029 when value > 2 => new("PRF003.cia401-error-behaviour", "Error behaviour must be 0, 1 or 2."),
+            0x6421 when value > 31 => new("PRF003.cia401-interrupt-bits", "Analog interrupt trigger bits 5 to 7 are reserved."),
+            0x6443 when value > 1 => new("PRF003.cia401-output-error-mode", "Analog output error mode must be 0 or 1."),
+            0x6430 or 0x6450 when (value & 0xFF) != 0 => new("PRF003.cia401-si-unit", "The low byte of a CiA 401 SI unit is reserved."),
             _ => null
         };
-        if (problem is not null)
-            context.Add("PRF003", section, key, problem);
+        if (problem is { } finding)
+            context.Add(finding.Cause, section, key, finding.Message);
     }
 
     private void CheckValue(ProfileObject definition, RawSection section, int subIndex, bool generated)
@@ -186,7 +194,7 @@ internal sealed class Cia401ProfileChecker
         var defaultEntry = section.Get("DefaultValue");
         if (defaultEntry is not null && definition.Default is not null && definition.DataType is { } type
             && !SameValue(defaultEntry.Value, definition.Default, type))
-            _context.Add("PRF002", section, "DefaultValue", "Profile fixes DefaultValue to " + definition.Default + ". Configured ParameterValue is checked separately.");
+            _context.Add("PRF002.default-value", section, "DefaultValue", "Profile fixes DefaultValue to " + definition.Default + ". Configured ParameterValue is checked separately.");
     }
 
     private void CheckCountCoherence(ProfileObject definition, int offset, RawSection section)
@@ -199,7 +207,7 @@ internal sealed class Cia401ProfileChecker
         var count = Count(section);
         var primaryCount = Count(primary);
         if (count.HasValue && primaryCount.HasValue && count != primaryCount)
-            _context.Add("PRF003", section, null, "Channel count differs from related object " + Hex(peer + offset) + "h; check the device's channel description.");
+            _context.Add("PRF003.cia401-channel-mismatch", section, null, "Channel count differs from related object " + Hex(peer + offset) + "h; check the device's channel description.");
     }
 
     private uint? Count(RawSection section)

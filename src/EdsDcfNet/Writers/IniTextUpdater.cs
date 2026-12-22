@@ -1,8 +1,10 @@
 namespace EdsDcfNet.Writers;
 
+using System.Globalization;
 using System.Text;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Parsers;
+using EdsDcfNet.Utilities;
 
 /// <summary>
 /// Applies the semantic difference between two canonical INI texts to an existing text, line
@@ -30,7 +32,7 @@ using EdsDcfNet.Parsers;
 /// <item><description><b>Added key:</b> <c>Key=Value</c> is inserted after the line of the nearest
 /// preceding key (in the order of the updated text) that the original section contains, otherwise
 /// directly after the section header.</description></item>
-/// <item><description><b>Removed section:</b> the header line and every line up to the next
+/// <item><description><b>Removed section:</b> the directly preceding comment block, header and lines up to the next
 /// header are deleted (key lines, comments and blank lines inside the section and the blank lines
 /// that follow it). Comment lines <i>directly</i> in front of the next header (no blank line
 /// in between) are not deleted: they describe that next section. A comment block at the very end
@@ -71,17 +73,19 @@ internal static class IniTextUpdater
     /// The spellings the reader accepts and the writer renames, or <see langword="null"/> for none. A name in the
     /// original text that the canonical original does not contain is looked up under its canonical spelling.
     /// </param>
+    /// <param name="numericKey">Identifies typed numeric keys whose original notation can be reused.</param>
     internal static string Update(
         string originalText,
         string canonicalOriginal,
         string canonicalUpdated,
         string? newLine,
-        IniNameAliases? aliases = null)
+        IniNameAliases? aliases = null,
+        Func<string, string, bool>? numericKey = null)
     {
         var a = Parse(canonicalOriginal);
         var b = Parse(canonicalUpdated);
         var lines = Scan(originalText, a, b, aliases ?? IniNameAliases.None);
-        var edits = new Edits();
+        var edits = new Edits(numericKey);
 
         // Sections of the original (A) that the update (B) no longer has.
         foreach (var name in a.NamesInOrder)
@@ -105,7 +109,7 @@ internal static class IniTextUpdater
                 continue;
             }
 
-            ApplyKeyDelta(textSection!, aKeys, bKeys, edits);
+            ApplyKeyDelta(name, textSection!, aKeys, bKeys, edits);
         }
 
         foreach (var (name, keys) in added)
@@ -135,6 +139,7 @@ internal static class IniTextUpdater
     /// <param name="aliases">The spellings the reader accepts and the writer renames.</param>
     /// <param name="canonicalize">Reads a text with the format's reader and writes it canonically.</param>
     /// <param name="createWriteException">Creates the format's write exception from a message and an optional inner exception.</param>
+    /// <param name="numericKey">Identifies typed numeric keys whose original notation can be reused.</param>
     /// <exception cref="WriteException">The updated text does not carry the model.</exception>
     internal static string UpdateAndVerify(
         string originalText,
@@ -143,14 +148,15 @@ internal static class IniTextUpdater
         string? newLine,
         IniNameAliases aliases,
         Func<string, string> canonicalize,
-        Func<string, Exception?, WriteException> createWriteException)
+        Func<string, Exception?, WriteException> createWriteException,
+        Func<string, string, bool>? numericKey = null)
     {
         // The fast path: the model carries no difference to the text, nothing to apply or verify. A difference
         // that no line can express still leaves the text as it is, and the check below catches that.
         if (FirstDifference(canonicalOriginal, canonicalUpdated) == null)
             return originalText;
 
-        var updated = Update(originalText, canonicalOriginal, canonicalUpdated, newLine, aliases);
+        var updated = Update(originalText, canonicalOriginal, canonicalUpdated, newLine, aliases, numericKey);
 
         const string Tail = "The change could not be applied to the text in place; "
             + "WriteToString writes the model in canonical form.";
@@ -242,7 +248,37 @@ internal static class IniTextUpdater
         return false;
     }
 
+    // Optional values whose lines can be present in the input but absent
+    // from both writer outputs. An old unsupported value becomes visible
+    // on re-read if its replacement object now supports the key.
+    private static bool BecomesWritable(string name, IniSectionDictionary a, IniSectionDictionary b, string key)
+    {
+        var extension = CanOpenSectionParsers.TryClassifyModuleSection(name, out _, out var kind)
+            && kind == ModuleSectionKind.SubExtension;
+        if (!extension && name.IndexOf("sub", StringComparison.OrdinalIgnoreCase) > 0
+            && !Models.SectionEntryKeys.IsEdsSubObjectKey(key))
+            return false; // SubNumber and CompactSubObj never apply to a sub-index.
+
+        return ObjectType(a, extension) is byte before
+            && ObjectTypeKeyMatrix.IsNotSupported(before, a.ContainsKey("CompactSubObj"), key)
+            && ObjectType(b, extension) is byte after
+            && !ObjectTypeKeyMatrix.IsNotSupported(after, b.ContainsKey("CompactSubObj"), key);
+    }
+
+    // Only canonical writer values participate. Vendor sections can contain
+    // arbitrary strings under the same name.
+    private static byte? ObjectType(IniSectionDictionary keys, bool extension)
+    {
+        if (!keys.TryGetValue("ObjectType", out var value))
+            return extension ? CanOpenObjectType.Var : null;
+
+        return value.StartsWith("0x", StringComparison.Ordinal)
+            && byte.TryParse(value[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var type)
+            ? type : null;
+    }
+
     private static void ApplyKeyDelta(
+        string name,
         TextSection section,
         IniSectionDictionary? a,
         IniSectionDictionary b,
@@ -252,11 +288,11 @@ internal static class IniTextUpdater
 
         if (a != null)
         {
-            foreach (var entry in a.EntriesInOrder())
+            foreach (var entry in section.Keys)
             {
-                if (!b.ContainsKey(entry.Key) && section.Keys.TryGetValue(entry.Key, out var group))
+                if (!b.ContainsKey(entry.Key) && (a.ContainsKey(entry.Key) || BecomesWritable(name, a, b, entry.Key)))
                 {
-                    foreach (var line in group.Lines)
+                    foreach (var line in entry.Value.Lines)
                         edits.DeleteLine(line);
                 }
             }
@@ -273,7 +309,7 @@ internal static class IniTextUpdater
             if (section.Keys.TryGetValue(key, out var existingGroup))
             {
                 // The reader keeps the last occurrence; edit that one.
-                edits.ReplaceValue(existingGroup.ValueLine, value);
+                edits.ReplaceValue(existingGroup.ValueLine, name, key, value);
                 continue;
             }
 
@@ -466,8 +502,7 @@ internal static class IniTextUpdater
             group.Add(spelling, i);
         }
 
-        // Section extents: header up to the next header, without the comment lines that directly
-        // precede that next header.
+        // Each header owns the comment block immediately above it, including on duplicate sections.
         for (var h = 0; h < headers.Count; h++)
         {
             var (headerLine, name) = headers[h];
@@ -486,7 +521,10 @@ internal static class IniTextUpdater
             }
 
             var section = result.Sections[name];
-            section.Ranges.Add((headerLine, end));
+            var first = headerLine;
+            while (first > 0 && IsComment(result.Content[first - 1]))
+                first--;
+            section.Ranges.Add((first, end));
             var last = end - 1;
             while (last > headerLine && result.Content[last].Trim().Length == 0)
                 last--;
@@ -557,8 +595,11 @@ internal static class IniTextUpdater
     private sealed class Edits
     {
         private readonly HashSet<int> _deleted = new();
-        private readonly Dictionary<int, string> _values = new();
+        private readonly Dictionary<int, (string Value, bool Numeric)> _values = new();
+        private readonly Func<string, string, bool>? _numericKey;
         private readonly Dictionary<int, List<string>> _inserted = new();
+
+        internal Edits(Func<string, string, bool>? numericKey) => _numericKey = numericKey;
 
         internal bool IsEmpty => _deleted.Count == 0 && _values.Count == 0 && _inserted.Count == 0;
 
@@ -573,7 +614,8 @@ internal static class IniTextUpdater
             }
         }
 
-        internal void ReplaceValue(int line, string value) => _values[line] = value;
+        internal void ReplaceValue(int line, string name, string key, string value)
+            => _values[line] = (value, _numericKey?.Invoke(name, key) == true);
 
         internal void InsertAfter(int line, string text) => Add(line, new[] { text });
 
@@ -605,7 +647,7 @@ internal static class IniTextUpdater
                 {
                     var content = text.Content[i];
                     if (_values.TryGetValue(i, out var value))
-                        content = ReplaceValuePart(content, value);
+                        content = ReplaceValuePart(content, value.Value, value.Numeric);
 
                     sb.Append(content);
                     var terminator = text.Terminators[i];
@@ -672,7 +714,7 @@ internal static class IniTextUpdater
         }
 
         // Replaces the value of "  Key = value  " by <paramref name="value"/>; everything else stays.
-        private static string ReplaceValuePart(string rawLine, string value)
+        private static string ReplaceValuePart(string rawLine, string value, bool numeric)
         {
             var equal = rawLine.IndexOf('=');
             var valueStart = equal + 1;
@@ -690,6 +732,8 @@ internal static class IniTextUpdater
                 valueEnd = equal + 1;
             }
 
+            if (numeric)
+                value = IniUpdateRules.FormatNumber(rawLine[valueStart..valueEnd], value);
             return rawLine[..valueStart] + value + rawLine[valueEnd..];
         }
     }

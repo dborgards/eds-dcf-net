@@ -346,7 +346,7 @@ internal static class XmlLexicalRules
         var tokens = value!.Split(XmlWhitespace, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length == 0)
         {
-            AddIssue(path, value, "xsd:NMTOKENS", issues);
+            AddIssue(path, value, "xsd:NMTOKENS", ValidationIssueCodes.XddLexicalValueInvalid + ".empty-access-list", issues);
             return;
         }
         foreach (var token in tokens)
@@ -370,7 +370,7 @@ internal static class XmlLexicalRules
             ? value
             : string.Join(" ", value.Split(XmlWhitespace, StringSplitOptions.RemoveEmptyEntries));
         if (!allowed.Contains(comparison))
-            AddIssue(path, value, "one of " + string.Join(", ", allowed), issues);
+            AddIssue(path, value, "one of " + string.Join(", ", allowed), ValidationIssueCodes.XddLexicalValueInvalid + ".enumeration", issues);
     }
 
     private static void Check(
@@ -388,15 +388,15 @@ internal static class XmlLexicalRules
         }
         catch (Exception exception) when (exception is XmlSchemaException || exception is FormatException || exception is ArgumentException)
         {
-            AddIssue(path, value, "xsd:" + type, issues);
+            AddIssue(path, value, "xsd:" + type, ValidationIssueCodes.XddLexicalValueInvalid + ".schema-type", issues);
         }
     }
 
-    private static void AddIssue(string path, string value, string expected, List<ValidationIssue> issues)
+    private static void AddIssue(string path, string value, string expected, string cause, List<ValidationIssue> issues)
         => issues.Add(new ValidationIssue(
             path,
             string.Format(CultureInfo.InvariantCulture, "Value '{0}' is not lexically valid for {1}.", value, expected),
-            ValidationIssueCodes.XddLexicalValueInvalid));
+            ValidationIssueCodes.XddLexicalValueInvalid) { Cause = cause });
 
     private static string Path(string path, int index)
         => string.Format(CultureInfo.InvariantCulture, "{0}[{1}]", path, index);

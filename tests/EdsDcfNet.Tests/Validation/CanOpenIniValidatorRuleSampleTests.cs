@@ -47,6 +47,7 @@ public class CanOpenIniValidatorRuleSampleTests
             extra: "\n[2000]\nParameterName=Value\nObjectType=0x7\nDataType=0x0005\nAccessType=rw\nDefaultValue=1\nPDOMapping=0\n"));
         Add("PDO003", Tpdo("0x20000010", 1));
         Add("PDO004", Tpdo("0x20000008", 9));
+        Add("PDO005", Tpdo("0x20000008", 2));
         Add("MND001", "[FileInfo]\nFileName=a.eds\n");
         Add("MND002", Eds(fileInfo: "FileName=sample.eds\n"));
         Add("MND004", Eds(deviceInfo: DefaultDeviceInfo.Replace("BaudRate_250=1", "BaudRate_250=0")));

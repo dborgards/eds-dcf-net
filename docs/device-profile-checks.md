@@ -47,6 +47,8 @@ All four rules default to **warning**. Reports include the source line, section 
 
 For CI that must reject unresolved profiles, use `edsdcf-check --profiles --severity PRF004=error devices/`. Use `--warnings-as-errors` to fail on **all** warnings, including those from the generic checks. See [report formats and exit codes](command-line-checker.md#reports-and-exit-codes) and the [C# options](api-reference.md#device-profile-options-v1180).
 
+To list what a profile requires or allows instead of checking for violations, use [`CanOpenDeviceProfiles`](api-reference.md#profile-objects-v1210).
+
 ## What v1.18.0 checks
 
 **CiA 401.** Function bits select `6000h` (digital inputs), `6200h` (digital outputs), `6401h` (analog inputs) and `6411h` (analog outputs). Analog inputs also need `6423h`. The checker handles expanded arrays and compact templates, with explicit sub-indices taking precedence. The profile rules accept `0/1`, `false/true`, `no/yes` and `0x0/0x1` for `PDOMapping`. A channel-count warning merits review if a device implements an optional function on only some channels.

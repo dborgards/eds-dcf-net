@@ -1,5 +1,6 @@
 namespace EdsDcfNet;
 
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
 using EdsDcfNet.Parsers;
@@ -13,6 +14,21 @@ using EdsDcfNet.Writers;
 public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigurationFile>
 {
     internal static DcfCanOpenOperations Instance { get; } = new();
+
+    /// <summary>
+    /// Reports known cross-format omissions and reductions before writing DCF.
+    /// This read-only check neither serializes nor validates the model.
+    /// </summary>
+    /// <param name="dcf">The model to write, including any data retained from another format.</param>
+    /// <returns>One diagnostic per affected field, section or subtree. An empty list
+    /// does not guarantee a lossless lexical round trip.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Instance API exposed via CanOpenFile.Dcf.")]
+    public IReadOnlyList<WriteDiagnostic> GetWriteDiagnostics(DeviceConfigurationFile dcf)
+    {
+        ThrowIfNull(dcf, nameof(dcf));
+        return FormatWriteDiagnostics.ForIni(dcf, dcf.ApplicationProcess, dcf.XddPreserved);
+    }
 
     private DcfCanOpenOperations()
         : base(
@@ -38,6 +54,37 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
                 cancellationToken))
     {
     }
+
+#pragma warning disable CA1822 // Instance API exposed via CanOpenFile.Dcf.
+    /// <summary>
+    /// Whether the DCF writer supports the named model key for this object and its current compact layout.
+    /// Optional values can still be omitted when unset. Unknown and vendor keys return false.
+    /// </summary>
+    /// <param name="obj">The object to edit.</param>
+    /// <param name="key">Case-insensitive INI key, for example <c>LowLimit</c>.</param>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    public bool SupportsObjectKey(CanOpenObject obj, string key)
+    {
+        ThrowIfNull(obj, nameof(obj));
+        ThrowIfNull(key, nameof(key));
+        return IniWriterBase.SupportsObjectKey(obj, key, dcf: true);
+    }
+
+    /// <summary>
+    /// Whether the DCF writer supports the named model key for this sub-index section.
+    /// Optional values can still be omitted when unset. Unknown and vendor keys return false.
+    /// </summary>
+    /// <param name="subObject">The sub-object to edit.</param>
+    /// <param name="key">Case-insensitive INI key, for example <c>LowLimit</c>.</param>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    public bool SupportsSubObjectKey(CanOpenSubObject subObject, string key)
+    {
+        ThrowIfNull(subObject, nameof(subObject));
+        ThrowIfNull(key, nameof(key));
+        return IniWriterBase.SupportsSubObjectKey(subObject, key, dcf: true);
+    }
+
+#pragma warning restore CA1822
 
     /// <summary>
     /// Writes a DCF to disk.
@@ -140,10 +187,13 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// which changed values, added or removed keys and added or removed sections are applied line by line.
     /// </returns>
     /// <remarks>
+    /// Since 1.21.0-beta.1, deleting a section also removes the comment block directly above its header.
+    /// A blank line separates a preamble from the header.
     /// See <see cref="UpdateString(string, DeviceConfigurationFile, CanOpenWriteOptions?)"/> for the rules.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="originalText"/> or <paramref name="dcf"/> is <see langword="null"/>.</exception>
     /// <exception cref="DcfWriteException">
+    /// <c>CompactSubObj</c> would recreate a member removed from a reader-expanded object. Reduce or clear the template first.
     /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
     /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
     /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model
@@ -183,8 +233,11 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// (the writer emits defaults the file left out) is inserted like an added key.</description></item>
     /// <item><description>A removed key loses its line. An added key is inserted after the nearest preceding key of its
     /// section that the text contains, else directly after the section header.</description></item>
-    /// <item><description>A removed section loses its header and all lines up to the next header, including blank lines
-    /// and comments inside it; comment lines directly in front of the next header stay.</description></item>
+    /// <item><description>A removed section loses its immediately preceding comment block, header and body.
+    /// A blank line separates a preamble from the header. Comments attached to the next header stay.
+    /// Version 1.20.0 kept the preceding block. Since 1.21.0-beta.1 it goes with the removed section.
+    /// Changing an object index removes the old section and writes a new one without carrying over its comments.
+    /// </description></item>
     /// <item><description>An added section goes after the nearest preceding section that the text contains, else at the end;
     /// it is preceded by a blank line when the text separates its sections that way.</description></item>
     /// <item><description>Inserted lines use the line ending of the neighbouring line. A text without a final line
@@ -213,6 +266,7 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// </exception>
     /// <exception cref="EdsParseException"><paramref name="originalText"/> is rejected by the reader (the exception <c>ReadString</c> throws).</exception>
     /// <exception cref="DcfWriteException">
+    /// <c>CompactSubObj</c> would recreate a member removed from a reader-expanded object. Reduce or clear the template first.
     /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
     /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
     /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model

@@ -41,7 +41,7 @@ internal sealed class FactoryPdoMapping
                 continue;
             if (context.Document.Get(Hex(index) + "sub1") is { } id && id.GetValue("DefaultValue") is { } raw
                 && CobId(raw, out _) < 0x80000000u)
-                context.Add("PRF002", id, "DefaultValue", profile + " requires these PDOs to be disabled by default.");
+                context.Add("PRF002.pdo-enabled", id, "DefaultValue", profile + " requires these PDOs to be disabled by default.");
         }
     }
 
@@ -51,7 +51,7 @@ internal sealed class FactoryPdoMapping
         if (Count is not { } count)
             return 0;
         if (count == 0 || count > maximum)
-            _context.Add("PRF002", _subZero ?? _record, _subZero is null ? "CompactSubObj" : "DefaultValue",
+            _context.Add("PRF002.mapping-count-range", _subZero ?? _record, _subZero is null ? "CompactSubObj" : "DefaultValue",
                 string.Format(CultureInfo.InvariantCulture, "{0} expects 1 to {1} entries in the default mapping of {2}h.",
                     profile, maximum, _record.Name));
         return (int)Math.Min(count, (uint)maximum);
@@ -60,7 +60,7 @@ internal sealed class FactoryPdoMapping
     internal void CheckFixedCount(int expected, string profile)
     {
         if (Count is { } count && count != expected)
-            _context.Add("PRF002", _subZero ?? _record, _subZero is null ? "CompactSubObj" : "DefaultValue",
+            _context.Add("PRF002.mapping-count-fixed", _subZero ?? _record, _subZero is null ? "CompactSubObj" : "DefaultValue",
                 string.Format(CultureInfo.InvariantCulture, "{0} expects a default mapping count of {1} in {2}h.",
                     profile, expected, _record.Name));
     }
@@ -74,7 +74,7 @@ internal sealed class FactoryPdoMapping
     {
         var section = Member(sub);
         if (section?.Get("DefaultValue") is { } entry && Number(entry.Value) != expected)
-            _context.Add("PRF002", section, "DefaultValue", string.Format(CultureInfo.InvariantCulture,
+            _context.Add("PRF002.mapping-word", section, "DefaultValue", string.Format(CultureInfo.InvariantCulture,
                 "{0} expects DefaultValue=0x{1:X8} at {2}h:{3:X2}h.", profile, expected, _record.Name, sub));
     }
 }

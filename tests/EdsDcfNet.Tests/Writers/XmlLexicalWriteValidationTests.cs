@@ -64,7 +64,8 @@ public class XmlLexicalWriteValidationTests
         var issues = Validate(eds);
 
         issues.Should().Contain(issue => issue.Code == ValidationIssueCodes.XddLexicalValueInvalid
-            && issue.Path == expectedPath);
+            && issue.Path == expectedPath
+            && CanOpenValidationRuleCatalog.GetCauses(ValidationIssueCodes.XddLexicalValueInvalid).Contains(issue.Cause!));
     }
 
     [Fact]

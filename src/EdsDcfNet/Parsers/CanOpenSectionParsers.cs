@@ -218,9 +218,9 @@ internal static class CanOpenSectionParsers
     /// Parses the <c>[Comments]</c> section into a <see cref="Comments"/> object,
     /// or returns <see langword="null"/> if the section is absent.
     /// </summary>
-    internal static Comments? ParseComments(Dictionary<string, Dictionary<string, string>> sections)
+    internal static Comments? ParseComments(Dictionary<string, Dictionary<string, string>> sections, bool keepBlankLines = true)
     {
-        if (!IniParser.HasSection(sections, "Comments"))
+        if (!sections.TryGetValue("Comments", out var section))
             return null;
 
         var comments = new Comments
@@ -230,15 +230,14 @@ internal static class CanOpenSectionParsers
 
         for (int i = 1; i <= comments.Lines; i++)
         {
-            var line = IniParser.GetValue(sections, "Comments", string.Format(CultureInfo.InvariantCulture, "Line{0}", i));
-            if (!string.IsNullOrEmpty(line))
+            var key = string.Format(CultureInfo.InvariantCulture, "Line{0}", i);
+            if (section.TryGetValue(key, out var line) && (keepBlankLines || line.Length > 0))
             {
                 comments.CommentLines[i] = line;
             }
         }
 
-        // Only stored lines count as processed: an empty Line<n> is not added to CommentLines
-        // and is kept verbatim instead.
+        // Keep only unconsumed keys, including lines above the declared count.
         CaptureUnmappedEntries(
             sections,
             "Comments",

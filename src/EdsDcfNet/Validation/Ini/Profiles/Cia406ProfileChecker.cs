@@ -5,6 +5,7 @@ using static ProfileCheckContext;
 /// <summary>Encoder requirements from CiA 406-B v1.1.0, Annex A, Tables A.1 to A.4.</summary>
 internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
 {
+    private const ushort Profile = 406;
     private readonly ProfileObjectChecks _checks = new(context, "CiA 406");
     private bool _storeChecked;
     private bool _classThreeChecked;
@@ -26,9 +27,10 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         foreach (var index in required)
         {
             context.Token.ThrowIfCancellationRequested();
-            if (context.Document.Get(Hex(index + offset)) is null)
-                context.Missing(index + offset, source);
+            context.Require(Profile, index + offset, source);
         }
+        if (context.IsDescribing)
+            Allow(type, offset, fd);
         foreach (var (index, section) in context.Objects(0x6000 + offset, 0x67FF + offset))
             CheckObject(index - offset, offset, section, type, fd);
 
@@ -48,17 +50,17 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         if (encoder is < 1 or > 11 || ((flags >> 8) & 7) is not (0 or 7)
             || (fdDeclaration.HasValue ? srdo != 0 : srdo is not (0 or 6 or 7)) || (flags & 0xC000) != 0)
         {
-            context.Add("PRF003", fdDeclaration?.Section ?? source, fdDeclaration?.Key ?? context.ValueKey(source),
+            context.Add("PRF003.cia406-device-type", fdDeclaration?.Section ?? source, fdDeclaration?.Key ?? context.ValueKey(source),
                 "CiA 406 device type uses reserved encoder, PDO, SRDO or compatibility bits.");
         }
         if (capabilities is not { } caps)
             return;
         if (encoder == 11 && (caps & 8) == 0)
-            context.Add("PRF003", capability, context.ValueKey(capability), "CiA 406 encoder type 0Bh requires high resolution in 650Eh.");
+            context.Add("PRF003.cia406-high-resolution-required", capability, context.ValueKey(capability), "CiA 406 encoder type 0Bh requires high resolution in 650Eh.");
         if (fdDeclaration.HasValue && (caps & 32) != 0)
-            context.Add("PRF003", capability, context.ValueKey(capability), "CiA 406-F reserves CANopen Safety support.");
+            context.Add("PRF003.cia406-fd-safety", capability, context.ValueKey(capability), "CiA 406-F reserves CANopen Safety support.");
         else if (srdo is 0 or 6 or 7 && (srdo != 0) != ((caps & 32) != 0))
-            context.Add("PRF003", capability, context.ValueKey(capability), "CiA 406 SRDO selection and safety capability disagree.");
+            context.Add("PRF003.cia406-srdo-capability", capability, context.ValueKey(capability), "CiA 406 SRDO selection and safety capability disagree.");
     }
 
     private HashSet<int> RequiredObjects(uint? type, uint? capabilities, int offset, bool fd)
@@ -77,6 +79,8 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         if (capabilities is not { } caps || (caps & 7) is not (2 or 3))
             return required;
         required.UnionWith([0x6002, 0x6003, 0x6504, 0x6506, 0x6507, 0x6508, 0x6509, 0x650A, 0x650B]);
+        // CiA 406 v4.1 Tables A.1 and A.3. The FD access table reserves 6200h.
+        if (!fd && (linear || rotary)) required.Add(0x6200);
         if (rotary) required.Add(0x6001);
         if (type == 10) required.UnionWith([0x6010, 0x6030, 0x6040, 0x6050]);
         if (Read(0x6504) > 0) required.Add(0x6503);
@@ -111,17 +115,50 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         uint? Read(int index) => Number(context.Value(context.Document.Get(Hex(index + offset))));
     }
 
+    // An object the file has is described even when it belongs to another encoder type.
+    private void Allow(uint? type, int offset, bool fd)
+    {
+        for (var index = 0x6000; index <= 0x67FF; index++)
+        {
+            context.Token.ThrowIfCancellationRequested();
+            if (Cia406Profile.IsKnown(index) && !(fd && (index == 0x6200 || IsSafety(index)))
+                && (!IsOtherEncoderType(index, type) || context.Document.Get(Hex(index + offset)) is not null))
+                context.Allow(Profile, index + offset);
+        }
+    }
+
+    // CiA 406-B Annex A: objects of only one of the tables for linear (A.1, A.2) and rotary
+    // (A.3, A.4) encoders, and those for multi-sensor devices. 612Ah..612Dh are in both.
+    // Reserved encoder types rule nothing out.
+    private static bool IsOtherEncoderType(int index, uint? type) => index switch
+    {
+        0x6005 => type is >= 1 and <= 5 or 11,
+        0x6010 or 0x6020 or 0x6102 or >= 0x6126 and <= 0x6129 or 0x650C => type is >= 1 and <= 9 or 11,
+        0x6001 or 0x650F or 0x6510 => type is >= 6 and <= 10,
+        _ => false,
+    };
+
+    private static bool IsSafety(int index)
+        => index is (>= 0x6100 and <= 0x6102 or >= 0x6120 and <= 0x612D or 0x61FE or 0x61FF);
+
     private void CheckObject(int index, int offset, RawSection section, uint? type, bool fd)
     {
-        if (fd && index is (>= 0x6100 and <= 0x6102 or >= 0x6120 and <= 0x612D or 0x61FE or 0x61FF))
+        if (fd && IsSafety(index))
         {
-            context.Add("PRF002", section, null, "CiA 406-F does not support CANopen Safety objects.");
+            context.Add("PRF002.cia406-fd-safety-object", section, null, "CiA 406-F does not support CANopen Safety objects.");
             return;
         }
 
-        if (Cia406Profile.Scalar(index, type is >= 6 and <= 10, Number(section.GetValue("DataType"))) is { } entry)
+        if (Cia406Profile.Scalar(index, type is >= 6 and <= 10, Number(section.GetValue("DataType")), fd) is { } entry)
         {
             _checks.Value(section, entry);
+            if (index is 0x6504 or 0x6506 && Number(section.GetValue("DefaultValue")) == 0)
+            {
+                if (index == 0x6504)
+                    context.Add("PRF003.cia406-no-alarms", section, "DefaultValue", "CiA 406 requires support for at least one alarm.");
+                else
+                    context.Add("PRF003.cia406-no-warnings", section, "DefaultValue", "CiA 406 requires support for at least one warning.");
+            }
             _checks.Values(section, value => Cia406Profile.Problem(index, value, type is >= 1 and <= 5 or 11));
         }
         else if (Cia406Profile.Channel(index) is { } channel)
@@ -129,7 +166,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
             var (minimum, maximum) = Cia406Profile.Bounds(index);
             _checks.Array(section, channel, maximum, minimum, requireFirst: index != 0x61FF);
         }
-        else if (index is 0x6031 or 0x6041 or 0x6051 or 0x6100 or 0x6101)
+        else if (Cia406Profile.IsParameterRecord(index))
             CheckParameters(section, index);
         else
             return;
@@ -143,13 +180,13 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         var maximum = index switch { 0x6100 => 3, 0x6101 => 7, _ => 4 };
         var count = _checks.Member(record, 0, new(5, "ro|const", false, safety ? null : "2", false), true);
         if (count is not null)
-            _checks.Values(count, n => n < (safety ? 1u : 2u) || n > (ulong)maximum ? "parameter count is outside its supported range." : null);
+            _checks.Values(count, n => n < (safety ? 1u : 2u) || n > (ulong)maximum ? new("PRF003.cia406-parameter-count", "parameter count is outside its supported range.") : null);
 
         if (safety)
         {
             var direction = _checks.Member(record, 1, new(6, "ro|rw", Srdo: false), true);
             if (direction is not null)
-                _checks.MemberValues(record, 1, direction, n => (n & ~9UL) != 0 ? "reserves these direction bits." : null);
+                _checks.MemberValues(record, 1, direction, n => (n & ~9UL) != 0 ? new("PRF003.cia406-direction-bits", "reserves these direction bits.") : null);
             _checks.Member(record, 2, new(7, "ro|rw", Srdo: false), false);
             _checks.Member(record, 3, new(0x1B, "ro|rw", Srdo: false), false);
             if (index == 0x6100) return;
@@ -158,7 +195,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         var access = safety ? "ro|rw" : "rw";
         var selector = _checks.Member(record, first, new(5, access, Srdo: false), true);
         if (selector is not null)
-            _checks.MemberValues(record, (byte)first, selector, n => n is < 1 or > 5 ? "position source must be in 1..5." : null);
+            _checks.MemberValues(record, (byte)first, selector, n => n is < 1 or > 5 ? new("PRF003.cia406-position-source", "position source must be in 1..5.") : null);
         for (var sub = first + 1; sub <= maximum; sub++)
             _checks.Member(record, sub, new(6, access, !safety, sub == first + 1 ? "100" : "1", false), false);
     }
@@ -179,7 +216,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         {
             if (Number(section.GetValue(key)) is { } value && Number(otherSection.GetValue(otherKey)) is { } other
                 && (mask ? (value & ~other) != 0 : value != other))
-                context.Add("PRF003", section, key, "CiA 406 value disagrees with " + related.Name + ".");
+                context.Add(mask ? "PRF003.cia406-unsupported-bits" : "PRF003.cia406-serial-mismatch", section, key, "CiA 406 value disagrees with " + related.Name + ".");
         }
     }
 
@@ -188,33 +225,34 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         if (!_storeChecked)
         {
             _storeChecked = true;
+            context.Require(Profile, 0x1010, source);
             if (context.Document.Get("1010") is { } store)
             {
                 context.CheckListing(0x1010, store);
                 context.CheckNumber(store, "ObjectType", 8);
                 _checks.Member(store, 1, new(7, "rw", Srdo: false), true);
             }
-            else context.Missing(0x1010, source);
         }
         if (!classThree || _classThreeChecked) return;
         _classThreeChecked = true;
+        context.Require(Profile, 0x1017, source);
+        context.Require(Profile, 0x1018, source);
         if (context.Document.Get("1017") is { } heartbeat)
         {
             context.CheckListing(0x1017, heartbeat);
             _checks.Value(heartbeat, new(6, "rw", Srdo: false));
         }
-        else context.Missing(0x1017, source);
         if (context.Document.Get("1018") is { } identity)
             for (var sub = 1; sub <= 4; sub++)
                 _checks.Member(identity, sub, new(7, "ro|const", Srdo: false), true);
-        else context.Missing(0x1018, source);
     }
 
     internal void CheckNode()
     {
+        context.Allow(Profile, 0x1029);
         if (context.Document.Get("1029") is not { } errors) return;
         context.CheckListing(0x1029, errors);
         _checks.Array(errors, new(5, "rw", false, "0", false), 2,
-            first: new(5, "rw", false, "1", false), problem: v => v > 2 ? "error behaviour must be in 0..2." : null);
+            first: new(5, "rw", false, "1", false), problem: v => v > 2 ? new("PRF003.cia406-error-behaviour", "error behaviour must be in 0..2.") : null);
     }
 }

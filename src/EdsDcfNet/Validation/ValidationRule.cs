@@ -14,4 +14,8 @@ public sealed record ValidationRule(
     IniValidationSeverity DefaultSeverity,
     string Title,
     string? SpecReference,
-    Uri? HelpUri);
+    Uri? HelpUri)
+{
+    /// <summary>Stable, fully qualified cause identifiers for this rule, if any.</summary>
+    public IReadOnlyList<string> Causes => CanOpenValidationRuleCatalog.GetCauses(Id);
+}

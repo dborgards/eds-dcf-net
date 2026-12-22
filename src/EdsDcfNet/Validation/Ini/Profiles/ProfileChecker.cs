@@ -13,9 +13,10 @@ internal sealed class ProfileChecker
     private readonly Cia406ProfileChecker _cia406;
     private readonly Cia408ProfileChecker _cia408;
 
-    internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token)
+    internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token,
+        ProfileDescription? description = null)
     {
-        _context = new(file, document, isDcf, issues, token);
+        _context = new(file, document, isDcf, issues, token, description);
         _cia401 = new(_context);
         _cia402 = new(_context);
         _cia404 = new(_context);
@@ -33,7 +34,7 @@ internal sealed class ProfileChecker
             return;
         if (type is null)
         {
-            _context.Add("PRF004", root, _context.ValueKey(root), "Cannot determine the device profile/function bits from 1000h.");
+            _context.Add("PRF004.device-type-unreadable", root, _context.ValueKey(root), "Cannot determine the device profile/function bits from 1000h.");
             if (profileOverride is { } forced)
             {
                 CheckDevice(forced, null, 0, root);
@@ -59,17 +60,17 @@ internal sealed class ProfileChecker
             if (section is null)
             {
                 if (slot == 0)
-                    _context.Add("PRF001", root, _context.ValueKey(root), "Multiple-device declaration requires 67FFh.");
+                    _context.Add("PRF001.logical-description-missing", root, _context.ValueKey(root), "Multiple-device declaration requires 67FFh.");
                 gap = true;
                 continue;
             }
 
             if (gap)
-                _context.Add("PRF003", section, null, "Logical-device descriptions are not contiguous.");
+                _context.Add("PRF003.logical-description-gap", section, null, "Logical-device descriptions are not contiguous.");
             var logicalType = Number(_context.Value(section));
             if (logicalType is null || IsMultiple(logicalType.Value))
             {
-                _context.Add("PRF004", section, _context.ValueKey(section), "Cannot determine this logical device's function bits.");
+                _context.Add("PRF004.logical-functions-unreadable", section, _context.ValueKey(section), "Cannot determine this logical device's function bits.");
                 continue;
             }
 
@@ -78,16 +79,16 @@ internal sealed class ProfileChecker
             else if (commonProfile != selected) commonProfile = null;
             found++;
             if (slot == 0 && (logicalType.Value & 0xFFFF) != (type.Value & 0xFFFF))
-                _context.Add("PRF003", section, _context.ValueKey(section), "The first logical device disagrees with the profile number in 1000h.");
+                _context.Add("PRF003.first-profile-mismatch", section, _context.ValueKey(section), "The first logical device disagrees with the profile number in 1000h.");
             Select(logicalType.Value, profileOverride, slot * 0x800, section);
         }
 
         if (commonProfile.HasValue)
             CheckNode(commonProfile.Value);
         if (found == 0)
-            _context.Add("PRF004", root, _context.ValueKey(root), "No usable logical-device profile description was found.");
+            _context.Add("PRF004.no-usable-logical-device", root, _context.ValueKey(root), "No usable logical-device profile description was found.");
         else if (found == 1)
-            _context.Add("PRF003", root, _context.ValueKey(root), "Multiple-device declaration describes only one usable logical device.");
+            _context.Add("PRF003.single-logical-device", root, _context.ValueKey(root), "Multiple-device declaration describes only one usable logical device.");
     }
 
     // Node-wide objects such as 1029h have different meanings in different profiles.
@@ -128,21 +129,21 @@ internal sealed class ProfileChecker
             if (member is null)
             {
                 if (sub == 1 || sub <= devices)
-                    _context.Add("PRF001", root, null, "Missing 1000h device description at sub-index " + Hex(sub) + ".");
+                    _context.Add("PRF001.fd-description-missing", root, null, "Missing 1000h device description at sub-index " + Hex(sub) + ".");
                 continue;
             }
             if (sub > devices)
-                _context.Add("PRF003", member, null, "Device description exceeds the number of logical devices.");
+                _context.Add("PRF003.fd-description-excess", member, null, "Device description exceeds the number of logical devices.");
             checks.Value(member, new(7, "ro|const", Srdo: false));
             var (owner, valueKey) = _context.EffectiveMember(configured, (byte)sub, member);
             if (Number(owner.GetValue(valueKey)) is not { } value || (value & 0xFFF) != 406 && profileOverride is null)
             {
                 onlyEncoders = false;
-                _context.Add("PRF004", owner, valueKey, "Unable to check this CANopen FD logical device as an encoder.");
+                _context.Add("PRF004.fd-encoder-unresolved", owner, valueKey, "Unable to check this CANopen FD logical device as an encoder.");
                 continue;
             }
             if ((value & 0xFFFF) != 406)
-                _context.Add("PRF003", owner, valueKey, "CiA 406-F requires profile 406 with specific function zero.");
+                _context.Add("PRF003.fd-encoder-declaration", owner, valueKey, "CiA 406-F requires profile 406 with specific function zero.");
             _cia406.Check(value >> 16, (sub - 1) * 0x800, member, fdDeclaration: (owner, valueKey));
         }
         if (onlyEncoders) _cia406.CheckNode();
@@ -153,7 +154,7 @@ internal sealed class ProfileChecker
     {
         var devices = Number(count.GetValue(key));
         if (devices is null or < 1 or > 8)
-            _context.Add("PRF003", count, key, "CiA 406-F requires 1 to 8 logical devices.");
+            _context.Add("PRF003.fd-device-count", count, key, "CiA 406-F requires 1 to 8 logical devices.");
         return devices;
     }
 
@@ -164,7 +165,7 @@ internal sealed class ProfileChecker
     {
         var declared = (ushort)(type & 0xFFFF);
         if (profileOverride.HasValue && profileOverride != declared)
-            _context.Add("PRF003", source, _context.ValueKey(source), "The explicit profile override differs from the declared profile number.");
+            _context.Add("PRF003.profile-override-mismatch", source, _context.ValueKey(source), "The explicit profile override differs from the declared profile number.");
         CheckDevice(profileOverride ?? declared, type >> 16, offset, source);
     }
 
@@ -178,7 +179,7 @@ internal sealed class ProfileChecker
             case 406: _cia406.Check(functions, offset, source); break;
             case 408: _cia408.Check(functions, offset, source); break;
             default:
-                _context.Add("PRF004", source, _context.ValueKey(source), string.Format(CultureInfo.InvariantCulture,
+                _context.Add("PRF004.profile-unsupported", source, _context.ValueKey(source), string.Format(CultureInfo.InvariantCulture,
                     "Profile {0} has no implemented static rule set; it was not checked.", profile));
                 break;
         }

@@ -59,11 +59,11 @@ public class CompactListRemainingEntriesTests
             : CanOpenFile.Eds.WriteToString(CanOpenFile.Eds.ReadString(Content));
 
         // Assert
-        SectionLines(written, "2000Name").Should().Equal("NrOfEntries=1", "1=First", "2=FutureName");
+        SectionLines(written, "2000Name").Should().Equal("NrOfEntries=2", "1=First", "2=FutureName");
         if (isDcf)
         {
-            SectionLines(written, "2000Value").Should().Equal("NrOfEntries=1", "1=5", "2=FutureValue");
-            SectionLines(written, "2000Denotation").Should().Equal("NrOfEntries=1", "1=Den", "2=FutureDenotation");
+            SectionLines(written, "2000Value").Should().Equal("NrOfEntries=2", "1=5", "2=FutureValue");
+            SectionLines(written, "2000Denotation").Should().Equal("NrOfEntries=2", "1=Den", "2=FutureDenotation");
         }
     }
 

@@ -95,7 +95,8 @@ public class IniControlCharacterWriteTests
         var exception = act.Should().Throw<ModelValidationException>().Which;
         exception.Issues.Should().Contain(issue =>
             issue.Path == "ObjectDictionary.Objects[0x1000].ParameterName" &&
-            issue.Code == ValidationIssueCodes.IniTextNotRoundTrippable);
+            issue.Code == ValidationIssueCodes.IniTextNotRoundTrippable &&
+            issue.Cause == "INI_TEXT_NOT_ROUND_TRIPPABLE.control-character");
     }
 
     [Fact]

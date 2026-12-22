@@ -79,6 +79,7 @@ public static class CanOpenValidationRuleCatalog
         Rule("PDO002", Error, "Mapped object is not PDO-mappable or has the wrong access direction", Cia301),
         Rule("PDO003", Error, "Mapping length does not match the mapped data type", Cia301),
         Rule("PDO004", Error, "PDO maps more than 64 bits", Cia301),
+        Rule("PDO005", Warning, "Object is mapped more than once in the same PDO", null),
 
         Rule("MND001", Error, "Mandatory section is missing", "CiA 306-1 Tables 1, 2, 4 and 12"),
         Rule("MND002", Warning, "Mandatory FileInfo/DeviceInfo/DeviceComissioning entry is missing or empty", "CiA 306-1 Tables 1, 2 and 12"),
@@ -137,6 +138,115 @@ public static class CanOpenValidationRuleCatalog
 
     private static readonly Dictionary<string, ValidationRule> ById =
         Rules.ToDictionary(r => r.Id, StringComparer.OrdinalIgnoreCase);
+
+    private static readonly Dictionary<string, IReadOnlyList<string>> CausesById = BuildCauses();
+
+    /// <summary>
+    /// Lists the stable cause identifiers for an INI rule or model validation code.
+    /// Returns an empty list for unknown codes and rules without separate causes.
+    /// </summary>
+    /// <param name="id">Rule code, matched case-insensitively.</param>
+    public static IReadOnlyList<string> GetCauses(string id)
+        => id is not null && CausesById.TryGetValue(id, out var causes) ? causes : Array.Empty<string>();
+
+    private static Dictionary<string, IReadOnlyList<string>> BuildCauses()
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        void Add(string id, params string[] names)
+            => result.Add(id, Array.AsReadOnly(Array.ConvertAll(names, name => id + "." + name)));
+
+        Add("INI001", "malformed-section", "missing-equals");
+        Add("INI002", "duplicate-object", "duplicate-section", "duplicate-sub-index");
+        Add("INI003", "duplicate-key");
+        Add("INI004", "outside-section");
+        Add("OBJ001", "invalid-number", "unknown-type");
+        Add("OBJ002", "invalid-number");
+        Add("OBJ003", "undefined-basic-type", "undefined-complex-type");
+        Add("OBJ004", "data-type-missing");
+        Add("OBJ005", "access-invalid", "access-missing");
+        Add("OBJ006", "compact-on-scalar", "compact-with-sub-number", "count-mismatch", "count-missing",
+            "sub-indices-on-scalar", "sub-number-too-small");
+        Add("OBJ007", "highest-too-high", "highest-too-low", "sub-zero-missing");
+        Add("OBJ008", "parent-missing");
+        Add("OBJ009", "compact-count-invalid", "pdo-mapping-invalid", "sub-number-invalid");
+        Add("OBJ010", "name-missing", "name-too-long");
+        Add("OBJ011", "padded-companion", "padded-object", "padded-sub-index");
+        Add("VAL001", "invalid-literal", "invalid-octal-digit", "invalid-typed-value", "out-of-range");
+        Add("VAL002", "limits-reversed");
+        Add("VAL003", "above-maximum", "below-minimum");
+        Add("VAL004", "above-maximum", "below-minimum");
+        Add("VAL005", "octal-literal");
+        Add("VAL006", "non-numeric-limits");
+        Add("VAL007", "hex-real");
+        Add("VAL008", "above-compact-range", "sub-index-missing");
+        Add("FRM001", "invalid-operand", "mixed-subtraction", "syntax");
+        Add("FRM002", "node-id-position");
+        Add("FRM003", "non-integer");
+        Add("FRM004", "result-overflow");
+        Add("FRM005", "subtraction");
+        Add("STD001", "data-type-mismatch");
+        Add("PRF001", "cia401-array-count-missing", "cia401-first-channel-missing", "cia401-sub-index-missing",
+            "cia402-sub-index-missing", "cia404-representation-missing", "cia408-sub-index-missing",
+            "fd-description-missing", "logical-description-missing", "object-missing", "sub-index-missing");
+        Add("PRF002", "access-type", "cia401-absent-function-pdo", "cia401-additional-pdo", "cia401-cob-id",
+            "cia401-pdo-highest", "cia401-tpdo-reserved", "cia406-cob-id", "cia406-fd-safety-object",
+            "cia406-tpdo-reserved", "compact-count", "data-type", "default-value", "mapping-count-fixed",
+            "mapping-count-range", "mapping-word", "object-type", "optional-list-required", "pdo-enabled",
+            "pdo-mapping", "reserved-index", "srdo-mapping");
+        Add("PRF003", "cia401-channel-mismatch", "cia401-channel-range", "cia401-compact-count",
+            "cia401-error-behaviour", "cia401-error-register", "cia401-function-clear", "cia401-interrupt-bits",
+            "cia401-no-function", "cia401-output-error-mode", "cia401-reserved-functions", "cia401-si-unit",
+            "cia401-sync-overflow", "cia402-drive-type", "cia402-reserved-mode", "cia402-reserved-mode-bit",
+            "cia402-unsupported-mode", "cia402-version", "cia404-alarm-type", "cia404-and-group",
+            "cia404-controller-mode", "cia404-controller-output", "cia404-decimal-digits",
+            "cia404-error-behaviour", "cia404-error-register", "cia404-euromap-code", "cia404-euromap-selector",
+            "cia404-fault-mode", "cia404-filter-type", "cia404-function-clear", "cia404-no-function",
+            "cia404-operating-mode", "cia404-reserved-bits", "cia404-reserved-functions", "cia404-si-unit",
+            "cia404-teds-command", "cia406-alarm-bits", "cia406-capability-bits", "cia406-device-type",
+            "cia406-direction-bits", "cia406-encoder-class", "cia406-error-behaviour", "cia406-fd-safety",
+            "cia406-high-resolution-position", "cia406-high-resolution-required", "cia406-no-alarms",
+            "cia406-no-warnings", "cia406-operating-bits",
+            "cia406-parameter-count", "cia406-position-source", "cia406-revolution-count",
+            "cia406-rotary-position", "cia406-serial-mismatch", "cia406-srdo-capability", "cia406-tpdo-highest",
+            "cia406-unsupported-bits", "cia406-warning-bits", "cia408-control-mode-conflict",
+            "cia408-control-mode-reserved", "cia408-error-behaviour", "cia408-error-count",
+            "cia408-mode-source-reserved", "cia408-process-count", "cia408-reserved-device-bit",
+            "fd-description-excess", "fd-device-count", "fd-encoder-declaration", "first-profile-mismatch",
+            "highest-sub-index", "logical-description-gap", "profile-override-mismatch", "single-logical-device",
+            "sub-index-excess");
+        Add("PRF004", "cia401-generic-only", "cia408-control-mode-unknown", "cia408-pq-conflict",
+            "cia408-resolution-reserved", "device-type-unreadable", "fd-encoder-unresolved",
+            "logical-functions-unreadable", "no-usable-logical-device", "profile-unsupported");
+        Add("LST001", "count-invalid", "count-mismatch", "count-missing");
+        Add("LST002", "section-missing");
+        Add("LST003", "object-unlisted");
+        Add("LST004", "duplicate-listing");
+        Add("LST005", "mandatory-object-misplaced", "mandatory-object-missing");
+        Add("LST006", "index-invalid", "position-invalid");
+        Add("LST007", "wrong-list");
+        Add("PDO001", "dummy-type-invalid", "object-missing");
+        Add("PDO002", "dummy-in-tpdo", "not-mappable", "rpdo-process-input", "rpdo-read-only",
+            "tpdo-process-output", "tpdo-write-only");
+        Add("PDO003", "compact-count-length", "data-type-length", "dummy-length");
+        Add("PDO004", "length-exceeded");
+        Add("PDO005", "object-repeated");
+        Add("MND001", "commissioning-missing", "device-info-missing", "file-info-missing",
+            "mandatory-objects-missing");
+        Add("MND002", "eds-version-defaulted", "entry-empty", "entry-missing");
+        Add("MND003", "baud-rate-unsupported", "boolean", "commissioning-spelling", "date-format",
+            "eds-version-format", "granularity-range", "manager-boolean", "text-too-long", "time-format",
+            "unsigned16", "unsigned32", "unsigned8", "version-byte", "version-major-minor",
+            "version-major-overflow");
+        Add("MND004", "no-baud-rate");
+        Add("MND005", "identity-mismatch", "pdo-count");
+        Add("DCF001", "node-id-missing");
+        Add("DCF002", "node-id-invalid");
+        Add("DCF003", "duplicate-commissioning");
+        Add(ValidationIssueCodes.IniTextNotRoundTrippable, "empty", "outer-whitespace", "key-delimiter",
+            "key-comment", "section-delimiter", "control-character");
+        Add(ValidationIssueCodes.XddLexicalValueInvalid, "empty-access-list", "enumeration", "schema-type");
+        return result;
+    }
 
     /// <summary>Gets every rule, grouped by rule family.</summary>
     public static IReadOnlyList<ValidationRule> All { get; } = Array.AsReadOnly(Rules);

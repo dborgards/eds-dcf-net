@@ -1,5 +1,6 @@
 namespace EdsDcfNet;
 
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
 using EdsDcfNet.Parsers;
@@ -22,6 +23,21 @@ using EdsDcfNet.Writers;
 public sealed class XddCanOpenOperations : FormatCanOpenOperations<ElectronicDataSheet>
 {
     internal static XddCanOpenOperations Instance { get; } = new();
+
+    /// <summary>
+    /// Reports known cross-format omissions and reductions before writing XDD.
+    /// This read-only check neither serializes nor validates the model.
+    /// </summary>
+    /// <param name="xdd">The model to write, including any data retained from another format.</param>
+    /// <returns>One diagnostic per affected field, section or subtree. An empty list
+    /// does not guarantee a lossless lexical round trip.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Instance API exposed via CanOpenFile.Xdd.")]
+    public IReadOnlyList<WriteDiagnostic> GetWriteDiagnostics(ElectronicDataSheet xdd)
+    {
+        ThrowIfNull(xdd, nameof(xdd));
+        return FormatWriteDiagnostics.ForXml(xdd, xdd.ApplicationProcess);
+    }
 
     private XddCanOpenOperations()
         : base(
@@ -136,4 +152,26 @@ public sealed class XddCanOpenOperations : FormatCanOpenOperations<ElectronicDat
     /// </exception>
     public override string WriteToString(ElectronicDataSheet xdd, CanOpenWriteOptions? options)
         => base.WriteToString(xdd, options);
+
+    /// <summary>Applies changes to the original XDD text, retaining untouched XML verbatim.</summary>
+    public string UpdateString(string originalText, ElectronicDataSheet xdd)
+        => UpdateString(originalText, xdd, options: null);
+
+    /// <summary>
+    /// Updates the source text of a XDD model. An unchanged model returns the same string.
+    /// Attribute edits retain their quotes. New attributes go at the end of the start tag.
+    /// New children precede the next surviving sibling in writer order, or go at the end.
+    /// Removed elements lose their own markup. The caller handles encoding and the byte-order mark.
+    /// </summary>
+    /// <param name="originalText">Decoded XML accepted by the default reader.</param>
+    /// <param name="xdd">The edited model.</param>
+    /// <param name="options">Write validation and fallback line ending for new content.</param>
+    /// <exception cref="ArgumentNullException">The text or model is null.</exception>
+    /// <exception cref="EdsParseException">The original XML cannot be read.</exception>
+    /// <exception cref="ModelValidationException">Requested validation failed.</exception>
+    /// <exception cref="XddWriteException">Writing failed, identity edits conflict,
+    /// or the result cannot reproduce the canonical model, edited access types or default values.</exception>
+    public string UpdateString(string originalText, ElectronicDataSheet xdd, CanOpenWriteOptions? options)
+        => UpdateXmlText(this, originalText, xdd, options, nameof(xdd),
+            static (message, inner) => new XddWriteException(message, inner!));
 }

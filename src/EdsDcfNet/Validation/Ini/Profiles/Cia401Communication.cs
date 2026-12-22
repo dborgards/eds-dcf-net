@@ -8,11 +8,12 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
 {
     internal void CheckNode()
     {
-        CheckNodeValues("1001", static value => (value & 0x20) != 0,
+        CheckNodeValues("1001", "PRF003.cia401-error-register", static value => (value & 0x20) != 0,
             "CiA 401 reserves device-specific error register bit 5.");
-        CheckNodeValues("1019", static value => value is 1 or > 240,
+        CheckNodeValues("1019", "PRF003.cia401-sync-overflow", static value => value is 1 or > 240,
             "SYNC counter overflow must be 0 or 2 to 240.");
 
+        context.Allow(401, 0x1029);
         if (context.Document.Get("1029") is not { } errors)
             return;
         context.CheckListing(0x1029, errors);
@@ -35,7 +36,7 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         }
     }
 
-    private void CheckNodeValues(string index, Func<uint, bool> isInvalid, string message)
+    private void CheckNodeValues(string index, string cause, Func<uint, bool> isInvalid, string message)
     {
         if (context.Document.Get(index) is not { } section)
             return;
@@ -47,7 +48,7 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         void Check(string key)
         {
             if (Number(section.GetValue(key)) is { } value && isInvalid(value))
-                context.Add("PRF003", section, key, message);
+                context.Add(cause, section, key, message);
         }
     }
 
@@ -67,7 +68,7 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
             if ((functions & (1u << layout.Function)) == 0)
             {
                 // §6.1 leaves unused PDOs available for configuration, but not active at reset.
-                CheckDisabled(Hex(index - 0x200), "CiA 401 requires the PDO for an absent I/O function to start disabled.");
+                CheckDisabled(Hex(index - 0x200), "PRF002.cia401-absent-function-pdo", "CiA 401 requires the PDO for an absent I/O function to start disabled.");
                 continue;
             }
             var transmit = layout.Index >= 0x1A00;
@@ -79,16 +80,13 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
             var declared = info?.GetValue(transmit ? "NrOfTXPDO" : "NrOfRXPDO") is not null;
             if (communication is not null)
                 CheckCommunication(communication, transmit, layout.Index & 3, offset);
-            else if (!implicitPdos && declared && context.Document.Get(Hex(target)) is { } primary
+            if (!implicitPdos && declared && context.Document.Get(Hex(target)) is { } primary
                 && (layout.FirstChannel == 1 || FactoryChannels(primary) >= layout.FirstChannel))
-                context.Missing(index - 0x200, primary);
-
+                context.Require(401, index - 0x200, primary);
+            if (communication is not null && !implicitPdos)
+                context.Require(401, index, communication);
             if (mapping is null)
-            {
-                if (communication is not null && !implicitPdos)
-                    context.Missing(index, communication);
                 continue;
-            }
 
             CheckRecord(index, mapping);
             var factory = FactoryPdoMapping.Find(context, index)!;
@@ -123,7 +121,7 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         CheckRecord((transmit ? 0x1800 : 0x1400) + FactoryPdoMapping.PdoOffset(offset) + ordinal, record);
         var count = CheckSub(record, 0, 5, required: true, readOnly: true);
         if (count is not null && Number(count.GetValue("DefaultValue")) is { } value && (value < 2 || value > (transmit ? 6 : 2)))
-            context.Add("PRF002", count, "DefaultValue", "Unexpected highest supported PDO communication sub-index.");
+            context.Add("PRF002.cia401-pdo-highest", count, "DefaultValue", "Unexpected highest supported PDO communication sub-index.");
 
         var id = CheckSub(record, 1, 7, required: true);
         if (offset == 0 && id?.GetValue("DefaultValue") is { } raw && CobId(raw, out var formula) is { } cob)
@@ -131,14 +129,14 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
             var expected = (transmit ? 0x180u : 0x200u) + ((uint)ordinal << 8);
             var baseId = transmit ? cob & ~0x40000000u : cob;
             if (formula ? baseId != expected : baseId <= expected || baseId > expected + 127)
-                context.Add("PRF002", id, "DefaultValue", "CiA 401 expects COB-ID 0x" + Hex((int)expected) + " + node-ID.");
+                context.Add("PRF002.cia401-cob-id", id, "DefaultValue", "CiA 401 expects COB-ID 0x" + Hex((int)expected) + " + node-ID.");
         }
         CheckDefault(CheckSub(record, 2, 5, required: true), 255);
         if (!transmit)
             return;
         CheckDefault(CheckSub(record, 3, 6), 0);
         if (context.Document.Get(record.Name + "sub4") is { } reserved)
-            context.Add("PRF002", reserved, null, "CiA 401 reserves TPDO communication sub-index 4.");
+            context.Add("PRF002.cia401-tpdo-reserved", reserved, null, "CiA 401 reserves TPDO communication sub-index 4.");
         CheckDefault(CheckSub(record, 5, 6), 0);
         CheckSub(record, 6, 5);
     }
@@ -153,15 +151,15 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
                 continue;
             var ordinal = index - offset - (index >= 0x1800 ? 0x1800 : 0x1400);
             if (ordinal >= 4 && ordinal < limit)
-                CheckDisabled(record.Name, "CiA 401 requires additional PDOs to be disabled by default.");
+                CheckDisabled(record.Name, "PRF002.cia401-additional-pdo", "CiA 401 requires additional PDOs to be disabled by default.");
         }
     }
 
-    private void CheckDisabled(string record, string message)
+    private void CheckDisabled(string record, string cause, string message)
     {
         if (context.Document.Get(record + "sub1") is { } member
             && member.GetValue("DefaultValue") is { } raw && CobId(raw, out _) < 0x80000000u)
-            context.Add("PRF002", member, "DefaultValue", message);
+            context.Add(cause, member, "DefaultValue", message);
     }
 
     private void CheckRecord(int index, RawSection record)
@@ -176,7 +174,7 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         if (member is not null)
             CheckMember(member, type, readOnly);
         else if (required)
-            context.Add("PRF001", parent, null, "CiA 401 record " + parent.Name + "h requires sub-index " + Hex(sub) + ".");
+            context.Add("PRF001.cia401-sub-index-missing", parent, null, "CiA 401 record " + parent.Name + "h requires sub-index " + Hex(sub) + ".");
         return member;
     }
 
@@ -188,7 +186,7 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         context.CheckBoolean(member, "PDOMapping", false);
         var access = member.GetValue("AccessType")?.ToLowerInvariant();
         if (access is not ("ro" or "const") && (readOnly || access != "rw"))
-            context.Add("PRF002", member, "AccessType", readOnly ? "CiA 401 expects ro or const." : "CiA 401 expects rw, ro or const.");
+            context.Add("PRF002.access-type", member, "AccessType", readOnly ? "CiA 401 expects ro or const." : "CiA 401 expects rw, ro or const.");
     }
 
     private void CheckDefault(RawSection? member, uint expected)

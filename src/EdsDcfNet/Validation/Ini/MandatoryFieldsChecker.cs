@@ -50,7 +50,7 @@ internal sealed class MandatoryFieldsChecker
 
         if (_doc.Get("MandatoryObjects") is null)
         {
-            _findings.Add(new Finding(Severity.Error, "MND001", _file, null, "MandatoryObjects", null, null,
+            _findings.Add(Finding.Create(Severity.Error, "MND001.mandatory-objects-missing", _file, null, "MandatoryObjects", null, null,
                 "Mandatory section is missing."));
         }
 
@@ -75,12 +75,12 @@ internal sealed class MandatoryFieldsChecker
         var edsVersion = section.Get("EDSVersion");
         if (edsVersion is null || string.IsNullOrWhiteSpace(edsVersion.Value))
         {
-            Add(Severity.Warning, "MND002", section, edsVersion, "EDSVersion",
+            Add(Severity.Warning, "MND002.eds-version-defaulted", section, edsVersion, "EDSVersion",
                 "EDSVersion is missing; it is then interpreted as \"3.0\". Files according to CiA 306 shall use \"4.0\".");
         }
         else if (!EdsVersionPattern.IsMatch(edsVersion.Value))
         {
-            Add(Severity.Error, "MND003", section, edsVersion, edsVersion.Key, "EDSVersion must have the format \"X.Y\" (e.g. 4.0).");
+            Add(Severity.Error, "MND003.eds-version-format", section, edsVersion, edsVersion.Key, "EDSVersion must have the format \"X.Y\" (e.g. 4.0).");
         }
 
         RequireText(section, "Description", 243);
@@ -115,7 +115,7 @@ internal sealed class MandatoryFieldsChecker
 
         if (!anyBaudrate)
         {
-            Add(Severity.Warning, "MND004", section, null, null, "No BaudRate_xxx entry is set to 1; the device supports no bit rate.");
+            Add(Severity.Warning, "MND004.no-baud-rate", section, null, null, "No BaudRate_xxx entry is set to 1; the device supports no bit rate.");
         }
 
         RequireBoolean(section, "SimpleBootUpMaster");
@@ -124,7 +124,7 @@ internal sealed class MandatoryFieldsChecker
         var granularity = RequireUnsigned(section, "Granularity", 8);
         if (granularity is > 64)
         {
-            Add(Severity.Error, "MND003", section, section.Get("Granularity"), "Granularity",
+            Add(Severity.Error, "MND003.granularity-range", section, section.Get("Granularity"), "Granularity",
                 "Granularity must be 0 (mapping not modifiable) or 1..64.");
         }
 
@@ -148,7 +148,7 @@ internal sealed class MandatoryFieldsChecker
         var section = _doc.GetDeviceCommissioning();
         if (section is null)
         {
-            _findings.Add(new Finding(Severity.Error, "MND001", _file, null, "DeviceComissioning", null, null,
+            _findings.Add(Finding.Create(Severity.Error, "MND001.commissioning-missing", _file, null, "DeviceComissioning", null, null,
                 "Mandatory DCF section is missing."));
             return;
         }
@@ -157,13 +157,13 @@ internal sealed class MandatoryFieldsChecker
         if (common is not null && !ReferenceEquals(common, section))
         {
             // DcfReader reads the normative section and keeps the other one only as an additional section.
-            Add(Severity.Warning, "DCF003", common, null, null,
+            Add(Severity.Warning, "DCF003.duplicate-commissioning", common, null, null,
                 "Both [DeviceComissioning] and [DeviceCommissioning] are present; EdsDcfNet reads [DeviceComissioning] and ignores [DeviceCommissioning].");
         }
 
         if (section.Name.Equals("DeviceCommissioning", StringComparison.OrdinalIgnoreCase))
         {
-            Add(Severity.Warning, "MND003", section, null, null,
+            Add(Severity.Warning, "MND003.commissioning-spelling", section, null, null,
                 "CiA 306 spells the section [DeviceComissioning] (single 'm'); other tools may not find [DeviceCommissioning].");
         }
 
@@ -172,7 +172,7 @@ internal sealed class MandatoryFieldsChecker
         var baudrate = RequireUnsigned(section, "Baudrate", 16);
         if (baudrate.HasValue && !AllowedBaudrates.Contains((ushort)baudrate.Value))
         {
-            Add(Severity.Error, "MND003", section, section.Get("Baudrate"), "Baudrate",
+            Add(Severity.Error, "MND003.baud-rate-unsupported", section, section.Get("Baudrate"), "Baudrate",
                 "Baudrate must be one of " + AllowedBaudratesDescription + " (kbit/s).");
         }
 
@@ -183,7 +183,7 @@ internal sealed class MandatoryFieldsChecker
         var manager = section.Get("CANopenManager");
         if (manager is not null && !string.IsNullOrWhiteSpace(manager.Value) && manager.Value.Trim() is not ("0" or "1"))
         {
-            Add(Severity.Error, "MND003", section, manager, manager.Key, "CANopenManager is a BOOLEAN; valid values are \"0\" and \"1\".");
+            Add(Severity.Error, "MND003.manager-boolean", section, manager, manager.Key, "CANopenManager is a BOOLEAN; valid values are \"0\" and \"1\".");
         }
     }
 
@@ -212,7 +212,7 @@ internal sealed class MandatoryFieldsChecker
             var expected = ValueConverter.ParseInteger(identityValue);
             if (expected != value.Value)
             {
-                Add(Severity.Warning, "MND005", section, section.Get(key), key, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Warning, "MND005.identity-mismatch", section, section.Get(key), key, string.Format(CultureInfo.InvariantCulture,
                     "{0}=0x{1:X} differs from [{2}] {3}=0x{4:X}.", key, value.Value, identity.Name, identityKey, expected));
             }
         }
@@ -247,7 +247,7 @@ internal sealed class MandatoryFieldsChecker
 
         if ((ulong)described > announced.Value)
         {
-            Add(Severity.Error, "MND005", section, section.Get(key), key, string.Format(CultureInfo.InvariantCulture,
+            Add(Severity.Error, "MND005.pdo-count", section, section.Get(key), key, string.Format(CultureInfo.InvariantCulture,
                 "{0}={1}, but {2} PDO communication parameter objects (0x{3:X4}..) are described.", key, announced.Value, described, baseIndex));
         }
     }
@@ -259,7 +259,7 @@ internal sealed class MandatoryFieldsChecker
         var section = _doc.Get(name);
         if (section is null)
         {
-            _findings.Add(new Finding(Severity.Error, "MND001", _file, null, name, null, null, "Mandatory section is missing."));
+            _findings.Add(Finding.Create(Severity.Error, name == "FileInfo" ? "MND001.file-info-missing" : "MND001.device-info-missing", _file, null, name, null, null, "Mandatory section is missing."));
         }
 
         return section;
@@ -270,13 +270,13 @@ internal sealed class MandatoryFieldsChecker
         var entry = section.Get(key);
         if (entry is null)
         {
-            Add(Severity.Warning, "MND002", section, null, key, "Mandatory entry " + key + " is missing.");
+            Add(Severity.Warning, "MND002.entry-missing", section, null, key, "Mandatory entry " + key + " is missing.");
             return null;
         }
 
         if (string.IsNullOrWhiteSpace(entry.Value))
         {
-            Add(Severity.Warning, "MND002", section, entry, key, "Mandatory entry " + key + " is empty.");
+            Add(Severity.Warning, "MND002.entry-empty", section, entry, key, "Mandatory entry " + key + " is empty.");
             return null;
         }
 
@@ -288,7 +288,7 @@ internal sealed class MandatoryFieldsChecker
         var entry = RequireEntry(section, key);
         if (entry is not null && maxLength.HasValue && entry.Value.Length > maxLength.Value)
         {
-            Add(Severity.Error, "MND003", section, entry, key, string.Format(CultureInfo.InvariantCulture,
+            Add(Severity.Error, "MND003.text-too-long", section, entry, key, string.Format(CultureInfo.InvariantCulture,
                 "{0} has {1} characters; CiA 306 allows at most {2}.", key, entry.Value.Length, maxLength.Value));
         }
     }
@@ -298,7 +298,7 @@ internal sealed class MandatoryFieldsChecker
         var entry = RequireEntry(section, key);
         if (entry is not null && !pattern.IsMatch(entry.Value))
         {
-            Add(Severity.Warning, "MND003", section, entry, key, key + " must have the format \"" + format + "\".");
+            Add(Severity.Warning, pattern == TimePattern ? "MND003.time-format" : "MND003.date-format", section, entry, key, key + " must have the format \"" + format + "\".");
         }
     }
 
@@ -331,18 +331,18 @@ internal sealed class MandatoryFieldsChecker
             try
             {
                 var major = byte.Parse(majorText, NumberStyles.None, CultureInfo.InvariantCulture);
-                Add(Severity.Warning, "MND003", section, entry, key, string.Format(CultureInfo.InvariantCulture,
+                Add(Severity.Warning, "MND003.version-major-minor", section, entry, key, string.Format(CultureInfo.InvariantCulture,
                     "{0} should be a decimal UNSIGNED8 number; the major/minor form is read as {1} by lenient readers.", key, major));
             }
             catch (OverflowException)
             {
-                Add(Severity.Error, "MND003", section, entry, key, key + " must be a decimal UNSIGNED8 number (0..255).");
+                Add(Severity.Error, "MND003.version-major-overflow", section, entry, key, key + " must be a decimal UNSIGNED8 number (0..255).");
             }
 
             return;
         }
 
-        Add(Severity.Error, "MND003", section, entry, key, key + " must be a decimal UNSIGNED8 number (0..255).");
+        Add(Severity.Error, "MND003.version-byte", section, entry, key, key + " must be a decimal UNSIGNED8 number (0..255).");
     }
 
     private ulong? RequireUnsigned(RawSection section, string key, int bits)
@@ -366,7 +366,12 @@ internal sealed class MandatoryFieldsChecker
         }
         catch (Exception ex) when (ex is FormatException or OverflowException or EdsParseException or NotSupportedException)
         {
-            Add(Severity.Error, "MND003", section, entry, key, key + " must be a " + ValueSupport.RangeDescription(dataType) + " number.");
+            Add(Severity.Error, bits switch
+            {
+                8 => "MND003.unsigned8",
+                16 => "MND003.unsigned16",
+                _ => "MND003.unsigned32",
+            }, section, entry, key, key + " must be a " + ValueSupport.RangeDescription(dataType) + " number.");
             return null;
         }
     }
@@ -384,11 +389,11 @@ internal sealed class MandatoryFieldsChecker
             case "0": return false;
             case "1": return true;
             default:
-                Add(Severity.Error, "MND003", section, entry, key, key + " is a BOOLEAN; valid values are \"0\" and \"1\".");
+                Add(Severity.Error, "MND003.boolean", section, entry, key, key + " is a BOOLEAN; valid values are \"0\" and \"1\".");
                 return null;
         }
     }
 
-    private void Add(Severity severity, string code, RawSection section, RawEntry? entry, string? key, string message) =>
-        _findings.Add(new Finding(severity, code, _file, entry?.Line ?? section.Line, section.Name, key, entry?.Value, message));
+    private void Add(Severity severity, string cause, RawSection section, RawEntry? entry, string? key, string message) =>
+        _findings.Add(Finding.Create(severity, cause, _file, entry?.Line ?? section.Line, section.Name, key, entry?.Value, message));
 }

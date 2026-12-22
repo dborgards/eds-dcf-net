@@ -231,6 +231,10 @@ public class CanOpenObject
     /// </summary>
     public Dictionary<byte, CanOpenSubObject> SubObjects { get; } = new();
 
+    // Include 00h and exclude FFh. The remaining byte keys fit in an UNSIGNED8.
+    internal byte DescribedSubIndexCount()
+        => (byte)(SubObjects.ContainsKey(0xFF) ? SubObjects.Count - 1 : SubObjects.Count);
+
     /// <summary>
     /// For compact sub-object storage (CiA 306 §4.5.2.4.2): highest sub-index described
     /// by the parent object template. When non-zero, missing <c>[xxxsubN]</c> sections are
@@ -238,6 +242,10 @@ public class CanOpenObject
     /// <c>[xxxxDenotation]</c> (DCF) and optional names use <c>[xxxxName]</c>.
     /// </summary>
     public byte? CompactSubObj { get; set; }
+
+    // The INI reader fills 00h through this limit. A new template may legitimately
+    // omit all those members, so only a gap in a previously expanded range is a removal.
+    internal byte ExpandedCompactLimit { get; set; }
 
     /// <summary>
     /// Object links (related objects grouped together).

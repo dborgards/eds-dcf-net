@@ -363,6 +363,30 @@ public abstract class IniWriterBase
     {
     }
 
+    internal static bool SupportsObjectKey(CanOpenObject obj, string key, bool dcf)
+    {
+        if (!(dcf ? SectionEntryKeys.IsDcfObjectKey(key) : SectionEntryKeys.IsEdsObjectKey(key)))
+            return false;
+
+        if (key.Equals("SubNumber", StringComparison.OrdinalIgnoreCase))
+        {
+            // Compact templates need no count unless an expanded member is out of range.
+            var maximum = GetCompactMaxSubIndex(obj);
+            if (maximum > 0)
+                return ResolveSubNumberForWrite(obj, maximum, useCompact: true) > 0;
+            if (obj.SubObjects.Count > 0)
+                return true; // tolerant write retains even a scalar's expanded sub-objects
+        }
+
+        return IsObjectKeyWritten(obj, key);
+    }
+
+    internal static bool SupportsSubObjectKey(CanOpenSubObject subObject, string key, bool dcf)
+    {
+        return (dcf ? SectionEntryKeys.IsDcfSubObjectKey(key) : SectionEntryKeys.IsEdsSubObjectKey(key))
+            && IsSubObjectKeyWritten(subObject, key);
+    }
+
     /// <summary>
     /// <see langword="false"/> when CiA 306-1 Table 7 marks <paramref name="key"/> as not supported
     /// for <paramref name="obj"/>, so the object writer omits it. Shared with the validated-write
@@ -419,7 +443,7 @@ public abstract class IniWriterBase
             if (fromModel > 0)
                 return fromModel;
 
-            return DescribedSubIndexCount(obj);
+            return obj.DescribedSubIndexCount();
         }
 
         byte maxExpandedBeyondCompact = 0;
@@ -489,8 +513,8 @@ public abstract class IniWriterBase
                && string.Equals(subObj.DefaultValue, parent.DefaultValue, StringComparison.Ordinal)
                && subObj.PdoMapping == parent.PdoMapping
                && subObj.DeclaredSrdoMapping == parent.DeclaredSrdoMapping
-               && string.IsNullOrEmpty(subObj.LowLimit)
-               && string.IsNullOrEmpty(subObj.HighLimit);
+               && string.Equals(subObj.LowLimit ?? "", parent.LowLimit ?? "", StringComparison.Ordinal)
+               && string.Equals(subObj.HighLimit ?? "", parent.HighLimit ?? "", StringComparison.Ordinal);
     }
 
     private static bool HasNonCompactExclusiveFields(CanOpenSubObject subObj)
@@ -521,14 +545,7 @@ public abstract class IniWriterBase
                 IniRoundTripText.WriteSectionHeader(
                     sb,
                     string.Format(CultureInfo.InvariantCulture, "{0:X}Name", obj.Index));
-                WriteKeyValue(sb, "NrOfEntries", names.Count.ToString(CultureInfo.InvariantCulture));
-                foreach (var entry in names)
-                {
-                    WriteKeyValue(sb, entry.Key.ToString(CultureInfo.InvariantCulture), entry.Value);
-                }
-
-                WriteCompactListRemainingEntries(sb, keptEntries, names.Keys);
-
+                WriteCompactListContent(sb, names, keptEntries);
                 sb.AppendLine();
             });
     }
@@ -869,14 +886,31 @@ public abstract class IniWriterBase
         => WriteRemainingEntries(sb, entries, key => SectionEntryKeys.IsCountedListKey(key, countKey, generatedCount));
 
     /// <summary>
-    /// Kept entries of a compact sub-object list. <c>NrOfEntries</c> and the sub-indexes in
-    /// <paramref name="generatedSubIndexes"/> the writer emitted are skipped.
+    /// Counts every populated sub-index in the output, including entries without a matching
+    /// member. A kept spelling of a generated index neither adds a slot nor overrides the value.
     /// </summary>
-    private protected static void WriteCompactListRemainingEntries(
+    private protected static void WriteCompactListContent(
         StringBuilder sb,
-        OrderedStringDictionary? entries,
-        ICollection<byte> generatedSubIndexes)
-        => WriteRemainingEntries(sb, entries, key => SectionEntryKeys.IsAppliedCompactListKey(key, generatedSubIndexes));
+        SortedDictionary<byte, string> generated,
+        OrderedStringDictionary? kept)
+    {
+        var count = generated.Count;
+        if (kept != null)
+        {
+            var indexes = new HashSet<byte>(generated.Keys);
+            foreach (var entry in kept)
+            {
+                if (!string.IsNullOrEmpty(entry.Value) && SectionEntryKeys.TryParseCompactListSubIndex(entry.Key, out var index))
+                    indexes.Add(index);
+            }
+            count = indexes.Count;
+        }
+        WriteKeyValue(sb, "NrOfEntries", count.ToString(CultureInfo.InvariantCulture));
+        foreach (var entry in generated)
+            WriteKeyValue(sb, entry.Key.ToString(CultureInfo.InvariantCulture), entry.Value);
+
+        WriteRemainingEntries(sb, kept, key => SectionEntryKeys.IsAppliedCompactListKey(key, generated.Keys));
+    }
 
     /// <summary>
     /// Extension point for format-specific sub-object fields.
@@ -1066,7 +1100,7 @@ public abstract class IniWriterBase
 
         bool IsWritten(string key) => IsObjectKeyWritten(obj, key);
 
-        var subNumberToWrite = obj.SubNumber ?? DescribedSubIndexCount(obj);
+        var subNumberToWrite = obj.SubNumber ?? obj.DescribedSubIndexCount();
         var writesSubNumber = IsWritten("SubNumber")
             ? subNumberToWrite > 0 || obj.SubObjects.Count > 0
             : obj.SubObjects.Count > 0;
@@ -1161,19 +1195,6 @@ public abstract class IniWriterBase
         {
             WriteModuleFixedSubObject(sb, moduleNumber, index, subEntry.Key, subEntry.Value);
         }
-    }
-
-    /// <summary>
-    /// Count of described sub-indices, including 00h and excluding FFh.
-    /// Byte keys without FFh hold at most 255 entries, so the count fits in a byte.
-    /// </summary>
-    private static byte DescribedSubIndexCount(CanOpenObject obj)
-    {
-        var count = obj.SubObjects.Count;
-        if (obj.SubObjects.ContainsKey(0xFF))
-            count--;
-
-        return (byte)count;
     }
 
     private static void WriteModuleFixedSubObject(
