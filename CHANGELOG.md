@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.21.0-beta.3](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0-beta.2...v1.21.0-beta.3) (2026-12-22)
+
+### ✨ Features
+
+* **validation:** list the objects a device profile requires or allows ([#787](https://github.com/dborgards/eds-dcf-net/issues/787)) ([86e2b5f](https://github.com/dborgards/eds-dcf-net/commit/86e2b5f7067ad21c6e2d3537a1ca868e7b871318)), closes [#782](https://github.com/dborgards/eds-dcf-net/issues/782)
+
+### 🐛 Bug Fixes
+
+* **ini:** preserve compact member limits and count retained list entries ([#791](https://github.com/dborgards/eds-dcf-net/issues/791)) ([d9d1a28](https://github.com/dborgards/eds-dcf-net/commit/d9d1a284f674773470d036f6d1515a5c0d654fa1))
+* **validation:** check CiA 406 diagnostic masks and classic encoder timers ([#789](https://github.com/dborgards/eds-dcf-net/issues/789)) ([9529cfa](https://github.com/dborgards/eds-dcf-net/commit/9529cfa463e49732e4ababfb0b308370d6a9bd87))
+* **xml:** preserve device identity edits and reject lossy updates ([#790](https://github.com/dborgards/eds-dcf-net/issues/790)) ([6ad13bd](https://github.com/dborgards/eds-dcf-net/commit/6ad13bd87f9d8ec42ae62e5a0906a19387a94ed2))
+
+### 📚 Documentation
+
+* **ini:** UpdateString removes comments directly above deleted sections since 1.21.0-beta.1 ([#786](https://github.com/dborgards/eds-dcf-net/issues/786)) ([686c397](https://github.com/dborgards/eds-dcf-net/commit/686c39720495d4fa88e224c7405c837a5daaa40e))
+
 ## [1.21.0-beta.2](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0-beta.1...v1.21.0-beta.2) (2026-12-22)
 
 ### ✨ Features
