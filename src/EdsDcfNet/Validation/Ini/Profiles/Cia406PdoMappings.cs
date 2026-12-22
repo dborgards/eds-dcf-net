@@ -29,16 +29,16 @@ internal static class Cia406PdoMappings
                 context.CheckListing(index, communication);
                 CheckCommunication(context, checks, communication, ordinal, offset == 0);
             }
-            else if (checkMissingTpdos)
-                context.Missing(index, source);
+            if (checkMissingTpdos)
+            {
+                context.Require(406, index, source);
+                if (communication is not null)
+                    context.Require(406, index + 0x200, communication);
+            }
 
             var mapping = FactoryPdoMapping.Find(context, index + 0x200);
             if (context.Document.Get(Hex(index + 0x200)) is not { } record || mapping is null)
-            {
-                if (checkMissingTpdos && communication is not null)
-                    context.Missing(index + 0x200, communication);
                 continue;
-            }
             context.CheckListing(index + 0x200, record);
             context.CheckNumber(record, "ObjectType", 9);
             checks.Member(record, 0, new(5, "ro|rw|const", Srdo: false), true);

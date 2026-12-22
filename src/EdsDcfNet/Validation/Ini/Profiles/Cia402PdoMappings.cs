@@ -26,13 +26,10 @@ internal static class Cia402PdoMappings
 
         void CheckFirst(RawSection deviceInfo, int index, string countKey)
         {
-            if (context.Document.Get(ProfileCheckContext.Hex(index)) is not { } record)
-            {
-                if (deviceInfo.GetValue(countKey) is not null)
-                    context.Missing(index, source);
-            }
-            else if (context.Document.Get(ProfileCheckContext.Hex(index + 0x200)) is null)
-                context.Missing(index + 0x200, record);
+            if (deviceInfo.GetValue(countKey) is not null)
+                context.Require(402, index, source);
+            if (context.Document.Get(ProfileCheckContext.Hex(index)) is { } record)
+                context.Require(402, index + 0x200, record);
         }
 
         void Compare(int index, uint first, uint second)

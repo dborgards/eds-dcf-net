@@ -5,6 +5,7 @@ using static ProfileCheckContext;
 /// <summary>Encoder requirements from CiA 406-B v1.1.0, Annex A, Tables A.1 to A.4.</summary>
 internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
 {
+    private const ushort Profile = 406;
     private readonly ProfileObjectChecks _checks = new(context, "CiA 406");
     private bool _storeChecked;
     private bool _classThreeChecked;
@@ -26,9 +27,10 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         foreach (var index in required)
         {
             context.Token.ThrowIfCancellationRequested();
-            if (context.Document.Get(Hex(index + offset)) is null)
-                context.Missing(index + offset, source);
+            context.Require(Profile, index + offset, source);
         }
+        if (context.IsDescribing)
+            Allow(type, offset, fd);
         foreach (var (index, section) in context.Objects(0x6000 + offset, 0x67FF + offset))
             CheckObject(index - offset, offset, section, type, fd);
 
@@ -111,9 +113,35 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         uint? Read(int index) => Number(context.Value(context.Document.Get(Hex(index + offset))));
     }
 
+    // An object the file has is described even when it belongs to another encoder type.
+    private void Allow(uint? type, int offset, bool fd)
+    {
+        for (var index = 0x6000; index <= 0x67FF; index++)
+        {
+            context.Token.ThrowIfCancellationRequested();
+            if (Cia406Profile.IsKnown(index) && !(fd && IsSafety(index))
+                && (!IsOtherEncoderType(index, type) || context.Document.Get(Hex(index + offset)) is not null))
+                context.Allow(Profile, index + offset);
+        }
+    }
+
+    // CiA 406-B Annex A: objects of only one of the tables for linear (A.1, A.2) and rotary
+    // (A.3, A.4) encoders, and those for multi-sensor devices. 612Ah..612Dh are in both.
+    // Reserved encoder types rule nothing out.
+    private static bool IsOtherEncoderType(int index, uint? type) => index switch
+    {
+        0x6005 => type is >= 1 and <= 5 or 11,
+        0x6010 or 0x6020 or 0x6102 or >= 0x6126 and <= 0x6129 or 0x650C => type is >= 1 and <= 9 or 11,
+        0x6001 or 0x650F or 0x6510 => type is >= 6 and <= 10,
+        _ => false,
+    };
+
+    private static bool IsSafety(int index)
+        => index is (>= 0x6100 and <= 0x6102 or >= 0x6120 and <= 0x612D or 0x61FE or 0x61FF);
+
     private void CheckObject(int index, int offset, RawSection section, uint? type, bool fd)
     {
-        if (fd && index is (>= 0x6100 and <= 0x6102 or >= 0x6120 and <= 0x612D or 0x61FE or 0x61FF))
+        if (fd && IsSafety(index))
         {
             context.Add("PRF002.cia406-fd-safety-object", section, null, "CiA 406-F does not support CANopen Safety objects.");
             return;
@@ -129,7 +157,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
             var (minimum, maximum) = Cia406Profile.Bounds(index);
             _checks.Array(section, channel, maximum, minimum, requireFirst: index != 0x61FF);
         }
-        else if (index is 0x6031 or 0x6041 or 0x6051 or 0x6100 or 0x6101)
+        else if (Cia406Profile.IsParameterRecord(index))
             CheckParameters(section, index);
         else
             return;
@@ -188,30 +216,31 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         if (!_storeChecked)
         {
             _storeChecked = true;
+            context.Require(Profile, 0x1010, source);
             if (context.Document.Get("1010") is { } store)
             {
                 context.CheckListing(0x1010, store);
                 context.CheckNumber(store, "ObjectType", 8);
                 _checks.Member(store, 1, new(7, "rw", Srdo: false), true);
             }
-            else context.Missing(0x1010, source);
         }
         if (!classThree || _classThreeChecked) return;
         _classThreeChecked = true;
+        context.Require(Profile, 0x1017, source);
+        context.Require(Profile, 0x1018, source);
         if (context.Document.Get("1017") is { } heartbeat)
         {
             context.CheckListing(0x1017, heartbeat);
             _checks.Value(heartbeat, new(6, "rw", Srdo: false));
         }
-        else context.Missing(0x1017, source);
         if (context.Document.Get("1018") is { } identity)
             for (var sub = 1; sub <= 4; sub++)
                 _checks.Member(identity, sub, new(7, "ro|const", Srdo: false), true);
-        else context.Missing(0x1018, source);
     }
 
     internal void CheckNode()
     {
+        context.Allow(Profile, 0x1029);
         if (context.Document.Get("1029") is not { } errors) return;
         context.CheckListing(0x1029, errors);
         _checks.Array(errors, new(5, "rw", false, "0", false), 2,

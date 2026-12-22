@@ -16,6 +16,7 @@ The generated pages for the types named below are:
 | `CanOpenValueConverter` | [CanOpenValueConverter](api/EdsDcfNet/Utilities.CanOpenValueConverter.md) |
 | `CanOpenModelValidator` | [CanOpenModelValidator](api/EdsDcfNet/Validation.CanOpenModelValidator.md) |
 | `CanOpenIniValidator` | [CanOpenIniValidator](api/EdsDcfNet/Validation.CanOpenIniValidator.md) |
+| `CanOpenDeviceProfiles` | [CanOpenDeviceProfiles](api/EdsDcfNet/Validation.CanOpenDeviceProfiles.md) |
 
 ---
 
@@ -501,6 +502,30 @@ foreach (var finding in findings)
 ```
 
 For a known hydraulic device, use `new CanOpenIniValidationOptions { ProfileNumberOverride = 408 }`. The same override accepts `404` and `406`. The profile rules run independently of `IncludeReaderDiagnostics` and `IncludeModelValidation`. Neither `CanOpenFile.Validate` nor a validated write runs them. See [Device Profile Checks](device-profile-checks.md) for version-specific coverage and the four `PRF` rules.
+
+### Profile objects (v1.21.0)
+
+`CanOpenDeviceProfiles` lists the objects a device profile requires or allows for what the file declares, and says which of them the file has. The answer comes from the same rules as the findings: every object reported as missing with `PRF001` is listed as required and not present.
+
+```csharp
+using System;
+using System.Linq;
+using EdsDcfNet.Validation;
+
+var profile = CanOpenDeviceProfiles.DescribeFile("device.eds", CanOpenIniFormat.Eds);
+foreach (var missing in profile.Objects.Where(o => o.Requirement == CanOpenProfileRequirement.Required && !o.IsPresent))
+    Console.WriteLine($"CiA {missing.Profile} requires {missing.Index:X4}h");
+```
+
+| Member | Meaning |
+|---|---|
+| `Supported` | Numbers of the profiles that have a rule set. |
+| `DescribeString`, `DescribeFile` | Take the INI dialect and an optional profile number, like `ProfileNumberOverride`. |
+| `CanOpenProfileDescription.Objects` | The objects by index, with `Profile`, `Requirement` (`Required` or `Optional`) and `IsPresent`. The index includes the offset of the logical device. |
+| `CanOpenProfileObject.Alternatives` | Indices that satisfy the requirement in place of `Index`. Used for CiA 404 objects that exist in several numeric representations. |
+| `CanOpenProfileDescription.IsComplete` | `false` when validation reports `PRF004`, for example for a profile without a rule set or an unreadable device type. |
+
+An absent object is left out when the device type declares only other functions, encoder types or control modes. Optional PDO parameters and sub-indices are not listed.
 
 ---
 

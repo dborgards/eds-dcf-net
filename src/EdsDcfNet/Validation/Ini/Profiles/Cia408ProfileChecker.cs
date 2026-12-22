@@ -8,6 +8,7 @@ using static ProfileCheckContext;
 /// <summary>Static CiA 408 v2.2.0 core and process-value checks; no device behaviour claims.</summary>
 internal sealed class Cia408ProfileChecker
 {
+    private const ushort Profile = 408;
     private readonly ProfileCheckContext _context;
     private bool _nodeChecked;
 
@@ -36,7 +37,7 @@ internal sealed class Cia408ProfileChecker
         foreach (var definition in Cia408Profile.Scalars)
         {
             _context.Token.ThrowIfCancellationRequested();
-            if (Find(definition.Index, offset, required, source) is not { } section) continue;
+            if (Find(definition.Index, offset, required, functions, source) is not { } section) continue;
             var value = definition.Value;
             if (definition.Index == 0x6042 && section.GetValue("AccessType")?.Equals("rw", StringComparison.OrdinalIgnoreCase) == true)
                 value = value with { Default = "1" }; // §9.3.4, Table 81: ro has no fixed default.
@@ -50,7 +51,7 @@ internal sealed class Cia408ProfileChecker
         foreach (var definition in Cia408Profile.Records)
         {
             _context.Token.ThrowIfCancellationRequested();
-            if (Find(definition.Index, offset, required, source) is { } section)
+            if (Find(definition.Index, offset, required, functions, source) is { } section)
                 CheckRecord(section, definition);
         }
     }
@@ -135,29 +136,50 @@ internal sealed class Cia408ProfileChecker
         return (valve, drive) switch { (true, false) => "0", (false, true) => "1", _ => null };
     }
 
-    private RawSection? Find(ushort index, int offset, HashSet<ushort> required, RawSection? source)
+    private RawSection? Find(ushort index, int offset, HashSet<ushort> required, uint? functions, RawSection? source)
     {
         var section = _context.Document.Get(Hex(index + offset));
-        if (section is null)
-        {
-            if (required.Contains(index)) _context.Missing(index + offset, source);
-        }
-        else _context.CheckListing(index + offset, section);
+        if (required.Contains(index)) _context.Require(Profile, index + offset, source);
+        else if (section is not null || functions is not { } flags || IsDeclared(index, flags)) _context.Allow(Profile, index + offset);
+        if (section is not null) _context.CheckListing(index + offset, section);
         return section;
+    }
+
+    // Whether one of the control modes that use a process object is declared. Modes 11 and 12
+    // (bits 5 and 6) name no process value, so they rule no drive object out.
+    private static bool IsDeclared(ushort index, uint flags)
+    {
+        // Table 53 NOTE 1: the drive capability bits are don't-care at 01b.
+        if (((flags >> 13) & 3) == 1) flags &= ~0x7Fu;
+        var users = index switch
+        {
+            0x6300 or 0x6301 or 0x6308 or 0x6309 => 0x280u, // spool position, pQ
+            0x6380 or 0x6381 or 0x6388 or 0x6389 => 0xB00u, // pressure, pQ, flow with pressure
+            0x640D or 0x640E => 0x200u,
+            0x6700 or 0x6701 or 0x6708 or 0x6709 => 0x1C00u,
+            0x6780 or 0x6781 => 0x1000u,
+            0x6480 => 0x61u,
+            0x6500 or 0x6501 => 0x62u,
+            0x6580 or 0x6581 => 0x64u,
+            0x6600 or 0x6601 => 0x78u,
+            _ => uint.MaxValue,
+        };
+        return users == uint.MaxValue || (flags & users) != 0;
     }
 
     private void CheckNode(RawSection? source)
     {
         // §8.6.7 requires product code and revision. Communication objects are node-wide.
         var identity = _context.Document.Get("1018");
-        if (identity is null) _context.Missing(0x1018, source);
-        else
+        _context.Require(Profile, 0x1018, source);
+        if (identity is not null)
         {
             var identityCount = Number(identity.GetValue("CompactSubObj")) ?? 0;
             CheckMember(identity, 2, new(7, "ro", 0), true, identityCount >= 2);
             CheckMember(identity, 3, new(7, "ro", 0), true, identityCount >= 3);
         }
         // §8.6.8/Table 56: optional object, mandatory members if present.
+        _context.Allow(Profile, 0x1029);
         if (_context.Document.Get("1029") is not { } error) return;
         _context.CheckListing(0x1029, error);
         _context.CheckNumber(error, "ObjectType", 8, 7);

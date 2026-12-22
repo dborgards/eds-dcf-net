@@ -13,6 +13,7 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
         CheckNodeValues("1019", "PRF003.cia401-sync-overflow", static value => value is 1 or > 240,
             "SYNC counter overflow must be 0 or 2 to 240.");
 
+        context.Allow(401, 0x1029);
         if (context.Document.Get("1029") is not { } errors)
             return;
         context.CheckListing(0x1029, errors);
@@ -79,16 +80,13 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
             var declared = info?.GetValue(transmit ? "NrOfTXPDO" : "NrOfRXPDO") is not null;
             if (communication is not null)
                 CheckCommunication(communication, transmit, layout.Index & 3, offset);
-            else if (!implicitPdos && declared && context.Document.Get(Hex(target)) is { } primary
+            if (!implicitPdos && declared && context.Document.Get(Hex(target)) is { } primary
                 && (layout.FirstChannel == 1 || FactoryChannels(primary) >= layout.FirstChannel))
-                context.Missing(index - 0x200, primary);
-
+                context.Require(401, index - 0x200, primary);
+            if (communication is not null && !implicitPdos)
+                context.Require(401, index, communication);
             if (mapping is null)
-            {
-                if (communication is not null && !implicitPdos)
-                    context.Missing(index, communication);
                 continue;
-            }
 
             CheckRecord(index, mapping);
             var factory = FactoryPdoMapping.Find(context, index)!;

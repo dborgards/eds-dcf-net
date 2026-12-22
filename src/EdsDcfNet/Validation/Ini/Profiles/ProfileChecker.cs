@@ -13,9 +13,10 @@ internal sealed class ProfileChecker
     private readonly Cia406ProfileChecker _cia406;
     private readonly Cia408ProfileChecker _cia408;
 
-    internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token)
+    internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token,
+        ProfileDescription? description = null)
     {
-        _context = new(file, document, isDcf, issues, token);
+        _context = new(file, document, isDcf, issues, token, description);
         _cia401 = new(_context);
         _cia402 = new(_context);
         _cia404 = new(_context);
