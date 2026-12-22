@@ -191,6 +191,7 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="originalText"/> or <paramref name="dcf"/> is <see langword="null"/>.</exception>
     /// <exception cref="DcfWriteException">
+    /// <c>CompactSubObj</c> would recreate a member removed from a reader-expanded object. Reduce or clear the template first.
     /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
     /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
     /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model
@@ -230,8 +231,8 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// (the writer emits defaults the file left out) is inserted like an added key.</description></item>
     /// <item><description>A removed key loses its line. An added key is inserted after the nearest preceding key of its
     /// section that the text contains, else directly after the section header.</description></item>
-    /// <item><description>A removed section loses its header and all lines up to the next header, including blank lines
-    /// and comments inside it; comment lines directly in front of the next header stay.</description></item>
+    /// <item><description>A removed section loses its immediately preceding comment block, header and body.
+    /// A blank line separates a preamble from the header. Comments attached to the next header stay.</description></item>
     /// <item><description>An added section goes after the nearest preceding section that the text contains, else at the end;
     /// it is preceded by a blank line when the text separates its sections that way.</description></item>
     /// <item><description>Inserted lines use the line ending of the neighbouring line. A text without a final line
@@ -260,6 +261,7 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// </exception>
     /// <exception cref="EdsParseException"><paramref name="originalText"/> is rejected by the reader (the exception <c>ReadString</c> throws).</exception>
     /// <exception cref="DcfWriteException">
+    /// <c>CompactSubObj</c> would recreate a member removed from a reader-expanded object. Reduce or clear the template first.
     /// The updated text would not carry the model: read and written canonically it differs from the canonical text of the model
     /// (the message names the first differing section or key). Some changes cannot be expressed as line edits of a given text,
     /// for example one that needs a section the text spells like another of its sections. <c>WriteToString</c> writes the model

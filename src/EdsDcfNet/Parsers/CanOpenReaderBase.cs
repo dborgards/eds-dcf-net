@@ -842,6 +842,7 @@ public abstract class CanOpenReaderBase
         // CiA 306 compact lists cover sub-indexes 1..254, so 0xFF is never *synthesized*
         // from the template — only an explicit section can populate it.
         var compactMax = Math.Min(compactSubObj, MaxCompactListableSubIndex);
+        obj.ExpandedCompactLimit = (byte)compactMax;
 
         // Use an int loop counter so a max sub-index of 0xFF does not wrap back to 0.
         for (var subIndex = 0; subIndex <= maxSubIndex; subIndex++)
@@ -1334,7 +1335,7 @@ public abstract class CanOpenReaderBase
     /// or returns <see langword="null"/> if the section is absent.
     /// </summary>
     protected Comments? ParseComments(Dictionary<string, Dictionary<string, string>> sections)
-        => CanOpenSectionParsers.ParseComments(sections);
+        => CanOpenSectionParsers.ParseComments(sections, keepBlankLines: false);
 
     /// <summary>
     /// Parses the <c>[SupportedModules]</c> section and each module's <c>ModuleInfo</c>

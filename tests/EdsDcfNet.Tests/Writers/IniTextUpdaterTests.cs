@@ -329,6 +329,14 @@ public class IniTextUpdaterTests
     }
 
     [Fact]
+    public void Update_RemovedSection_DropsOnlyAttachedCommentsIncludingDuplicateHeaders()
+    {
+        const string text = "; preamble\n\n; first\n[A]\na=1\n\n; kept\n[B]\nb=2\n# second\n[A]\na=3\n";
+        Update(text, "[A]\na=3\n[B]\nb=2\n", "[B]\nb=2\n").Should()
+            .Be("; preamble\n\n; kept\n[B]\nb=2\n");
+    }
+
+    [Fact]
     public void Update_RemovedSection_CommentsDirectlyBeforeNextHeaderStay()
     {
         var original = "[A]\na=1\n\n[B]\nb=2\n\n; about c\n# also about c\n[C]\nc=3\n";
