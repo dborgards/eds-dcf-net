@@ -69,24 +69,28 @@ internal static class XmlUpdateRules
         {
             original.ObjectDictionary.Objects.TryGetValue(index, out var previous);
             actual.ObjectDictionary.Objects.TryGetValue(index, out var saved);
-            Check(index, null, previous?.AccessType, obj.AccessType, saved?.AccessType,
+            Check(index, null, previous?.AccessType, obj.AccessType, obj.AccessTypeSpecified, saved?.AccessType,
                 previous?.DefaultValue, obj.DefaultValue, saved?.DefaultValue);
             foreach (var (subIndex, sub) in obj.SubObjects)
             {
                 CanOpenSubObject? oldSub = null, savedSub = null;
                 previous?.SubObjects.TryGetValue(subIndex, out oldSub);
                 saved?.SubObjects.TryGetValue(subIndex, out savedSub);
-                Check(index, subIndex, oldSub?.AccessType, sub.AccessType, savedSub?.AccessType,
+                Check(index, subIndex, oldSub?.AccessType, sub.AccessType, sub.AccessTypeSpecified, savedSub?.AccessType,
                     oldSub?.DefaultValue, sub.DefaultValue, savedSub?.DefaultValue);
             }
         }
 
-        void Check(ushort index, byte? sub, AccessType? oldAccess, AccessType access, AccessType? savedAccess,
-            string? oldDefault, string? defaultValue, string? savedDefault)
+        void Check(ushort index, byte? sub, AccessType? oldAccess, AccessType access, bool accessSpecified,
+            AccessType? savedAccess, string? oldDefault, string? defaultValue, string? savedDefault)
         {
-            if (oldAccess != access && access != savedAccess)
+            // INI readers set the access without marking it explicit. An assignment (or
+            // an XML access attribute) must still survive the read in its own right.
+            var projected = !accessSpecified && access is AccessType.ReadWriteInput or AccessType.ReadWriteOutput
+                && oldAccess == AccessType.ReadWrite && savedAccess == AccessType.ReadWrite;
+            if (oldAccess != access && access != savedAccess && !projected)
                 Fail(nameof(CanOpenObject.AccessType));
-            if (oldDefault != defaultValue && defaultValue != savedDefault)
+            if (!SameDefault(oldDefault, defaultValue) && !SameDefault(defaultValue, savedDefault))
                 Fail(nameof(CanOpenObject.DefaultValue));
 
             void Fail(string property)
@@ -97,4 +101,8 @@ internal static class XmlUpdateRules
             }
         }
     }
+
+    // INI reads a missing DefaultValue as an empty string. XML omits it.
+    private static bool SameDefault(string? first, string? second)
+        => (first ?? string.Empty) == (second ?? string.Empty);
 }

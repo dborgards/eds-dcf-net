@@ -212,8 +212,12 @@ Conflicting list and scalar edits throw. The caller's lists stay unchanged.
 A full write still uses the lists when present.
 
 Even if the canonical XML is unchanged, the updater checks that edited access
-types and defaults survive a read. If an object needs directional access
-(`rwr` or `rww`), its linked parameter must encode that direction. To remove an
+types and defaults survive a read. Empty and absent defaults are equivalent.
+You can keep using the EDS or DCF model after exporting it with `WriteToString`.
+If the XML already has `rw`, an unchanged `rwr` or `rww` from the INI reader
+may stay projected as `rw`. Use `GetWriteDiagnostics` before exporting to
+identify that loss of direction. Assigning directional access explicitly still
+requires a linked parameter that encodes the direction. To remove an
 inherited default, clear it on the parameter as well. Check other references
 before editing a shared parameter. Use `PdoMappingMode` to restore TPDO or
 RPDO explicitly. Switching `PdoMapping` off and on selects optional mapping.
