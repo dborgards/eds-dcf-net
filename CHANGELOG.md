@@ -1,48 +1,31 @@
 # Changelog
 
-## [1.21.0-beta.4](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0-beta.3...v1.21.0-beta.4) (2026-12-22)
-
-### 🐛 Bug Fixes
-
-* **validation:** accept const for CiA 401 array counts ([#796](https://github.com/dborgards/eds-dcf-net/issues/796)) ([9a04ff3](https://github.com/dborgards/eds-dcf-net/commit/9a04ff3f88096ac486e880a420bd89e9f6643b7b))
-* **xml:** allow updates of models exported from EDS and DCF ([#795](https://github.com/dborgards/eds-dcf-net/issues/795)) ([e64fa10](https://github.com/dborgards/eds-dcf-net/commit/e64fa10cbf7ce9b389373f69425d514bd0e7c027))
-
-## [1.21.0-beta.3](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0-beta.2...v1.21.0-beta.3) (2026-12-22)
-
-### ✨ Features
-
-* **validation:** list the objects a device profile requires or allows ([#787](https://github.com/dborgards/eds-dcf-net/issues/787)) ([86e2b5f](https://github.com/dborgards/eds-dcf-net/commit/86e2b5f7067ad21c6e2d3537a1ca868e7b871318)), closes [#782](https://github.com/dborgards/eds-dcf-net/issues/782)
-
-### 🐛 Bug Fixes
-
-* **ini:** preserve compact member limits and count retained list entries ([#791](https://github.com/dborgards/eds-dcf-net/issues/791)) ([d9d1a28](https://github.com/dborgards/eds-dcf-net/commit/d9d1a284f674773470d036f6d1515a5c0d654fa1))
-* **validation:** check CiA 406 diagnostic masks and classic encoder timers ([#789](https://github.com/dborgards/eds-dcf-net/issues/789)) ([9529cfa](https://github.com/dborgards/eds-dcf-net/commit/9529cfa463e49732e4ababfb0b308370d6a9bd87))
-* **xml:** preserve device identity edits and reject lossy updates ([#790](https://github.com/dborgards/eds-dcf-net/issues/790)) ([6ad13bd](https://github.com/dborgards/eds-dcf-net/commit/6ad13bd87f9d8ec42ae62e5a0906a19387a94ed2))
-
-### 📚 Documentation
-
-* **ini:** UpdateString removes comments directly above deleted sections since 1.21.0-beta.1 ([#786](https://github.com/dborgards/eds-dcf-net/issues/786)) ([686c397](https://github.com/dborgards/eds-dcf-net/commit/686c39720495d4fa88e224c7405c837a5daaa40e))
-
-## [1.21.0-beta.2](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0-beta.1...v1.21.0-beta.2) (2026-12-22)
-
-### ✨ Features
-
-* **validation:** warn about an object mapped twice in one PDO ([#780](https://github.com/dborgards/eds-dcf-net/issues/780)) ([57c0f16](https://github.com/dborgards/eds-dcf-net/commit/57c0f169d1e8ee9b6659a56ddec850fc4938e7ad))
-
-## [1.21.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.20.0...v1.21.0-beta.1) (2026-12-22)
+## [1.21.0](https://github.com/dborgards/eds-dcf-net/compare/v1.20.0...v1.21.0) (2026-12-22)
 
 ### ✨ Features
 
 * **ini:** expose writable keys for objects and sub-objects ([#772](https://github.com/dborgards/eds-dcf-net/issues/772)) ([9b22d82](https://github.com/dborgards/eds-dcf-net/commit/9b22d828830f5806b8d85bad0a2db4d3d828f4ab))
 * report known cross-format write losses before export ([#775](https://github.com/dborgards/eds-dcf-net/issues/775)) ([15cabfa](https://github.com/dborgards/eds-dcf-net/commit/15cabfad78ccb45908996835f10bcacf0e337416))
 * **validation:** expose stable causes alongside rule codes ([#770](https://github.com/dborgards/eds-dcf-net/issues/770)) ([e75851d](https://github.com/dborgards/eds-dcf-net/commit/e75851dbd9e348fdf5858299b9e3a8f6bfef137d))
+* **validation:** list the objects a device profile requires or allows ([#787](https://github.com/dborgards/eds-dcf-net/issues/787)) ([86e2b5f](https://github.com/dborgards/eds-dcf-net/commit/86e2b5f7067ad21c6e2d3537a1ca868e7b871318)), closes [#782](https://github.com/dborgards/eds-dcf-net/issues/782)
+* **validation:** warn about a vendor-ID of 0 ([29c92ed](https://github.com/dborgards/eds-dcf-net/commit/29c92eda9c690e383d5f0d75bf7bf8f25af45071))
+* **validation:** warn about an object mapped twice in one PDO ([#780](https://github.com/dborgards/eds-dcf-net/issues/780)) ([57c0f16](https://github.com/dborgards/eds-dcf-net/commit/57c0f169d1e8ee9b6659a56ddec850fc4938e7ad))
 * **xml:** update XDD and XDC text while preserving source formatting ([#771](https://github.com/dborgards/eds-dcf-net/issues/771)) ([d4f2148](https://github.com/dborgards/eds-dcf-net/commit/d4f2148a2941fdb7cea27c7613b64516a8742419))
 
 ### 🐛 Bug Fixes
 
+* **ini:** preserve compact member limits and count retained list entries ([#791](https://github.com/dborgards/eds-dcf-net/issues/791)) ([d9d1a28](https://github.com/dborgards/eds-dcf-net/commit/d9d1a284f674773470d036f6d1515a5c0d654fa1))
 * **ini:** preserve numeric notation and detect compact member removals ([#777](https://github.com/dborgards/eds-dcf-net/issues/777)) ([8061da2](https://github.com/dborgards/eds-dcf-net/commit/8061da20e0810705ba83a84c8d602bf90fbea787))
 * **ini:** remove stale optional values when replacing objects ([#773](https://github.com/dborgards/eds-dcf-net/issues/773)) ([33621c6](https://github.com/dborgards/eds-dcf-net/commit/33621c671211870d2799f499311e68a81d3cc135))
+* **validation:** accept const for CiA 401 array counts ([#796](https://github.com/dborgards/eds-dcf-net/issues/796)) ([9a04ff3](https://github.com/dborgards/eds-dcf-net/commit/9a04ff3f88096ac486e880a420bd89e9f6643b7b))
+* **validation:** check CiA 406 diagnostic masks and classic encoder timers ([#789](https://github.com/dborgards/eds-dcf-net/issues/789)) ([9529cfa](https://github.com/dborgards/eds-dcf-net/commit/9529cfa463e49732e4ababfb0b308370d6a9bd87))
+* **xml:** allow updates of models exported from EDS and DCF ([#795](https://github.com/dborgards/eds-dcf-net/issues/795)) ([e64fa10](https://github.com/dborgards/eds-dcf-net/commit/e64fa10cbf7ce9b389373f69425d514bd0e7c027))
 * **xml:** count expanded compact members when writing subNumber ([#774](https://github.com/dborgards/eds-dcf-net/issues/774)) ([6d821c0](https://github.com/dborgards/eds-dcf-net/commit/6d821c0ea7eaab48831efaf3772368a104e4673c))
+* **xml:** preserve device identity edits and reject lossy updates ([#790](https://github.com/dborgards/eds-dcf-net/issues/790)) ([6ad13bd](https://github.com/dborgards/eds-dcf-net/commit/6ad13bd87f9d8ec42ae62e5a0906a19387a94ed2))
+
+### 📚 Documentation
+
+* **ini:** UpdateString removes comments directly above deleted sections since 1.21.0-beta.1 ([#786](https://github.com/dborgards/eds-dcf-net/issues/786)) ([686c397](https://github.com/dborgards/eds-dcf-net/commit/686c39720495d4fa88e224c7405c837a5daaa40e))
 
 ## [1.20.0](https://github.com/dborgards/eds-dcf-net/compare/v1.19.0...v1.20.0) (2026-12-21)
 
