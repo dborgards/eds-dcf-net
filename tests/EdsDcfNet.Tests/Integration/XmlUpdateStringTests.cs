@@ -134,6 +134,22 @@ public class XmlUpdateStringTests
         CanOpenFile.Xdd.UpdateString(first, model).Should().Be(first.Replace("1: one", "1: two"));
     }
 
+    [Theory]
+    [InlineData("125 kbps")]
+    [InlineData(" 125 KbPs ")]
+    public void UpdateString_DisabledBaudRate_RemovesAcceptedSpelling(string spelling)
+    {
+        var text = Load().Replace("125 Kbps", spelling);
+        var model = CanOpenFile.Xdd.ReadString(text);
+        model.DeviceInfo.SupportedBaudRates.BaudRate125.Should().BeTrue();
+        model.DeviceInfo.SupportedBaudRates.BaudRate125 = false;
+
+        var updated = CanOpenFile.Xdd.UpdateString(text, model);
+
+        updated.Should().NotContain("<supportedBaudRate value=\"" + spelling + "\"");
+        CanOpenFile.Xdd.ReadString(updated).DeviceInfo.SupportedBaudRates.BaudRate125.Should().BeFalse();
+    }
+
     [Fact]
     public void UpdateString_DuplicateObject_EditsTheLastOccurrence()
     {

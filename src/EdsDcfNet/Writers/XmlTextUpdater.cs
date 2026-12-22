@@ -262,7 +262,9 @@ internal sealed class XmlTextUpdater
                 return XddParsingPrimitives.ParseHexSubIndex((string?)element.Attribute("subIndex") ?? "0")
                     .ToString("X", CultureInfo.InvariantCulture);
             case "supportedBaudRate":
-                return (string?)element.Attribute("value") ?? string.Empty;
+                // The reader trims both numeric rates and auto-baudRate and
+                // compares them case-insensitively. Keep unknown tokens distinct.
+                return ((string?)element.Attribute("value") ?? string.Empty).Trim().ToUpperInvariant();
             default:
                 return (string?)element.Attribute("uniqueID") ?? (string?)element.Attribute("lang") ?? string.Empty;
         }
