@@ -233,13 +233,23 @@ multi-sensor descriptions determine when `6020h` and `650Ch` apply. The sub-inde
 and access annexes establish `6004h` as a scalar and `650Ch` as an array. Signed and
 unsigned linear position declarations are accepted where §5.4 and the object tables differ.
 
-TPDO 1 and 2, plus TPDO 3 for type 11, are checked when declared. As for drives, a
-`NrOfTXPDO` declaration enables missing-record checks unless `CompactPDO` supplies them.
+CiA 406-C §7.4.1 and 406-F §7.3.1 require TPDO 1 and 2 for every encoder.
+The checker also expects TPDO 3 for type 11. It checks records that are present
+even in partial descriptions. A nonempty `NrOfTXPDO` enables missing-record checks
+unless a positive `CompactPDO` supplies the records implicitly. Thus an explicit
+`NrOfTXPDO=0` with no TPDO records produces `PRF001` for `1800h` and `1801h`.
+Omitting the count suppresses those missing-record checks for a partial description.
 Generic defaults map `6004h:00h` or `6020h:01h`, and TPDO 3 maps 64-bit `6008h`.
 The profile pass accepts both the v4.1.0 sub-index 0 and the C/F tables' sub-index 1 for
 that last mapping. Generic PDO validation still checks the actual target. The legacy cyclic
 timer `6200h` is checked when present. Part B Annex A lists it for C2/C3 but §6.4.20 and
-the mapping annexes reserve it. PDOs from number 5 must start disabled.
+the mapping annexes reserve it.
+
+The factory disablement rule applies to **both RPDOs and TPDOs 5–512**
+(CiA 406-C §7.4.8 and 406-F §7.3.8). For a single encoder, it starts at
+`1404h` and `1804h`. An enabled factory COB-ID there triggers `PRF002.pdo-enabled`.
+This rule alone places no constraint on RPDOs 1–4 or TPDOs 1–4. The separate
+encoder TPDO communication and mapping checks still apply.
 
 For **CANopen FD**, the profile pass recognises an expanded `1000h` with a count at
 sub-index 0 and a 406 declaration at sub-index 1 (406-F Table 4). It checks up to eight

@@ -10,6 +10,53 @@ using static EdsDcfNet.Tests.IniProfileValidationTests;
 public sealed class IniCia406CommunicationTests
 {
     [Theory]
+    [InlineData(false, CanOpenIniFormat.Eds)]
+    [InlineData(false, CanOpenIniFormat.Dcf)]
+    [InlineData(true, CanOpenIniFormat.Eds)]
+    [InlineData(true, CanOpenIniFormat.Dcf)]
+    public void ValidateString_DeclaredZeroDoesNotWaiveRequiredEncoderTpdos(bool fd, CanOpenIniFormat format)
+    {
+        var source = Text(fd ? FdDevice("1") : Rotary()) + "\n[DeviceInfo]\n";
+        Check(source, format).Should().BeEmpty();
+        Check(source + "NrOfTXPDO=\n", format).Should().BeEmpty();
+
+        var issues = Check(source + "NrOfTXPDO=0\nCompactPDO=0\n", format);
+        issues.Should().HaveCount(2).And.OnlyContain(i => i.Cause == "PRF001.object-missing");
+        issues.Should().ContainSingle(i => i.Message.Contains("1800h", StringComparison.Ordinal))
+            .And.ContainSingle(i => i.Message.Contains("1801h", StringComparison.Ordinal));
+
+        Check(source + "NrOfTXPDO=2\nCompactPDO=0x7F\n", format).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, CanOpenIniFormat.Eds)]
+    [InlineData(false, CanOpenIniFormat.Dcf)]
+    [InlineData(true, CanOpenIniFormat.Eds)]
+    [InlineData(true, CanOpenIniFormat.Dcf)]
+    public void ValidateString_ManufacturerSpecificDisablement_StartsAtFiveInBothDirections(bool fd, CanOpenIniFormat format)
+    {
+        var entries = fd ? FdDevice("1") : Rotary();
+        foreach (var index in new[] { "1400", "1403", "1404", "15FF", "1803", "1804", "19FF" })
+        {
+            entries[index] = "[" + index + "]\nObjectType=9\nSubNumber=2\n";
+            Add(entries, index + "sub1", 7, "rw", "$NODEID+0x200", 0);
+            Set(entries, index + "sub1", "ParameterValue", "0x80000201");
+        }
+
+        var issues = Check(Text(entries), format);
+        issues.Should().OnlyContain(i => i.Cause == "PRF002.pdo-enabled" && i.Key == "DefaultValue");
+        issues.Select(i => i.Section).Should().BeEquivalentTo(
+            new[] { "1404sub1", "15FFsub1", "1804sub1", "19FFsub1" });
+
+        foreach (var issue in issues)
+        {
+            Set(entries, issue.Section!, "DefaultValue", "0x80000201");
+            Set(entries, issue.Section!, "ParameterValue", "0x201");
+        }
+        Check(Text(entries), format).Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData("406")]
     [InlineData("0x000C0196")]
     public void ValidateString_ReservedEncoderType_DoesNotAssumeTpdoTarget(string type)
