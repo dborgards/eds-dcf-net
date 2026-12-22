@@ -148,6 +148,25 @@ false even when the file preserves them as remaining entries.
 
 ### Update an existing text in place (`UpdateString`)
 
+**Comment handling since 1.21.0-beta.1 (EDS, DCF and CPJ).** Removing a section also
+removes the uninterrupted block of comment lines directly above its header.
+Version 1.20.0 kept that block. A blank line separates a preamble from the header.
+For example, deleting `[2100]` below keeps `; apart` and removes the other three comments.
+
+```ini
+; apart
+
+; in front
+[2100]
+; inside
+ParameterName=Next
+; after
+```
+
+Changing an object's index removes its old section and writes a new one. The new
+section does not inherit the attached or internal comments. Editors that need to
+preserve them should retain the original text and preview the difference before saving.
+
 All five format entry points can apply a changed model to the **text it came from**.
 
 ```csharp
