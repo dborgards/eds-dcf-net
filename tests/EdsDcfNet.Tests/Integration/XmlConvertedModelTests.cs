@@ -72,4 +72,57 @@ public sealed class XmlConvertedModelTests
             (message, inner) => new XddWriteException(message, inner!));
         verify.Should().Throw<XddWriteException>().WithMessage("*AccessType*0x6040*");
     }
+
+    [Fact]
+    public void ClearingEmptyOverride_CannotRestoreAnInheritedDefault()
+    {
+        var text = Source("lf.xdd").Replace("</co:DeviceFunction>", "</co:DeviceFunction>" +
+            "<co:ApplicationProcess><parameterList><parameter uniqueID='P1' access='readWrite'>" +
+            "<INT/><defaultValue value='5'/></parameter></parameterList></co:ApplicationProcess>")
+            .Replace("defaultValue=\"0\" lowLimit", "uniqueIDRef='P1' defaultValue='' lowLimit");
+        var model = CanOpenFile.Xdd.ReadString(text);
+        var obj = model.ObjectDictionary.Objects[0x2000];
+        obj.DefaultValue.Should().BeEmpty();
+        obj.DefaultValue = null;
+
+        Action update = () => CanOpenFile.Xdd.UpdateString(text, model);
+        update.Should().Throw<XddWriteException>().WithMessage("*DefaultValue*0x2000*");
+    }
+
+    [Fact]
+    public void EdsExport_OriginalGroupCountsSurviveAnUnrelatedEdit()
+    {
+        var model = CanOpenFile.Eds.ReadFile(Path.Combine("Fixtures", "sample_device.eds"));
+        var text = CanOpenFile.Xdd.WriteToString(model);
+        CanOpenFile.Xdd.UpdateString(text, model).Should().BeSameAs(text);
+        var old = model.DeviceInfo.VendorName;
+        model.DeviceInfo.VendorName = "Changed vendor";
+
+        var updated = CanOpenFile.Xdd.UpdateString(text, model);
+
+        updated.Should().Be(text.Replace(old, "Changed vendor"));
+        CanOpenFile.Xdd.UpdateString(updated, model).Should().BeSameAs(updated);
+    }
+
+    [Fact]
+    public void DcfExport_OriginalGroupCountsSurviveCommissioningChanges()
+    {
+        var model = CanOpenFile.Dcf.ReadFile(Path.Combine("Fixtures", "full_features.dcf"));
+        var text = CanOpenFile.Xdc.WriteToString(model);
+        CanOpenFile.Xdc.UpdateString(text, model).Should().BeSameAs(text);
+        model.DeviceCommissioning.NodeId = 127;
+        var updated = CanOpenFile.Xdc.UpdateString(text, model);
+        updated.Should().Contain("mandatoryObjects=\"2\" optionalObjects=\"3\" manufacturerObjects=\"2\"");
+        CanOpenFile.Xdc.ReadString(updated).DeviceCommissioning.NodeId.Should().Be(127);
+    }
+
+    [Fact]
+    public void StaleGroupCounts_CannotHideAnObjectRemoval()
+    {
+        var model = CanOpenFile.Eds.ReadFile(Path.Combine("Fixtures", "sample_device.eds"));
+        var text = CanOpenFile.Xdd.WriteToString(model);
+        model.ObjectDictionary.Objects.Remove(0x1000).Should().BeTrue();
+        Action update = () => CanOpenFile.Xdd.UpdateString(text, model);
+        update.Should().Throw<XddWriteException>();
+    }
 }

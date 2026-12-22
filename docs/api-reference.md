@@ -212,8 +212,15 @@ Conflicting list and scalar edits throw. The caller's lists stay unchanged.
 A full write still uses the lists when present.
 
 Even if the canonical XML is unchanged, the updater checks that edited access
-types and defaults survive a read. Empty and absent defaults are equivalent.
+types and defaults survive a read. An empty INI default may read back as
+absent. Clearing an empty override still fails if a parameter would restore
+a nonempty value.
+
 You can keep using the EDS or DCF model after exporting it with `WriteToString`.
+The XML reader groups objects by index. When the XML already has the requested
+group counts and the object indices are unchanged, the updater preserves those
+counts even if the original INI grouped objects differently.
+
 If the XML already has `rw`, an unchanged `rwr` or `rww` from the INI reader
 may stay projected as `rw`. Use `GetWriteDiagnostics` before exporting to
 identify that loss of direction. Assigning directional access explicitly still

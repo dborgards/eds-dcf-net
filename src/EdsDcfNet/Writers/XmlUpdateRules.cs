@@ -90,7 +90,9 @@ internal static class XmlUpdateRules
                 && oldAccess == AccessType.ReadWrite && savedAccess == AccessType.ReadWrite;
             if (oldAccess != access && access != savedAccess && !projected)
                 Fail(nameof(CanOpenObject.AccessType));
-            if (!SameDefault(oldDefault, defaultValue) && !SameDefault(defaultValue, savedDefault))
+            // Removing an explicit empty override can expose a nonempty parameter default.
+            // Treat empty and absent as equivalent only in the verification read.
+            if (oldDefault != defaultValue && (defaultValue ?? string.Empty) != (savedDefault ?? string.Empty))
                 Fail(nameof(CanOpenObject.DefaultValue));
 
             void Fail(string property)
@@ -101,8 +103,4 @@ internal static class XmlUpdateRules
             }
         }
     }
-
-    // INI reads a missing DefaultValue as an empty string. XML omits it.
-    private static bool SameDefault(string? first, string? second)
-        => (first ?? string.Empty) == (second ?? string.Empty);
 }
