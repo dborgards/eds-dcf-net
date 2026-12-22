@@ -316,6 +316,48 @@ sub-index `00h` and excluding `FFh`. The source model keeps its original INI cou
 | Schema validation | n/a | Output tested against CiA 311 XSD; reads and writes do not automatically run full XSD validation |
 | Round-trip | `AdditionalSections` plus `RemainingEntries` | Modelled elements, plus unmodelled content written back in the namespaces the CiA 311 schema requires |
 
+### Check a conversion before writing
+
+Call `GetWriteDiagnostics` on the **target** format before saving. For example, an
+editor can show a list of losses before it offers to export an EDS as XDD.
+
+```csharp
+var model = CanOpenFile.Eds.ReadFile("device.eds");
+var warnings = CanOpenFile.Xdd.GetWriteDiagnostics(model);
+foreach (var warning in warnings)
+    Console.WriteLine($"{warning.Kind} {warning.Path} {warning.Message}");
+if (warnings.Count == 0)
+    CanOpenFile.Xdd.WriteFile(model, "device.xdd");
+```
+
+The same method is available on `Eds`, `Dcf` and `Xdc`. It returns a read-only
+list of `EdsDcfNet.Diagnostics.WriteDiagnostic`. `Omitted` identifies data with
+no writer mapping. `Reduced` identifies a less specific mapping, such as a
+TPDO-only flag becoming a Boolean. Paths use zero-based list positions, section
+names, hexadecimal dictionary indexes or locations in retained XML.
+
+- XDD/XDC report each INI module and tool (including its child sections), connected
+  modules, additional sections, unmapped entries, object links, directional access
+  and INI-specific file, commissioning and safety fields. Dynamic channels report
+  the optional address difference and access modes that XML reduces. CiA 311 module management
+  describes different data from the CiA 306 module lists.
+- EDS/DCF report the application process, extra order numbers and versions,
+  supported 100 kbit/s and automatic rates, XML-specific features, references,
+  retained profile content such as vendor texts, and extra object attributes.
+  The first order number and one numeric firmware version can survive through
+  `OrderCode` and `RevisionNumber`. The check compares the actual scalar values.
+  A configured 100 kbit/s commissioning rate can still be written to DCF.
+  An automatic commissioning rate, a network number above 32 bits and separate
+  network profile file attributes are reported while the XML writer still uses
+  their retained values. The check also covers non-default baud preferences,
+  oversized object flags and channel offsets, bit alignment and channel limits
+  that cannot be derived from the index range.
+
+The check inspects the current model without changing it. It covers these known
+format differences. It does not validate the document, predict every spelling or
+default change, or recover data discarded during parsing. Use read diagnostics for
+input repairs. Existing write calls keep their behavior.
+
 ---
 
 ## Full XDD Workflow Example

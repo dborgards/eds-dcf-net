@@ -616,7 +616,7 @@ public class XddWriter
     private static bool ReferenceSuppliesDataType(ParameterProjection? projection, ushort? model) =>
         projection != null && SameResolvedDataType(model, projection.DataType);
 
-    private static bool ReferenceSuppliesAccess(ParameterProjection? projection, AccessType access) =>
+    internal static bool ReferenceSuppliesAccess(ParameterProjection? projection, AccessType access) =>
         projection != null
         && projection.AccessKind == AccessProjectionKind.Mapped
         && projection.MappedAccess == access;
