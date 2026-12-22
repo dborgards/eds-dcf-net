@@ -458,6 +458,7 @@ The following stable suffixes follow the code and a dot. New causes may be added
 | `MND003` | `baud-rate-unsupported`, `boolean`, `commissioning-spelling`, `date-format`, `eds-version-format`, `granularity-range`, `manager-boolean`, `text-too-long`, `time-format`, `unsigned16`, `unsigned32`, `unsigned8`, `version-byte`, `version-major-minor`, `version-major-overflow` |
 | `MND004` | `no-baud-rate` |
 | `MND005` | `identity-mismatch`, `pdo-count` |
+| `MND006` | `vendor-id-zero` |
 | `DCF001` | `node-id-missing` |
 | `DCF002` | `node-id-invalid` |
 | `DCF003` | `duplicate-commissioning` |

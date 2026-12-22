@@ -52,6 +52,7 @@ public class CanOpenIniValidatorRuleSampleTests
         Add("MND002", Eds(fileInfo: "FileName=sample.eds\n"));
         Add("MND004", Eds(deviceInfo: DefaultDeviceInfo.Replace("BaudRate_250=1", "BaudRate_250=0")));
         Add("MND005", Eds(deviceInfo: DefaultDeviceInfo.Replace("VendorNumber=0x10", "VendorNumber=0x11")));
+        Add("MND006", Eds(deviceInfo: DefaultDeviceInfo.Replace("VendorNumber=0x10", "VendorNumber=0")));
         Add("DCF001", Dcf(commissioning: "NodeName=Node\nBaudrate=250\nNetNumber=1\nNetworkName=Net\n"), dcf: true);
         return data;
     }

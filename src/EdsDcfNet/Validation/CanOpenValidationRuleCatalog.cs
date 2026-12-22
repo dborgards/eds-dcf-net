@@ -86,6 +86,7 @@ public static class CanOpenValidationRuleCatalog
         Rule("MND003", Error, "Entry value has the wrong type or format", "CiA 306-1 Tables 1, 2 and 12"),
         Rule("MND004", Warning, "No supported baud rate is set", "CiA 306-1 Table 2"),
         Rule("MND005", Error, "DeviceInfo disagrees with the object dictionary", "CiA 306-1 Table 2"),
+        Rule("MND006", Warning, "Vendor-ID is 0", null),
 
         Rule("DCF001", Warning, "DCF without configured NodeID", Commissioning),
         Rule("DCF002", Error, "DCF NodeID is outside 1..127", Commissioning),
@@ -239,6 +240,7 @@ public static class CanOpenValidationRuleCatalog
             "version-major-overflow");
         Add("MND004", "no-baud-rate");
         Add("MND005", "identity-mismatch", "pdo-count");
+        Add("MND006", "vendor-id-zero");
         Add("DCF001", "node-id-missing");
         Add("DCF002", "node-id-invalid");
         Add("DCF003", "duplicate-commissioning");
