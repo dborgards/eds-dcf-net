@@ -16,7 +16,9 @@ internal sealed class XmlTextUpdater
 {
     private readonly record struct Edit(int Start, int End, string Replacement);
     private static readonly char[] LineBreaks = { '\r', '\n' };
+    private static readonly string[] ObjectCounts = { "mandatoryObjects", "optionalObjects", "manufacturerObjects" };
     private readonly List<Edit> _edits = new();
+    private bool _preservedCounts;
     private readonly XmlSourceSpans _spans;
     private readonly string _text;
     private readonly string _newLine;
@@ -42,9 +44,11 @@ internal sealed class XmlTextUpdater
         {
             var source = Parse(text);
             var updater = new XmlTextUpdater(text, source, fallback);
-            updater.UpdateChildren(source, Parse(before), Parse(after));
-            var result = updater.Apply(0, text.Length, 0);
-            if (canonicalize(result) != after)
+            var target = Parse(after);
+            updater.UpdateChildren(source, Parse(before), target);
+            var result = updater._edits.Count == 0 ? text : updater.Apply(0, text.Length, 0);
+            var verified = canonicalize(result);
+            if (updater._preservedCounts ? !XNode.DeepEquals(Parse(verified), target) : verified != after)
                 throw failure(message, null);
             return result;
         }
@@ -81,6 +85,20 @@ internal sealed class XmlTextUpdater
 
     private void UpdateElement(XElement source, XElement before, XElement after)
     {
+        // XML stores only group sizes. Its reader reconstructs membership by index,
+        // which can differ from the original EDS/DCF lists. If the export already
+        // has the requested counts and the object set is unchanged, leave the text
+        // alone and expect the reader's counts when verifying the other edits.
+        if (after.Name.LocalName == "CANopenObjectList"
+            && ObjectCounts.Any(key => (string?)after.Attribute(key) != (string?)before.Attribute(key))
+            && ObjectCounts.All(key => (string?)source.Attribute(key) == (string?)after.Attribute(key))
+            && before.Elements().Select(Identity).SequenceEqual(after.Elements().Select(Identity)))
+        {
+            foreach (var key in ObjectCounts)
+                after.SetAttributeValue(key, (string?)before.Attribute(key));
+            _preservedCounts = true;
+        }
+
         foreach (var attribute in before.Attributes())
         {
             if (!attribute.IsNamespaceDeclaration && after.Attribute(attribute.Name) is null
