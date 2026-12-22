@@ -525,7 +525,7 @@ foreach (var missing in profile.Objects.Where(o => o.Requirement == CanOpenProfi
 | `CanOpenProfileObject.Alternatives` | Indices that satisfy the requirement in place of `Index`. Used for CiA 404 objects that exist in several numeric representations. |
 | `CanOpenProfileDescription.IsComplete` | `false` when validation reports `PRF004`, for example for a profile without a rule set or an unreadable device type. |
 
-An absent object of a function that the device type does not declare is left out. Optional PDO parameters and sub-indices are not listed.
+An absent object is left out when the device type declares only other functions, encoder types or control modes. Optional PDO parameters and sub-indices are not listed.
 
 ---
 

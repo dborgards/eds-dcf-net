@@ -30,7 +30,7 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
             context.Require(Profile, index + offset, source);
         }
         if (context.IsDescribing)
-            Allow(offset, fd);
+            Allow(type, offset, fd);
         foreach (var (index, section) in context.Objects(0x6000 + offset, 0x67FF + offset))
             CheckObject(index - offset, offset, section, type, fd);
 
@@ -113,15 +113,28 @@ internal sealed class Cia406ProfileChecker(ProfileCheckContext context)
         uint? Read(int index) => Number(context.Value(context.Document.Get(Hex(index + offset))));
     }
 
-    private void Allow(int offset, bool fd)
+    // An object the file has is described even when it belongs to another encoder type.
+    private void Allow(uint? type, int offset, bool fd)
     {
         for (var index = 0x6000; index <= 0x67FF; index++)
         {
             context.Token.ThrowIfCancellationRequested();
-            if (Cia406Profile.IsKnown(index) && !(fd && IsSafety(index)))
+            if (Cia406Profile.IsKnown(index) && !(fd && IsSafety(index))
+                && (!IsOtherEncoderType(index, type) || context.Document.Get(Hex(index + offset)) is not null))
                 context.Allow(Profile, index + offset);
         }
     }
+
+    // CiA 406-B Annex A: objects of only one of the tables for linear (A.1, A.2) and rotary
+    // (A.3, A.4) encoders, and those for multi-sensor devices. 612Ah..612Dh are in both.
+    // Reserved encoder types rule nothing out.
+    private static bool IsOtherEncoderType(int index, uint? type) => index switch
+    {
+        0x6005 => type is >= 1 and <= 5 or 11,
+        0x6010 or 0x6020 or 0x6102 or >= 0x6126 and <= 0x6129 or 0x650C => type is >= 1 and <= 9 or 11,
+        0x6001 or 0x650F or 0x6510 => type is >= 6 and <= 10,
+        _ => false,
+    };
 
     private static bool IsSafety(int index)
         => index is (>= 0x6100 and <= 0x6102 or >= 0x6120 and <= 0x612D or 0x61FE or 0x61FF);

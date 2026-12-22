@@ -102,6 +102,45 @@ public class CanOpenDeviceProfilesTests
     }
 
     [Fact]
+    public void DescribeString_MissingCia404Representation_DoesNotListAlternativesAsOptional()
+    {
+        for (var functions = 1; functions <= 0x7F; functions++)
+        {
+            var objects = Describe(Device(TypeOf(404, functions))).Objects;
+            var alternatives = objects.SelectMany(o => o.Alternatives).ToArray();
+
+            objects.Select(o => o.Index).Should().NotIntersectWith(alternatives);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, new[] { 0x6001, 0x6510, 0x650F }, new[] { 0x6005, 0x6010, 0x6020, 0x6102, 0x6126, 0x650C })]
+    [InlineData(11, new[] { 0x6001, 0x6510, 0x650F }, new[] { 0x6005, 0x6010, 0x6020, 0x6102, 0x6129, 0x650C })]
+    [InlineData(6, new[] { 0x6005 }, new[] { 0x6001, 0x6510, 0x650F, 0x6010, 0x6020, 0x650C })]
+    [InlineData(10, new[] { 0x6005, 0x6010, 0x6020, 0x6102, 0x6126, 0x650C }, new[] { 0x6001, 0x6510, 0x650F })]
+    [InlineData(0, new[] { 0x6001, 0x6005, 0x6010, 0x650C, 0x650F, 0x6510 }, new int[0])]
+    public void DescribeString_EncoderType_LeavesOutObjectsOfOtherTypes(int encoder, int[] listed, int[] leftOut)
+        => AssertListed(TypeOf(406, encoder), listed.Append(0x6030).Append(0x612A).ToArray(), leftOut);
+
+    [Theory]
+    [InlineData(0x2080, new[] { 0x6300, 0x6308 }, new[] { 0x6380, 0x640D, 0x6700, 0x6780, 0x6480, 0x6501 })]
+    [InlineData(0x2200, new[] { 0x6300, 0x6380, 0x640D }, new[] { 0x6700, 0x6780, 0x6600 })]
+    [InlineData(0x2800, new[] { 0x6700, 0x6381 }, new[] { 0x6301, 0x640E, 0x6781 })]
+    [InlineData(0x6002, new[] { 0x6500, 0x6501 }, new[] { 0x6480, 0x6581, 0x6601, 0x6300 })]
+    [InlineData(0x6010, new[] { 0x6600, 0x6601 }, new[] { 0x6500, 0x6581 })]
+    [InlineData(0x6020, new[] { 0x6480, 0x6500, 0x6580, 0x6600 }, new[] { 0x6300 })]
+    [InlineData(0x2082, new[] { 0x6300 }, new[] { 0x6500, 0x6501 })]
+    public void DescribeString_Cia408Capabilities_LeaveOutObjectsOfOtherControlModes(int functions, int[] listed, int[] leftOut)
+        => AssertListed(TypeOf(408, functions), listed.Append(0x6043).ToArray(), leftOut);
+
+    [Fact]
+    public void DescribeString_ObjectOfOtherEncoderTypeOrControlMode_IsListedWhenPresent()
+    {
+        Find(Describe(Device(TypeOf(406, 1), Array("6005", 7, "rw"))).Objects, 0x6005).IsPresent.Should().BeTrue();
+        Find(Describe(Device(TypeOf(408, 0x2080), Array("6780", 4, "rw"))).Objects, 0x6780).IsPresent.Should().BeTrue();
+    }
+
+    [Fact]
     public void DescribeString_PresentCia404Representation_IsRequiredWithoutAlternatives()
     {
         var missing = Enumerable.Range(1, 0x7F)
@@ -201,6 +240,15 @@ public class CanOpenDeviceProfilesTests
         => FluentActions.Invoking(() => CanOpenDeviceProfiles.DescribeString(
                 Device("0x00010191"), CanOpenIniFormat.Eds, cancellationToken: new CancellationToken(true)))
             .Should().Throw<OperationCanceledException>();
+
+    private static void AssertListed(string type, int[] listed, int[] leftOut)
+    {
+        var indices = Describe(Device(type)).Objects.Select(o => (int)o.Index).ToArray();
+
+        indices.Should().Contain(listed);
+        if (leftOut.Length > 0)
+            indices.Should().NotContain(leftOut);
+    }
 
     private static void AssertAgreement(string text)
     {
