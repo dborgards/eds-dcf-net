@@ -1,0 +1,345 @@
+namespace EdsDcfNet.Tests.IniValidation;
+
+using EdsDcfNet.Models;
+using EdsDcfNet.Tests.Integration;
+using EdsDcfNet.Validation;
+
+/// <summary>REF001 to REF009: a DCF checked against the EDS it is based on.</summary>
+public class IniDataSheetTests
+{
+    private const string Setting =
+        "[2000]\nParameterName=Setting\nObjectType=0x7\nDataType=0x0006\nAccessType=rw\nDefaultValue=100\nLowLimit=0\nHighLimit=1000\nPDOMapping=0\n";
+
+    private const string Configured = Setting + "ParameterValue=800\n";
+
+    private const string Record =
+        "[2000]\nParameterName=Record\nObjectType=0x9\nSubNumber=3\n" +
+        "[2000sub0]\nParameterName=Highest\nObjectType=0x7\nDataType=0x0005\nAccessType=ro\nDefaultValue=2\nPDOMapping=0\n" +
+        "[2000sub1]\nParameterName=A\nObjectType=0x7\nDataType=0x0005\nAccessType=rw\nDefaultValue=1\nPDOMapping=0\n" +
+        "[2000sub2]\nParameterName=B\nObjectType=0x7\nDataType=0x0005\nAccessType=rw\nDefaultValue=1\nPDOMapping=0\n";
+
+    private const string ShortRecord =
+        "[2000]\nParameterName=Record\nObjectType=0x9\nSubNumber=2\n" +
+        "[2000sub0]\nParameterName=Highest\nObjectType=0x7\nDataType=0x0005\nAccessType=ro\nDefaultValue=2\nPDOMapping=0\n" +
+        "[2000sub1]\nParameterName=A\nObjectType=0x7\nDataType=0x0005\nAccessType=rw\nDefaultValue=1\nPDOMapping=0\n";
+
+    private const string Compact =
+        "[2000]\nParameterName=List\nObjectType=0x8\nDataType=0x0005\nAccessType=rw\nDefaultValue=1\nLowLimit=0\nHighLimit=50\nPDOMapping=0\nCompactSubObj=3\n";
+
+    private static string Eds(string objects) => CanOpenIniValidatorRuleSampleTests.Eds(objects);
+
+    private static string Dcf(string objects) => CanOpenIniValidatorRuleSampleTests.Dcf(manufacturerObjects: objects);
+
+    private static List<IniValidationIssue> Check(string dcf, string eds) => Check(dcf, CanOpenFile.Eds.ReadString(eds));
+
+    private static List<IniValidationIssue> Check(string dcf, ElectronicDataSheet eds) =>
+        CanOpenIniValidator.ValidateString(dcf, CanOpenIniFormat.Dcf, "node.dcf", new CanOpenIniValidationOptions { DataSheet = eds, DataSheetName = "device.eds" })
+            .Where(i => i.Code.StartsWith("REF", StringComparison.Ordinal)).ToList();
+
+    private static void ShouldBeOnly(List<IniValidationIssue> issues, string code, string cause, string section, string? key, string? value)
+    {
+        var issue = issues.Should().ContainSingle().Subject;
+        (issue.Code, issue.Cause, issue.Section, issue.Key, issue.Value).Should().Be((code, code + "." + cause, section, key, value));
+        issue.Line.Should().NotBeNull();
+        issue.Message.Should().Contain("device.eds");
+        CanOpenValidationRuleCatalog.TryGet(code, out var rule).Should().BeTrue();
+        issue.Severity.Should().Be(rule!.DefaultSeverity);
+        rule.Causes.Should().Contain(issue.Cause!);
+    }
+
+    [Theory]
+    [InlineData(Setting, Configured)]
+    [InlineData(Record, Record)]
+    [InlineData(Compact, Compact)]
+    public void Validate_FittingDcf_ReportsNothing(string eds, string dcf) => Check(Dcf(dcf), Eds(eds)).Should().BeEmpty();
+
+    public static IEnumerable<object[]> CorpusEds() => CorpusFiles.Enumerate("eds");
+
+    /// <summary>A DCF made from the EDS of a real device fits that EDS, except for a baud rate it does not list.</summary>
+    [Theory]
+    [MemberData(nameof(CorpusEds))]
+    public void Validate_DcfMadeFromARealEds_ReportsNothing(string file)
+    {
+        if (file.Length == 0)
+        {
+            return;
+        }
+
+        var eds = CanOpenFile.Eds.ReadFile(file);
+        var dcf = CanOpenFile.Dcf.WriteToString(CanOpenFile.Eds.ConvertToDcf(eds, nodeId: 5, new DateTime(2026, 1, 1)));
+
+        Check(dcf, eds).Where(i => i.Code != "REF009").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Validate_WithoutDataSheet_OrForAnEds_ReportsNothing()
+    {
+        var other = CanOpenFile.Eds.ReadString(Eds(Setting).Replace("HighLimit=1000", "HighLimit=10"));
+
+        CanOpenIniValidator.ValidateString(Dcf(Configured), CanOpenIniFormat.Dcf).Should().NotContain(i => i.Code.StartsWith("REF"));
+        CanOpenIniValidator.ValidateString(Eds(Setting), CanOpenIniFormat.Eds, null, new CanOpenIniValidationOptions { DataSheet = other })
+            .Should().NotContain(i => i.Code.StartsWith("REF"));
+    }
+
+    [Theory]
+    [InlineData("ObjectType=0x7", "ObjectType=0x2", "REF003", "object-type", "ObjectType", "0x7")]
+    [InlineData("DataType=0x0006", "DataType=0x0007", "REF003", "data-type", "DataType", "0x0006")]
+    [InlineData("AccessType=rw", "AccessType=ro", "REF004", "access-type", "AccessType", "rw")]
+    [InlineData("PDOMapping=0", "PDOMapping=1", "REF004", "pdo-mapping", "PDOMapping", "0")]
+    [InlineData("DefaultValue=100", "DefaultValue=150", "REF005", "default-value", "DefaultValue", "100")]
+    [InlineData("LowLimit=0", "LowLimit=1", "REF005", "low-limit", "LowLimit", "0")]
+    [InlineData("HighLimit=1000", "HighLimit=2000", "REF005", "high-limit", "HighLimit", "1000")]
+    public void Validate_ContradictingAttribute_IsReportedAtItsLine(string own, string inEds, string code, string cause, string key, string value)
+    {
+        var dcf = Dcf(Setting);
+
+        var issues = Check(dcf, Eds(Setting.Replace(own, inEds)));
+
+        ShouldBeOnly(issues, code, cause, "2000", key, value);
+        dcf.Split('\n')[issues[0].Line!.Value - 1].Should().Be(own);
+    }
+
+    [Theory]
+    [InlineData("DefaultValue=100", "DefaultValue=0x64")]
+    [InlineData("HighLimit=1000\n", "")]
+    [InlineData("DefaultValue=100\n", "")]
+    public void Validate_OtherSpellingOrLeftOut_ReportsNothing(string own, string replaced)
+    {
+        Check(Dcf(Setting.Replace(own, replaced)), Eds(Setting)).Should().BeEmpty("the DCF contradicts nothing");
+        Check(Dcf(Setting), Eds(Setting.Replace(own, replaced))).Should().BeEmpty("the EDS states nothing else");
+    }
+
+    [Theory]
+    [InlineData("$NODEID+0x200", "0x205", true)]
+    [InlineData("$NODEID+0x200", "0x206", false)]
+    [InlineData("$NODEID+0x200", "$NODEID+512", true)]
+    [InlineData("$NODEID+0x200", "$NODEID+0x201", false)]
+    public void Validate_NodeIdFormula_IsEvaluatedForTheNode(string inEds, string own, bool fits)
+    {
+        var issues = Check(
+            Dcf(Setting.Replace("DefaultValue=100", "DefaultValue=" + own)),
+            Eds(Setting.Replace("DefaultValue=100", "DefaultValue=" + inEds)));
+
+        issues.Select(i => i.Code).Should().Equal(fits ? Array.Empty<string>() : new[] { "REF005" });
+    }
+
+    [Fact]
+    public void Validate_NodeIdFormulaWithoutNodeId_IsNotComparedWithANumber()
+    {
+        var dcf = Dcf(Setting.Replace("DefaultValue=100", "DefaultValue=0x205")).Replace("NodeID=5\n", string.Empty);
+
+        Check(dcf, Eds(Setting.Replace("DefaultValue=100", "DefaultValue=$NODEID+0x200"))).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("HighLimit=1000", "HighLimit=500", "above-maximum")]
+    [InlineData("LowLimit=0", "LowLimit=900", "below-minimum")]
+    public void Validate_ValueOutsideTheLimitsOfTheEds_IsAnError(string own, string inEds, string cause)
+    {
+        var issues = Check(Dcf(Configured.Replace(own + "\n", string.Empty)), Eds(Setting.Replace(own, inEds)));
+
+        ShouldBeOnly(issues, "REF006", cause, "2000", "ParameterValue", "800");
+    }
+
+    [Theory]
+    [InlineData("500", false)]
+    [InlineData("501", true)]
+    public void Validate_ValueAtTheLimitOfTheEds_AtMaxValue(string value, bool isReported)
+    {
+        var dcf = Dcf(Setting.Replace("HighLimit=1000\n", string.Empty) + "ParameterValue=" + value + "\n");
+
+        Check(dcf, Eds(Setting.Replace("HighLimit=1000", "HighLimit=500"))).Should().HaveCount(isReported ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("0x001B", "0xFFFFFFFFFFFFFFFE", "0xFFFFFFFFFFFFFFFF")]
+    [InlineData("0x0015", "9223372036854775806", "9223372036854775807")]
+    [InlineData("0x0008", "1.5", "1.75")]
+    public void Validate_WideAndRealTypes_AtMaxValue(string type, string limit, string value)
+    {
+        var entry = "[2000]\nParameterName=Wide\nObjectType=0x7\nDataType=" + type + "\nAccessType=rw\nPDOMapping=0\n";
+
+        Check(Dcf(entry + "ParameterValue=" + limit + "\n"), Eds(entry + "HighLimit=" + limit + "\n")).Should().BeEmpty();
+        ShouldBeOnly(Check(Dcf(entry + "ParameterValue=" + value + "\n"), Eds(entry + "HighLimit=" + limit + "\n")),
+            "REF006", "above-maximum", "2000", "ParameterValue", value);
+    }
+
+    [Fact]
+    public void Validate_ValueOutsideTheLimitsOfTheDcfItself_IsLeftToVal004()
+    {
+        var dcf = Dcf(Setting + "ParameterValue=2000\n");
+
+        Check(dcf, Eds(Setting)).Should().BeEmpty();
+        CanOpenIniValidator.ValidateString(dcf, CanOpenIniFormat.Dcf).Should().Contain(i => i.Code == "VAL004");
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("70000")]
+    public void Validate_InvalidValue_IsLeftToTheValueRules(string value)
+        => Check(Dcf(Setting + "ParameterValue=" + value + "\n"), Eds(Setting)).Should().BeEmpty();
+
+    [Fact]
+    public void Validate_ValueOfACompactElement_IsCheckedInItsValueList()
+    {
+        var dcf = Dcf(Compact.Replace("HighLimit=50\n", string.Empty)) + "\n[2000Value]\nNrOfEntries=1\n2=60\n";
+
+        ShouldBeOnly(Check(dcf, Eds(Compact)), "REF006", "above-maximum", "2000Value", "2", "60");
+    }
+
+    [Fact]
+    public void Validate_CompactAgainstWrittenOut_ComparesTheElements()
+    {
+        var written = "[2000]\nParameterName=List\nObjectType=0x8\nSubNumber=4\n" +
+            "[2000sub0]\nParameterName=Highest\nObjectType=0x7\nDataType=0x0005\nAccessType=ro\nDefaultValue=3\nPDOMapping=0\n" +
+            string.Concat(new[] { 1, 2, 3 }.Select(n => "[2000sub" + n + "]\nParameterName=E\nObjectType=0x7\nDataType=0x0005\nAccessType=rw\nDefaultValue=1\nLowLimit=0\nHighLimit=50\nPDOMapping=0\n"));
+
+        Check(Dcf(Compact), Eds(written)).Should().BeEmpty();
+        Check(Dcf(written), Eds(Compact)).Should().BeEmpty();
+        ShouldBeOnly(Check(Dcf(Compact), Eds(written.Replace("AccessType=rw", "AccessType=ro"))), "REF004", "access-type", "2000", "AccessType", "rw");
+    }
+
+    [Fact]
+    public void Validate_ObjectsOnOneSideOnly_AreReported()
+    {
+        ShouldBeOnly(Check(Dcf(Setting), Eds(string.Empty)), "REF001", "object-unknown", "2000", null, null);
+        ShouldBeOnly(Check(Dcf(Record), Eds(ShortRecord)), "REF001", "sub-index-unknown", "2000sub2", null, null);
+        ShouldBeOnly(Check(Dcf(ShortRecord), Eds(Record)), "REF002", "sub-indices-missing", "2000", null, null);
+        ShouldBeOnly(Check(Dcf(Compact), Eds(Compact.Replace("CompactSubObj=3", "CompactSubObj=2"))), "REF001", "sub-index-unknown", "2000", null, null);
+
+        var missing = Check(Dcf(string.Empty), Eds(Setting)).Should().ContainSingle().Subject;
+        (missing.Code, missing.Cause, missing.Line).Should().Be(("REF002", "REF002.objects-missing", (int?)null));
+        missing.Message.Should().Contain("2000");
+    }
+
+    [Fact]
+    public void Validate_ManyMissingObjects_AreOneFindingThatCountsTheRest()
+    {
+        var eds = CanOpenFile.Eds.ReadString(Eds(string.Empty));
+        for (ushort index = 0x2000; index < 0x200C; index++)
+        {
+            eds.ObjectDictionary.Objects[index] = new CanOpenObject { Index = index };
+        }
+
+        Check(Dcf(string.Empty), eds).Should().ContainSingle().Which.Message.Should().Contain("2009 and 2 more").And.NotContain("200A");
+    }
+
+    [Fact]
+    public void Validate_ObjectsOfModulesAndDynamicChannels_AreNotUnknown()
+    {
+        var modular = CanOpenFile.Eds.ReadString(Eds(string.Empty));
+        modular.SupportedModules.Add(new ModuleInfo());
+        Check(Dcf(Setting), modular).Should().BeEmpty();
+
+        var dynamic = CanOpenFile.Eds.ReadString(Eds(string.Empty));
+        dynamic.DynamicChannels = new DynamicChannels();
+        dynamic.DynamicChannels.Segments.Add(new DynamicChannelSegment());
+        Check(Dcf(Setting), dynamic).Select(i => i.Code).Should().Equal("REF001");
+        Check(Dcf(string.Empty) + "\n[OptionalObjects]\nSupportedObjects=1\n1=0xA000\n\n" + Setting.Replace("[2000]", "[A000]"), dynamic).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("VendorNumber=0x10", "VendorNumber=0x11", "vendor-number", "VendorNumber", "0x10")]
+    [InlineData("ProductNumber=0x20", "ProductNumber=0x21", "product-number", "ProductNumber", "0x20")]
+    public void Validate_AnotherDevice_IsTheOnlyFinding(string own, string inEds, string cause, string key, string value)
+        => ShouldBeOnly(Check(Dcf(Setting), Eds(string.Empty).Replace(own, inEds)), "REF007", cause, "DeviceInfo", key, value);
+
+    [Fact]
+    public void Validate_ZeroIdentity_SaysNothingAboutTheDevice()
+        => Check(Dcf(Setting), Eds(Setting).Replace("VendorNumber=0x10", "VendorNumber=0").Replace("ProductNumber=0x20", "ProductNumber=0").Replace("RevisionNumber=0x30", "RevisionNumber=0"))
+            .Should().BeEmpty();
+
+    [Fact]
+    public void Validate_AnotherRevision_IsAWarning()
+        => ShouldBeOnly(Check(Dcf(Setting), Eds(Setting).Replace("RevisionNumber=0x30", "RevisionNumber=0x31")), "REF008", "revision-number", "DeviceInfo", "RevisionNumber", "0x30");
+
+    [Fact]
+    public void Validate_UnsupportedBaudRate_IsAnError()
+    {
+        var eds = Eds(Setting).Replace("BaudRate_250=1", "BaudRate_250=0").Replace("BaudRate_500=0", "BaudRate_500=1");
+
+        ShouldBeOnly(Check(Dcf(Setting), eds), "REF009", "baud-rate-unsupported", "DeviceComissioning", "Baudrate", "250");
+        Check(Dcf(Setting).Replace("Baudrate=250\n", string.Empty), eds).Should().BeEmpty("the reader's default is not configured");
+        Check(Dcf(Setting).Replace("Baudrate=250\n", "Baudrate=fast\n"), eds).Should().BeEmpty("the value itself is reported");
+        Check(Dcf(Setting), Eds(Setting).Replace("BaudRate_250=1", "BaudRate_250=0")).Should().BeEmpty("the EDS lists none");
+    }
+
+    [Fact]
+    public void Validate_SeverityOverride_AppliesToTheseRules()
+    {
+        var options = new CanOpenIniValidationOptions
+        {
+            DataSheet = CanOpenFile.Eds.ReadString(Eds(string.Empty)),
+            SeverityOverrides = new Dictionary<string, IniValidationSeverity?> { ["REF001"] = IniValidationSeverity.Warning },
+        };
+
+        var issue = CanOpenIniValidator.ValidateString(Dcf(Setting), CanOpenIniFormat.Dcf, null, options).Single(i => i.Code == "REF001");
+
+        issue.Severity.Should().Be(IniValidationSeverity.Warning);
+        issue.Message.Should().Contain("the EDS", "no name was given");
+        CanOpenValidationConfiguration.Parse("{\"severity\":{\"REF001\":\"none\"}}", Path.GetTempPath()).GetSeverityOverrides("x.dcf").Should().ContainKey("REF001");
+    }
+
+    [Fact]
+    public void ValidateFile_ChecksAgainstTheDataSheetToo()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, Dcf(Setting));
+            CanOpenIniValidator.ValidateFile(path, CanOpenIniFormat.Dcf, new CanOpenIniValidationOptions { DataSheet = CanOpenFile.Eds.ReadString(Eds(string.Empty)) })
+                .Should().Contain(i => i.Code == "REF001" && i.File == path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Validate_DcfTheReaderCannotLoad_ReportsLib002Once()
+    {
+        const string withoutDeviceInfo = "[DeviceComissioning]\nNodeID=200\n";
+
+        var issues = CanOpenIniValidator.ValidateString(withoutDeviceInfo, CanOpenIniFormat.Dcf, null, new CanOpenIniValidationOptions
+        {
+            DataSheet = new ElectronicDataSheet(),
+            IncludeReaderDiagnostics = true,
+        });
+
+        issues.Should().ContainSingle(i => i.Code == "LIB002");
+        CanOpenIniValidator.ValidateString(withoutDeviceInfo, CanOpenIniFormat.Dcf, null, new CanOpenIniValidationOptions { DataSheet = new ElectronicDataSheet() })
+            .Should().ContainSingle(i => i.Code == "LIB002");
+    }
+
+    [Fact]
+    public void Validate_EdsWithNullStores_HasNoEntries()
+    {
+        var eds = new ElectronicDataSheet { DeviceInfo = null!, ObjectDictionary = null! };
+        Check(Dcf(Setting), eds).Should().OnlyContain(i => i.Code == "REF001").And.Contain(i => i.Section == "2000");
+
+        var described = CanOpenFile.Eds.ReadString(Eds(Setting));
+        described.DeviceInfo.SupportedBaudRates = null!;
+        Check(Dcf(Configured), described).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(Setting)]
+    [InlineData(Record)]
+    public void Run_CancelledWhileComparing_Throws(string objects)
+    {
+        using var source = new CancellationTokenSource();
+        var text = Dcf(objects);
+        var checker = new DataSheetChecker(
+            "node.dcf",
+            RawIniDocument.Parse(new StringReader(text), "node.dcf", new List<IniValidationIssue>(), CancellationToken.None),
+            CanOpenFile.Dcf.ReadStringWithDiagnostics(text),
+            CanOpenFile.Eds.ReadString(Eds(objects)),
+            null,
+            new List<IniValidationIssue>(),
+            source.Token);
+        source.Cancel();
+
+        checker.Invoking(c => c.Run()).Should().Throw<OperationCanceledException>();
+    }
+}

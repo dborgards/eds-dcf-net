@@ -45,4 +45,17 @@ public sealed class CanOpenIniValidationOptions
     /// <c>LIB002</c>. Default <see langword="false"/>.
     /// </summary>
     public bool IncludeModelValidation { get; init; }
+
+    /// <summary>
+    /// Gets the EDS a DCF is based on. When set, a DCF is also checked against it (rules
+    /// <c>REF001</c> to <c>REF009</c>): objects the EDS does not have, other types, access, defaults
+    /// and limits, configured values outside the limits of the EDS, another device, revision or
+    /// baud rate. It has no effect on an EDS. A DCF the reader cannot load is reported as
+    /// <c>LIB002</c>. Default <see langword="null"/>: no such check.
+    /// </summary>
+    /// <remarks><c>LastEDS</c> of the DCF is not followed; finding the file is up to the caller.</remarks>
+    public Models.ElectronicDataSheet? DataSheet { get; init; }
+
+    /// <summary>Gets the name of <see cref="DataSheet"/> in messages, for example its file name.</summary>
+    public string? DataSheetName { get; init; }
 }

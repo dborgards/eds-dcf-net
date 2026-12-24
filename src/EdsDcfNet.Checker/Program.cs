@@ -11,7 +11,8 @@ using Severity = EdsDcfNet.Validation.IniValidationSeverity;
 /// </summary>
 /// <remarks>
 /// Exit codes: 0 = no errors, 1 = errors found (or warnings with --warnings-as-errors),
-/// 2 = usage or I/O problem, including when every given file is skipped. An unreadable file
+/// 2 = usage or I/O problem, including when every given file is skipped or the EDS that a DCF
+/// is to be checked against is not available. An unreadable file
 /// does not stop the run: the remaining files are still checked and exit code 2 is returned
 /// at the end (it takes precedence over 1, because the result is incomplete).
 /// </remarks>
@@ -39,6 +40,8 @@ public static class Program
           --no-library                 Skip the EdsDcfNet reader/model validation pass.
           --profiles                   Check supported device profiles (CiA 401, 402, 404, 406 and 408).
           --profile <number>           Override profile number (1..65535); enables --profiles.
+          --eds <file>                 Check every DCF against this EDS.
+          --last-eds                   Check every DCF against the EDS its LastEDS names, in its folder.
           --version                    Print the checker version and exit.
           -h, --help                   Show this help.
 
@@ -59,6 +62,8 @@ public static class Program
         var runLibrary = true;
         var profiles = false;
         ushort? profileNumber = null;
+        string? edsPath = null;
+        var lastEds = false;
         var inputs = new List<string>();
 
         for (var i = 0; i < args.Length; i++)
@@ -67,7 +72,7 @@ public static class Program
             switch (arg)
             {
                 case "--json": format = "json"; break;
-                case "--format" or "-o" or "--output" or "--severity" or "--config" or "--profile":
+                case "--format" or "-o" or "--output" or "--severity" or "--config" or "--profile" or "--eds":
                     if (i + 1 >= args.Length)
                     {
                         return UsageError("Option '" + arg + "' needs a value.");
@@ -86,6 +91,7 @@ public static class Program
                             break;
                         case "--severity": severities.Add(value); break;
                         case "--config": configPath = value; break;
+                        case "--eds": edsPath = value; break;
                         case "--profile":
                             if (!ushort.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number == 0)
                                 return UsageError("Profile number must be a decimal integer in 1..65535.");
@@ -100,6 +106,7 @@ public static class Program
                 case "--warnings-as-errors": warningsAsErrors = true; break;
                 case "--no-library": runLibrary = false; break;
                 case "--profiles": profiles = true; break;
+                case "--last-eds": lastEds = true; break;
                 case "--version":
                     Console.WriteLine(Reports.ToolVersion);
                     return 0;
@@ -128,6 +135,11 @@ public static class Program
             return 2;
         }
 
+        if (edsPath is not null && lastEds)
+        {
+            return UsageError("Use either --eds or --last-eds.");
+        }
+
         CheckerConfig config;
         try
         {
@@ -152,8 +164,16 @@ public static class Program
             return 2;
         }
 
+        var dataSheets = new DataSheets(edsPath, lastEds);
+        if (edsPath is not null && !dataSheets.TryLoadGiven(out var edsError))
+        {
+            Console.Error.WriteLine("Cannot read '" + edsPath + "': " + edsError);
+            return 2;
+        }
+
         var files = new List<string>();
         var unreadable = 0;
+        var withoutEds = 0;
         foreach (var input in inputs)
         {
             if (Directory.Exists(input))
@@ -195,7 +215,14 @@ public static class Program
 
             try
             {
-                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary, profiles, profileNumber))));
+                DataSheet? dataSheet = null;
+                if (IsDcf(file) && !dataSheets.TryFind(file, out dataSheet, out var problem, out var isIncomplete))
+                {
+                    Console.Error.WriteLine("'" + file + "' was not checked against its EDS: " + problem);
+                    withoutEds += isIncomplete ? 1 : 0;
+                }
+
+                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary, profiles, profileNumber, dataSheet))));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -230,6 +257,15 @@ public static class Program
         if (unreadable > 0)
         {
             Console.Error.WriteLine(unreadable.ToString(CultureInfo.InvariantCulture) + " file or directory input(s) could not be read.");
+        }
+
+        if (withoutEds > 0)
+        {
+            Console.Error.WriteLine(withoutEds.ToString(CultureInfo.InvariantCulture) + " DCF file(s) could not be checked against their EDS.");
+        }
+
+        if (unreadable > 0 || withoutEds > 0)
+        {
             return 2;
         }
 

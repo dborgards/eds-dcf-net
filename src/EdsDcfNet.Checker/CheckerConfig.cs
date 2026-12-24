@@ -64,6 +64,10 @@ public sealed class CheckerConfig
 
     /// <summary>Builds file-specific options, including the explicitly selected profile pass.</summary>
     public CanOpenIniValidationOptions OptionsFor(string file, bool runLibrary, bool profiles, ushort? profileNumber)
+        => OptionsFor(file, runLibrary, profiles, profileNumber, null);
+
+    /// <summary>Builds file-specific options, including the EDS a DCF is checked against.</summary>
+    internal CanOpenIniValidationOptions OptionsFor(string file, bool runLibrary, bool profiles, ushort? profileNumber, DataSheet? dataSheet)
     {
         // The command-line overrides are the options' own, so they win over the config file.
         var commandLine = new CanOpenIniValidationOptions
@@ -73,6 +77,8 @@ public sealed class CheckerConfig
             IncludeModelValidation = runLibrary,
             IncludeProfileValidation = profiles,
             ProfileNumberOverride = profileNumber,
+            DataSheet = dataSheet?.Model,
+            DataSheetName = dataSheet?.Name,
         };
         return _configuration.Apply(file, commandLine);
     }

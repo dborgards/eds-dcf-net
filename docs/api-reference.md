@@ -462,6 +462,15 @@ The following stable suffixes follow the code and a dot. New causes may be added
 | `DCF001` | `node-id-missing` |
 | `DCF002` | `node-id-invalid` |
 | `DCF003` | `duplicate-commissioning` |
+| `REF001` | `object-unknown`, `sub-index-unknown` |
+| `REF002` | `objects-missing`, `sub-indices-missing` |
+| `REF003` | `data-type`, `object-type` |
+| `REF004` | `access-type`, `pdo-mapping` |
+| `REF005` | `default-value`, `high-limit`, `low-limit` |
+| `REF006` | `above-maximum`, `below-minimum` |
+| `REF007` | `product-number`, `vendor-number` |
+| `REF008` | `revision-number` |
+| `REF009` | `baud-rate-unsupported` |
 | `INI_TEXT_NOT_ROUND_TRIPPABLE` | `empty`, `outer-whitespace`, `key-delimiter`, `key-comment`, `section-delimiter`, `control-character` |
 | `XDD_LEXICAL_VALUE_INVALID` | `empty-access-list`, `enumeration`, `schema-type` |
 
@@ -490,6 +499,29 @@ Both passes are off by default. The library matches override IDs case-insensitiv
 | `IncludeModelValidation` | Runs default model validation. Issues keep their code or use `LIB003` when absent. The raw checks cover `ObjectDictionary.*` paths, so those model issues are skipped. |
 
 If the reader aborts during either pass, the report includes `LIB002` alongside the raw findings. To run these checks from a shell, see [Command-line Checker](command-line-checker.md).
+
+### DCF against its EDS
+
+Set `DataSheet` to the EDS a DCF is based on to check the DCF against it (`REF001` to `REF009`). The check is off by default and has no effect on an EDS. The library does not follow `LastEDS`; the caller decides which file to use.
+
+| Property | Type | Default | Effect |
+|---|---|---|---|
+| `DataSheet` | `ElectronicDataSheet?` | `null` | The EDS to check a DCF against. |
+| `DataSheetName` | `string?` | `null` | The name of the EDS in the messages. |
+
+```csharp
+using EdsDcfNet;
+using EdsDcfNet.Validation;
+
+var options = new CanOpenIniValidationOptions
+{
+    DataSheet = CanOpenFile.Eds.ReadFile("device.eds"),
+    DataSheetName = "device.eds",
+};
+var findings = CanOpenIniValidator.ValidateFile("node.dcf", CanOpenIniFormat.Dcf, options);
+```
+
+Only contradictions are reported. An entry the DCF leaves out is no finding, names are not compared, and values are compared as numbers of their data type. When vendor or product number differ, the objects are not compared.
 
 ### Configuration file (`CanOpenValidationConfiguration`)
 

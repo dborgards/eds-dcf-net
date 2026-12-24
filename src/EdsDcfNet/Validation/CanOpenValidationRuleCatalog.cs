@@ -92,6 +92,16 @@ public static class CanOpenValidationRuleCatalog
         Rule("DCF002", Error, "DCF NodeID is outside 1..127", Commissioning),
         Rule("DCF003", Warning, "DCF has both [DeviceComissioning] and [DeviceCommissioning]", Commissioning),
 
+        Rule("REF001", Error, "Object or sub-index is not in the EDS the DCF is based on", null),
+        Rule("REF002", Warning, "Objects or sub-indices of the EDS are missing in the DCF", null),
+        Rule("REF003", Error, "ObjectType or DataType differs from the EDS", null),
+        Rule("REF004", Warning, "AccessType or PDOMapping differs from the EDS", null),
+        Rule("REF005", Warning, "DefaultValue, LowLimit or HighLimit differs from the EDS", null),
+        Rule("REF006", Error, "ParameterValue is outside the limits of the EDS", null),
+        Rule("REF007", Error, "The EDS describes another device", null),
+        Rule("REF008", Warning, "The EDS describes another revision of the device", null),
+        Rule("REF009", Error, "Baudrate is not supported according to the EDS", null),
+
         Rule("LIB001", Warning, "Reader diagnostic without a code", null),
         Rule("LIB002", Error, "The EdsDcfNet reader aborted", null),
         Rule("LIB003", Error, "Model validation issue without a code", null),
@@ -244,6 +254,15 @@ public static class CanOpenValidationRuleCatalog
         Add("DCF001", "node-id-missing");
         Add("DCF002", "node-id-invalid");
         Add("DCF003", "duplicate-commissioning");
+        Add("REF001", "object-unknown", "sub-index-unknown");
+        Add("REF002", "objects-missing", "sub-indices-missing");
+        Add("REF003", "data-type", "object-type");
+        Add("REF004", "access-type", "pdo-mapping");
+        Add("REF005", "default-value", "high-limit", "low-limit");
+        Add("REF006", "above-maximum", "below-minimum");
+        Add("REF007", "product-number", "vendor-number");
+        Add("REF008", "revision-number");
+        Add("REF009", "baud-rate-unsupported");
         Add(ValidationIssueCodes.IniTextNotRoundTrippable, "empty", "outer-whitespace", "key-delimiter",
             "key-comment", "section-delimiter", "control-character");
         Add(ValidationIssueCodes.XddLexicalValueInvalid, "empty-access-list", "enumeration", "schema-type");
