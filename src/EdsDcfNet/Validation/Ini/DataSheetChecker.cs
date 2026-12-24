@@ -229,8 +229,8 @@ internal sealed class DataSheetChecker
                 continue;
             }
 
-            var ownEntry = Entry.Of(own, sub);
-            var otherEntry = Entry.Of(other, otherSub);
+            var ownEntry = Entry.Of(sub);
+            var otherEntry = Entry.Of(otherSub);
             if (subSection is not null)
             {
                 CheckObjectType(subSection, subName, sub.ObjectType, otherSub.ObjectType);
@@ -428,24 +428,17 @@ internal sealed class DataSheetChecker
             ? " and " + (addresses.Count - NamedAddresses).ToString(CultureInfo.InvariantCulture) + " more"
             : string.Empty);
 
-    /// <summary>What an object or sub-object states, with what it inherits from an object stored with CompactSubObj.</summary>
+    /// <summary>
+    /// What an object or sub-object states. The reader gives an element without a section what its
+    /// object with CompactSubObj states; one with a section of its own inherits nothing.
+    /// </summary>
     private sealed record Entry(
         ushort? DataType, AccessType Access, bool PdoMapping, string? Default, string? Low, string? High, string? Value)
     {
         public static Entry Of(CanOpenObject item) =>
             new(item.DataType, item.AccessType, item.PdoMapping, item.DefaultValue, item.LowLimit, item.HighLimit, item.ParameterValue);
 
-        public static Entry Of(CanOpenObject owner, CanOpenSubObject item)
-        {
-            var isElement = owner.CompactSubObj is > 0 && item.SubIndex is not (0 or 0xFF);
-            return new Entry(
-                item.DataType,
-                item.AccessType,
-                item.PdoMapping,
-                item.DefaultValue,
-                isElement && string.IsNullOrWhiteSpace(item.LowLimit) ? owner.LowLimit : item.LowLimit,
-                isElement && string.IsNullOrWhiteSpace(item.HighLimit) ? owner.HighLimit : item.HighLimit,
-                item.ParameterValue);
-        }
+        public static Entry Of(CanOpenSubObject item) =>
+            new(item.DataType, item.AccessType, item.PdoMapping, item.DefaultValue, item.LowLimit, item.HighLimit, item.ParameterValue);
     }
 }

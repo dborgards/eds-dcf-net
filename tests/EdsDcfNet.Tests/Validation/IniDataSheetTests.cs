@@ -188,6 +188,16 @@ public class IniDataSheetTests
     }
 
     [Fact]
+    public void Validate_ElementWithItsOwnSection_InheritsNoLimit()
+    {
+        const string element = "[2000sub2]\nParameterName=E\nObjectType=0x7\nDataType=0x0005\nAccessType=rw\nDefaultValue=1\nPDOMapping=0\n";
+
+        var issues = Check(Dcf(Compact + element + "ParameterValue=60\n"), Eds(Compact + element + "HighLimit=40\n"));
+
+        ShouldBeOnly(issues, "REF006", "above-maximum", "2000sub2", "ParameterValue", "60");
+    }
+
+    [Fact]
     public void Validate_CompactAgainstWrittenOut_ComparesTheElements()
     {
         var written = "[2000]\nParameterName=List\nObjectType=0x8\nSubNumber=4\n" +
