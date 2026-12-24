@@ -123,6 +123,52 @@ public class IniCobIdTests
         Issues(Pdo("1800", "0x200") + Pdo("1801", "0x20000200")).Should().BeEmpty();
 
     [Fact]
+    public void ValidateString_SameFormulaInTwoObjects_IsOneFindingForEveryNode() =>
+        Issues(Pdo("1800", "$NODEID+0x180") + Pdo("1801", "$NODEID+0x180")).Should().ContainSingle()
+            .Which.Message.Should().Be("CAN-ID 0x181 is already used by 0x1800sub1 of the same device (node-ID 1; affects every node-ID).");
+
+    [Fact]
+    public void ValidateString_ConflictWithDifferentObjectsPerNode_IsOneFindingForEach()
+    {
+        var issues = Issues(Pdo("1800", "0x185") + Pdo("1801", "0x187") + Pdo("1802", "$NODEID+0x180"));
+
+        issues.Select(i => i.Message).Should().Equal(
+            "CAN-ID 0x185 is already used by 0x1800sub1 of the same device (node-ID 5).",
+            "CAN-ID 0x187 is already used by 0x1801sub1 of the same device (node-ID 7).");
+    }
+
+    [Fact]
+    public void Check_SeparateNodeIds_AreListedOneByOne()
+    {
+        var entries = new[] { new CobIdEntry(0x1800, 1, new RawSection("1800sub1", 1), new RawEntry("DefaultValue", "$NODEID+0xF0", 2), "$NODEID+0xF0") };
+        var findings = new List<IniValidationIssue>();
+
+        CobIdRules.Check("a.eds", entries, [1, 17, 20, 21], findings, CancellationToken.None);
+
+        findings.Should().ContainSingle().Which.Message.Should().EndWith("(node-ID 17; affects node-IDs 17, 20..21).");
+    }
+
+    [Fact]
+    public void ValidateString_CompactRecordOfDcf_ReadsTheConfiguredValue()
+    {
+        var text = "[1800]\nObjectType=9\nDataType=7\nAccessType=rw\nCompactSubObj=1\nDefaultValue=0x80000000\n[1800Value]\nNrOfEntries=1\n1=$NODEID+0x6E0\n" + Node("5");
+
+        Issues(text, CanOpenIniFormat.Dcf).Should().ContainSingle().Which.Section.Should().Be("1800Value");
+    }
+
+    [Fact]
+    public void ValidateString_SubObjectsWithoutParentObject_AreChecked() =>
+        Issues("[1800sub1]\nObjectType=7\nDataType=7\nAccessType=rw\nDefaultValue=0x101\n").Should().ContainSingle();
+
+    [Fact]
+    public void ValidateString_VarCobIdWithoutItsObject_IsNotRead() =>
+        Issues("[1014sub1]\nObjectType=7\nDataType=7\nAccessType=rw\nDefaultValue=0x101\n", CanOpenIniFormat.Dcf).Should().BeEmpty();
+
+    [Fact]
+    public void ValidateString_VarCobIdWithoutValue_IsNotRead() =>
+        Issues("[1014]\nObjectType=7\nDataType=7\nAccessType=rw\n").Should().BeEmpty();
+
+    [Fact]
     public void ValidateString_SwitchedOffObjects_AreSkipped() =>
         Issues(Var("1012", "0x0") + Var("1014", "0x80000000") + Pdo("1800", "0x80000000") + Pdo("1801", "0x80000000"))
             .Should().BeEmpty();
