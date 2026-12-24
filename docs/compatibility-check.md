@@ -113,7 +113,7 @@ Details:
 - In XDD and XDC the firmware version is the revision, also when it is no number.
 - Spaces around a string value belong to the value.
 - A COB-ID with bit 31 set (not valid) belongs to a message that was not in use, so changing it is a change to review.
-- Between two configurations, the configured values decide which PDOs and COB-IDs are compared.
+- Between two configurations, the configured values decide which PDOs and COB-IDs are compared. The files of a DOMAIN are configured values too.
 
 ## What is not compared
 

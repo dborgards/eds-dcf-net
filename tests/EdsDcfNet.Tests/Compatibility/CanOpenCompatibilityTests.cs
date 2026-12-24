@@ -535,6 +535,21 @@ public class CanOpenCompatibilityTests
     }
 
     [Fact]
+    public void Compare_FilesOfDomain_AreConfiguredValues()
+    {
+        var before = Var(0x2000, CanOpenDataType.Domain, o => (o.DownloadFile, o.UploadFile) = ("a.bin", "log1.bin"));
+        var after = Var(0x2000, CanOpenDataType.Domain, o => (o.DownloadFile, o.UploadFile) = ("b.bin", "log2.bin"));
+        var first = new DeviceConfigurationFile();
+        var second = new DeviceConfigurationFile();
+        first.ObjectDictionary.Objects[0x2000] = before;
+        second.ObjectDictionary.Objects[0x2000] = after;
+
+        CanOpenCompatibility.Compare(first, second).Select(f => f.Rule.Id + " " + f.Change).Should().Equal(
+            "CMP017 DownloadFile a.bin -> b.bin", "CMP017 UploadFile log1.bin -> log2.bin");
+        Compare(before, after).Should().BeEmpty();
+    }
+
+    [Fact]
     public void Compare_ConfiguredPdo_IsTheOneThatCounts()
     {
         var before = Record(0x1A00, "0", "0");

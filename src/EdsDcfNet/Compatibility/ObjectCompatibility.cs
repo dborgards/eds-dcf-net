@@ -72,6 +72,13 @@ internal sealed class ObjectCompatibility
         Different(CompatibilityRules.NoEffect, "ObjectLinks", Links(before), Links(after));
         CompareGeneral(Entry.Of(before), Entry.Of(after));
 
+        if (_configured)
+        {
+            // The value of a DOMAIN is a file.
+            Different(CompatibilityRules.ConfiguredValueChanged, "DownloadFile", Clean(before.DownloadFile), Clean(after.DownloadFile));
+            Different(CompatibilityRules.ConfiguredValueChanged, "UploadFile", Clean(before.UploadFile), Clean(after.UploadFile));
+        }
+
         // The type, access and values of an object with sub-objects are those of the sub-objects.
         if (before.SubObjects.Count == 0 && after.SubObjects.Count == 0)
         {
