@@ -197,6 +197,12 @@ public class IniDataSheetTests
         Check(Dcf(Compact), Eds(written)).Should().BeEmpty();
         Check(Dcf(written), Eds(Compact)).Should().BeEmpty();
         ShouldBeOnly(Check(Dcf(Compact), Eds(written.Replace("AccessType=rw", "AccessType=ro"))), "REF004", "access-type", "2000", "AccessType", "rw");
+
+        // Only the last element of the EDS differs.
+        var last = written.LastIndexOf("DataType=0x0005", StringComparison.Ordinal);
+        var issues = Check(Dcf(Compact), Eds(written.Remove(last, 15).Insert(last, "DataType=0x0006")));
+        ShouldBeOnly(issues, "REF003", "data-type", "2000", "DataType", "0x0005");
+        issues[0].Message.Should().StartWith("Sub-index 03h: ");
     }
 
     [Fact]

@@ -211,6 +211,7 @@ internal sealed class DataSheetChecker
             return;
         }
 
+        var reported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sub in own.SubObjects.Values.OrderBy(s => s.SubIndex))
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -235,10 +236,9 @@ internal sealed class DataSheetChecker
                 CheckObjectType(subSection, subName, sub.ObjectType, otherSub.ObjectType);
                 CheckAttributes(subSection, subName, ownEntry, otherEntry);
             }
-            else if (!sameStorage && sub.SubIndex == 1)
+            else if (!sameStorage && sub.SubIndex is not (0 or 0xFF))
             {
-                // All elements are alike; the first one speaks for them.
-                CheckAttributes(section, name, ownEntry, otherEntry);
+                CheckCompactElement(section, name, sub.SubIndex, ownEntry, otherEntry, reported);
             }
 
             CheckConfiguredElement(section, name, subSection, subName, sub.SubIndex, ownEntry, otherEntry);
@@ -250,6 +250,32 @@ internal sealed class DataSheetChecker
         {
             Add(Severity.Warning, "REF002.sub-indices-missing", section, name, null,
                 "Sub-indices of " + _edsName + " are missing in the DCF: " + Name(missing) + ".");
+        }
+    }
+
+    /// <summary>
+    /// Compares an element the DCF states once for all elements with the one the EDS writes out. The
+    /// elements of the EDS can differ from each other, so each is compared; the same difference is
+    /// reported for the first of them only.
+    /// </summary>
+    private void CheckCompactElement(RawSection? section, string name, byte subIndex, Entry own, Entry other, HashSet<string> reported)
+    {
+        var first = _findings.Count;
+        CheckAttributes(section, name, own, other);
+        for (var i = _findings.Count - 1; i >= first; i--)
+        {
+            var finding = _findings[i];
+            if (reported.Add(finding.Message))
+            {
+                _findings[i] = finding with
+                {
+                    Message = "Sub-index " + subIndex.ToString("X2", CultureInfo.InvariantCulture) + "h: " + finding.Message,
+                };
+            }
+            else
+            {
+                _findings.RemoveAt(i);
+            }
         }
     }
 
