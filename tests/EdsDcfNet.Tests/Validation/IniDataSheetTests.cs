@@ -404,6 +404,7 @@ public class IniDataSheetTests
 
         ShouldBeOnly(Check(Dcf(Setting), eds), "REF009", "baud-rate-unsupported", "DeviceComissioning", "Baudrate", "250");
         Check(Dcf(Setting).Replace("Baudrate=250\n", string.Empty), eds).Should().BeEmpty("the reader's default is not configured");
+        Check(Dcf(Setting).Replace("Baudrate=250\n", "Baudrate=0\n"), eds).Should().BeEmpty("0 names no rate");
         Check(Dcf(Setting).Replace("Baudrate=250\n", "Baudrate=fast\n"), eds).Should().BeEmpty("the value itself is reported");
         Check(Dcf(Setting), Eds(Setting).Replace("BaudRate_250=1", "BaudRate_250=0")).Should().BeEmpty("the EDS lists none");
     }
