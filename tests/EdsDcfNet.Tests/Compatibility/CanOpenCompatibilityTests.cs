@@ -243,6 +243,11 @@ public class CanOpenCompatibilityTests
     [InlineData(CanOpenDataType.Unsigned16, "$NODEID+0x10", "$NODEID+16", null)]
     [InlineData(CanOpenDataType.Unsigned16, "$NODEID+0x10", "0x11", "CMP010")]
     [InlineData(CanOpenDataType.VisibleString, "a", "b", "CMP010")]
+    [InlineData(CanOpenDataType.VisibleString, "ready", "ready ", "CMP010")]
+    [InlineData(CanOpenDataType.UnicodeString, null, " ", "CMP010")]
+    [InlineData(CanOpenDataType.Boolean, "1", "0x1", null)]
+    [InlineData(CanOpenDataType.Boolean, "0X0", "false", null)]
+    [InlineData(CanOpenDataType.Boolean, "0x0", "0x1", "CMP010")]
     [InlineData(CanOpenDataType.Domain, "a", "b", "CMP010")]
     [InlineData(0x0041, "1", "0x1", "CMP010")]
     [InlineData(null, "100", "0x64", null)]
@@ -281,6 +286,7 @@ public class CanOpenCompatibilityTests
     [InlineData(0x1280, 3, "CMP010")]
     [InlineData(0x1301, 5, "CMP015")]
     [InlineData(0x1340, 6, "CMP015")]
+    [InlineData(0x1301, 1, "CMP016")]
     [InlineData(0x1400, 1, "CMP015")]
     [InlineData(0x15FF, 2, "CMP016")]
     [InlineData(0x1800, 1, "CMP015")]
@@ -320,7 +326,11 @@ public class CanOpenCompatibilityTests
     [InlineData(0x1A00, "1", "0x20000008", "0x20010008", "2", "CMP014 0x1A00:00,CMP013 0x1A00:01")]
     [InlineData(0x1A00, "0", "0x20000008", "0x20010008", "0", "CMP026 0x1A00:01")]
     [InlineData(0x1A00, "0", "0x20000008", "0x20000008", "1", "CMP026 0x1A00:00")]
-    [InlineData(0x1A00, "2", "0", "0x20000008", "2", "CMP026 0x1A00:01")]
+    [InlineData(0x1A00, "2", "0", "0x20000008", "2", "CMP013 0x1A00:01")] // moves what follows
+    [InlineData(0x1A00, "1", "0", "0x20000008", "1", "CMP026 0x1A00:01")] // the frame was empty
+    [InlineData(0x1381, "2", "0x20000008", "0x20010008", "2", "CMP013 0x1381:01")]
+    [InlineData(0x13C0, "1", "0x20000008", "0x20000008", "2", "CMP013 0x13C0:00")]
+    [InlineData(0x1A00, "x", "0x20000008", "0x20010008", "x", "CMP013 0x1A00:01")]
     [InlineData(0x1A00, "2", "0x20000008", "0x20000008", "1", "CMP013 0x1A00:00")]
     [InlineData(0x1BFF, "1", "0x20000008", "0x20000008", "2", "CMP014 0x1BFF:00")]
     [InlineData(0x1A00, "1", "0x20000008", "0x20000008", "64", "CMP014 0x1A00:00")]
@@ -331,6 +341,77 @@ public class CanOpenCompatibilityTests
     public void Compare_PdoMapping_ComparesTheEntriesInUse(ushort index, string? countBefore, string before, string after, string? countAfter, string expected)
         => string.Join(",", Compare(Record(index, countBefore, before, "0x20020008"), Record(index, countAfter, after, "0x20020008")).Select(f => f.Rule.Id + " " + f.Address))
             .Should().Be(expected);
+
+    [Fact]
+    public void Compare_SeveralFirmwareVersions_AreAllShown()
+    {
+        var after = Device();
+        after.DeviceInfo.Versions.Add(new DeviceVersion { Type = DeviceVersionType.Firmware, Value = "1" });
+        after.DeviceInfo.Versions.Add(new DeviceVersion { Type = DeviceVersionType.Firmware, Value = "2" });
+
+        CanOpenCompatibility.Compare(Device(), after).Should().ContainSingle().Which.Change.Should().Be("RevisionNumber 0 -> 1, 2");
+    }
+
+    [Theory]
+    [InlineData(0x1A00, "CMP014")]
+    [InlineData(0x1600, "CMP013")]
+    public void Compare_CountedEmptyEntryAtTheEnd_MakesTheFrameLonger(ushort index, string code)
+        => Codes(Record(index, "2", "0x20000008", "0"), Record(index, "2", "0x20000008", "0x20010008")).Should().Equal(code);
+
+    [Fact]
+    public void Compare_MappingEntryAbove64_CountsWithoutSubIndex0()
+    {
+        CanOpenObject Multiplexed(string last)
+        {
+            var entry = Record(0x1A00, "0");
+            entry.SubObjects.Remove(0);
+            entry.SubObjects[100] = new CanOpenSubObject { SubIndex = 100, DataType = CanOpenDataType.Unsigned32, DefaultValue = last };
+            return entry;
+        }
+
+        Codes(Multiplexed("0x20000008"), Multiplexed("0x20010008")).Should().Equal("CMP013");
+    }
+
+    [Fact]
+    public void Compare_DummyUsage_IsMappability()
+    {
+        var before = Device();
+        var after = Device();
+        before.ObjectDictionary.DummyUsage[5] = true;
+        before.ObjectDictionary.DummyUsage[6] = true;
+        before.ObjectDictionary.DummyUsage[7] = false;
+        after.ObjectDictionary.DummyUsage[5] = true;
+        after.ObjectDictionary.DummyUsage[2] = true;
+
+        CanOpenCompatibility.Compare(before, after).Select(f => f.ToDisplayString()).Should().Equal(
+            "extension CMP024 [DummyUsage]: Dummy0002 0 -> 1. The object can be carried in a PDO or SRDO it could not be carried in before.",
+            "breaking CMP008 [DummyUsage]: Dummy0006 1 -> 0. A PDO or SRDO that carries the object can no longer be configured.");
+    }
+
+    [Theory]
+    [InlineData("1.1", "1.2", "1.1 -> 1.2")]
+    [InlineData("1", "1.2", "1 -> 1.2")]
+    [InlineData("1", "01", null)]
+    [InlineData("1.2", null, "1.2 -> 1")]
+    [InlineData(null, "1", null)]
+    public void Compare_FirmwareVersionOfXdd_IsTheRevision(string? before, string? after, string? change)
+    {
+        static ElectronicDataSheet With(string? version)
+        {
+            var device = Device();
+            device.DeviceInfo.RevisionNumber = 1;
+            device.DeviceInfo.Versions.Add(new DeviceVersion { Type = DeviceVersionType.Hardware, Value = version ?? "7" });
+            if (version is not null)
+            {
+                device.DeviceInfo.Versions.Add(new DeviceVersion { Type = DeviceVersionType.Firmware, Value = version });
+            }
+
+            return device;
+        }
+
+        CanOpenCompatibility.Compare(With(before), With(after)).Select(f => f.Rule.Id + " " + f.Change)
+            .Should().Equal(change is null ? [] : new[] { "CMP012 RevisionNumber " + change });
+    }
 
     [Fact]
     public void Compare_PdoMappingWithoutSubIndex0_CountsEveryEntry()

@@ -57,8 +57,8 @@ public static class CompatibilityRules
         "A master that checks the exact revision refuses the device; otherwise the new number is expected.", ControlProgram | Service | Manufacturer);
 
     internal static readonly CompatibilityRule PdoLayoutChanged = new(
-        "CMP013", Breaking, "PDO layout changed",
-        "The bytes of the PDO no longer carry what the other side expects.", ControlProgram | ExistingConfigurations | Commissioning);
+        "CMP013", Breaking, "PDO or SRDO layout changed",
+        "The bytes of the frame no longer carry what the other side expects.", ControlProgram | ExistingConfigurations | Commissioning);
 
     internal static readonly CompatibilityRule PdoGrown = new(
         "CMP014", Review, "Transmit PDO carries more",
@@ -109,8 +109,8 @@ public static class CompatibilityRules
         "All values that were allowed stay allowed.", ControlProgram | Commissioning);
 
     internal static readonly CompatibilityRule UnusedPdoEntryChanged = new(
-        "CMP026", Extension, "Unused PDO entry changed",
-        "The PDO did not carry this entry before.", ControlProgram);
+        "CMP026", Extension, "Unused PDO or SRDO entry changed",
+        "The frame did not carry this entry before.", ControlProgram);
 
     internal static readonly CompatibilityRule FeatureGained = new(
         "CMP027", Extension, "Capability of the device added",

@@ -27,6 +27,12 @@ internal sealed class ComparedNumber
         }
 
         var type = dataType.GetValueOrDefault() == 0 ? CanOpenDataType.Unsigned64 : dataType.GetValueOrDefault();
+        if (type == CanOpenDataType.Boolean && (text.Equals("0x0", StringComparison.OrdinalIgnoreCase) || text.Equals("0x1", StringComparison.OrdinalIgnoreCase)))
+        {
+            // The reader accepts this notation, the converter does not.
+            text = text.Substring(2);
+        }
+
         try
         {
             var first = ObjectValueValidator.ComparableValue.From(CanOpenValueConverter.Parse(text, type, CanOpenNodeId.MinValue));

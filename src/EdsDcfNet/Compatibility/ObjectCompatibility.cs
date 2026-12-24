@@ -39,6 +39,31 @@ internal sealed class ObjectCompatibility
 
             CompareObject(first, second);
         }
+
+        CompareDummies();
+    }
+
+    // The data types that can fill a gap in an RPDO; one that is not listed is not supported.
+    private void CompareDummies()
+    {
+        (_subIndex, _name) = (null, "DummyUsage");
+        foreach (var type in _before.DummyUsage.Keys.Union(_after.DummyUsage.Keys).OrderBy(t => t))
+        {
+            var had = Supports(_before);
+            if (had != Supports(_after))
+            {
+                _findings.Add(new CompatibilityFinding(
+                    had ? CompatibilityRules.MappingLost : CompatibilityRules.MappingGained,
+                    null,
+                    null,
+                    _name,
+                    "Dummy" + type.ToString("X4", CultureInfo.InvariantCulture),
+                    Flag(had),
+                    Flag(!had)));
+            }
+
+            bool Supports(ObjectDictionary dictionary) => dictionary.DummyUsage.TryGetValue(type, out var supported) && supported;
+        }
     }
 
     private void CompareObject(CanOpenObject before, CanOpenObject after)
@@ -55,7 +80,7 @@ internal sealed class ObjectCompatibility
             return;
         }
 
-        var pdo = PdoCounts(before, after);
+        var mapping = IsMapping(_index) ? new MappingUse(this, before, after) : null;
         foreach (var subIndex in before.SubObjects.Keys.Union(after.SubObjects.Keys).OrderBy(s => s))
         {
             before.SubObjects.TryGetValue(subIndex, out var first);
@@ -71,7 +96,7 @@ internal sealed class ObjectCompatibility
             var entryAfter = Entry.Of(after, second);
             CompareGeneral(entryBefore, entryAfter);
             CompareAccess(entryBefore, entryAfter);
-            CompareValues(entryBefore, entryAfter, pdo is { } counts ? (a, b) => RuleForMapping(counts, a) : RuleForValue);
+            CompareValues(entryBefore, entryAfter, mapping is null ? RuleForValue : (_, _) => RuleForMapping(mapping));
         }
     }
 
@@ -206,42 +231,32 @@ internal sealed class ObjectCompatibility
             (0x1000, null) or (0x1018, 1 or 2) => CompatibilityRules.IdentityChanged,
             (0x1018, 3) => CompatibilityRules.RevisionChanged,
             (0x1006 or 0x1007 or 0x100C or 0x100D or 0x1015 or 0x1016 or 0x1017 or 0x1019, _) => CompatibilityRules.CommunicationSettingChanged,
-            ( >= 0x1400 and <= 0x15FF or >= 0x1800 and <= 0x19FF, _) => CompatibilityRules.CommunicationSettingChanged,
+            ( >= 0x1400 and <= 0x15FF or >= 0x1800 and <= 0x19FF or >= 0x1301 and <= 0x1340, _) => CompatibilityRules.CommunicationSettingChanged,
             _ => null,
         };
     }
 
-    private CompatibilityRule RuleForMapping((uint Before, uint After) counts, string before)
+    private CompatibilityRule RuleForMapping(MappingUse mapping)
     {
-        if (_subIndex.GetValueOrDefault() == 0)
+        var subIndex = _subIndex.GetValueOrDefault();
+        if (mapping.LastUsed == 0 || subIndex > mapping.CountBefore)
         {
-            return counts.Before == 0 ? CompatibilityRules.UnusedPdoEntryChanged
-                : counts.After > counts.Before && counts.After <= MaxMappedObjects && IsTransmitMapping(_index) ? CompatibilityRules.PdoGrown
-                : CompatibilityRules.PdoLayoutChanged;
+            return CompatibilityRules.UnusedPdoEntryChanged;
         }
 
-        return _subIndex.GetValueOrDefault() <= counts.Before && ComparedNumber.ReadUnsigned(before) != 0
-            ? CompatibilityRules.PdoLayoutChanged
-            : CompatibilityRules.UnusedPdoEntryChanged;
-    }
-
-    // How many entries of a mapping parameter are in use; null for any other object.
-    private (uint Before, uint After)? PdoCounts(CanOpenObject before, CanOpenObject after)
-        => _index is >= 0x1600 and <= 0x17FF or >= 0x1A00 and <= 0x1BFF ? (Count(before), Count(after)) : null;
-
-    private uint Count(CanOpenObject parameter)
-    {
-        // Without a number that can be read, every entry counts.
-        parameter.SubObjects.TryGetValue(0, out var count);
-        return count is not null && ComparedNumber.ReadUnsigned(EffectiveOf(count.ParameterValue, count.DefaultValue)) is { } number
-            ? number
-            : MaxMappedObjects;
+        // Whatever comes after the last object that was carried makes the frame longer and moves nothing.
+        var longer = subIndex == 0
+            ? mapping.CountAfter > mapping.CountBefore && mapping.CountAfter <= MaxMappedObjects
+            : subIndex > mapping.LastUsed;
+        return longer && _index >= 0x1A00 ? CompatibilityRules.PdoGrown : CompatibilityRules.PdoLayoutChanged;
     }
 
     private string EffectiveOf(string? parameterValue, string? defaultValue)
         => _configured && !string.IsNullOrWhiteSpace(parameterValue) ? parameterValue!.Trim() : Clean(defaultValue);
 
-    private static bool IsTransmitMapping(ushort index) => index >= 0x1A00;
+    // The mapping parameters of RPDOs, TPDOs and SRDOs.
+    private static bool IsMapping(ushort index)
+        => index is >= 0x1600 and <= 0x17FF or >= 0x1A00 and <= 0x1BFF or >= 0x1381 and <= 0x13C0;
 
     private static bool IsCobId(ushort index, byte? subIndex)
         => (index, subIndex) switch
@@ -364,8 +379,8 @@ internal sealed class ObjectCompatibility
             DataType = entry.DataType,
             Access = entry.AccessType,
             Mapping = entry.PdoMappingMode,
-            DefaultValue = Clean(entry.DefaultValue),
-            ParameterValue = Clean(entry.ParameterValue),
+            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
+            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),
             LowLimit = Clean(entry.LowLimit),
             HighLimit = Clean(entry.HighLimit),
             ObjFlags = entry.ObjFlags,
@@ -386,8 +401,8 @@ internal sealed class ObjectCompatibility
                 DataType = entry.DataType,
                 Access = entry.AccessType,
                 Mapping = entry.PdoMappingMode,
-                DefaultValue = Clean(entry.DefaultValue),
-                ParameterValue = Clean(entry.ParameterValue),
+                DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
+                ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),
                 LowLimit = Clean(shared && string.IsNullOrWhiteSpace(entry.LowLimit) ? owner.LowLimit : entry.LowLimit),
                 HighLimit = Clean(shared && string.IsNullOrWhiteSpace(entry.HighLimit) ? owner.HighLimit : entry.HighLimit),
                 ObjFlags = entry.ObjFlags,
@@ -398,4 +413,38 @@ internal sealed class ObjectCompatibility
     }
 
     private static string Clean(string? text) => text?.Trim() ?? string.Empty;
+
+    // Spaces around a string belong to it.
+    private static string CleanValue(string? text, ushort? dataType)
+        => dataType is CanOpenDataType.VisibleString or CanOpenDataType.UnicodeString ? text ?? string.Empty : Clean(text);
+
+    /// <summary>Which entries of a mapping parameter are in use.</summary>
+    private sealed class MappingUse
+    {
+        public MappingUse(ObjectCompatibility owner, CanOpenObject before, CanOpenObject after)
+        {
+            CountBefore = Count(before);
+            CountAfter = Count(after);
+            LastUsed = before.SubObjects
+                .Where(s => s.Key != 0 && s.Key <= CountBefore && ValueOf(s.Value) is { Length: > 0 } value && ComparedNumber.ReadUnsigned(value) != 0)
+                .Select(s => s.Key)
+                .DefaultIfEmpty((byte)0)
+                .Max();
+
+            // Without a number that can be read, every entry counts.
+            uint Count(CanOpenObject parameter)
+                => parameter.SubObjects.TryGetValue(0, out var count) && ComparedNumber.ReadUnsigned(ValueOf(count)) is { } number ? number : byte.MaxValue;
+
+            string ValueOf(CanOpenSubObject entry) => owner.EffectiveOf(entry.ParameterValue, entry.DefaultValue);
+        }
+
+        /// <summary>How many entries sub-index 0 of the baseline counts.</summary>
+        public uint CountBefore { get; }
+
+        /// <summary>How many entries sub-index 0 of the candidate counts.</summary>
+        public uint CountAfter { get; }
+
+        /// <summary>The last counted entry of the baseline that carries an object; 0 for an empty frame.</summary>
+        public byte LastUsed { get; }
+    }
 }

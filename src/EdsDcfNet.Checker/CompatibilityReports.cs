@@ -168,7 +168,7 @@ public static class CompatibilityReports
 
     private static void WriteResult(Utf8JsonWriter json, CompatibilityFinding finding, string uri, int ruleIndex, int? line)
     {
-        var place = finding.Address.Length > 0 ? finding.Address : "DeviceInfo";
+        var place = finding.Address.Length > 0 ? finding.Address : finding.Name;
         json.WriteStartObject();
         json.WriteString("ruleId", finding.Rule.Id);
         json.WriteNumber("ruleIndex", ruleIndex);

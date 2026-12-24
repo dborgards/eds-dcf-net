@@ -86,7 +86,7 @@ A second overload takes two `DeviceConfigurationFile` instances. Each `Compatibi
 | CMP010 | review | Default value changed | A device that was never configured for this value now behaves differently. |
 | CMP011 | breaking | Identity of the device changed | A master that checks the device type, vendor or product refuses the device. |
 | CMP012 | review | Revision number changed | A master that checks the exact revision refuses the device; otherwise the new number is expected. |
-| CMP013 | breaking | PDO layout changed | The bytes of the PDO no longer carry what the other side expects. |
+| CMP013 | breaking | PDO or SRDO layout changed | The bytes of the frame no longer carry what the other side expects. |
 | CMP014 | review | Transmit PDO carries more | The known objects stay in place, but the frame is longer than a receiver may expect. |
 | CMP015 | breaking | COB-ID changed | The message is sent or expected under another CAN-ID, so it no longer reaches the other side. |
 | CMP016 | review | Communication setting changed | Messages may come at other times or another number of them. |
@@ -99,7 +99,7 @@ A second overload takes two `DeviceConfigurationFile` instances. Each `Compatibi
 | CMP023 | extension | Access extended | What was possible stays possible. |
 | CMP024 | extension | Now mappable | The object can be carried in a PDO or SRDO it could not be carried in before. |
 | CMP025 | extension | Limits widened | All values that were allowed stay allowed. |
-| CMP026 | extension | Unused PDO entry changed | The PDO did not carry this entry before. |
+| CMP026 | extension | Unused PDO or SRDO entry changed | The frame did not carry this entry before. |
 | CMP027 | extension | Capability of the device added | What was possible stays possible. |
 | CMP028 | editorial | Text changed | Only text for people differs. |
 | CMP029 | editorial | No effect on the bus | The description is organised differently, the device behaves the same. |
@@ -108,7 +108,10 @@ Details:
 
 - Values are compared as numbers: `100` and `0x64` are the same, and a `$NODEID` formula is evaluated for the first and the last node-ID.
 - A limit that says what the data type says anyway is no narrower than none.
-- Of a PDO mapping the entries that sub-index 0 counts are compared. One more object at the end of a transmit PDO is a change to review; a receive PDO that expects more bytes than before is breaking, because the device refuses the shorter frame.
+- Of a PDO or SRDO mapping the entries that sub-index 0 counts are compared. One more object at the end of a transmit PDO is a change to review; a receive PDO that expects more bytes than before is breaking, because the device refuses the shorter frame.
+- An entry of `[DummyUsage]` that is no longer supported is rated like an object that is no longer mappable.
+- In XDD and XDC the firmware version is the revision, also when it is no number.
+- Spaces around a string value belong to the value.
 - A COB-ID with bit 31 set (not valid) belongs to a message that was not in use, so changing it is a change to review.
 - Between two configurations, the configured values decide which PDOs and COB-IDs are compared.
 

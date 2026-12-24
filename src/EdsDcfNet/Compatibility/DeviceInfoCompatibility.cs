@@ -38,7 +38,7 @@ internal static class DeviceInfoCompatibility
         Text("OrderCode", before.OrderCode, after.OrderCode);
         Number("VendorNumber", before.VendorNumber, after.VendorNumber, CompatibilityRules.IdentityChanged);
         Number("ProductNumber", before.ProductNumber, after.ProductNumber, CompatibilityRules.IdentityChanged);
-        Number("RevisionNumber", before.RevisionNumber, after.RevisionNumber, CompatibilityRules.RevisionChanged);
+        Different("RevisionNumber", Revision(before), Revision(after), CompatibilityRules.RevisionChanged);
 
         foreach (var (name, read) in Features)
         {
@@ -58,25 +58,30 @@ internal static class DeviceInfoCompatibility
         Number("CompactPDO", before.CompactPdo, after.CompactPdo, CompatibilityRules.FeatureChanged);
 
         void Text(string name, string? first, string? second)
-        {
-            var left = first?.Trim() ?? string.Empty;
-            var right = second?.Trim() ?? string.Empty;
-            if (!string.Equals(left, right, StringComparison.Ordinal))
-            {
-                Add(CompatibilityRules.TextChanged, name, left, right);
-            }
-        }
+            => Different(name, first?.Trim() ?? string.Empty, second?.Trim() ?? string.Empty, CompatibilityRules.TextChanged);
 
         void Number(string name, uint first, uint second, CompatibilityRule rule)
+            => Different(name, first.ToString(CultureInfo.InvariantCulture), second.ToString(CultureInfo.InvariantCulture), rule);
+
+        void Different(string name, string first, string second, CompatibilityRule rule)
         {
-            if (first != second)
+            if (!string.Equals(first, second, StringComparison.Ordinal))
             {
-                Add(rule, name, first.ToString(CultureInfo.InvariantCulture), second.ToString(CultureInfo.InvariantCulture));
+                Add(rule, name, first, second);
             }
         }
 
         void Add(CompatibilityRule rule, string name, string first, string second)
             => findings.Add(new CompatibilityFinding(rule, null, null, "DeviceInfo", name, first, second));
+    }
+
+    // XDD and XDC can state firmware versions that are no number (1.2), which RevisionNumber cannot hold.
+    private static string Revision(DeviceInfo info)
+    {
+        var versions = info.Versions.Where(v => v.Type == DeviceVersionType.Firmware).Select(v => v.Value.Trim()).ToArray();
+        return versions.Length == 0 || (versions.Length == 1 && uint.TryParse(versions[0], NumberStyles.None, CultureInfo.InvariantCulture, out _))
+            ? info.RevisionNumber.ToString(CultureInfo.InvariantCulture)
+            : string.Join(", ", versions);
     }
 
     private static CompatibilityRule LessIsLost(int before, int after)

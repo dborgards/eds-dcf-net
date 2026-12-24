@@ -121,6 +121,24 @@ public sealed class CompatibilityCommandTests : IDisposable
     }
 
     [Fact]
+    public void Run_SarifOfCommentedHeaderAndRepeatedKey_PointsAtTheValueThatCounts()
+    {
+        File.WriteAllText("odd.eds", File.ReadAllText("broken.eds")
+            .Replace("[2000]", "[2000] ; the pressure", StringComparison.Ordinal));
+        var type = LineOf("odd.eds", "[2000]") + 3;
+        var lines = File.ReadAllLines("odd.eds").ToList();
+        lines.Insert(type, lines[type - 1]);
+        File.WriteAllLines("odd.eds", lines);
+
+        using var json = JsonDocument.Parse(Run("--baseline", "old.eds", "--candidate", "odd.eds", "--format", "sarif").Stdout);
+
+        json.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray()
+            .Single(r => r.GetProperty("ruleId").GetString() == "CMP004")
+            .GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("region").GetProperty("startLine").GetInt32()
+            .Should().Be(type + 1);
+    }
+
+    [Fact]
     public void Run_SarifOfRemovedEntries_FallsBackToWhatIsThere()
     {
         File.WriteAllText("less.eds", (Samples.CleanEds + Added)

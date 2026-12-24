@@ -8,7 +8,7 @@ internal sealed class EntryLines
 {
     private readonly Dictionary<string, int> _lines = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Notes where each section starts and each key stands; the first one counts.</summary>
+    /// <summary>Notes where each section starts and each key stands; of a key that is there twice the last one counts, as for the reader.</summary>
     public static EntryLines Of(IEnumerable<string> text)
     {
         var lines = new EntryLines();
@@ -19,14 +19,16 @@ internal sealed class EntryLines
             number++;
             var line = raw.Trim();
             var separator = line.IndexOf('=', StringComparison.Ordinal);
-            if (line.StartsWith('[') && line.EndsWith(']'))
+            var end = line.IndexOf(']', StringComparison.Ordinal);
+            if (line.StartsWith('[') && end > 0)
             {
-                section = line[1..^1].Trim();
+                // A comment may follow the name.
+                section = line[1..end].Trim();
                 lines._lines.TryAdd(Key(section, string.Empty), number);
             }
             else if (separator > 0 && line[0] != ';')
             {
-                lines._lines.TryAdd(Key(section, line[..separator].Trim()), number);
+                lines._lines[Key(section, line[..separator].Trim())] = number;
             }
         }
 
@@ -41,7 +43,7 @@ internal sealed class EntryLines
     {
         if (finding.Index is not { } index)
         {
-            return Find("DeviceInfo", finding.Attribute);
+            return Find(finding.Name, finding.Attribute);
         }
 
         var section = index.ToString("X", CultureInfo.InvariantCulture);

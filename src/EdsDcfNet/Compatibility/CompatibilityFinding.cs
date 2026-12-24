@@ -56,9 +56,9 @@ public sealed record CompatibilityRule(
 
 /// <summary>One rated change between a baseline and a candidate.</summary>
 /// <param name="Rule">The rule that rates the change.</param>
-/// <param name="Index">Index of the object; <see langword="null"/> for an entry of <c>[DeviceInfo]</c>.</param>
+/// <param name="Index">Index of the object; <see langword="null"/> for an entry of <c>[DeviceInfo]</c> or <c>[DummyUsage]</c>.</param>
 /// <param name="SubIndex">Sub-index; <see langword="null"/> for the object itself.</param>
-/// <param name="Name">Name of the object, from the candidate when it has the object; <c>DeviceInfo</c> for its entries.</param>
+/// <param name="Name">Name of the object, from the candidate when it has the object; the section for its entries.</param>
 /// <param name="Attribute">
 /// The attribute that changed, as an EDS spells it, or <c>ObjectList</c> for the list an object is in;
 /// <see langword="null"/> when an object or sub-object was added or removed.
@@ -77,7 +77,7 @@ public sealed record CompatibilityFinding(
     /// <summary>What the change means.</summary>
     public CompatibilityImpact Impact => Rule.Impact;
 
-    /// <summary><c>0x1018</c> or <c>0x1018:01</c>; empty for an entry of <c>[DeviceInfo]</c>.</summary>
+    /// <summary><c>0x1018</c> or <c>0x1018:01</c>; empty for an entry of a section that is no object.</summary>
     public string Address
         => Index is null ? string.Empty
             : SubIndex is null ? string.Format(CultureInfo.InvariantCulture, "0x{0:X4}", Index)
@@ -92,7 +92,7 @@ public sealed record CompatibilityFinding(
     /// <summary>Formats the finding as a single line.</summary>
     public string ToDisplayString()
         => Impact.ToString().ToLowerInvariant() + " " + Rule.Id + " "
-            + (Index is null ? "[DeviceInfo]" : Address + " " + Name) + ": " + Change + ". " + Rule.Reason;
+            + (Index is null ? "[" + Name + "]" : Address + " " + Name) + ": " + Change + ". " + Rule.Reason;
 
     private static string Shown(string value) => value.Length > 0 ? value : "(none)";
 }
