@@ -167,10 +167,22 @@ public class IniDataSheetTests
     [Fact]
     public void Validate_ValueOutsideTheLimitsOfTheDcfItself_IsLeftToVal004()
     {
-        var dcf = Dcf(Setting + "ParameterValue=2000\n");
+        foreach (var value in new[] { "5", "2000" })
+        {
+            var setting = Setting.Replace("LowLimit=0", "LowLimit=10");
+            var dcf = Dcf(setting + "ParameterValue=" + value + "\n");
 
-        Check(dcf, Eds(Setting)).Should().BeEmpty();
-        CanOpenIniValidator.ValidateString(dcf, CanOpenIniFormat.Dcf).Should().Contain(i => i.Code == "VAL004");
+            Check(dcf, Eds(setting)).Should().BeEmpty();
+            CanOpenIniValidator.ValidateString(dcf, CanOpenIniFormat.Dcf).Should().Contain(i => i.Code == "VAL004");
+        }
+    }
+
+    [Fact]
+    public void Validate_ValueWithoutADataType_IsNotCompared()
+    {
+        var untyped = Setting.Replace("DataType=0x0006\n", string.Empty);
+
+        Check(Dcf(untyped.Replace("HighLimit=1000\n", string.Empty) + "ParameterValue=2000\n"), Eds(untyped)).Should().BeEmpty();
     }
 
     [Theory]
@@ -204,6 +216,99 @@ public class IniDataSheetTests
         var dcf = Dcf(Compact + element + "ParameterValue=10\n") + "\n[2000Value]\nNrOfEntries=1\n1=60\n";
 
         ShouldBeOnly(Check(dcf, Eds(Compact)), "REF006", "above-maximum", "2000Value", "1", "60");
+    }
+
+    [Theory]
+    [InlineData("ObjectType=0x7\n", "ObjectType=0x7", "ObjectType=0x2")]
+    [InlineData("DataType=0x0006\n", "DataType=0x0006", "DataType=0x0007")]
+    [InlineData("AccessType=rw\n", "AccessType=rw", "AccessType=wo")]
+    [InlineData("PDOMapping=0\n", "PDOMapping=0", "PDOMapping=1")]
+    public void Validate_AttributeTheDcfLeavesOut_IsNotReported(string leftOut, string inEds, string other)
+        => Check(Dcf(Setting.Replace(leftOut, string.Empty)), Eds(Setting.Replace(inEds, other))).Should().BeEmpty();
+
+    [Fact]
+    public void Validate_DataTypeOnlyTheDcfStates_ContradictsNothing()
+        => Check(Dcf(Setting), Eds(Setting.Replace("DataType=0x0006\n", string.Empty))).Where(i => i.Code == "REF003").Should().BeEmpty();
+
+    [Fact]
+    public void Validate_PdoMappingOnlyInTheDcf_NamesTheValueOfTheEds()
+    {
+        var issues = Check(Dcf(Setting.Replace("PDOMapping=0", "PDOMapping=1")), Eds(Setting));
+
+        ShouldBeOnly(issues, "REF004", "pdo-mapping", "2000", "PDOMapping", "1");
+        issues[0].Message.Should().Be("PDOMapping is 0 in device.eds.");
+    }
+
+    [Theory]
+    [InlineData("DefaultValue=abc", "DefaultValue=100")]
+    [InlineData("DefaultValue=100", "DefaultValue=abc")]
+    public void Validate_DefaultThatIsNoNumber_DiffersFromANumber(string own, string inEds)
+        => Check(Dcf(Setting.Replace("DefaultValue=100", own)), Eds(Setting.Replace("DefaultValue=100", inEds)))
+            .Select(i => i.Code).Should().Equal("REF005");
+
+    [Theory]
+    [InlineData("NodeID=5\n", "")]
+    [InlineData("NodeID=5\n", "NodeID=200\n")]
+    public void Validate_FormulaAsValueWithoutAUsableNodeId_IsNotComparedWithTheLimits(string own, string replaced)
+    {
+        var dcf = Dcf(Setting.Replace("HighLimit=1000\n", string.Empty) + "ParameterValue=$NODEID+0x600\n");
+
+        ShouldBeOnly(Check(dcf, Eds(Setting)), "REF006", "above-maximum", "2000", "ParameterValue", "$NODEID+0x600");
+        Check(dcf.Replace(own, replaced), Eds(Setting)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Run_ModelWithoutAValueTheTextStates_ReportsNothing()
+    {
+        var findings = new List<IniValidationIssue>();
+        new DataSheetChecker(
+            "node.dcf",
+            RawIniDocument.Parse(new StringReader(Dcf(Setting)), "node.dcf", new List<IniValidationIssue>(), CancellationToken.None),
+            CanOpenFile.Dcf.ReadStringWithDiagnostics(Dcf(Setting.Replace("DefaultValue=100\n", string.Empty))),
+            CanOpenFile.Eds.ReadString(Eds(Setting)),
+            null,
+            findings,
+            CancellationToken.None).Run();
+
+        findings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("DataType=0x0006", "DataType=abc")]
+    [InlineData("DefaultValue=100", "DefaultValue=")]
+    [InlineData("PDOMapping=0\n", "PDOMapping=0\nParameterValue=\n")]
+    public void Validate_EmptyOrInvalidEntry_IsLeftToTheOtherRules(string own, string replaced)
+        => Check(Dcf(Setting.Replace(own, replaced)), Eds(Setting)).Should().BeEmpty();
+
+    [Fact]
+    public void Validate_Text_IsComparedAsWritten()
+    {
+        const string text = "[2000]\nParameterName=Text\nObjectType=0x7\nDataType=0x0009\nAccessType=rw\nDefaultValue=abc\nPDOMapping=0\n";
+
+        Check(Dcf(text + "ParameterValue=xyz\n"), Eds(text)).Should().BeEmpty();
+        ShouldBeOnly(Check(Dcf(text), Eds(text.Replace("abc", "abd"))), "REF005", "default-value", "2000", "DefaultValue", "abc");
+    }
+
+    [Fact]
+    public void Validate_ValueOfAnotherType_IsReportedForItsTypeOnly()
+        => Check(Dcf(Configured), Eds(Setting.Replace("DataType=0x0006", "DataType=0x0005").Replace("HighLimit=1000", "HighLimit=200")))
+            .Select(i => i.Code).Should().BeEquivalentTo("REF003", "REF005");
+
+    [Fact]
+    public void Run_TextWithoutTheSections_ReportsFindingsWithoutALine()
+    {
+        var findings = new List<IniValidationIssue>();
+        new DataSheetChecker(
+            "node.dcf",
+            RawIniDocument.Parse(new StringReader(string.Empty), "node.dcf", new List<IniValidationIssue>(), CancellationToken.None),
+            CanOpenFile.Dcf.ReadStringWithDiagnostics(Dcf(Configured)),
+            CanOpenFile.Eds.ReadString(Eds(Setting.Replace("AccessType=rw", "AccessType=ro").Replace("HighLimit=1000", "HighLimit=500"))),
+            null,
+            findings,
+            CancellationToken.None).Run();
+
+        var issue = findings.Should().ContainSingle("attributes the text does not state are not compared").Subject;
+        (issue.Code, issue.Section, issue.Line).Should().Be(("REF006", "2000", (int?)null));
     }
 
     [Fact]

@@ -83,6 +83,10 @@ public sealed class DataSheetOptionTests : IDisposable
 
         result.ExitCode.Should().Be(0);
         result.Stderr.Should().Contain("was not checked against its EDS: LastEDS is empty.");
+
+        var text = File.ReadAllText(Path.Combine(_dir, "node.dcf"));
+        var withoutFileInfo = Write("bare.dcf", text[text.IndexOf("[DeviceInfo]", StringComparison.Ordinal)..]);
+        Cli.Run("--last-eds", withoutFileInfo).Stderr.Should().Contain("LastEDS is empty.");
     }
 
     [Theory]
@@ -101,6 +105,16 @@ public sealed class DataSheetOptionTests : IDisposable
             .And.Contain("1 DCF file(s) could not be checked against their EDS.")
             .And.NotContain("could not be read.");
         result.Stdout.Should().Contain("node.dcf", "the other checks still ran");
+    }
+
+    [Fact]
+    public void LastEds_DcfThatCannotBeLoaded_ReturnsTwoAndStillReportsIt()
+    {
+        var result = Cli.Run("--last-eds", Write("broken.dcf", "[DeviceComissioning]\nNodeID=200\n"));
+
+        result.ExitCode.Should().Be(2);
+        result.Stderr.Should().Contain("was not checked against its EDS");
+        result.Stdout.Should().Contain("LIB002");
     }
 
     [Fact]
