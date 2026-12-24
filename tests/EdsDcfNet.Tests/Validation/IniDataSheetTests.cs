@@ -198,6 +198,15 @@ public class IniDataSheetTests
     }
 
     [Fact]
+    public void Validate_ValueListOverASectionValue_IsReportedAtTheListEntry()
+    {
+        const string element = "[2000sub1]\nParameterName=E\nObjectType=0x7\nDataType=0x0005\nAccessType=rw\nDefaultValue=1\nPDOMapping=0\n";
+        var dcf = Dcf(Compact + element + "ParameterValue=10\n") + "\n[2000Value]\nNrOfEntries=1\n1=60\n";
+
+        ShouldBeOnly(Check(dcf, Eds(Compact)), "REF006", "above-maximum", "2000Value", "1", "60");
+    }
+
+    [Fact]
     public void Validate_BothCompact_ComparesTheElementOnlyTheEdsWritesOut()
     {
         const string element = "[2000sub2]\nParameterName=E\nObjectType=0x7\nDataType=0x0005\nAccessType=ro\nDefaultValue=1\nPDOMapping=0\n";

@@ -284,11 +284,15 @@ internal sealed class DataSheetChecker
     private void CheckConfiguredElement(
         RawSection? section, string name, RawSection? subSection, string subName, byte subIndex, Entry own, Entry other)
     {
-        // The value of an element is in its own section or in the list of values of its object.
-        var key = subIndex.ToString(CultureInfo.InvariantCulture);
-        if (subSection?.GetValue("ParameterValue") is null && _document.Get(name + "Value") is { } values && values.GetValue(key) is not null)
+        // The reader applies the list of values of the object last, so its entry wins over the section of the element.
+        var values = _document.Get(name + "Value");
+        var entry = values?.Entries.Values
+            .Where(e => !string.IsNullOrEmpty(e.Value) && SectionEntryKeys.TryParseCompactListSubIndex(e.Key, out var listed) && listed == subIndex)
+            .OrderBy(e => e.Line)
+            .LastOrDefault();
+        if (entry is not null)
         {
-            CheckConfiguredValue(values, values.Name, key, own, other);
+            CheckConfiguredValue(values, values!.Name, entry.Key, own, other);
         }
         else
         {
