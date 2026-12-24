@@ -200,9 +200,12 @@ internal sealed class DataSheetChecker
         var isCompact = own.CompactSubObj is > 0;
         var sameStorage = isCompact == other.CompactSubObj is > 0;
         var hasElements = own.SubObjects.Count > 0 || other.SubObjects.Count > 0;
+        var reported = new HashSet<string>(StringComparer.Ordinal);
         if (!hasElements || (isCompact && sameStorage))
         {
+            var first = _findings.Count;
             CheckAttributes(section, name, Entry.Of(own), Entry.Of(other));
+            reported.UnionWith(_findings.Skip(first).Select(f => f.Message));
         }
 
         if (!hasElements)
@@ -211,7 +214,6 @@ internal sealed class DataSheetChecker
             return;
         }
 
-        var reported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sub in own.SubObjects.Values.OrderBy(s => s.SubIndex))
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -236,7 +238,7 @@ internal sealed class DataSheetChecker
                 CheckObjectType(subSection, subName, sub.ObjectType, otherSub.ObjectType);
                 CheckAttributes(subSection, subName, ownEntry, otherEntry);
             }
-            else if (!sameStorage && sub.SubIndex is not (0 or 0xFF))
+            else if (sub.SubIndex is not (0 or 0xFF))
             {
                 CheckCompactElement(section, name, sub.SubIndex, ownEntry, otherEntry, reported);
             }
@@ -254,9 +256,9 @@ internal sealed class DataSheetChecker
     }
 
     /// <summary>
-    /// Compares an element the DCF states once for all elements with the one the EDS writes out. The
-    /// elements of the EDS can differ from each other, so each is compared; the same difference is
-    /// reported for the first of them only.
+    /// Compares an element the DCF states once for all elements with that of the EDS. The EDS can
+    /// write out some or all of its elements, and those can differ from each other, so each is
+    /// compared; a difference already reported for the object or an earlier element is not repeated.
     /// </summary>
     private void CheckCompactElement(RawSection? section, string name, byte subIndex, Entry own, Entry other, HashSet<string> reported)
     {

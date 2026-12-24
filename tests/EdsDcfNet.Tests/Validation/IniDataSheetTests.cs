@@ -198,6 +198,20 @@ public class IniDataSheetTests
     }
 
     [Fact]
+    public void Validate_BothCompact_ComparesTheElementOnlyTheEdsWritesOut()
+    {
+        const string element = "[2000sub2]\nParameterName=E\nObjectType=0x7\nDataType=0x0005\nAccessType=ro\nDefaultValue=1\nPDOMapping=0\n";
+
+        var issues = Check(Dcf(Compact), Eds(Compact + element));
+        ShouldBeOnly(issues, "REF004", "access-type", "2000", "AccessType", "rw");
+        issues[0].Message.Should().StartWith("Sub-index 02h: ");
+
+        issues = Check(Dcf(Compact), Eds(Compact.Replace("AccessType=rw", "AccessType=ro") + element));
+        ShouldBeOnly(issues, "REF004", "access-type", "2000", "AccessType", "rw");
+        issues[0].Message.Should().StartWith("AccessType is ro", "the object as a whole differs");
+    }
+
+    [Fact]
     public void Validate_CompactAgainstWrittenOut_ComparesTheElements()
     {
         var written = "[2000]\nParameterName=List\nObjectType=0x8\nSubNumber=4\n" +
