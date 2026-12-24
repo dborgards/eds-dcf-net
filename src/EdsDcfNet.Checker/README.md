@@ -61,6 +61,17 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 
 Exit codes: `0` valid, `1` errors found (after overrides), `2` usage or I/O problem. Exit code `2` is also used when every given file is skipped because it is not `.eds` or `.dcf`. An unreadable file or inaccessible directory is reported on stderr and skipped (never silently); the remaining files are still checked, and exit code `2` is returned at the end (it takes precedence over `1`). Unknown rule ids in `--severity` or `--config` are a usage error, so a typo never turns a rule off silently.
 
+### Compatibility of a new revision
+
+```bash
+edsdcf-check compatibility --baseline firmware-1.0.eds --candidate firmware-2.0.eds
+```
+
+compares two revisions of a device description (or two configurations) and rates every change as
+breaking, to review, extension or editorial. Exit code `1` means a breaking change, or one to
+review with `--fail-on review`. Text, JSON and SARIF reports; `--help` lists the options. The
+[rules and their reasons](https://www.eds-dcf.net/compatibility-check/) are in the documentation.
+
 ### Config file
 
 ```jsonc

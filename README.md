@@ -408,6 +408,7 @@ dotnet tool install --global EdsDcfNet.Checker
 edsdcf-check devices/                                   # text report, exit code 1 on errors
 edsdcf-check --format sarif --output edsdcf.sarif devices/
 edsdcf-check --list-rules                               # the rule catalog
+edsdcf-check compatibility --baseline v1.eds --candidate v2.eds   # is the new revision compatible?
 ```
 
 It supports JSON and SARIF 2.1.0 output, `--severity <ID>=error|warning|none`, a JSON config file
@@ -415,6 +416,13 @@ with path globs, and stable exit codes (0 valid, 1 errors, 2 usage or I/O proble
 released with the same version as the library. See the
 [tool README](src/EdsDcfNet.Checker/README.md) for all options, the config format, the rule table
 and a GitHub code scanning example.
+
+### Compatibility check
+
+`CanOpenCompatibility.Compare(baseline, candidate)` rates every change between two revisions of a
+device description as breaking, to review, extension or editorial. `edsdcf-check compatibility`
+does it in a build, with exit code 1 on breaking changes and a SARIF report. See
+[Compatibility check](https://www.eds-dcf.net/compatibility-check/).
 
 ### MCP server for AI assistants (`edsdcf-mcp`, prototype)
 
@@ -766,6 +774,7 @@ eds-dcf-net/
 │   │   ├── Utilities/          # Helper classes
 │   │   ├── Exceptions/         # Custom exceptions
 │   │   ├── Validation/         # Model and EDS/DCF source validation, rule catalog
+│   │   ├── Compatibility/      # Rated changes between two revisions
 │   │   └── Extensions/         # Extension methods
 │   ├── EdsDcfNet.Checker/      # edsdcf-check .NET tool
 │   └── EdsDcfNet.Mcp/          # edsdcf-mcp MCP server (.NET tool)

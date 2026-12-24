@@ -584,6 +584,17 @@ An absent object is left out when the device type declares only other functions,
 
 ---
 
+## Compatibility of two revisions (`CanOpenCompatibility`)
+
+| Member | Description |
+|--------|-------------|
+| `CanOpenCompatibility.Compare(baseline, candidate, cancellationToken)` | Rates the changes between two `ElectronicDataSheet` or two `DeviceConfigurationFile` instances |
+| `CompatibilityFinding` | One change: `Rule`, `Impact`, `Index`, `SubIndex`, `Name`, `Attribute`, `Baseline`, `Candidate`, `ToDisplayString()` |
+| `CompatibilityImpact` | `Editorial`, `Extension`, `Review`, `Breaking` |
+| `CompatibilityRules.All` | Every rule with code, impact, title, reason and who is affected (`CompatibilityAudience`) |
+
+See [Compatibility check](compatibility-check.md) for the rules and what is not compared.
+
 ## Options Types
 
 ### `CanOpenFileOptions`

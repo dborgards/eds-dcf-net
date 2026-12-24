@@ -1,0 +1,56 @@
+namespace EdsDcfNet.Checker;
+
+using System.Globalization;
+using EdsDcfNet.Compatibility;
+
+/// <summary>The lines of the sections and keys of an EDS or DCF.</summary>
+internal sealed class EntryLines
+{
+    private readonly Dictionary<string, int> _lines = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Notes where each section starts and each key stands; the first one counts.</summary>
+    public static EntryLines Of(IEnumerable<string> text)
+    {
+        var lines = new EntryLines();
+        var section = string.Empty;
+        var number = 0;
+        foreach (var raw in text)
+        {
+            number++;
+            var line = raw.Trim();
+            var separator = line.IndexOf('=', StringComparison.Ordinal);
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                section = line[1..^1].Trim();
+                lines._lines.TryAdd(Key(section, string.Empty), number);
+            }
+            else if (separator > 0 && line[0] != ';')
+            {
+                lines._lines.TryAdd(Key(section, line[..separator].Trim()), number);
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// The line of the attribute, or of the closest thing around it the file has: the sub-object,
+    /// the object. <see langword="null"/> for an object that is gone.
+    /// </summary>
+    public int? Find(CompatibilityFinding finding)
+    {
+        if (finding.Index is not { } index)
+        {
+            return Find("DeviceInfo", finding.Attribute);
+        }
+
+        var section = index.ToString("X", CultureInfo.InvariantCulture);
+        return (finding.SubIndex is { } sub ? Find(section + "sub" + sub.ToString("X", CultureInfo.InvariantCulture), finding.Attribute) : null)
+            ?? Find(section, finding.SubIndex is null ? finding.Attribute : null);
+    }
+
+    private int? Find(string section, string? key)
+        => _lines.TryGetValue(Key(section, key ?? string.Empty), out var line) || _lines.TryGetValue(Key(section, string.Empty), out line) ? line : null;
+
+    private static string Key(string section, string key) => section + "]" + key;
+}
