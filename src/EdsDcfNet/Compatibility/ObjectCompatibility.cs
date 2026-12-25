@@ -485,7 +485,7 @@ internal sealed class ObjectCompatibility
     private static string Clean(string? text) => text?.Trim() ?? string.Empty;
 
     // Spaces around a string belong to it.
-    private static string CleanValue(string? text, ushort? dataType)
+    internal static string CleanValue(string? text, ushort? dataType)
         => dataType is CanOpenDataType.VisibleString or CanOpenDataType.UnicodeString ? text ?? string.Empty : Clean(text);
 
     /// <summary>Which entries of a mapping parameter are in use.</summary>

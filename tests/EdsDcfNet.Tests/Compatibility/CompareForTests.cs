@@ -142,6 +142,20 @@ public class CompareForTests
         Rate(Device(Var(change: Domain)), Device(), Node(Var(change: v => { Domain(v); v.DownloadFile = "a.bin"; }))).Should().Equal("CMP030");
     }
 
+    [Theory]
+    [InlineData(CanOpenDataType.VisibleString, " ", "CMP030")]
+    [InlineData(CanOpenDataType.UnicodeString, " ", "CMP030")]
+    [InlineData(CanOpenDataType.VisibleString, "", "CMP033")]
+    [InlineData(CanOpenDataType.Unsigned16, " ", "CMP033")]
+    public void CompareFor_SpacesInAString_AreAValue(ushort type, string value, string rule)
+    {
+        var record = Record(0x2001, "1", "");
+        record.SubObjects[1].DataType = type;
+        var before = Device(Var(change: v => v.DataType = type), record);
+
+        Rate(before, Device(), Node(Var(value: value), Values(Record(0x2001, "1", ""), null, value))).Should().Equal(rule, rule);
+    }
+
     [Fact]
     public void CompareFor_ValueOfReadOnlyObject_IsNotSet()
     {

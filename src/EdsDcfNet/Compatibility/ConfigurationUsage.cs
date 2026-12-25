@@ -109,7 +109,7 @@ internal sealed class ConfigurationUsage
         {
             // Whoever wrote the old default down may have wanted the default, whatever it is.
             return ValuesOf(index, finding.SubIndex) is [var own]
-                ? ComparedNumber.AreSame(own.Value!.Trim(), own.DataType, finding.Baseline, own.DataType, _nodeId, _nodeId)
+                ? ComparedNumber.AreSame(own.Value, own.DataType, finding.Baseline, own.DataType, _nodeId, _nodeId)
                     ? CompatibilityRules.ConfiguredDefaultChanged
                     : CompatibilityRules.SetByConfiguration
                 : rule == CompatibilityRules.Removed || IsParameterOfUnusedFrame(index) ? Unused(index, rule) : rule;
@@ -181,7 +181,7 @@ internal sealed class ConfigurationUsage
         {
             var type = TypeAfter(index, subIndex);
             var isUpper = finding.Attribute == "HighLimit";
-            var value = ComparedNumber.Read(own.Value!.Trim(), type, _nodeId);
+            var value = ComparedNumber.Read(own.Value, type, _nodeId);
             var limit = ComparedNumber.Read(finding.Candidate, type, _nodeId) ?? ComparedNumber.BoundOf(type, isUpper);
             if (value is null || limit is null)
             {
@@ -267,13 +267,14 @@ internal sealed class ConfigurationUsage
     {
         var entry = _before.Objects[index];
         IEnumerable<ConfiguredValue> values = entry.SubObjects.Where(s => s.Key == (subIndex ?? s.Key))
-            .Select(s => new ConfiguredValue(s.Value.ParameterValue, s.Value.DataType));
+            .Select(s => new ConfiguredValue(ObjectCompatibility.CleanValue(s.Value.ParameterValue, s.Value.DataType), s.Value.DataType));
         if (subIndex is null)
         {
-            values = values.Append(new ConfiguredValue(string.IsNullOrWhiteSpace(entry.ParameterValue) ? entry.DownloadFile : entry.ParameterValue, entry.DataType));
+            var value = ObjectCompatibility.CleanValue(entry.ParameterValue, entry.DataType);
+            values = values.Append(new ConfiguredValue(value.Length > 0 ? value : (entry.DownloadFile ?? string.Empty).Trim(), entry.DataType));
         }
 
-        return values.Where(v => !string.IsNullOrWhiteSpace(v.Value)).ToList();
+        return values.Where(v => v.Value.Length > 0).ToList();
     }
 
     private ushort? TypeAfter(ushort index, byte? subIndex)
@@ -285,7 +286,7 @@ internal sealed class ConfigurationUsage
         var (before, after) = (value.DataType.GetValueOrDefault(), typeAfter.GetValueOrDefault());
         return IsInteger(before) && IsInteger(after)
             && CanOpenDataType.TryGetBitLength(before) == CanOpenDataType.TryGetBitLength(after)
-            && ComparedNumber.Read(value.Value!.Trim(), after, _nodeId) is not null;
+            && ComparedNumber.Read(value.Value, after, _nodeId) is not null;
 
         static bool IsInteger(ushort type) => CanOpenDataType.IsSigned(type) || CanOpenDataType.IsUnsigned(type);
     }
@@ -337,5 +338,5 @@ internal sealed class ConfigurationUsage
         return ComparedNumber.ReadUnsigned(text?.Trim() ?? string.Empty, _nodeId ?? ComparedNumber.FirstNodeId);
     }
 
-    private sealed record ConfiguredValue(string? Value, ushort? DataType);
+    private sealed record ConfiguredValue(string Value, ushort? DataType);
 }
