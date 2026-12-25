@@ -21,9 +21,9 @@ public static class Reports
     /// <summary>URI of the SARIF 2.1.0 JSON schema.</summary>
     public const string SarifSchema = "https://json.schemastore.org/sarif-2.1.0.json";
 
-    private const string InformationUri = "https://github.com/dborgards/eds-dcf-net";
+    internal const string InformationUri = "https://github.com/dborgards/eds-dcf-net";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -32,7 +32,7 @@ public static class Reports
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    private static readonly JsonWriterOptions WriterOptions = new()
+    internal static readonly JsonWriterOptions WriterOptions = new()
     {
         Indented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,

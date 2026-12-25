@@ -25,6 +25,8 @@ public static class Program
         Usage:
           edsdcf-check [options] <file|directory>...
           edsdcf-check --list-rules [--format text|json]
+          edsdcf-check compatibility --baseline <file> --candidate <file> [options]
+                                       (see edsdcf-check compatibility --help)
 
         Directories are searched recursively for *.eds and *.dcf files.
 
@@ -52,6 +54,11 @@ public static class Program
 
     public static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == CompatibilityCommand.Name)
+        {
+            return CompatibilityCommand.Run(args[1..]);
+        }
+
         var format = "text";
         string? output = null;
         string? configPath = null;
@@ -374,7 +381,7 @@ public static class Program
     }
 
     /// <summary>Writes a report to stdout or, with <paramref name="output"/>, to a UTF-8 file. Returns 2 on an I/O error.</summary>
-    private static int Emit(string? output, Action<TextWriter> write)
+    internal static int Emit(string? output, Action<TextWriter> write)
     {
         if (output is null)
         {

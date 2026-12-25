@@ -287,6 +287,23 @@ public class DcfReader : CanOpenReaderBase, IFileReader<DeviceConfigurationFile>
     internal const string NormativeCommissioningSection = "DeviceComissioning";
     internal const string CommonCommissioningSection = "DeviceCommissioning";
 
+    /// <summary>Whether the text is a number the reader takes as it is, so that no fallback replaces it.</summary>
+    private static bool StatesNumber(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        try
+        {
+            _ = ValueConverter.ParseByte(text);
+            return true;
+        }
+        catch (EdsParseException)
+        {
+            return false;
+        }
+    }
+
     private static DeviceCommissioning ParseDeviceCommissioning(
         DeviceConfigurationFile dcf,
         Dictionary<string, Dictionary<string, string>> sections)
@@ -318,6 +335,7 @@ public class DcfReader : CanOpenReaderBase, IFileReader<DeviceConfigurationFile>
             code: ParseDiagnosticCodes.InvalidNodeId,
             coercedTo: "1",
             fallbackDescription: "Treated as 1.");
+        dc.IsNodeIdAssumed = !StatesNumber(IniParser.GetValue(sections, sectionName, "NodeID"));
         if (!CanOpenNodeId.IsInRange(dc.NodeId))
         {
             // The value is kept: CanOpenModelValidator reports Node-ID 0 and values above 127.

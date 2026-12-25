@@ -27,6 +27,10 @@ edsdcf-check --profiles --severity PRF001=error --format sarif -o profiles.sarif
 
 Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive checks, CiA 404 measuring-device checks, CiA 406 encoder checks and additional factory PDO checks are available on `main`. See [Device Profile Checks](device-profile-checks.md) for a reproducible example and the meaning of `PRF001` through `PRF004`. All four rules start as warnings. Setting a severity alone leaves profile checking off.
 
+## Compatibility of a new revision
+
+`edsdcf-check compatibility --baseline old.eds --candidate new.eds` rates every change between two revisions and returns exit code 1 for breaking ones. See [Compatibility check](compatibility-check.md).
+
 ## DCF against its EDS
 
 A DCF carries a copy of the types, limits and defaults of its EDS. It can be valid by itself and still be wrong for the device when the EDS has moved on. Name the EDS with `--eds`, or let `--last-eds` take the one each DCF names in `LastEDS`:
