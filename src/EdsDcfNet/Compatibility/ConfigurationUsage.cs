@@ -212,7 +212,7 @@ internal sealed class ConfigurationUsage
             ? subIndex.GetValueOrDefault() <= 1 || ObjectCompatibility.IsCobId(index, subIndex)
             : _mappings.TryGetValue(index, out var last) && subIndex.GetValueOrDefault() <= last;
 
-    // A frame that only the new revision switches on is in use from then on.
+    // A frame that only the new revision switches on is in use from then on; without the entry it cannot be on.
     private bool IsParameterOfUnusedFrame(ushort index)
     {
         if (!IsFrameParameter(index))
@@ -226,7 +226,8 @@ internal sealed class ConfigurationUsage
             >= 0x1600 and <= 0x17FF or >= 0x1A00 => (ushort)(index - 0x200),
             _ => index,
         };
-        return IsOff(_before, communication) && IsOff(_after, communication);
+        return IsOff(_before, communication)
+            && (IsOff(_after, communication) || !_after.Objects.TryGetValue(communication, out var parameter) || !parameter.SubObjects.ContainsKey(1));
     }
 
     // The direction 0 switches an SRDO off, bit 31 of its COB-ID a PDO. One that does not say it counts as used.

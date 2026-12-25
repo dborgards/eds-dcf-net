@@ -359,6 +359,16 @@ public class CompareForTests
     }
 
     [Fact]
+    public void CompareFor_UnusedFrameThatCanNoLongerBeSwitchedOn_StaysUnused()
+    {
+        var before = Device(Record(0x1800, "1", Off), Record(0x1A00, "1", "0x20000010"));
+        var mapping = Record(0x1A00, "1", "0x20010010");
+
+        Rate(before, Device(mapping), Node()).Should().Equal("CMP033", "CMP033");
+        Rate(before, Device(Record(0x1800, "0"), mapping), Node()).Should().OnlyContain(id => id == "CMP033");
+    }
+
+    [Fact]
     public void CompareFor_CobIdOfAnSrdo_MattersOnlyIfItIsInUse()
     {
         static ElectronicDataSheet With(string direction, string cobId) => Device(Record(0x1301, "6", direction, "25", "20", "254", cobId, "0x102"));
