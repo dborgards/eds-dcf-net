@@ -48,6 +48,41 @@ public static class CanOpenCompatibility
         CancellationToken cancellationToken = default)
         => Compare(NotNull(baseline), NotNull(candidate), true, NodeIdsOf(baseline.DeviceCommissioning, candidate.DeviceCommissioning), cancellationToken);
 
+    /// <summary>
+    /// Rates the changes between two device descriptions for one node that uses the device: what do
+    /// they mean for this configuration?
+    /// </summary>
+    /// <remarks>
+    /// The changes are those of <see cref="Compare(ElectronicDataSheet, ElectronicDataSheet, CancellationToken)"/>;
+    /// the rating depends on the values the configuration sets, on its PDOs and SRDOs, its node-ID
+    /// and its bit rate. What a control program does by SDO is in no file: the loss of an object that
+    /// the configuration does not use is therefore to be reviewed.
+    /// </remarks>
+    /// <param name="baseline">The revision the configuration was made for.</param>
+    /// <param name="candidate">The revision that is to replace it.</param>
+    /// <param name="configuration">The configuration of the node (DCF or XDC).</param>
+    /// <param name="cancellationToken">Cancels the comparison between two objects.</param>
+    /// <returns>One finding for each change: <c>[DeviceInfo]</c> first, then the objects by index and sub-index.</returns>
+    public static IReadOnlyList<CompatibilityFinding> CompareFor(
+        ElectronicDataSheet baseline,
+        ElectronicDataSheet candidate,
+        DeviceConfigurationFile configuration,
+        CancellationToken cancellationToken = default)
+    {
+        var node = NotNull(configuration).DeviceCommissioning;
+        var before = Configured(NotNull(baseline));
+        var after = Configured(NotNull(candidate));
+        var findings = Compare(before, after, true, NodeIdsOf(node, node), cancellationToken);
+        var usage = new ConfigurationUsage(before.ObjectDictionary, after.ObjectDictionary, node);
+        return findings.ConvertAll(usage.Rate);
+
+        DeviceConfigurationFile Configured(ElectronicDataSheet device) => new()
+        {
+            DeviceInfo = device.DeviceInfo,
+            ObjectDictionary = ConfigurationUsage.Configure(device.ObjectDictionary, baseline.ObjectDictionary, configuration.ObjectDictionary),
+        };
+    }
+
     private static List<CompatibilityFinding> Compare(
         ICanOpenFileModel baseline,
         ICanOpenFileModel candidate,
@@ -65,7 +100,7 @@ public static class CanOpenCompatibility
     private static (byte Before, byte After)? NodeIdsOf(DeviceCommissioning before, DeviceCommissioning after)
         => IsStated(before) && IsStated(after) ? (before.NodeId, after.NodeId) : null;
 
-    private static bool IsStated(DeviceCommissioning commissioning)
+    internal static bool IsStated(DeviceCommissioning commissioning)
         => !commissioning.IsNodeIdAssumed && CanOpenNodeId.IsInRange(commissioning.NodeId);
 
     private static T NotNull<T>(T? model, [CallerArgumentExpression(nameof(model))] string? name = null)

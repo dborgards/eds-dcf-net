@@ -8,6 +8,7 @@ Is a new revision of a device description still compatible with the one that is 
 edsdcf-check compatibility --baseline firmware-1.0.eds --candidate firmware-2.0.eds
 edsdcf-check compatibility --baseline firmware-1.0.eds --candidate firmware-2.0.eds --fail-on review
 edsdcf-check compatibility --baseline firmware-1.0.eds --candidate firmware-2.0.eds --format sarif -o compatibility.sarif
+edsdcf-check compatibility --baseline firmware-1.0.eds --candidate firmware-2.0.eds --configuration machine-4711.dcf
 edsdcf-check compatibility --list-rules
 ```
 
@@ -26,6 +27,7 @@ Two device descriptions (`.eds`, `.xdd`) or two configurations (`.dcf`, `.xdc`) 
 |---|---|
 | `--baseline <file>` | The revision that is in use |
 | `--candidate <file>` | The revision that is to replace it |
+| `--configuration <file>` | Also rate the changes for a node that uses the device (`.dcf`, `.xdc`); can be given more than once |
 | `--fail-on breaking\|review\|never` | Exit code 1 from this rating on, default `breaking` |
 | `--format text\|json\|sarif`, `--json` | Report format, default `text` |
 | `-o`, `--output <file>` | Write the report to a file |
@@ -37,6 +39,27 @@ Exit codes: `0` no change as severe as `--fail-on`, `1` at least one, `2` usage 
 A value the reader had to replace, such as a malformed number, is reported as a warning on stderr with file and line (not with `-q`).
 
 In SARIF every result lies in the candidate, the file a pull request changes: breaking changes are errors, changes to review warnings, all others notes. For an EDS or DCF the result has the line of the entry. A folder that is called `compatibility` is still checked with `edsdcf-check ./compatibility`.
+
+### For concrete machines
+
+Whether a change breaks a machine depends on what the machine uses. With `--configuration`, two device descriptions are compared as before, and then every change is rated again for each configuration: with the values it sets, its PDOs and SRDOs, its node-ID and its bit rate.
+
+```bash
+edsdcf-check compatibility --baseline valve-1.0.eds --candidate valve-2.0.eds \
+  --configuration line-1/valve.dcf --configuration line-2/valve.dcf
+```
+
+```
+line-1/valve.dcf: NOT COMPATIBLE
+  breaking CMP031 0x2002 Spool stroke limit: HighLimit 1000 -> 500. The value of the configuration is outside the new limits, so the device may refuse it.
+  review CMP036 0x2001 Ramp time: DefaultValue 100 -> 150. The configuration still writes the old default value; decide whether the node is to use the new one.
+
+13 change(s): 1 breaking, 1 to review, 3 extension(s), 8 editorial.
+```
+
+`--fail-on` then looks at the configurations only: a removed object that none of them uses does not stop the build. The text report lists what is breaking or to review for a configuration, JSON has all changes under `configurations`, and the SARIF results are those of the configurations. A configuration of another vendor or product is a warning on stderr.
+
+A configuration does not say what a control program reads or writes by SDO. An object that is gone and that the configuration does not use is therefore still to be reviewed (CMP033).
 
 ### In a pull request
 
@@ -65,7 +88,7 @@ foreach (var finding in findings.Where(f => f.Impact == CompatibilityImpact.Brea
 }
 ```
 
-A second overload takes two `DeviceConfigurationFile` instances. Each `CompatibilityFinding` has its `Rule`, the place (`Index`, `SubIndex`, `Attribute`) and both values. `Rule.Affected` names who is affected: the control program, existing configurations, commissioning, service or the manufacturer. `CompatibilityRules.All` lists the rules.
+`CanOpenCompatibility.CompareFor(baseline, candidate, configuration)` rates the same changes for one configuration. A second overload of `Compare` takes two `DeviceConfigurationFile` instances. Each `CompatibilityFinding` has its `Rule`, the place (`Index`, `SubIndex`, `Attribute`) and both values. `Rule.Affected` names who is affected: the control program, existing configurations, commissioning, service or the manufacturer. `CompatibilityRules.All` lists the rules.
 
 ## Ratings and rules
 
@@ -106,6 +129,18 @@ A second overload takes two `DeviceConfigurationFile` instances. Each `Compatibi
 | CMP028 | editorial | Text changed | Only text for people differs. |
 | CMP029 | editorial | No effect on the bus | The description is organised differently, the device behaves the same. |
 
+These rules rate a change for one configuration of the device (`--configuration`, `CompareFor`):
+
+| Code | Rating | Change | Why |
+|---|---|---|---|
+| CMP030 | breaking | Configured value can no longer be written | The configuration sets this value, and its download now ends with an SDO abort. |
+| CMP031 | breaking | Configured value no longer allowed | The value of the configuration is outside the new limits, so the device may refuse it. |
+| CMP032 | breaking | Used PDO or SRDO no longer works | A PDO or SRDO this configuration uses can no longer be set up, or its bytes mean something else. |
+| CMP033 | review | Not used by the configuration | The configuration does not depend on it; only a program that accesses the object by SDO is affected. |
+| CMP034 | editorial | Set by the configuration | The configuration writes its own value, which works as before. |
+| CMP035 | editorial | Not used by the node | Neither the PDOs and SRDOs of the configuration nor its bit rate depend on it. |
+| CMP036 | review | Configured value was the default | The configuration still writes the old default value; decide whether the node is to use the new one. |
+
 Details:
 
 - Values are compared as numbers: `100` and `0x64` are the same, and a `$NODEID` formula is evaluated for the first and the last node-ID. Between two configurations that both state a node-ID, a formula counts with its value for that node: `$NODEID+0x80` and `0x85` have the same effect on node 5 (CMP029).
@@ -117,6 +152,10 @@ Details:
 - A PDO whose sub-index 0 is 254 or 255 is a multiplexed one and counts as used without any entry, so another mode is breaking. Of its entries, only the first one of a transmit PDO with 255 counts, the object that is sent.
 - Changing the COB-ID of a message that was not in use is a change to review. Bit 31 marks such a message, except for TIME (`1012h`), where bit 31 makes the device a consumer and bit 30 a producer, and for SYNC (`1005h`), where bit 31 has no meaning. Whether a transmit PDO can be requested by a remote frame (bit 30) is a change to review as well.
 - Between two configurations, the configured values decide which PDOs and COB-IDs are compared. The files of a DOMAIN are configured values too.
+
+- For a configuration, only values of objects that can be written count, because some tools note a value for every object. A new data type of the same length keeps a value that fits both types. Limits of an object that a receive PDO writes stay to be reviewed.
+- What the communication profile defines (`1000h` to `1FFFh`, apart from PDOs and SRDOs) is used without any configuration, so its loss stays breaking.
+- A configuration that does not state its bit rate or node-ID is rated for all of them.
 
 ## What is not compared
 

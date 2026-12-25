@@ -722,6 +722,6 @@ public class CanOpenCompatibilityTests
         var rules = CompatibilityRules.All;
 
         rules.Select(r => r.Id).Should().Equal(Enumerable.Range(1, rules.Count).Select(i => "CMP" + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)));
-        rules.Should().OnlyContain(r => r.Affected != CompatibilityAudience.None && r.Title.Length > 0 && r.Reason.EndsWith(".", StringComparison.Ordinal));
+        rules.Should().OnlyContain(r => (r.Affected != CompatibilityAudience.None || r.Impact == CompatibilityImpact.Editorial) && r.Title.Length > 0 && r.Reason.EndsWith(".", StringComparison.Ordinal));
     }
 }
