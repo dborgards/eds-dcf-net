@@ -20,8 +20,11 @@ internal sealed class ConfigurationUsage
     // The objects, sub-objects and dummies the frames carry.
     private readonly Dictionary<(ushort Index, byte SubIndex), Frame> _carried = new();
 
-    // The communication and mapping parameters of the frames in use, with the last sub-index that counts.
-    private readonly Dictionary<ushort, uint> _parameters = new();
+    // The mapping parameters of the frames in use, with the last sub-index that counts.
+    private readonly Dictionary<ushort, uint> _mappings = new();
+
+    // The communication parameters of the frames in use.
+    private readonly HashSet<ushort> _communications = new();
 
     /// <summary>Reads what is used.</summary>
     /// <param name="before">The objects in use, with the values of the configuration.</param>
@@ -109,7 +112,7 @@ internal sealed class ConfigurationUsage
                 ? ComparedNumber.AreSame(own.Value!.Trim(), own.DataType, finding.Baseline, own.DataType, _nodeId, _nodeId)
                     ? CompatibilityRules.ConfiguredDefaultChanged
                     : CompatibilityRules.SetByConfiguration
-                : rule == CompatibilityRules.Removed ? Unused(index, rule) : rule;
+                : rule == CompatibilityRules.Removed || IsParameterOfUnusedFrame(index) ? Unused(index, rule) : rule;
         }
 
         var use = UseOf(index, finding.SubIndex);
@@ -143,7 +146,7 @@ internal sealed class ConfigurationUsage
 
         var breaksFrame = rule == CompatibilityRules.WriteLost
             ? (use & Frame.AnyReceived) != 0
-            : use != Frame.None || (_parameters.TryGetValue(index, out var last) && finding.SubIndex.GetValueOrDefault() <= last);
+            : use != Frame.None || IsNeededParameter(index, finding.SubIndex);
         return breaksFrame
             ? CompatibilityRules.FrameBroken
             : values.Count > 0 ? CompatibilityRules.SetByConfiguration
@@ -203,6 +206,33 @@ internal sealed class ConfigurationUsage
     private static bool IsFrameParameter(ushort index)
         => index is >= 0x1301 and <= 0x1340 or >= 0x1381 and <= 0x13C0 or >= 0x1400 and <= 0x1BFF;
 
+    // A frame needs its COB-IDs; the first sub-index of an SRDO is its direction.
+    private bool IsNeededParameter(ushort index, byte? subIndex)
+        => _communications.Contains(index)
+            ? subIndex.GetValueOrDefault() <= 1 || ObjectCompatibility.IsCobId(index, subIndex)
+            : _mappings.TryGetValue(index, out var last) && subIndex.GetValueOrDefault() <= last;
+
+    // A frame that only the new revision switches on is in use from then on.
+    private bool IsParameterOfUnusedFrame(ushort index)
+    {
+        if (!IsFrameParameter(index))
+        {
+            return false;
+        }
+
+        var communication = index switch
+        {
+            >= 0x1381 and <= 0x13C0 => (ushort)(index - 0x80),
+            >= 0x1600 and <= 0x17FF or >= 0x1A00 => (ushort)(index - 0x200),
+            _ => index,
+        };
+        return IsOff(_before, communication) && IsOff(_after, communication);
+    }
+
+    // The direction 0 switches an SRDO off, bit 31 of its COB-ID a PDO. One that does not say it counts as used.
+    private bool IsOff(ObjectDictionary objects, ushort communication)
+        => Number(objects, communication, 1) is { } value && (communication < 0x1400 ? value == 0 : (value & NotValid) != 0);
+
     private bool LosesMapping(CompatibilityFinding finding, Frame use)
     {
         if (finding.Attribute == "SRDOMapping")
@@ -253,33 +283,32 @@ internal sealed class ConfigurationUsage
         static bool IsInteger(ushort type) => CanOpenDataType.IsSigned(type) || CanOpenDataType.IsUnsigned(type);
     }
 
-    // The direction of an SRDO is its sub-index 1; 0 switches it off.
+    // The direction of an SRDO is its sub-index 1.
     private Frame SafetyFrameOf(ushort communication)
-        => Number(communication, 1) switch
+        => Number(_before, communication, 1) switch
         {
-            0 => Frame.None,
             1 => Frame.SafetySent,
             2 => Frame.SafetyReceived,
             _ => Frame.AnySafety,
         };
 
-    // Notes what a frame carries, unless it is off. One that does not say whether it is on counts as used.
+    // Notes what a frame carries, unless it is off.
     private void AddFrame(ushort mapping, ushort distance, Frame frame)
     {
         var communication = (ushort)(mapping - distance);
-        if (frame == Frame.None || ((frame & Frame.AnySafety) == 0 && Number(communication, 1) is { } cobId && (cobId & NotValid) != 0))
+        if (IsOff(_before, communication))
         {
             return;
         }
 
         // A multiplexed PDO names its object in the frame; only one that is sent to an address maps it.
-        var count = Number(mapping, 0) ?? MaxMappedObjects;
+        var count = Number(_before, mapping, 0) ?? MaxMappedObjects;
         var last = count <= MaxMappedObjects ? count : count == DestinationAddressMode && frame == Frame.Sent ? 1u : 0u;
-        _parameters[mapping] = last;
-        _parameters[communication] = 1;
+        _mappings[mapping] = last;
+        _communications.Add(communication);
         for (byte subIndex = 1; subIndex <= last; subIndex++)
         {
-            if (Number(mapping, subIndex) is { } entry && entry != 0)
+            if (Number(_before, mapping, subIndex) is { } entry && entry != 0)
             {
                 var key = ((ushort)(entry >> 16), (byte)(entry >> 8));
                 _carried.TryGetValue(key, out var known);
@@ -288,9 +317,9 @@ internal sealed class ConfigurationUsage
         }
     }
 
-    private uint? Number(ushort index, byte subIndex)
+    private uint? Number(ObjectDictionary objects, ushort index, byte subIndex)
     {
-        if (!_before.Objects.TryGetValue(index, out var parameter) || !parameter.SubObjects.TryGetValue(subIndex, out var entry))
+        if (!objects.Objects.TryGetValue(index, out var parameter) || !parameter.SubObjects.TryGetValue(subIndex, out var entry))
         {
             return null;
         }

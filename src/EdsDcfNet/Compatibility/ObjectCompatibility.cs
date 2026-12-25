@@ -331,7 +331,7 @@ internal sealed class ObjectCompatibility
     private static bool IsMapping(ushort index)
         => index is >= 0x1600 and <= 0x17FF or >= 0x1A00 and <= 0x1BFF or >= 0x1381 and <= 0x13C0;
 
-    private static bool IsCobId(ushort index, byte? subIndex)
+    internal static bool IsCobId(ushort index, byte? subIndex)
         => (index, subIndex) switch
         {
             (0x1005 or 0x1012 or 0x1014, null) => true,

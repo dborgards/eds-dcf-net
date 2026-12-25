@@ -329,6 +329,44 @@ public class CompareForTests
         Rate(Device(Record(0x1A00, "1", null!)), Device(), Node()).Should().Equal("CMP032");
     }
 
+    [Theory]
+    [InlineData("1", 5, "CMP032")]
+    [InlineData("2", 6, "CMP032")]
+    [InlineData("1", 4, "CMP033")]
+    [InlineData("0", 5, "CMP033")]
+    public void CompareFor_AnSrdoInUse_NeedsItsCobIds(string direction, byte lost, string rule)
+    {
+        CanOpenObject Communication() => Record(0x1301, "6", direction, "25", "20", "254", "0x101", "0x102");
+        var without = Communication();
+        without.SubObjects.Remove(lost);
+
+        Rate(Device(Communication(), Record(0x1381, "0")), Device(without, Record(0x1381, "0")), Node()).Should().Equal(rule);
+    }
+
+    [Theory]
+    [InlineData(0x1800, 0x1A00, On, On, "CMP013")]
+    [InlineData(0x1800, 0x1A00, Off, Off, "CMP033")]
+    [InlineData(0x1400, 0x1600, Off, Off, "CMP033")]
+    [InlineData(0x1800, 0x1A00, Off, On, "CMP013")]
+    [InlineData(0x1800, 0x1A00, "", "", "CMP013")]
+    [InlineData(0x1301, 0x1381, "1", "1", "CMP013")]
+    [InlineData(0x1301, 0x1381, "0", "0", "CMP033")]
+    public void CompareFor_DefaultMapping_MattersOnlyToAFrameInUse(int communication, int mapping, string first, string second, string rule)
+    {
+        ElectronicDataSheet With(string use, string entry) => Device(Record((ushort)communication, "1", use), Record((ushort)mapping, "1", entry));
+
+        Rate(With(first, "0x20000010"), With(second, "0x20010010"), Node()).Should().Contain(rule).And.NotContain(rule == "CMP013" ? "CMP033" : "CMP013");
+    }
+
+    [Fact]
+    public void CompareFor_CobIdOfAnSrdo_MattersOnlyIfItIsInUse()
+    {
+        static ElectronicDataSheet With(string direction, string cobId) => Device(Record(0x1301, "6", direction, "25", "20", "254", cobId, "0x102"));
+
+        Rate(With("1", "0x101"), With("1", "0x103"), Node()).Should().Equal("CMP015");
+        Rate(With("0", "0x101"), With("0", "0x103"), Node()).Should().Equal("CMP033");
+    }
+
     [Fact]
     public void CompareFor_DefaultOfACobId_MattersUnlessItIsConfigured()
     {
