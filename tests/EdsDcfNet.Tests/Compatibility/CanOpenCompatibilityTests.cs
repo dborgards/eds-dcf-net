@@ -614,6 +614,15 @@ public class CanOpenCompatibilityTests
     }
 
     [Theory]
+    [InlineData("0x40000181", "0x181", "CMP016")] // remote frames are allowed now
+    [InlineData("0x181", "0x40000181", "CMP016")]
+    [InlineData("0x40000181", "0x182", "CMP015")]
+    [InlineData("0x40000181", "0xC0000181", "CMP015")]
+    [InlineData("0x181", "0x20000181", "CMP015")] // an extended frame
+    public void Compare_RemoteFrameBitOfTpdo_IsNotPartOfTheCanId(string before, string after, string code)
+        => Codes(Record(0x1800, "2", before), Record(0x1800, "2", after)).Should().Equal(code);
+
+    [Theory]
     [InlineData(0x1A00, "254", 1, "CMP026")] // the scanner list names the objects
     [InlineData(0x1A00, "255", 1, "CMP013")] // the object that is sent
     [InlineData(0x1A00, "255", 2, "CMP026")]

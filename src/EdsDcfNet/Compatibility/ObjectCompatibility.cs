@@ -279,8 +279,9 @@ internal sealed class ObjectCompatibility
             return false;
         }
 
-        // What says no more than how the message is used is not part of its CAN-ID.
-        var useBits = _index is 0x1005 or 0x1012 ? Bit31 | Bit30 : Bit31;
+        // Bits 30 and 31 say how the message is used, such as whether a TPDO can be requested by a
+        // remote frame. They are not part of the CAN-ID.
+        const uint useBits = Bit31 | Bit30;
         return ComparedNumber.ReadUnsigned(after, nodeAfter) is not { } second
             || (UseOf(first) & ~UseOf(second)) != 0
             || (first & ~useBits) != (second & ~useBits);
