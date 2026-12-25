@@ -28,7 +28,16 @@ internal sealed class EntryLines
             }
             else if (separator > 0 && line[0] != ';')
             {
-                lines._lines[Key(section, line[..separator].Trim())] = number;
+                var key = Key(section, line[..separator].Trim());
+                if (separator == line.Length - 1 && char.IsAsciiDigit(line[0]))
+                {
+                    // An entry of a list without a value is none for the reader.
+                    lines._lines.Remove(key);
+                }
+                else
+                {
+                    lines._lines[key] = number;
+                }
             }
         }
 
@@ -47,9 +56,24 @@ internal sealed class EntryLines
         }
 
         var section = index.ToString("X", CultureInfo.InvariantCulture);
+        if (finding.SubIndex is { } listed && ListOf(section, finding.Attribute) is { } list
+            && _lines.TryGetValue(Key(section + list, listed.ToString(CultureInfo.InvariantCulture)), out var entry))
+        {
+            return entry;
+        }
+
         return (finding.SubIndex is { } sub ? Find(section + "sub" + sub.ToString("X", CultureInfo.InvariantCulture), finding.Attribute) : null)
             ?? Find(section, finding.SubIndex is null ? finding.Attribute : null);
     }
+
+    // The list whose entries replace what the sections of the sub-objects say, as for the reader.
+    private string? ListOf(string section, string? attribute) => attribute switch
+    {
+        "ParameterValue" => "Value",
+        "Denotation" => "Denotation",
+        "ParameterName" when _lines.ContainsKey(Key(section, "CompactSubObj")) => "Name",
+        _ => null,
+    };
 
     private int? Find(string section, string? key)
         => _lines.TryGetValue(Key(section, key ?? string.Empty), out var line) || _lines.TryGetValue(Key(section, string.Empty), out line) ? line : null;

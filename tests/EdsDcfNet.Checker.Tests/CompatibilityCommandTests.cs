@@ -202,6 +202,114 @@ public sealed class CompatibilityCommandTests : IDisposable
         result.Stderr.Should().Contain(message);
     }
 
+    [Theory]
+    [InlineData("0x80000100", "0x80000200", 1)] // consumer
+    [InlineData("0x40000100", "0x40000200", 1)] // producer
+    [InlineData("0x100", "0x200", 0)] // neither
+    public void Run_CobIdOfTime_IsBreakingWhenTheDeviceUsesIt(string before, string after, int exitCode)
+    {
+        File.WriteAllText("time1.eds", WithTime(before));
+        File.WriteAllText("time2.eds", WithTime(after));
+
+        var result = Run("--baseline", "time1.eds", "--candidate", "time2.eds");
+
+        result.ExitCode.Should().Be(exitCode);
+        result.Stdout.Should().Contain(exitCode == 1 ? "CMP015 0x1012" : "CMP016 0x1012");
+
+        static string WithTime(string cobId) => (Samples.CleanEds + Added)
+            .Replace("[OptionalObjects]", "[1012]", StringComparison.Ordinal)
+            .Replace("SupportedObjects=0", "ParameterName=TIME\nObjectType=7\nDataType=7\nAccessType=rw\nPDOMapping=0\nDefaultValue=" + cobId, StringComparison.Ordinal)
+            .Replace("[ManufacturerObjects]", "[OptionalObjects]\nSupportedObjects=1\n1=0x1012\n\n[ManufacturerObjects]", StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("old.eds", "hex.eds")]
+    [InlineData("hex.eds", "old.eds")]
+    public void Run_MalformedHexNumber_DoesNotAbort(string baseline, string candidate)
+    {
+        File.WriteAllLines("hex.eds", File.ReadAllLines("old.eds")
+            .Select(l => l.StartsWith("VendorNumber=", StringComparison.Ordinal) ? "VendorNumber=0x-1" : l));
+
+        var result = Run("--baseline", baseline, "--candidate", candidate);
+
+        result.ExitCode.Should().Be(1);
+        result.Stdout.Should().Contain("CMP011 [DeviceInfo]: VendorNumber");
+        result.Stderr.Should().Contain("Warning: 'hex.eds' line " + LineOf("hex.eds", "VendorNumber=") + ": ").And.Contain("0x-1");
+        Run("--baseline", baseline, "--candidate", candidate, "-q").Stderr.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Run_XmlValueTheReaderReplaces_IsAWarningToo()
+    {
+        CanOpenFile.Xdc.WriteFile(CanOpenFile.Eds.ConvertToDcf(CanOpenFile.Eds.ReadFile("old.eds"), 5, 250), "old.xdc");
+        File.WriteAllText("auto.xdc", File.ReadAllText("old.xdc").Replace("actualBaudRate=\"250 Kbps\"", "actualBaudRate=\"auto-baudRate\"", StringComparison.Ordinal));
+
+        var result = Run("--baseline", "old.xdc", "--candidate", "auto.xdc");
+
+        result.ExitCode.Should().Be(0);
+        result.Stderr.Should().StartWith("Warning: 'auto.xdc': ").And.Contain("auto-baudRate");
+    }
+
+    [Fact]
+    public void Run_SarifOfListedValues_PointsAtTheListThatCounts()
+    {
+        File.WriteAllText("list1.dcf", Dcf("2=25", "2=Old", "2=Left"));
+        File.WriteAllText("list2.dcf", Dcf("2=30", "2=New", "2=Right"));
+
+        using var json = JsonDocument.Parse(Run("--baseline", "list1.dcf", "--candidate", "list2.dcf", "--format", "sarif").Stdout);
+
+        json.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray()
+            .Select(r => r.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("region").GetProperty("startLine").GetInt32())
+            .Should().BeEquivalentTo([LineOf("list2.dcf", "2=30"), LineOf("list2.dcf", "2=New"), LineOf("list2.dcf", "2=Right")]);
+
+        // Without an entry in the list, the section of the sub-object counts; an empty one is no entry.
+        File.WriteAllText("list3.dcf", Dcf("2=", "2=Old", "2=Left"));
+        using var other = JsonDocument.Parse(Run("--baseline", "list1.dcf", "--candidate", "list3.dcf", "--format", "sarif").Stdout);
+        other.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("region").GetProperty("startLine").GetInt32()
+            .Should().Be(LineOf("list3.dcf", "ParameterValue=10"));
+
+        static string Dcf(string value, string name, string denotation) => $"""
+            [DeviceInfo]
+            VendorName=V
+
+            [DeviceComissioning]
+            NodeID=5
+
+            [ManufacturerObjects]
+            SupportedObjects=1
+            1=0x2000
+
+            [2000]
+            ParameterName=List
+            ObjectType=0x8
+            DataType=0x0007
+            AccessType=rw
+            CompactSubObj=2
+
+            [2000sub2]
+            ParameterName=Second
+            ObjectType=0x7
+            DataType=0x0007
+            AccessType=rw
+            ParameterValue=10
+            Denotation=None
+
+            [2000Value]
+            NrOfEntries=1
+            {value}
+
+            [2000Name]
+            NrOfEntries=1
+            {name}
+
+            [2000Denotation]
+            NrOfEntries=1
+            {denotation}
+
+            """;
+    }
+
     [Fact]
     public void Run_BrokenXml_IsReported()
     {

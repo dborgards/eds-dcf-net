@@ -34,6 +34,8 @@ Two device descriptions (`.eds`, `.xdd`) or two configurations (`.dcf`, `.xdc`) 
 
 Exit codes: `0` no change as severe as `--fail-on`, `1` at least one, `2` usage or I/O problem.
 
+A value the reader had to replace, such as a malformed number, is reported as a warning on stderr with file and line (not with `-q`).
+
 In SARIF every result lies in the candidate, the file a pull request changes: breaking changes are errors, changes to review warnings, all others notes. For an EDS or DCF the result has the line of the entry. A folder that is called `compatibility` is still checked with `edsdcf-check ./compatibility`.
 
 ### In a pull request
@@ -106,13 +108,14 @@ A second overload takes two `DeviceConfigurationFile` instances. Each `Compatibi
 
 Details:
 
-- Values are compared as numbers: `100` and `0x64` are the same, and a `$NODEID` formula is evaluated for the first and the last node-ID.
+- Values are compared as numbers: `100` and `0x64` are the same, and a `$NODEID` formula is evaluated for the first and the last node-ID. Between two configurations that both state a node-ID, a formula counts with its value for that node: `$NODEID+0x80` and `0x85` have the same effect on node 5 (CMP029).
 - A limit that says what the data type says anyway is no narrower than none.
 - Of a PDO or SRDO mapping the entries that sub-index 0 counts are compared. One more object at the end of a transmit PDO is a change to review; a receive PDO that expects more bytes than before is breaking, because the device refuses the shorter frame.
 - An entry of `[DummyUsage]` that is no longer supported is rated like an object that is no longer mappable.
 - In XDD and XDC the firmware version is the revision, also when it is no number.
 - Spaces around a string value belong to the value.
-- A COB-ID with bit 31 set (not valid) belongs to a message that was not in use, so changing it is a change to review.
+- A PDO whose sub-index 0 is 254 or 255 is a multiplexed one and counts as used without any entry, so another mode is breaking.
+- Changing the COB-ID of a message that was not in use is a change to review. Bit 31 marks such a message, except for TIME (`1012h`), where bit 31 makes the device a consumer and bit 30 a producer, and for SYNC (`1005h`), where bit 31 has no meaning.
 - Between two configurations, the configured values decide which PDOs and COB-IDs are compared. The files of a DOMAIN are configured values too.
 
 ## What is not compared

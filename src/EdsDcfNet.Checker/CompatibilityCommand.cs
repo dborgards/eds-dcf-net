@@ -1,6 +1,8 @@
 namespace EdsDcfNet.Checker;
 
+using System.Globalization;
 using EdsDcfNet.Compatibility;
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 
 /// <summary>
@@ -42,6 +44,7 @@ public static class CompatibilityCommand
           -h, --help                   Show this help.
 
         Exit codes: 0 = compatible, 1 = a change as severe as --fail-on, 2 = usage or I/O problem.
+        A value the reader had to replace, such as a malformed number, is a warning on stderr (not with -q).
         The result is what the files say. File information, comments, modules, dynamic channels,
         tools, commissioning data and unknown entries are not compared.
         """;
@@ -125,7 +128,7 @@ public static class CompatibilityCommand
             return UsageError("A device description (.eds, .xdd) and a configuration (.dcf, .xdc) cannot be compared for compatibility.");
         }
 
-        if (Read(baseline, candidate, kind) is not { } findings)
+        if (Read(baseline, candidate, kind, quiet) is not { } findings)
         {
             return 2;
         }
@@ -165,21 +168,21 @@ public static class CompatibilityCommand
     };
 
     // Null when a file cannot be read, which is then said on stderr.
-    private static IReadOnlyList<CompatibilityFinding>? Read(string baseline, string candidate, Kind kind)
+    private static IReadOnlyList<CompatibilityFinding>? Read(string baseline, string candidate, Kind kind, bool quiet)
     {
         var reading = baseline;
         try
         {
             if (kind == Kind.Configuration)
             {
-                var first = ReadConfiguration(baseline);
+                var first = ReadConfiguration(baseline, quiet);
                 reading = candidate;
-                return CanOpenCompatibility.Compare(first, ReadConfiguration(candidate));
+                return CanOpenCompatibility.Compare(first, ReadConfiguration(candidate, quiet));
             }
 
-            var before = ReadDescription(baseline);
+            var before = ReadDescription(baseline, quiet);
             reading = candidate;
-            return CanOpenCompatibility.Compare(before, ReadDescription(candidate));
+            return CanOpenCompatibility.Compare(before, ReadDescription(candidate, quiet));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EdsParseException)
         {
@@ -188,11 +191,23 @@ public static class CompatibilityCommand
         }
     }
 
-    private static Models.ElectronicDataSheet ReadDescription(string file)
-        => IsXml(file) ? CanOpenFile.Xdd.ReadFile(file) : CanOpenFile.Eds.ReadFile(file);
+    private static Models.ElectronicDataSheet ReadDescription(string file, bool quiet)
+        => ModelOf(file, IsXml(file) ? CanOpenFile.Xdd.ReadFileWithDiagnostics(file) : CanOpenFile.Eds.ReadFileWithDiagnostics(file), quiet);
 
-    private static Models.DeviceConfigurationFile ReadConfiguration(string file)
-        => IsXml(file) ? CanOpenFile.Xdc.ReadFile(file) : CanOpenFile.Dcf.ReadFile(file);
+    private static Models.DeviceConfigurationFile ReadConfiguration(string file, bool quiet)
+        => ModelOf(file, IsXml(file) ? CanOpenFile.Xdc.ReadFileWithDiagnostics(file) : CanOpenFile.Dcf.ReadFileWithDiagnostics(file), quiet);
+
+    // The comparison sees what the reader took for a value it could not read, so say where that happened.
+    private static TModel ModelOf<TModel>(string file, CanOpenReadResult<TModel> result, bool quiet)
+        where TModel : class
+    {
+        foreach (var diagnostic in quiet ? [] : result.Diagnostics)
+        {
+            Console.Error.WriteLine("Warning: '" + file + "'" + (diagnostic.Line is { } line ? " line " + line.ToString(CultureInfo.InvariantCulture) : string.Empty) + ": " + diagnostic.Message);
+        }
+
+        return result.Model;
+    }
 
     internal static bool IsXml(string file) => Path.GetExtension(file).StartsWith(".x", StringComparison.OrdinalIgnoreCase);
 

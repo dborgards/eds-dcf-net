@@ -2,6 +2,7 @@ namespace EdsDcfNet.Compatibility;
 
 using System.Runtime.CompilerServices;
 using EdsDcfNet.Models;
+using EdsDcfNet.Utilities;
 
 /// <summary>
 /// Compares two revisions of a device description and rates what each change means for those who
@@ -30,11 +31,12 @@ public static class CanOpenCompatibility
         ElectronicDataSheet baseline,
         ElectronicDataSheet candidate,
         CancellationToken cancellationToken = default)
-        => Compare(NotNull(baseline), NotNull(candidate), false, cancellationToken);
+        => Compare(NotNull(baseline), NotNull(candidate), false, null, cancellationToken);
 
     /// <summary>
     /// Rates the changes between two configurations (DCF or XDC). Configured values are compared too,
-    /// and the PDOs and COB-IDs are those that are configured.
+    /// and the PDOs and COB-IDs are those that are configured. When both state a node-ID, a
+    /// <c>$NODEID</c> formula counts with its value for that node.
     /// </summary>
     /// <param name="baseline">The configuration that is in use.</param>
     /// <param name="candidate">The configuration that is to replace it.</param>
@@ -44,19 +46,27 @@ public static class CanOpenCompatibility
         DeviceConfigurationFile baseline,
         DeviceConfigurationFile candidate,
         CancellationToken cancellationToken = default)
-        => Compare(NotNull(baseline), NotNull(candidate), true, cancellationToken);
+        => Compare(NotNull(baseline), NotNull(candidate), true, NodeIdsOf(baseline.DeviceCommissioning, candidate.DeviceCommissioning), cancellationToken);
 
     private static List<CompatibilityFinding> Compare(
         ICanOpenFileModel baseline,
         ICanOpenFileModel candidate,
         bool configured,
+        (byte Before, byte After)? nodeIds,
         CancellationToken cancellationToken)
     {
         var findings = new List<CompatibilityFinding>();
         DeviceInfoCompatibility.Compare(baseline.DeviceInfo, candidate.DeviceInfo, findings);
-        new ObjectCompatibility(baseline.ObjectDictionary, candidate.ObjectDictionary, configured, findings).Compare(cancellationToken);
+        new ObjectCompatibility(baseline.ObjectDictionary, candidate.ObjectDictionary, configured, nodeIds, findings).Compare(cancellationToken);
         return findings;
     }
+
+    // Null unless both configurations are for a certain node.
+    private static (byte Before, byte After)? NodeIdsOf(DeviceCommissioning before, DeviceCommissioning after)
+        => IsStated(before) && IsStated(after) ? (before.NodeId, after.NodeId) : null;
+
+    private static bool IsStated(DeviceCommissioning commissioning)
+        => !commissioning.IsNodeIdAssumed && CanOpenNodeId.IsInRange(commissioning.NodeId);
 
     private static T NotNull<T>(T? model, [CallerArgumentExpression(nameof(model))] string? name = null)
         where T : class

@@ -210,31 +210,21 @@ public class CanOpenCompatibilityTests
     public void Compare_LowLimit_NarrowsOrWidens(ushort type, string? before, string? after, string code)
         => Single(Var(0x2000, type, o => o.LowLimit = before), Var(0x2000, type, o => o.LowLimit = after)).Should().Be(code + " 0x2000 LowLimit");
 
-    [Fact]
-    public void Compare_LimitsOfCompactArray_HoldForEachElement()
+    [Theory]
+    [InlineData("", "", "CMP009 0x2000:01 HighLimit", "50")] // the elements have the limits of the array
+    [InlineData("[2000sub1]\nParameterName=E1\nDataType=7\nAccessType=rw\n", "[2000sub1]\nParameterName=E1\nDataType=7\nAccessType=rw\nHighLimit=50\n", "CMP009 0x2000:01 HighLimit", "100")]
+    [InlineData("[2000sub1]\nParameterName=E1\nDataType=7\nAccessType=rw\n", "[2000sub1]\nParameterName=E1\nDataType=7\nAccessType=rw\n", null, "50")] // no limit of its own
+    public void Compare_LimitsOfCompactArray_AreThoseOfEachElement(string elementBefore, string elementAfter, string? expected, string limitAfter)
     {
-        var before = Record(0x2000, "1", "0");
-        var after = Record(0x2000, "1", "0");
-        (before.CompactSubObj, before.LowLimit, before.HighLimit) = (1, "0", "100");
-        (after.CompactSubObj, after.LowLimit, after.HighLimit) = (1, "0", "50");
+        var findings = CanOpenCompatibility.Compare(Read("100", elementBefore), Read(limitAfter, elementAfter))
+            .Where(f => f.SubIndex is not null)
+            .Select(f => f.Rule.Id + " " + f.Address + " " + f.Attribute);
 
-        Single(before, after).Should().Be("CMP009 0x2000:01 HighLimit");
+        findings.Should().Equal(expected is null ? [] : new[] { expected });
 
-        // Sub-index FFh describes the array itself.
-        foreach (var device in new[] { before, after })
-        {
-            device.SubObjects[0xFF] = new CanOpenSubObject { SubIndex = 0xFF, DataType = CanOpenDataType.Unsigned32 };
-        }
-
-        Single(before, after).Should().Be("CMP009 0x2000:01 HighLimit");
-
-        // An element with limits of its own keeps them.
-        foreach (var device in new[] { before, after })
-        {
-            (device.SubObjects[1].LowLimit, device.SubObjects[1].HighLimit) = ("0", "10");
-        }
-
-        Compare(before, after).Should().BeEmpty();
+        static ElectronicDataSheet Read(string limit, string element) => CanOpenFile.Eds.ReadString(
+            "[DeviceInfo]\nVendorName=V\n[ManufacturerObjects]\nSupportedObjects=1\n1=0x2000\n"
+            + "[2000]\nParameterName=List\nObjectType=8\nDataType=7\nAccessType=rw\nCompactSubObj=1\nHighLimit=" + limit + "\n" + element);
     }
 
     [Theory]
@@ -266,7 +256,7 @@ public class CanOpenCompatibilityTests
     [Theory]
     [InlineData(0x1000, "CMP011")]
     [InlineData(0x1005, "CMP015")]
-    [InlineData(0x1012, "CMP015")]
+    [InlineData(0x1012, "CMP016")] // neither consumer nor producer
     [InlineData(0x1014, "CMP015")]
     [InlineData(0x1006, "CMP016")]
     [InlineData(0x1017, "CMP016")]
@@ -320,6 +310,38 @@ public class CanOpenCompatibilityTests
     [InlineData(null, "0x180", "CMP010")]
     public void Compare_CobId_CountsWhenTheMessageWasInUse(string? before, string? after, string code)
         => Codes(Record(0x1800, "1", before), Record(0x1800, "1", after)).Should().Equal(code);
+
+    [Theory]
+    [InlineData(0x1012, "0x80000100", "0x80000200", "CMP015")] // TIME, consumer
+    [InlineData(0x1012, "0x40000100", "0x40000200", "CMP015")] // TIME, producer
+    [InlineData(0x1012, "0x100", "0x200", "CMP016")] // TIME, neither
+    [InlineData(0x1012, "0x80000100", "0x100", "CMP015")]
+    [InlineData(0x1012, "0xC0000100", "0x80000100", "CMP015")]
+    [InlineData(0x1012, "0x80000100", "0xC0000100", "CMP016")]
+    [InlineData(0x1012, "0x100", "0x80000100", "CMP016")]
+    [InlineData(0x1005, "0x80000080", "0x80000081", "CMP015")] // SYNC, bit 31 has no meaning
+    [InlineData(0x1005, "0x80000080", "0x80", "CMP016")]
+    [InlineData(0x1005, "0x40000080", "0x80", "CMP015")]
+    [InlineData(0x1005, "0x80", "0x40000080", "CMP016")]
+    [InlineData(0x1014, "0x80000081", "0x80000082", "CMP016")] // EMCY, not valid
+    [InlineData(0x1014, "0x81", "0x80000081", "CMP015")]
+    [InlineData(0x1014, "0x81", "x", "CMP015")]
+    [InlineData(0x1014, "$NODEID+0x80", "0x81", "CMP015")] // the same for node 1 only
+    public void Compare_CobId_IsReadAsItsObjectDefinesIt(ushort index, string before, string after, string code)
+        => Codes(Var(index, CanOpenDataType.Unsigned32, o => o.DefaultValue = before), Var(index, CanOpenDataType.Unsigned32, o => o.DefaultValue = after)).Should().Equal(code);
+
+    [Theory]
+    [InlineData(0x1A00, "254", "0", "CMP013")] // SAM-MPDO switched off
+    [InlineData(0x1A00, "254", "255", "CMP013")]
+    [InlineData(0x1A00, "255", "254", "CMP013")]
+    [InlineData(0x1600, "255", "0", "CMP013")]
+    [InlineData(0x1A00, "0", "254", "CMP026")]
+    [InlineData(0x1381, "254", "0", "CMP026")] // an SRDO has no such mode
+    public void Compare_MultiplexedPdo_IsInUseWithoutEntries(ushort index, string before, string after, string code)
+    {
+        Codes(Record(index, before), Record(index, after)).Should().Equal(code);
+        Codes(Record(index, before, "0"), Record(index, after, "0")).Should().Equal(code);
+    }
 
     [Theory]
     [InlineData(0x1A00, "1", "0x20000008", "0x20010008", "1", "CMP013 0x1A00:01")]
@@ -532,6 +554,63 @@ public class CanOpenCompatibilityTests
         second.ObjectDictionary.Objects[0x2000] = Var(0x2000, change: o => (o.DefaultValue, o.ParameterValue) = (defaultAfter, after));
 
         CanOpenCompatibility.Compare(first, second).Select(f => f.Rule.Id).Should().Equal(code is null ? [] : new[] { code });
+    }
+
+    [Theory]
+    [InlineData(5, 5, "$NODEID+0x80", "0x85", "CMP029")]
+    [InlineData(5, 5, "$NODEID+0x80", "0x86", "CMP015")]
+    [InlineData(5, 6, "$NODEID+0x80", "0x85", "CMP029")]
+    [InlineData(5, 6, "$NODEID+0x80", "0x86", "CMP015")]
+    [InlineData(5, 6, "$NODEID+0x80", "$NODEID+128", null)] // the node-ID itself is not compared
+    [InlineData(5, 0, "$NODEID+0x80", "0x85", "CMP015")] // no usable node-ID: the whole range
+    [InlineData(0, 5, "$NODEID+0x80", "0x85", "CMP015")]
+    public void Compare_ConfiguredFormula_CountsForTheConfiguredNode(byte nodeBefore, byte nodeAfter, string before, string after, string? code)
+    {
+        Codes(o => o.ParameterValue = before, o => o.ParameterValue = after).Should().Equal(code is null ? [] : new[] { code });
+        Codes(o => o.DefaultValue = before, o => o.DefaultValue = after).Should().Equal(code is null ? [] : new[] { code });
+
+        string[] Codes(Action<CanOpenObject> changeBefore, Action<CanOpenObject> changeAfter)
+        {
+            var first = new DeviceConfigurationFile();
+            var second = new DeviceConfigurationFile();
+            (first.DeviceCommissioning.NodeId, second.DeviceCommissioning.NodeId) = (nodeBefore, nodeAfter);
+            first.ObjectDictionary.Objects[0x1014] = Var(0x1014, change: changeBefore);
+            second.ObjectDictionary.Objects[0x1014] = Var(0x1014, change: changeAfter);
+            return CanOpenCompatibility.Compare(first, second).Select(f => f.Rule.Id).ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData("NodeID=5", "CMP029")]
+    [InlineData("NodeID=0x5", "CMP029")]
+    [InlineData("NodeName=N", "CMP015")] // the reader takes 1, the file does not say it
+    [InlineData("NodeID=", "CMP015")]
+    [InlineData("NodeID=x", "CMP015")]
+    [InlineData("NodeID=200", "CMP015")]
+    public void Compare_DcfWithoutUsableNodeId_IsComparedForTheWholeRange(string entry, string code)
+    {
+        var value = entry.EndsWith("5", StringComparison.Ordinal) ? "0x85" : "0x81";
+
+        CanOpenCompatibility.Compare(Read("$NODEID+0x80"), Read(value)).Select(f => f.Rule.Id).Should().Equal(code);
+
+        DeviceConfigurationFile Read(string cobId) => CanOpenFile.Dcf.ReadString(
+            "[DeviceInfo]\nVendorName=V\n[DeviceComissioning]\n" + entry + "\n[OptionalObjects]\nSupportedObjects=1\n1=0x1014\n"
+            + "[1014]\nParameterName=EMCY\nObjectType=7\nDataType=7\nAccessType=rw\nParameterValue=" + cobId + "\n");
+    }
+
+    [Theory]
+    [InlineData("$NODEID+10", "15", "CMP029")]
+    [InlineData("$NODEID+10", "14", "CMP009")]
+    [InlineData("$NODEID+10", "16", "CMP025")]
+    public void Compare_LimitWithFormula_CountsForTheConfiguredNode(string before, string after, string code)
+    {
+        var first = new DeviceConfigurationFile();
+        var second = new DeviceConfigurationFile();
+        first.DeviceCommissioning.NodeId = second.DeviceCommissioning.NodeId = 5;
+        first.ObjectDictionary.Objects[0x2000] = Var(0x2000, change: o => o.HighLimit = before);
+        second.ObjectDictionary.Objects[0x2000] = Var(0x2000, change: o => o.HighLimit = after);
+
+        CanOpenCompatibility.Compare(first, second).Select(f => f.Rule.Id).Should().Equal(code);
     }
 
     [Fact]

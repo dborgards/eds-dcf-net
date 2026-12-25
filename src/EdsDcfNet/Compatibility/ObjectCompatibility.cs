@@ -8,11 +8,13 @@ using EdsDcfNet.Utilities;
 internal sealed class ObjectCompatibility
 {
     private const byte MaxMappedObjects = 64;
-    private const uint NotValid = 0x80000000;
+    private const uint Bit31 = 0x80000000;
+    private const uint Bit30 = 0x40000000;
 
     private readonly ObjectDictionary _before;
     private readonly ObjectDictionary _after;
     private readonly bool _configured;
+    private readonly (byte Before, byte After)? _nodeIds;
     private readonly List<CompatibilityFinding> _findings;
 
     // The object that is compared.
@@ -20,8 +22,19 @@ internal sealed class ObjectCompatibility
     private byte? _subIndex;
     private string _name = string.Empty;
 
-    public ObjectCompatibility(ObjectDictionary before, ObjectDictionary after, bool configured, List<CompatibilityFinding> findings)
-        => (_before, _after, _configured, _findings) = (before, after, configured, findings);
+    /// <summary>Prepares the comparison.</summary>
+    /// <param name="before">The objects that are in use.</param>
+    /// <param name="after">The objects that are to replace them.</param>
+    /// <param name="configured">Whether both are of a configuration, so that configured values count.</param>
+    /// <param name="nodeIds">The node-IDs of the two configurations; without them, formulas are compared for the whole range.</param>
+    /// <param name="findings">Takes what is found.</param>
+    public ObjectCompatibility(
+        ObjectDictionary before,
+        ObjectDictionary after,
+        bool configured,
+        (byte Before, byte After)? nodeIds,
+        List<CompatibilityFinding> findings)
+        => (_before, _after, _configured, _nodeIds, _findings) = (before, after, configured, nodeIds, findings);
 
     public void Compare(CancellationToken cancellationToken)
     {
@@ -99,8 +112,8 @@ internal sealed class ObjectCompatibility
                 continue;
             }
 
-            var entryBefore = Entry.Of(before, first);
-            var entryAfter = Entry.Of(after, second);
+            var entryBefore = Entry.Of(first);
+            var entryAfter = Entry.Of(second);
             CompareGeneral(entryBefore, entryAfter);
             CompareAccess(entryBefore, entryAfter);
             CompareValues(entryBefore, entryAfter, mapping is null ? RuleForValue : (_, _) => RuleForMapping(mapping));
@@ -169,13 +182,16 @@ internal sealed class ObjectCompatibility
         var configured = _configured && (before.ParameterValue.Length > 0 || after.ParameterValue.Length > 0);
         if (!ComparedNumber.AreSame(before.DefaultValue, before.DataType, after.DefaultValue, after.DataType))
         {
-            var rule = configured ? null : RuleOf(before.DefaultValue, after.DefaultValue);
+            var rule = SameForNodes(before.DefaultValue, before.DataType, after.DefaultValue, after.DataType) ? CompatibilityRules.NoEffect
+                : configured ? null
+                : RuleOf(before.DefaultValue, after.DefaultValue);
             Add(rule ?? CompatibilityRules.DefaultChanged, "DefaultValue", before.DefaultValue, after.DefaultValue);
         }
 
         if (configured && !ComparedNumber.AreSame(before.ParameterValue, before.DataType, after.ParameterValue, after.DataType))
         {
             var rule = ComparedNumber.AreSame(before.Effective, before.DataType, after.Effective, after.DataType)
+                || SameForNodes(before.Effective, before.DataType, after.Effective, after.DataType)
                 ? CompatibilityRules.NoEffect
                 : RuleOf(before.Effective, after.Effective);
             Add(rule ?? CompatibilityRules.ConfiguredValueChanged, "ParameterValue", before.ParameterValue, after.ParameterValue);
@@ -196,8 +212,8 @@ internal sealed class ObjectCompatibility
             return;
         }
 
-        var first = before.Length > 0 ? ComparedNumber.Read(before, typeBefore) : ComparedNumber.BoundOf(typeBefore, upper);
-        var second = after.Length > 0 ? ComparedNumber.Read(after, typeAfter) : ComparedNumber.BoundOf(typeAfter, upper);
+        var first = before.Length > 0 ? ComparedNumber.Read(before, typeBefore, _nodeIds?.Before) : ComparedNumber.BoundOf(typeBefore, upper);
+        var second = after.Length > 0 ? ComparedNumber.Read(after, typeAfter, _nodeIds?.After) : ComparedNumber.BoundOf(typeAfter, upper);
         CompatibilityRule rule;
         if (first is null || second is null)
         {
@@ -221,8 +237,11 @@ internal sealed class ObjectCompatibility
     {
         if (IsCobId(_index, _subIndex))
         {
-            // Bit 31 marks a message the device does not use until somebody configures it.
-            return ComparedNumber.ReadUnsigned(before) is { } cobId && (cobId & NotValid) == 0
+            var breaks = _nodeIds is { } nodes
+                ? BreaksMessage(before, nodes.Before, after, nodes.After)
+                : BreaksMessage(before, ComparedNumber.FirstNodeId, after, ComparedNumber.FirstNodeId)
+                    || BreaksMessage(before, ComparedNumber.LastNodeId, after, ComparedNumber.LastNodeId);
+            return breaks
                 ? CompatibilityRules.CobIdChanged
                 : CompatibilityRules.CommunicationSettingChanged;
         }
@@ -243,8 +262,46 @@ internal sealed class ObjectCompatibility
         };
     }
 
+    // Whether two values that differ for some node-ID are the same for the configured ones.
+    private bool SameForNodes(string before, ushort? typeBefore, string after, ushort? typeAfter)
+        => _nodeIds is { } nodes && ComparedNumber.AreSame(before, typeBefore, after, typeAfter, nodes.Before, nodes.After);
+
+    // Whether a message that was in use is gone or has another CAN-ID.
+    private bool BreaksMessage(string before, byte nodeBefore, string after, byte nodeAfter)
+    {
+        if (ComparedNumber.ReadUnsigned(before, nodeBefore) is not { } first || UseOf(first) == 0)
+        {
+            return false;
+        }
+
+        // What says no more than how the message is used is not part of its CAN-ID.
+        var useBits = _index is 0x1005 or 0x1012 ? Bit31 | Bit30 : Bit31;
+        return ComparedNumber.ReadUnsigned(after, nodeAfter) is not { } second
+            || (UseOf(first) & ~UseOf(second)) != 0
+            || (first & ~useBits) != (second & ~useBits);
+    }
+
+    // How the device uses the message, as flags; 0 when it does not use it (CiA 301).
+    private uint UseOf(uint cobId) => _index switch
+    {
+        // SYNC: bit 30 makes the device its producer, bit 31 has no meaning; it can be received either way.
+        0x1005 => Bit31 | (cobId & Bit30),
+
+        // TIME: bit 31 makes the device a consumer, bit 30 a producer.
+        0x1012 => cobId & (Bit31 | Bit30),
+
+        // All others: bit 31 marks a message that is not valid.
+        _ => ~cobId & Bit31,
+    };
+
     private CompatibilityRule RuleForMapping(MappingUse mapping)
     {
+        if (mapping.WasMultiplexed)
+        {
+            // The object is named in the frame or in the scanner list, so no entry says whether the PDO was used.
+            return CompatibilityRules.PdoLayoutChanged;
+        }
+
         var subIndex = _subIndex.GetValueOrDefault();
         if (mapping.LastUsed == 0 || subIndex > mapping.CountBefore)
         {
@@ -395,28 +452,25 @@ internal sealed class ObjectCompatibility
             InvertedSrad = Clean(entry.InvertedSrad),
         };
 
-        // The limits of an array stored with CompactSubObj hold for all its elements.
-        public static Entry Of(CanOpenObject owner, CanOpenSubObject entry)
+        // The reader gives the elements of a compact array the limits of the array. One with a section of
+        // its own has the limits that section states, so none is none.
+        public static Entry Of(CanOpenSubObject entry) => new()
         {
-            var shared = owner.CompactSubObj is > 0 && entry.SubIndex is not (0 or 0xFF);
-            return new Entry
-            {
-                Name = Clean(entry.ParameterName),
-                Denotation = Clean(entry.Denotation),
-                ParamRefd = Clean(entry.ParamRefd),
-                ObjectType = entry.ObjectType,
-                DataType = entry.DataType,
-                Access = entry.AccessType,
-                Mapping = entry.PdoMappingMode,
-                DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
-                ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),
-                LowLimit = Clean(shared && string.IsNullOrWhiteSpace(entry.LowLimit) ? owner.LowLimit : entry.LowLimit),
-                HighLimit = Clean(shared && string.IsNullOrWhiteSpace(entry.HighLimit) ? owner.HighLimit : entry.HighLimit),
-                ObjFlags = entry.ObjFlags,
-                SrdoMapping = entry.SrdoMapping,
-                InvertedSrad = Clean(entry.InvertedSrad),
-            };
-        }
+            Name = Clean(entry.ParameterName),
+            Denotation = Clean(entry.Denotation),
+            ParamRefd = Clean(entry.ParamRefd),
+            ObjectType = entry.ObjectType,
+            DataType = entry.DataType,
+            Access = entry.AccessType,
+            Mapping = entry.PdoMappingMode,
+            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
+            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),
+            LowLimit = Clean(entry.LowLimit),
+            HighLimit = Clean(entry.HighLimit),
+            ObjFlags = entry.ObjFlags,
+            SrdoMapping = entry.SrdoMapping,
+            InvertedSrad = Clean(entry.InvertedSrad),
+        };
     }
 
     private static string Clean(string? text) => text?.Trim() ?? string.Empty;
@@ -428,10 +482,15 @@ internal sealed class ObjectCompatibility
     /// <summary>Which entries of a mapping parameter are in use.</summary>
     private sealed class MappingUse
     {
+        private const uint SourceAddressMode = 254;
+        private const uint DestinationAddressMode = 255;
+
         public MappingUse(ObjectCompatibility owner, CanOpenObject before, CanOpenObject after)
         {
             CountBefore = Count(before);
             CountAfter = Count(after);
+            WasMultiplexed = owner._index >= 0x1600 && before.SubObjects.TryGetValue(0, out var mode)
+                && ComparedNumber.ReadUnsigned(ValueOf(mode)) is SourceAddressMode or DestinationAddressMode;
             LastUsed = before.SubObjects
                 .Where(s => s.Key != 0 && s.Key <= CountBefore && ValueOf(s.Value) is { Length: > 0 } value && ComparedNumber.ReadUnsigned(value) != 0)
                 .Select(s => s.Key)
@@ -444,6 +503,9 @@ internal sealed class ObjectCompatibility
 
             string ValueOf(CanOpenSubObject entry) => owner.EffectiveOf(entry.ParameterValue, entry.DefaultValue);
         }
+
+        /// <summary>Sub-index 0 of the baseline made the PDO a multiplexed one (SAM-MPDO or DAM-MPDO) instead of counting entries.</summary>
+        public bool WasMultiplexed { get; }
 
         /// <summary>How many entries sub-index 0 of the baseline counts.</summary>
         public uint CountBefore { get; }
