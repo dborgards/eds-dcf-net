@@ -31,6 +31,10 @@ Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive c
 
 `edsdcf-check compatibility --baseline old.eds --candidate new.eds` rates every change between two revisions and returns exit code 1 for breaking ones. See [Compatibility check](compatibility-check.md).
 
+## PDO tests
+
+`edsdcf-check pdo-test device.eds --tests device.pdotests.json` reads recorded CAN frames as the device description says and returns exit code 1 when a value is not the expected one. See [PDO tests](pdo-tests.md).
+
 ## DCF against its EDS
 
 A DCF carries a copy of the types, limits and defaults of its EDS. It can be valid by itself and still be wrong for the device when the EDS has moved on. Name the EDS with `--eds`, or let `--last-eds` take the one each DCF names in `LastEDS`:
