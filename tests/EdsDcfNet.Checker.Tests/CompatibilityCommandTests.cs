@@ -269,6 +269,10 @@ public sealed class CompatibilityCommandTests : IDisposable
             .Which.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("region").GetProperty("startLine").GetInt32()
             .Should().Be(LineOf("list3.dcf", "ParameterValue=10"));
 
+        // Of a repeated key the last one counts, also when it is empty.
+        File.WriteAllText("list4.dcf", Dcf("2=30\n2=", "2=Old", "2=Left"));
+        Run("--baseline", "list3.dcf", "--candidate", "list4.dcf").Stdout.Should().NotContain("CMP017");
+
         static string Dcf(string value, string name, string denotation) => $"""
             [DeviceInfo]
             VendorName=V

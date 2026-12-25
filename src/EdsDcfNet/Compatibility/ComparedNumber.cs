@@ -62,7 +62,7 @@ internal sealed class ComparedNumber
     public bool IsBelow(ComparedNumber other) => _first.CompareTo(other._first) < 0 || _last.CompareTo(other._last) < 0;
 
     /// <summary>The number for a node as an unsigned one of up to 32 bits; <see langword="null"/> when it is none.</summary>
-    public static uint? ReadUnsigned(string text, byte nodeId = FirstNodeId)
+    public static uint? ReadUnsigned(string text, byte nodeId)
         => Read(text, CanOpenDataType.Unsigned32, nodeId) is null
             ? null
             : (uint)CanOpenValueConverter.Parse(text, CanOpenDataType.Unsigned32, nodeId);

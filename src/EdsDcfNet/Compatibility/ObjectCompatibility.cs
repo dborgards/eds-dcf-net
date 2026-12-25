@@ -36,6 +36,11 @@ internal sealed class ObjectCompatibility
         List<CompatibilityFinding> findings)
         => (_before, _after, _configured, _nodeIds, _findings) = (before, after, configured, nodeIds, findings);
 
+    // The nodes that numbers such as a count are read for.
+    private byte NodeBefore => _nodeIds?.Before ?? ComparedNumber.FirstNodeId;
+
+    private byte NodeAfter => _nodeIds?.After ?? ComparedNumber.FirstNodeId;
+
     public void Compare(CancellationToken cancellationToken)
     {
         foreach (var index in _before.Objects.Keys.Union(_after.Objects.Keys).OrderBy(i => i))
@@ -247,7 +252,7 @@ internal sealed class ObjectCompatibility
         }
 
         // The highest sub-index follows from the sub-objects.
-        if (_subIndex == 0 && _index != 0x1003 && ComparedNumber.ReadUnsigned(before) is { } countBefore && ComparedNumber.ReadUnsigned(after) is { } countAfter)
+        if (_subIndex == 0 && _index != 0x1003 && ComparedNumber.ReadUnsigned(before, NodeBefore) is { } countBefore && ComparedNumber.ReadUnsigned(after, NodeAfter) is { } countAfter)
         {
             return countAfter > countBefore ? CompatibilityRules.Added : CompatibilityRules.Removed;
         }
@@ -487,19 +492,19 @@ internal sealed class ObjectCompatibility
 
         public MappingUse(ObjectCompatibility owner, CanOpenObject before, CanOpenObject after)
         {
-            CountBefore = Count(before);
-            CountAfter = Count(after);
+            CountBefore = Count(before, owner.NodeBefore);
+            CountAfter = Count(after, owner.NodeAfter);
             WasMultiplexed = owner._index >= 0x1600 && before.SubObjects.TryGetValue(0, out var mode)
-                && ComparedNumber.ReadUnsigned(ValueOf(mode)) is SourceAddressMode or DestinationAddressMode;
+                && ComparedNumber.ReadUnsigned(ValueOf(mode), owner.NodeBefore) is SourceAddressMode or DestinationAddressMode;
             LastUsed = before.SubObjects
-                .Where(s => s.Key != 0 && s.Key <= CountBefore && ValueOf(s.Value) is { Length: > 0 } value && ComparedNumber.ReadUnsigned(value) != 0)
+                .Where(s => s.Key != 0 && s.Key <= CountBefore && ValueOf(s.Value) is { Length: > 0 } value && ComparedNumber.ReadUnsigned(value, owner.NodeBefore) != 0)
                 .Select(s => s.Key)
                 .DefaultIfEmpty((byte)0)
                 .Max();
 
             // Without a number that can be read, every entry counts.
-            uint Count(CanOpenObject parameter)
-                => parameter.SubObjects.TryGetValue(0, out var count) && ComparedNumber.ReadUnsigned(ValueOf(count)) is { } number ? number : byte.MaxValue;
+            uint Count(CanOpenObject parameter, byte nodeId)
+                => parameter.SubObjects.TryGetValue(0, out var count) && ComparedNumber.ReadUnsigned(ValueOf(count), nodeId) is { } number ? number : byte.MaxValue;
 
             string ValueOf(CanOpenSubObject entry) => owner.EffectiveOf(entry.ParameterValue, entry.DefaultValue);
         }

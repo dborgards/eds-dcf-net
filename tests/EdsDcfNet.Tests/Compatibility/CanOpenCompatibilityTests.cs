@@ -613,6 +613,29 @@ public class CanOpenCompatibilityTests
         CanOpenCompatibility.Compare(first, second).Select(f => f.Rule.Id).Should().Equal(code);
     }
 
+    [Theory]
+    [InlineData(5, "CMP001")] // 5 entries become 4
+    [InlineData(1, "CMP022")] // 1 entry becomes 4
+    [InlineData(0, "CMP022")]
+    public void Compare_CountWithFormula_CountsForTheConfiguredNode(byte nodeId, string code)
+        => ConfiguredCodes(nodeId, Record(0x2000, "$NODEID", "0"), Record(0x2000, "4", "0")).Should().Equal(code);
+
+    [Theory]
+    [InlineData(2, "CMP013")]
+    [InlineData(1, "CMP026")] // the second entry is not counted
+    public void Compare_MappingWithFormulaAsCount_CountsForTheConfiguredNode(byte nodeId, string code)
+        => ConfiguredCodes(nodeId, Record(0x1A00, "$NODEID", "0x20000008", "0x20010008"), Record(0x1A00, "$NODEID", "0x20000008", "0x20020008")).Should().Equal(code);
+
+    private static string[] ConfiguredCodes(byte nodeId, CanOpenObject before, CanOpenObject after)
+    {
+        var first = new DeviceConfigurationFile();
+        var second = new DeviceConfigurationFile();
+        first.DeviceCommissioning.NodeId = second.DeviceCommissioning.NodeId = nodeId;
+        first.ObjectDictionary.Objects[before.Index] = before;
+        second.ObjectDictionary.Objects[after.Index] = after;
+        return CanOpenCompatibility.Compare(first, second).Select(f => f.Rule.Id).ToArray();
+    }
+
     [Fact]
     public void Compare_FilesOfDomain_AreConfiguredValues()
     {
