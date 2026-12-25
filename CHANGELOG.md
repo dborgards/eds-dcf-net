@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.22.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0...v1.22.0-beta.1) (2026-12-25)
+
+### ✨ Features
+
+* rate the changes between two revisions of a device description ([#811](https://github.com/dborgards/eds-dcf-net/issues/811)) ([7023593](https://github.com/dborgards/eds-dcf-net/commit/7023593f72df3f2431b4f733d7b5ae3813e18d83))
+* **validation:** check a DCF against the EDS it is based on ([#810](https://github.com/dborgards/eds-dcf-net/issues/810)) ([e68f14c](https://github.com/dborgards/eds-dcf-net/commit/e68f14c6d28acb0d8f42468f7f5d84139585fa54))
+* **validation:** check the CAN-IDs of COB-IDs for every node-ID ([#809](https://github.com/dborgards/eds-dcf-net/issues/809)) ([ebd7f87](https://github.com/dborgards/eds-dcf-net/commit/ebd7f8720e99eccb9c8f435ebd5b0e840811027b))
+
+### ⚡ Performance Improvements
+
+* update and read large EDS and DCF files faster ([#806](https://github.com/dborgards/eds-dcf-net/issues/806)) ([83b3378](https://github.com/dborgards/eds-dcf-net/commit/83b337806c1d812958419889506b8be2bbf936c9)), closes [#805](https://github.com/dborgards/eds-dcf-net/issues/805)
+
 ## [1.21.0](https://github.com/dborgards/eds-dcf-net/compare/v1.20.0...v1.21.0) (2026-12-22)
 
 ### ✨ Features
