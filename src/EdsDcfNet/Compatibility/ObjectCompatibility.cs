@@ -166,8 +166,8 @@ internal sealed class ObjectCompatibility
 
         // A direction can be lost through the kind of mapping or through the access type; a lost read
         // or write access says enough by itself.
-        var (receiveBefore, transmitBefore) = Directions(before);
-        var (receiveAfter, transmitAfter) = Directions(after);
+        var (receiveBefore, transmitBefore) = Directions(before.Mapping, before.Access);
+        var (receiveAfter, transmitAfter) = Directions(after.Mapping, after.Access);
         var lost = (receiveBefore && !receiveAfter) || (transmitBefore && !transmitAfter);
         var won = (!receiveBefore && receiveAfter) || (!transmitBefore && transmitAfter);
         var rule = lost ? CompatibilityRules.MappingLost : won ? CompatibilityRules.MappingGained : CompatibilityRules.NoEffect;
@@ -345,15 +345,15 @@ internal sealed class ObjectCompatibility
 
     private static bool CanRead(AccessType access) => access != AccessType.WriteOnly;
 
-    private static bool CanWrite(AccessType access) => access is not (AccessType.ReadOnly or AccessType.Constant);
+    internal static bool CanWrite(AccessType access) => access is not (AccessType.ReadOnly or AccessType.Constant);
 
     // rwr is written by SDO and read by TPDO, rww the other way round (CiA 306).
-    private static (bool Receive, bool Transmit) Directions(Entry entry)
+    internal static (bool Receive, bool Transmit) Directions(PdoMappingMode mapping, AccessType access)
         => (
-            entry.Mapping is not (PdoMappingMode.No or PdoMappingMode.Tpdo)
-                && entry.Access is AccessType.ReadWrite or AccessType.WriteOnly or AccessType.ReadWriteOutput,
-            entry.Mapping is not (PdoMappingMode.No or PdoMappingMode.Rpdo)
-                && entry.Access is AccessType.ReadWrite or AccessType.ReadOnly or AccessType.ReadWriteInput or AccessType.Constant);
+            mapping is not (PdoMappingMode.No or PdoMappingMode.Tpdo)
+                && access is AccessType.ReadWrite or AccessType.WriteOnly or AccessType.ReadWriteOutput,
+            mapping is not (PdoMappingMode.No or PdoMappingMode.Rpdo)
+                && access is AccessType.ReadWrite or AccessType.ReadOnly or AccessType.ReadWriteInput or AccessType.Constant);
 
     private static string ListOf(ObjectDictionary dictionary, ushort index)
         => dictionary.MandatoryObjects.Contains(index) ? "MandatoryObjects"

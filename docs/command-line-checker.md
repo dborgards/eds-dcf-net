@@ -29,7 +29,7 @@ Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive c
 
 ## Compatibility of a new revision
 
-`edsdcf-check compatibility --baseline old.eds --candidate new.eds` rates every change between two revisions and returns exit code 1 for breaking ones. See [Compatibility check](compatibility-check.md).
+`edsdcf-check compatibility --baseline old.eds --candidate new.eds` rates every change between two revisions and returns exit code 1 for breaking ones; `--configuration machine.dcf` rates them for a machine that uses the device. See [Compatibility check](compatibility-check.md).
 
 ## PDO tests
 

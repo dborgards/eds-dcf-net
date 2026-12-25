@@ -9,16 +9,39 @@ using EdsDcfNet.Compatibility;
 /// <param name="Baseline">Path of the baseline as given on the command line.</param>
 /// <param name="Candidate">Path of the candidate as given on the command line.</param>
 /// <param name="Findings">All changes.</param>
-public sealed record CompatibilityResult(string Baseline, string Candidate, IReadOnlyList<CompatibilityFinding> Findings);
+/// <param name="Configurations">What the changes mean for the given configurations.</param>
+public sealed record CompatibilityResult(
+    string Baseline,
+    string Candidate,
+    IReadOnlyList<CompatibilityFinding> Findings,
+    IReadOnlyList<RatedConfiguration> Configurations);
+
+/// <summary>What the changes mean for one configuration of the device.</summary>
+/// <param name="File">Path of the configuration as given on the command line.</param>
+/// <param name="Findings">All changes, rated for the configuration.</param>
+public sealed record RatedConfiguration(string File, IReadOnlyList<CompatibilityFinding> Findings);
 
 /// <summary>Writes the text, JSON and SARIF reports of <c>edsdcf-check compatibility</c> and its rule list.</summary>
 public static class CompatibilityReports
 {
-    /// <summary>Writes one line for each change, the most severe first, and a summary.</summary>
+    /// <summary>
+    /// Writes one line for each change, the most severe first, and a summary; then the same for each
+    /// configuration, with the changes that matter for it.
+    /// </summary>
     public static void WriteText(TextWriter writer, CompatibilityResult result, CompatibilityImpact minimum)
     {
-        writer.WriteLine(result.Baseline + " -> " + result.Candidate + ": " + Verdict(result));
-        CompatibilityFinding[] listed = [.. result.Findings.Where(f => f.Impact >= minimum).OrderByDescending(f => f.Impact)];
+        WriteText(writer, result.Baseline + " -> " + result.Candidate, result.Findings, minimum);
+        foreach (var configuration in result.Configurations)
+        {
+            writer.WriteLine();
+            WriteText(writer, configuration.File, configuration.Findings, CompatibilityImpact.Review);
+        }
+    }
+
+    private static void WriteText(TextWriter writer, string what, IReadOnlyList<CompatibilityFinding> findings, CompatibilityImpact minimum)
+    {
+        writer.WriteLine(what + ": " + Verdict(findings));
+        CompatibilityFinding[] listed = [.. findings.Where(f => f.Impact >= minimum).OrderByDescending(f => f.Impact)];
         foreach (var finding in listed)
         {
             writer.WriteLine("  " + finding.ToDisplayString());
@@ -28,11 +51,11 @@ public static class CompatibilityReports
         writer.WriteLine(string.Format(
             CultureInfo.InvariantCulture,
             "{0} change(s): {1} breaking, {2} to review, {3} extension(s), {4} editorial.",
-            result.Findings.Count,
-            Count(result, CompatibilityImpact.Breaking),
-            Count(result, CompatibilityImpact.Review),
-            Count(result, CompatibilityImpact.Extension),
-            Count(result, CompatibilityImpact.Editorial)));
+            findings.Count,
+            Count(findings, CompatibilityImpact.Breaking),
+            Count(findings, CompatibilityImpact.Review),
+            Count(findings, CompatibilityImpact.Extension),
+            Count(findings, CompatibilityImpact.Editorial)));
     }
 
     /// <summary>Writes the JSON report: both files, the counts and the listed changes.</summary>
@@ -42,32 +65,45 @@ public static class CompatibilityReports
         {
             baseline = result.Baseline,
             candidate = result.Candidate,
-            compatible = Count(result, CompatibilityImpact.Breaking) == 0,
-            breaking = Count(result, CompatibilityImpact.Breaking),
-            review = Count(result, CompatibilityImpact.Review),
-            extension = Count(result, CompatibilityImpact.Extension),
-            editorial = Count(result, CompatibilityImpact.Editorial),
-            findings = result.Findings.Where(f => f.Impact >= minimum).Select(f => new
+            compatible = Count(result.Findings, CompatibilityImpact.Breaking) == 0,
+            breaking = Count(result.Findings, CompatibilityImpact.Breaking),
+            review = Count(result.Findings, CompatibilityImpact.Review),
+            extension = Count(result.Findings, CompatibilityImpact.Extension),
+            editorial = Count(result.Findings, CompatibilityImpact.Editorial),
+            findings = Listed(result.Findings),
+            configurations = result.Configurations.Count == 0 ? null : result.Configurations.Select(c => new
             {
-                code = f.Rule.Id,
-                impact = f.Impact,
-                address = f.Address.Length > 0 ? f.Address : null,
-                name = f.Name,
-                attribute = f.Attribute,
-                baseline = f.Attribute is null ? null : f.Baseline,
-                candidate = f.Attribute is null ? null : f.Candidate,
-                title = f.Rule.Title,
-                reason = f.Rule.Reason,
-                affected = Affected(f.Rule),
+                file = c.File,
+                compatible = Count(c.Findings, CompatibilityImpact.Breaking) == 0,
+                breaking = Count(c.Findings, CompatibilityImpact.Breaking),
+                review = Count(c.Findings, CompatibilityImpact.Review),
+                extension = Count(c.Findings, CompatibilityImpact.Extension),
+                editorial = Count(c.Findings, CompatibilityImpact.Editorial),
+                findings = Listed(c.Findings),
             }),
         };
 
         writer.WriteLine(JsonSerializer.Serialize(payload, Reports.JsonOptions));
+
+        IEnumerable<object> Listed(IReadOnlyList<CompatibilityFinding> findings) => findings.Where(f => f.Impact >= minimum).Select(f => new
+        {
+            code = f.Rule.Id,
+            impact = f.Impact,
+            address = f.Address.Length > 0 ? f.Address : null,
+            name = f.Name,
+            attribute = f.Attribute,
+            baseline = f.Attribute is null ? null : f.Baseline,
+            candidate = f.Attribute is null ? null : f.Candidate,
+            title = f.Rule.Title,
+            reason = f.Rule.Reason,
+            affected = Affected(f.Rule),
+        });
     }
 
     /// <summary>
     /// Writes a SARIF 2.1.0 log with one run. Every result lies in the candidate, the file a pull
     /// request changes; in an EDS or DCF at the line of the entry, or of the object that lost a sub-object.
+    /// With configurations, the results are the changes that matter for them, and each names its configuration.
     /// </summary>
     /// <param name="writer">Target.</param>
     /// <param name="result">The changes.</param>
@@ -103,9 +139,12 @@ public static class CompatibilityReports
             json.WriteEndObject();
             json.WriteEndObject();
             json.WriteStartArray("results");
-            foreach (var finding in result.Findings.Where(f => f.Impact >= minimum))
+            var results = result.Configurations.Count == 0
+                ? result.Findings.Where(f => f.Impact >= minimum).Select(f => (File: (string?)null, Finding: f))
+                : result.Configurations.SelectMany(c => c.Findings.Where(f => f.Impact >= CompatibilityImpact.Review).Select(f => (File: (string?)c.File, Finding: f)));
+            foreach (var (file, finding) in results)
             {
-                WriteResult(json, finding, uri, index[finding.Rule.Id], lines?.Find(finding));
+                WriteResult(json, finding, file, uri, index[finding.Rule.Id], lines?.Find(finding));
             }
 
             json.WriteEndArray();
@@ -166,7 +205,7 @@ public static class CompatibilityReports
         json.WriteEndObject();
     }
 
-    private static void WriteResult(Utf8JsonWriter json, CompatibilityFinding finding, string uri, int ruleIndex, int? line)
+    private static void WriteResult(Utf8JsonWriter json, CompatibilityFinding finding, string? configuration, string uri, int ruleIndex, int? line)
     {
         var place = finding.Address.Length > 0 ? finding.Address : finding.Name;
         json.WriteStartObject();
@@ -174,7 +213,7 @@ public static class CompatibilityReports
         json.WriteNumber("ruleIndex", ruleIndex);
         json.WriteString("level", Level(finding.Impact));
         json.WriteStartObject("message");
-        json.WriteString("text", place + (finding.Index is null ? string.Empty : " " + finding.Name) + ": " + finding.Change + ". " + finding.Rule.Reason);
+        json.WriteString("text", (configuration is null ? string.Empty : configuration + ": ") + place + (finding.Index is null ? string.Empty : " " + finding.Name) + ": " + finding.Change + ". " + finding.Rule.Reason);
         json.WriteEndObject();
         json.WriteStartArray("locations");
         json.WriteStartObject();
@@ -202,12 +241,12 @@ public static class CompatibilityReports
         json.WriteEndObject();
     }
 
-    private static string Verdict(CompatibilityResult result)
-        => Count(result, CompatibilityImpact.Breaking) > 0 ? "NOT COMPATIBLE"
-            : Count(result, CompatibilityImpact.Review) > 0 ? "REVIEW NEEDED"
+    private static string Verdict(IReadOnlyList<CompatibilityFinding> findings)
+        => Count(findings, CompatibilityImpact.Breaking) > 0 ? "NOT COMPATIBLE"
+            : Count(findings, CompatibilityImpact.Review) > 0 ? "REVIEW NEEDED"
             : "COMPATIBLE";
 
-    private static int Count(CompatibilityResult result, CompatibilityImpact impact) => result.Findings.Count(f => f.Impact == impact);
+    private static int Count(IReadOnlyList<CompatibilityFinding> findings, CompatibilityImpact impact) => findings.Count(f => f.Impact == impact);
 
     private static string Text(CompatibilityImpact impact) => impact.ToString().ToLowerInvariant();
 
