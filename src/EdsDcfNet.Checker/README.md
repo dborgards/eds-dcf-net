@@ -25,6 +25,10 @@ and selected factory PDO mappings. A wrong factory mapping produces a `PRF002` w
 [profile-checking guide](https://www.eds-dcf.net/profile-checking/)
 for the specification editions and coverage limits. These checks do not require a CAN device.
 
+`--eds` and `--last-eds` check a DCF against the EDS it is based on: a DCF carries a copy of the
+types and limits of its EDS, so it can be valid by itself and still be wrong for the device.
+See the `REF` rules below.
+
 ## Usage
 
 Install it as a .NET tool (it runs on .NET 10 or newer):
@@ -39,6 +43,8 @@ edsdcf-check --list-rules
 edsdcf-check --profiles drive.eds
 edsdcf-check --profile 404 measurement.eds
 edsdcf-check --profile 406 encoder.dcf
+edsdcf-check --eds device.eds node.dcf
+edsdcf-check --last-eds machine/
 ```
 
 From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- device.eds`.
@@ -56,6 +62,8 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
 | `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401, 402, 404, 406 and 408) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
+| `--eds <file>` | Also check every DCF against this EDS (rules `REF001` to `REF009`) |
+| `--last-eds` | Also check every DCF against the EDS its `LastEDS` names, looked up by file name in the folder of the DCF |
 | `--version` | Print the checker version and exit |
 | `-h`, `--help` | Show help and exit |
 
@@ -182,6 +190,15 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | DCF001 | warning | DCF without configured `NodeID` |
 | DCF002 | error | DCF `NodeID` outside 1..127 |
 | DCF003 | warning | DCF has both `[DeviceComissioning]` and `[DeviceCommissioning]`; the normative single-`m` section is read, the other is ignored (like `DcfReader`) |
+| REF001 | error | Object or sub-index of the DCF is not in the EDS. Not reported when the EDS describes modules, nor for A000h-AFFFh with dynamic channels |
+| REF002 | warning | Objects or sub-indices of the EDS are missing in the DCF (one finding for all objects, one per object for its sub-indices) |
+| REF003 | error | `ObjectType` or `DataType` differs from the EDS |
+| REF004 | warning | `AccessType` or `PDOMapping` differs from the EDS |
+| REF005 | warning | `DefaultValue`, `LowLimit` or `HighLimit` differs from the EDS; compared as numbers, a `$NODEID` formula with the node-ID of the DCF |
+| REF006 | error | `ParameterValue` outside the limits of the EDS, unless `VAL004` reports the value for the limits of the DCF itself |
+| REF007 | error | `VendorNumber` or `ProductNumber` differs: the EDS describes another device, and the objects are not compared |
+| REF008 | warning | `RevisionNumber` differs from the EDS |
+| REF009 | error | `Baudrate` of the DCF is not among the rates of the EDS |
 | `INI_*`, `INVALID_*`, … | warning | EdsDcfNet reader diagnostics, reported with their `ParseDiagnosticCodes` code |
 | LIB001 | warning | Reader diagnostic without a code (fallback) |
 | LIB002 | error | EdsDcfNet reader aborted |
