@@ -226,6 +226,15 @@ public class IniDataSheetTests
     }
 
     [Fact]
+    public void Validate_OverridesSetToNull_CountAsNone()
+    {
+        var options = new CanOpenIniValidationOptions { DataSheet = CanOpenFile.Eds.ReadString(Eds(Setting)), SeverityOverrides = null! };
+
+        CanOpenIniValidator.ValidateString(Dcf(Setting + "ParameterValue=2000\n"), CanOpenIniFormat.Dcf, "node.dcf", options)
+            .Select(i => i.Code).Should().Contain("VAL004").And.NotContain("REF006");
+    }
+
+    [Fact]
     public void Validate_ValueWithoutADataType_IsNotCompared()
     {
         var untyped = Setting.Replace("DataType=0x0006\n", string.Empty);
