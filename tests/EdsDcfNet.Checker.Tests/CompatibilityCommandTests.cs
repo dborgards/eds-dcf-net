@@ -272,47 +272,87 @@ public sealed class CompatibilityCommandTests : IDisposable
         // Of a repeated key the last one counts, also when it is empty.
         File.WriteAllText("list4.dcf", Dcf("2=30\n2=", "2=Old", "2=Left"));
         Run("--baseline", "list3.dcf", "--candidate", "list4.dcf").Stdout.Should().NotContain("CMP017");
-
-        static string Dcf(string value, string name, string denotation) => $"""
-            [DeviceInfo]
-            VendorName=V
-
-            [DeviceComissioning]
-            NodeID=5
-
-            [ManufacturerObjects]
-            SupportedObjects=1
-            1=0x2000
-
-            [2000]
-            ParameterName=List
-            ObjectType=0x8
-            DataType=0x0007
-            AccessType=rw
-            CompactSubObj=2
-
-            [2000sub2]
-            ParameterName=Second
-            ObjectType=0x7
-            DataType=0x0007
-            AccessType=rw
-            ParameterValue=10
-            Denotation=None
-
-            [2000Value]
-            NrOfEntries=1
-            {value}
-
-            [2000Name]
-            NrOfEntries=1
-            {name}
-
-            [2000Denotation]
-            NrOfEntries=1
-            {denotation}
-
-            """;
     }
+
+    [Theory]
+    [InlineData("2=25", "2=30", "2=30")]
+    [InlineData("02=25", "02=30", "02=30")]
+    [InlineData("2=25", "2=25\n02=30", "02=30")] // the last entry of a sub-index counts
+    [InlineData("2=25", "02=25\n2=30", "2=30")]
+    [InlineData("2=25", "2=30\n02=", "2=30")] // an entry without a value is none
+    [InlineData("2=25", "2=1\n02=30\n2=7", "02=30")] // a repeated key keeps its first place
+    public void Run_SarifOfListedValue_FindsTheSubIndexInAnySpelling(string before, string after, string expected)
+    {
+        File.WriteAllText("list1.dcf", Dcf(before, "2=N", "2=D"));
+        File.WriteAllText("list2.dcf", Dcf(after, "2=N", "2=D"));
+
+        using var json = JsonDocument.Parse(Run("--baseline", "list1.dcf", "--candidate", "list2.dcf", "--format", "sarif").Stdout);
+
+        var result = json.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Should().ContainSingle().Subject;
+        result.GetProperty("message").GetProperty("text").GetString().Should().Contain("25 -> 30");
+        result.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("region").GetProperty("startLine").GetInt32()
+            .Should().Be(LineOf("list2.dcf", expected));
+    }
+
+    [Fact]
+    public void Run_SarifOfValueWithoutList_PointsAtTheSubObject()
+    {
+        File.WriteAllText("sub1.dcf", WithoutList("10"));
+        File.WriteAllText("sub2.dcf", WithoutList("11"));
+
+        using var json = JsonDocument.Parse(Run("--baseline", "sub1.dcf", "--candidate", "sub2.dcf", "--format", "sarif").Stdout);
+
+        json.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray()
+            .Select(r => r.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("region").GetProperty("startLine").GetInt32())
+            .Should().Equal(LineOf("sub2.dcf", "ParameterValue=5"), LineOf("sub2.dcf", "ParameterValue=11"));
+
+        static string WithoutList(string value)
+        {
+            var text = Dcf("2=", "2=N", "2=D");
+            text = text[..text.IndexOf("[2000Value]", StringComparison.Ordinal)].Replace("ParameterValue=10", "ParameterValue=" + value, StringComparison.Ordinal);
+            return text + "[2000sub0]\nParameterName=Count\nObjectType=0x7\nDataType=0x0005\nAccessType=rw\nParameterValue=" + (value == "10" ? "4" : "5") + "\n";
+        }
+    }
+
+    private static string Dcf(string value, string name, string denotation) => $"""
+        [DeviceInfo]
+        VendorName=V
+
+        [DeviceComissioning]
+        NodeID=5
+
+        [ManufacturerObjects]
+        SupportedObjects=1
+        1=0x2000
+
+        [2000]
+        ParameterName=List
+        ObjectType=0x8
+        DataType=0x0007
+        AccessType=rw
+        CompactSubObj=2
+
+        [2000sub2]
+        ParameterName=Second
+        ObjectType=0x7
+        DataType=0x0007
+        AccessType=rw
+        ParameterValue=10
+        Denotation=None
+
+        [2000Value]
+        NrOfEntries=1
+        {value}
+
+        [2000Name]
+        NrOfEntries=1
+        {name}
+
+        [2000Denotation]
+        NrOfEntries=1
+        {denotation}
+
+        """;
 
     [Fact]
     public void Run_BrokenXml_IsReported()

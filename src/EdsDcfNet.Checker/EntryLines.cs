@@ -6,7 +6,12 @@ using EdsDcfNet.Compatibility;
 /// <summary>The lines of the sections and keys of an EDS or DCF.</summary>
 internal sealed class EntryLines
 {
+    private const byte MaxListedSubIndex = 254;
+
     private readonly Dictionary<string, int> _lines = new(StringComparer.OrdinalIgnoreCase);
+
+    // The keys of each section in the order the reader goes through them: a repeated key keeps its first place.
+    private readonly Dictionary<string, OrderedDictionary<string, (int Line, bool HasValue)>> _entries = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Notes where each section starts and each key stands; of a key that is there twice the last one counts, as for the reader.</summary>
     public static EntryLines Of(IEnumerable<string> text)
@@ -28,16 +33,14 @@ internal sealed class EntryLines
             }
             else if (separator > 0 && line[0] != ';')
             {
-                var key = Key(section, line[..separator].Trim());
-                if (separator == line.Length - 1 && char.IsAsciiDigit(line[0]))
+                var key = line[..separator].Trim();
+                lines._lines[Key(section, key)] = number;
+                if (!lines._entries.TryGetValue(section, out var entries))
                 {
-                    // An entry of a list without a value is none for the reader.
-                    lines._lines.Remove(key);
+                    lines._entries[section] = entries = new(StringComparer.OrdinalIgnoreCase);
                 }
-                else
-                {
-                    lines._lines[key] = number;
-                }
+
+                entries[key] = (number, separator < line.Length - 1);
             }
         }
 
@@ -56,13 +59,8 @@ internal sealed class EntryLines
         }
 
         var section = index.ToString("X", CultureInfo.InvariantCulture);
-        if (finding.SubIndex is { } listed && ListOf(section, finding.Attribute) is { } list
-            && _lines.TryGetValue(Key(section + list, listed.ToString(CultureInfo.InvariantCulture)), out var entry))
-        {
-            return entry;
-        }
-
-        return (finding.SubIndex is { } sub ? Find(section + "sub" + sub.ToString("X", CultureInfo.InvariantCulture), finding.Attribute) : null)
+        return (finding.SubIndex is { } listed && ListOf(section, finding.Attribute) is { } list ? FindListed(section + list, listed) : null)
+            ?? (finding.SubIndex is { } sub ? Find(section + "sub" + sub.ToString("X", CultureInfo.InvariantCulture), finding.Attribute) : null)
             ?? Find(section, finding.SubIndex is null ? finding.Attribute : null);
     }
 
@@ -74,6 +72,24 @@ internal sealed class EntryLines
         "ParameterName" when _lines.ContainsKey(Key(section, "CompactSubObj")) => "Name",
         _ => null,
     };
+
+    // As for the reader, 2 and 02 are the same sub-index, an entry without a value is none, and the last one counts.
+    private int? FindListed(string section, byte subIndex)
+    {
+        int? found = null;
+        if (subIndex is > 0 and <= MaxListedSubIndex && _entries.TryGetValue(section, out var entries))
+        {
+            foreach (var (key, (line, hasValue)) in entries)
+            {
+                if (hasValue && byte.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number == subIndex)
+                {
+                    found = line;
+                }
+            }
+        }
+
+        return found;
+    }
 
     private int? Find(string section, string? key)
         => _lines.TryGetValue(Key(section, key ?? string.Empty), out var line) || _lines.TryGetValue(Key(section, string.Empty), out line) ? line : null;
