@@ -181,7 +181,7 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | REF003 | error | `ObjectType` or `DataType` differs from the EDS |
 | REF004 | warning | `AccessType` or `PDOMapping` differs from the EDS |
 | REF005 | warning | `DefaultValue`, `LowLimit` or `HighLimit` differs from the EDS; compared as numbers, a `$NODEID` formula with the node-ID of the DCF |
-| REF006 | error | `ParameterValue` outside the limits of the EDS, where the limits of the DCF itself do not show it (that is `VAL004`) |
+| REF006 | error | `ParameterValue` outside the limits of the EDS, unless `VAL004` reports the value for the limits of the DCF itself |
 | REF007 | error | `VendorNumber` or `ProductNumber` differs: the EDS describes another device, and the objects are not compared |
 | REF008 | warning | `RevisionNumber` differs from the EDS |
 | REF009 | error | `Baudrate` of the DCF is not among the rates of the EDS |

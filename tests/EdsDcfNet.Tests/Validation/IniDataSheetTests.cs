@@ -177,6 +177,40 @@ public class IniDataSheetTests
         }
     }
 
+    [Theory]
+    [InlineData(null, "REF006")]
+    [InlineData(IniValidationSeverity.Warning, "VAL004")]
+    public void Validate_ValueOutsideTheLimitsOfBoth_IsReportedOnceWhateverVal004IsSetTo(IniValidationSeverity? severity, string expected)
+    {
+        var options = new CanOpenIniValidationOptions
+        {
+            DataSheet = CanOpenFile.Eds.ReadString(Eds(Setting + Compact.Replace("2000", "2001"))),
+            SeverityOverrides = new Dictionary<string, IniValidationSeverity?> { ["VAL004"] = severity },
+        };
+        var dcf = Dcf(Setting + "ParameterValue=2000\n" + Compact.Replace("2000", "2001")) + "\n[2001Value]\nNrOfEntries=1\n2=60\n";
+
+        var codes = CanOpenIniValidator.ValidateString(dcf, CanOpenIniFormat.Dcf, "node.dcf", options)
+            .Where(i => i.Code is "VAL004" or "REF006").Select(i => i.Code);
+
+        codes.Should().Equal(expected, expected);
+    }
+
+    [Theory]
+    [InlineData("5", false)]
+    [InlineData("4", true)]
+    [InlineData("256", false)]
+    [InlineData("bogus", false)]
+    [InlineData("0x-1", false)]
+    [InlineData("200", false)]
+    [InlineData("0", false)]
+    public void Validate_FormulaValue_IsOnlyEvaluatedForANodeIdTheDcfStates(string nodeId, bool isReported)
+    {
+        var dcf = Dcf(Setting.Replace("LowLimit=0\n", string.Empty) + "ParameterValue=$NODEID+10\n").Replace("NodeID=5\n", "NodeID=" + nodeId + "\n");
+
+        Check(dcf, Eds(Setting.Replace("LowLimit=0", "LowLimit=15"))).Select(i => i.Code)
+            .Should().Equal(isReported ? new[] { "REF006" } : Array.Empty<string>());
+    }
+
     [Fact]
     public void Validate_ValueWithoutADataType_IsNotCompared()
     {
@@ -267,6 +301,7 @@ public class IniDataSheetTests
             CanOpenFile.Dcf.ReadStringWithDiagnostics(Dcf(Setting.Replace("DefaultValue=100\n", string.Empty))),
             CanOpenFile.Eds.ReadString(Eds(Setting)),
             null,
+            Array.Empty<IniValidationIssue>(),
             findings,
             CancellationToken.None).Run();
 
@@ -304,6 +339,7 @@ public class IniDataSheetTests
             CanOpenFile.Dcf.ReadStringWithDiagnostics(Dcf(Configured)),
             CanOpenFile.Eds.ReadString(Eds(Setting.Replace("AccessType=rw", "AccessType=ro").Replace("HighLimit=1000", "HighLimit=500"))),
             null,
+            Array.Empty<IniValidationIssue>(),
             findings,
             CancellationToken.None).Run();
 
@@ -481,6 +517,7 @@ public class IniDataSheetTests
             CanOpenFile.Dcf.ReadStringWithDiagnostics(text),
             CanOpenFile.Eds.ReadString(Eds(objects)),
             null,
+            Array.Empty<IniValidationIssue>(),
             new List<IniValidationIssue>(),
             source.Token);
         source.Cancel();

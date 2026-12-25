@@ -35,6 +35,7 @@ internal sealed class DataSheetChecker
     private readonly bool _hasDynamicChannels;
     private readonly string _edsName;
     private readonly byte? _nodeId;
+    private readonly HashSet<int> _outsideOwnLimits;
     private readonly List<Finding> _findings;
     private readonly CancellationToken _cancellationToken;
 
@@ -44,6 +45,7 @@ internal sealed class DataSheetChecker
         CanOpenReadResult<DeviceConfigurationFile> dcf,
         ElectronicDataSheet eds,
         string? edsName,
+        IEnumerable<Finding> reported,
         List<Finding> findings,
         CancellationToken cancellationToken)
     {
@@ -58,13 +60,16 @@ internal sealed class DataSheetChecker
         _hasModules = eds.SupportedModules.Count > 0;
         _hasDynamicChannels = eds.DynamicChannels?.Segments is { Count: > 0 };
         _edsName = string.IsNullOrWhiteSpace(edsName) ? "the EDS" : edsName!;
+        _outsideOwnLimits = new HashSet<int>(reported
+            .Where(f => f.Cause is "VAL004.above-maximum" or "VAL004.below-minimum")
+            .Select(f => f.Line.GetValueOrDefault()));
         _findings = findings;
         _cancellationToken = cancellationToken;
 
-        // The reader gives a DCF without NodeID a default, which nobody configured.
+        // The reader puts 1 in the place of a NodeID that is missing or malformed, which nobody configured.
         var nodeId = _dcf.DeviceCommissioning.NodeId;
         var isStated = !string.IsNullOrWhiteSpace(document.GetDeviceCommissioning()?.GetValue("NodeID"));
-        _nodeId = isStated && CanOpenNodeId.IsInRange(nodeId) ? nodeId : null;
+        _nodeId = isStated && !_diagnostics.Any(d => d.Code == ParseDiagnosticCodes.InvalidNodeId) ? nodeId : null;
     }
 
     public void Run()
@@ -368,10 +373,10 @@ internal sealed class DataSheetChecker
 
     private void CheckConfiguredValue(RawSection? section, string name, string key, Entry own, Entry other)
     {
-        // A value of another type is reported for its type, one outside the limits of the DCF itself as VAL004.
+        // A value of another type is reported for its type.
         if (own.Value is not { } raw || string.IsNullOrWhiteSpace(raw) || own.DataType != other.DataType ||
             Evaluate(raw, own.DataType, _nodeId) is not { } value ||
-            IsBelow(value, own) || IsAbove(value, own))
+            IsReportedForItsOwnLimits())
         {
             return;
         }
@@ -386,6 +391,11 @@ internal sealed class DataSheetChecker
             Add(Severity.Error, "REF006.above-maximum", section, name, key,
                 "ParameterValue " + raw.Trim() + " is above HighLimit " + other.High!.Trim() + " in " + _edsName + ".");
         }
+
+        // The limits alone do not tell: VAL004 can be switched off.
+        bool IsReportedForItsOwnLimits() =>
+            section?.Get(key) is { } entry && _outsideOwnLimits.Contains(entry.Line) &&
+            (IsBelow(value, own) || IsAbove(value, own));
     }
 
     private bool IsBelow(NumericValue value, Entry entry) => Evaluate(entry.Low, entry.DataType, _nodeId) is { } low && value.CompareTo(low) < 0;

@@ -118,6 +118,38 @@ public sealed class DataSheetOptionTests : IDisposable
     }
 
     [Fact]
+    public void MalformedNumberInEitherFile_IsReadLenientlyAndTheOtherFilesAreChecked()
+    {
+        const string vendor = "VendorNumber=0x10";
+        const string malformed = "VendorNumber=0x-1";
+        var eds = WriteEds();
+        var good = WriteDcf("device.eds");
+        var badDcf = Write("bad.dcf", File.ReadAllText(good).Replace(vendor, malformed, StringComparison.Ordinal));
+        var badEds = Write("bad.eds", File.ReadAllText(eds).Replace(vendor, malformed, StringComparison.Ordinal));
+
+        var given = Cli.Run("--eds", badEds, good);
+        given.ExitCode.Should().Be(1);
+        given.Stdout.Should().Contain("REF006").And.Contain("in bad.eds.");
+
+        var named = Cli.Run("--last-eds", badDcf, good);
+        named.ExitCode.Should().Be(1);
+        named.Stderr.Should().BeEmpty();
+        named.Stdout.Should().Contain("error MND003 [DeviceInfo] " + malformed).And.Contain("Checked 2 file(s)");
+        named.Stdout.Split("error REF006").Should().HaveCount(3, "both files are checked against the EDS");
+    }
+
+    [Fact]
+    public void Val004SwitchedOff_LeavesTheValueToRef006()
+    {
+        var eds = WriteEds();
+        var dcf = WriteDcf(string.Empty);
+        File.WriteAllText(dcf, File.ReadAllText(dcf).Replace("ParameterValue=200", "HighLimit=100\nParameterValue=200", StringComparison.Ordinal));
+
+        Cli.Run("--eds", eds, dcf).Stdout.Should().Contain("VAL004").And.NotContain("REF006");
+        Cli.Run("--eds", eds, "--severity", "VAL004=none", dcf).Stdout.Should().Contain("REF006").And.NotContain("VAL004");
+    }
+
+    [Fact]
     public void WrongUse_ReturnsTwo()
     {
         var eds = WriteEds();

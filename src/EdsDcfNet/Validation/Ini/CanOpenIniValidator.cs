@@ -124,7 +124,7 @@ public static class CanOpenIniValidator
 
         if (isDcf && options.DataSheet is { } dataSheet)
         {
-            CheckAgainst(dataSheet, options.DataSheetName, readDcf, sourceName, document, findings, cancellationToken);
+            CheckAgainst(dataSheet, options, readDcf, sourceName, document, findings, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
         }
 
@@ -150,7 +150,7 @@ public static class CanOpenIniValidator
 
     private static void CheckAgainst(
         ElectronicDataSheet dataSheet,
-        string? dataSheetName,
+        CanOpenIniValidationOptions options,
         Func<CanOpenReadResult<DeviceConfigurationFile>> readDcf,
         string sourceName,
         RawIniDocument document,
@@ -168,7 +168,9 @@ public static class CanOpenIniValidator
             return;
         }
 
-        new DataSheetChecker(sourceName, document, dcf, dataSheet, dataSheetName, findings, cancellationToken).Run();
+        // A rule that is switched off reports nothing, so its findings must not stand in for one of the data sheet.
+        var reported = options.SeverityOverrides is { Count: > 0 } overrides ? ApplyOverrides(findings, overrides) : findings;
+        new DataSheetChecker(sourceName, document, dcf, dataSheet, options.DataSheetName, reported, findings, cancellationToken).Run();
     }
 
     private static IEnumerable<IniValidationIssue> ApplyOverrides(
