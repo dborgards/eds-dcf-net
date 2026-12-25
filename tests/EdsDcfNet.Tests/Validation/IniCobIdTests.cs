@@ -82,6 +82,37 @@ public class IniCobIdTests
         issues.Should().OnlyContain(i => i.Message.EndsWith("(node-ID 1; affects every node-ID).", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("1200")]
+    [InlineData("1280")]
+    public void ValidateString_DefaultSdoIdentifiersSwapped_AreRestricted(string index)
+    {
+        var issues = Issues(Record(index, "$NODEID+0x580", "$NODEID+0x600"));
+
+        issues.Select(i => (i.Code, i.Section)).Should().Equal(("COB002", index + "sub1"), ("COB002", index + "sub2"));
+        issues.Should().OnlyContain(i => i.Message.EndsWith("(node-ID 1; affects every node-ID).", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("$NODEID+0x601", "$NODEID+0x581")]
+    [InlineData("0x606", "0x586")]
+    public void ValidateString_DefaultServerWithTheIdentifiersOfAnotherNode_IsRestricted(string receive, string transmit)
+    {
+        Issues(Record("1200", receive, transmit) + Node("5"), CanOpenIniFormat.Dcf).Should().HaveCount(2)
+            .And.OnlyContain(i => i.Code == "COB002" && i.Message.EndsWith("(node-ID 5).", StringComparison.Ordinal));
+        Issues(Record("1280", receive, transmit) + Node("5"), CanOpenIniFormat.Dcf).Should().BeEmpty("a client talks to another node");
+    }
+
+    [Fact]
+    public void ValidateString_DefaultServerWithNumbers_FitsOneNode()
+    {
+        var text = Record("1200", "0x605", "0x585");
+
+        Issues(text + Node("5"), CanOpenIniFormat.Dcf).Should().BeEmpty();
+        Issues(text).Should().HaveCount(2)
+            .And.OnlyContain(i => i.Message.EndsWith("(node-ID 1; affects node-IDs 1..4, 6..127).", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ValidateString_PredefinedConnectionSet_IsClean() =>
         Issues(
@@ -176,6 +207,7 @@ public class IniCobIdTests
     [Theory]
     [InlineData("")]
     [InlineData("abc")]
+    [InlineData("0x-1")]
     [InlineData("0x180+$NODEID")]
     [InlineData("$NODEID+0xFFFFFFFF")]
     [InlineData("$NODEID-200")]

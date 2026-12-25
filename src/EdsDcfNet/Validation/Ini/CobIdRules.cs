@@ -58,8 +58,8 @@ internal static class CobIdRules
         var restricted = new List<byte>?[entries.Count];
         var repeated = new SortedDictionary<int, List<byte>>?[entries.Count];
 
-        // Without a formula the result is the same for every node-ID.
-        var passes = entries.Any(e => e.IsFormula) ? nodeIds.Count : 1;
+        // Otherwise the result is the same for every node-ID.
+        var passes = entries.Any(e => e.IsFormula || IsDefaultServer(e)) ? nodeIds.Count : 1;
         for (var n = 0; n < passes; n++)
         {
             var nodeId = nodeIds[n];
@@ -79,7 +79,7 @@ internal static class CobIdRules
                     continue;
                 }
 
-                if (!isExtended && IsRestricted(identifier, entries[i].Index))
+                if (!isExtended && IsRestricted(identifier, entries[i], nodeId))
                 {
                     (restricted[i] ??= new List<byte>()).Add(nodeId);
                 }
@@ -120,7 +120,7 @@ internal static class CobIdRules
             {
                 Add(Severity.Warning, "COB002.restricted-identifier", entry,
                     "CAN-ID " + Identifier(entry, restrictedIds[0]) + " is restricted by CiA 301 and must not be used here" +
-                    For(entry.IsFormula, restrictedIds, nodeIds) + ".");
+                    For(entry.IsFormula || IsDefaultServer(entry), restrictedIds, nodeIds) + ".");
             }
 
             if (repeated[i] is not { } repeatedIds)
@@ -187,19 +187,27 @@ internal static class CobIdRules
         return true;
     }
 
+    private static bool IsDefaultServer(CobIdEntry entry) => entry.Index == 0x1200;
+
     /// <summary>
-    /// CiA 301, restricted CAN-IDs. Those of the default SDO belong to the first SDO server,
-    /// and an SDO client addresses the default SDO server of another node with them.
+    /// CiA 301, restricted CAN-IDs. Those of the default SDO are allowed in their own direction:
+    /// 0x600 + node-ID from client to server and 0x580 + node-ID from server to client. The first
+    /// SDO server uses those of its own node, an SDO client those of the node it talks to.
     /// </summary>
-    private static bool IsRestricted(uint identifier, ushort index) => identifier switch
+    private static bool IsRestricted(uint identifier, CobIdEntry entry, byte nodeId) => identifier switch
     {
         <= 0x07F => true,
         >= 0x101 and <= 0x180 => true,
-        (>= 0x581 and <= 0x5FF) or (>= 0x601 and <= 0x67F) => index is not (0x1200 or (>= 0x1280 and <= 0x12FF)),
+        >= 0x581 and <= 0x5FF => !IsDefaultSdo(entry, subIndex: 2, identifier - 0x580, nodeId),
+        >= 0x601 and <= 0x67F => !IsDefaultSdo(entry, subIndex: 1, identifier - 0x600, nodeId),
         >= 0x6E0 and <= 0x6FF => true,
         >= 0x701 => identifier <= BaseMask,
         _ => false,
     };
+
+    private static bool IsDefaultSdo(CobIdEntry entry, byte subIndex, uint serverNodeId, byte nodeId) =>
+        entry.SubIndex == subIndex &&
+        (IsDefaultServer(entry) ? serverNodeId == nodeId : entry.Index is >= 0x1280 and <= 0x12FF);
 
     private static string Identifier(CobIdEntry entry, byte nodeId) =>
         "0x" + (ValueConverter.ParseInteger(entry.Raw, nodeId) & ExtendedMask).ToString("X3", CultureInfo.InvariantCulture);
