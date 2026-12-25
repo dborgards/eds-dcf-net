@@ -169,7 +169,7 @@ public static class CanOpenIniValidator
         }
 
         // A rule that is switched off reports nothing, so its findings must not stand in for one of the data sheet.
-        var reported = options.SeverityOverrides is { Count: > 0 } overrides ? ApplyOverrides(findings, overrides) : findings;
+        var reported = options.SeverityOverrides is { } overrides ? ApplyOverrides(findings, overrides) : findings;
         new DataSheetChecker(sourceName, document, dcf, dataSheet, options.DataSheetName, reported, findings, cancellationToken).Run();
     }
 
