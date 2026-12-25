@@ -436,6 +436,25 @@ public class CanOpenCompatibilityTests
     }
 
     [Fact]
+    public void Compare_EditedFirmwareVersionOfXdd_IsFoundInTheListAndInTheNumber()
+    {
+        var source = new ElectronicDataSheet();
+        source.DeviceInfo.VendorName = "V";
+        source.DeviceInfo.ProductName = "P";
+        source.DeviceInfo.RevisionNumber = 1;
+        var xml = CanOpenFile.Xdd.WriteToString(source);
+        var before = CanOpenFile.Xdd.ReadString(xml);
+        var list = CanOpenFile.Xdd.ReadString(xml);
+        var number = CanOpenFile.Xdd.ReadString(xml);
+
+        list.DeviceInfo.Versions.Single(v => v.Type == DeviceVersionType.Firmware).Value = "2";
+        number.DeviceInfo.RevisionNumber = 2;
+
+        CanOpenCompatibility.Compare(before, list).Select(f => f.Change).Should().Equal("RevisionNumber 1 -> 2");
+        CanOpenCompatibility.Compare(before, number).Select(f => f.Change).Should().Equal("RevisionNumber 1 -> 2");
+    }
+
+    [Fact]
     public void Compare_PdoMappingWithoutSubIndex0_CountsEveryEntry()
     {
         var before = Record(0x1A00, "0", "0x20000008");

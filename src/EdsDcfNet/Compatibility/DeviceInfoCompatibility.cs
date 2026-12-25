@@ -79,9 +79,19 @@ internal static class DeviceInfoCompatibility
     private static string Revision(DeviceInfo info)
     {
         var versions = info.Versions.Where(v => v.Type == DeviceVersionType.Firmware).Select(v => v.Value.Trim()).ToArray();
-        return versions.Length == 0 || (versions.Length == 1 && uint.TryParse(versions[0], NumberStyles.None, CultureInfo.InvariantCulture, out _))
-            ? info.RevisionNumber.ToString(CultureInfo.InvariantCulture)
-            : string.Join(", ", versions);
+        if (versions.Length == 0)
+        {
+            return info.RevisionNumber.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (versions.Length > 1 || !uint.TryParse(versions[0], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+        {
+            return string.Join(", ", versions);
+        }
+
+        // The list is what counts, unless the number was changed after reading: UpdateString then writes the number.
+        var edited = info.XmlIdentityBaseline is { } read && read.RevisionNumber != info.RevisionNumber;
+        return (edited ? info.RevisionNumber : number).ToString(CultureInfo.InvariantCulture);
     }
 
     private static CompatibilityRule LessIsLost(int before, int after)
