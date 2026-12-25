@@ -358,6 +358,21 @@ public class CompareForTests
         Rate(With(first, "0x20000010"), With(second, "0x20010010"), Node()).Should().Contain(rule).And.NotContain(rule == "CMP013" ? "CMP033" : "CMP013");
     }
 
+    [Theory]
+    [InlineData((ushort)0x1800, (ushort)0x1A00, Off, On, AccessType.WriteOnly, "CMP032")]
+    [InlineData((ushort)0x1400, (ushort)0x1600, Off, On, AccessType.ReadOnly, "CMP032")]
+    [InlineData((ushort)0x1301, (ushort)0x1381, "0", "1", AccessType.WriteOnly, "CMP032")]
+    [InlineData((ushort)0x1301, (ushort)0x1381, "0", "1", AccessType.ReadOnly, "CMP033")]
+    public void CompareFor_FrameTheNewRevisionSwitchesOn_NeedsItsObjects(ushort communication, ushort mapping, string first, string second, AccessType access, string rule)
+    {
+        // Only the new revision maps the object.
+        var before = Device(Var(), Record(communication, "1", first), Record(mapping, "1", "0x20010010"));
+        var after = Device(Var(change: v => v.AccessType = access), Record(communication, "1", second), Record(mapping, "1", "0x20000010"));
+
+        CanOpenCompatibility.CompareFor(before, after, Node()).Where(f => f.Index == 0x2000 && f.Attribute == "AccessType")
+            .Should().ContainSingle().Which.Rule.Id.Should().Be(rule);
+    }
+
     [Fact]
     public void CompareFor_UnusedFrameThatCanNoLongerBeSwitchedOn_StaysUnused()
     {

@@ -212,7 +212,6 @@ internal sealed class ConfigurationUsage
             ? subIndex.GetValueOrDefault() <= 1 || ObjectCompatibility.IsCobId(index, subIndex)
             : _mappings.TryGetValue(index, out var last) && subIndex.GetValueOrDefault() <= last;
 
-    // A frame that only the new revision switches on is in use from then on; without the entry it cannot be on.
     private bool IsParameterOfUnusedFrame(ushort index)
     {
         if (!IsFrameParameter(index))
@@ -226,9 +225,16 @@ internal sealed class ConfigurationUsage
             >= 0x1600 and <= 0x17FF or >= 0x1A00 => (ushort)(index - 0x200),
             _ => index,
         };
-        return IsOff(_before, communication)
-            && (IsOff(_after, communication) || !_after.Objects.TryGetValue(communication, out var parameter) || !parameter.SubObjects.ContainsKey(1));
+        return IsUnused(communication);
     }
+
+    // A frame that only the new revision switches on is in use from then on; without the entry it cannot be on.
+    private bool IsUnused(ushort communication)
+        => IsOff(_before, communication)
+            && (IsOff(_after, communication) || !_after.Objects.TryGetValue(communication, out var parameter) || !parameter.SubObjects.ContainsKey(1));
+
+    // The revision that has the frame in use, the one before if both do.
+    private ObjectDictionary RevisionOf(ushort communication) => IsOff(_before, communication) ? _after : _before;
 
     // The direction 0 switches an SRDO off, bit 31 of its COB-ID a PDO. One that does not say it counts as used.
     private bool IsOff(ObjectDictionary objects, ushort communication)
@@ -286,7 +292,7 @@ internal sealed class ConfigurationUsage
 
     // The direction of an SRDO is its sub-index 1.
     private Frame SafetyFrameOf(ushort communication)
-        => Number(_before, communication, 1) switch
+        => Number(RevisionOf(communication), communication, 1) switch
         {
             1 => Frame.SafetySent,
             2 => Frame.SafetyReceived,
@@ -297,19 +303,21 @@ internal sealed class ConfigurationUsage
     private void AddFrame(ushort mapping, ushort distance, Frame frame)
     {
         var communication = (ushort)(mapping - distance);
-        if (IsOff(_before, communication))
+        if (IsUnused(communication))
         {
             return;
         }
 
+        var objects = RevisionOf(communication);
+
         // A multiplexed PDO names its object in the frame; only one that is sent to an address maps it.
-        var count = Number(_before, mapping, 0) ?? MaxMappedObjects;
+        var count = Number(objects, mapping, 0) ?? MaxMappedObjects;
         var last = count <= MaxMappedObjects ? count : count == DestinationAddressMode && frame == Frame.Sent ? 1u : 0u;
         _mappings[mapping] = last;
         _communications.Add(communication);
         for (byte subIndex = 1; subIndex <= last; subIndex++)
         {
-            if (Number(_before, mapping, subIndex) is { } entry && entry != 0)
+            if (Number(objects, mapping, subIndex) is { } entry && entry != 0)
             {
                 var key = ((ushort)(entry >> 16), (byte)(entry >> 8));
                 _carried.TryGetValue(key, out var known);
