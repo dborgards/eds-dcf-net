@@ -200,6 +200,9 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | PDO003 | error | Mapping length does not match the mapped data type (compact maps included; synthesized compact sub-index 0 is 8 bits) |
 | PDO004 | error | PDO maps more than 64 bits (compact `[XXXXValue]` maps included) |
 | PDO005 | warning | Object mapped more than once in the same PDO (compact `[XXXXValue]` maps included; dummy entries may repeat). CiA 301 does not forbid it, but it is usually a mistake |
+| COB001 | error | CAN-ID of a COB-ID parameter needs more than 11 bits, but bit 29 (29-bit CAN-ID) is not set. Covers SYNC, TIME, EMCY, SDO and PDO (0x1005, 0x1012, 0x1014, 0x1200-0x12FF, 0x1400-0x15FF, 0x1800-0x19FF); `$NODEID` formulas are evaluated for the DCF node-ID, or for every node-ID 1..127 in an EDS, and the message names the affected node-IDs. Communication objects that are switched off are skipped |
+| COB002 | warning | COB-ID parameter uses a CAN-ID that CiA 301 restricts (0x000-0x07F, 0x101-0x180, 0x581-0x5FF, 0x601-0x67F, 0x6E0-0x6FF, 0x701-0x7FF). The CAN-IDs of the default SDO are allowed in their own direction: 0x600 + node-ID in sub-index 1 and 0x580 + node-ID in sub-index 2, in 0x1200 for the node itself and in an SDO client for any node |
+| COB003 | warning | Two communication objects of the device use the same CAN-ID and at least one of them sends it. CAN-IDs of other nodes are not compared |
 | MND001 | error | Mandatory section missing (`[FileInfo]`, `[DeviceInfo]`, `[MandatoryObjects]`, DCF `[DeviceComissioning]`) |
 | MND002 | warning | Mandatory `[FileInfo]`/`[DeviceInfo]`/`[DeviceComissioning]` entry missing or empty |
 | MND003 | error/warning | Entry value has the wrong type/format (UNSIGNED8/16/32, BOOLEAN 0/1, `X.Y`, `hh:mm(AM\|PM)`, `mm-dd-yyyy`, max. length, Granularity 0..64, Baudrate). `FileVersion`/`FileRevision`: warning only for a genuine major.minor form (`1.0`, `1,0`); hex and signed literals are errors |

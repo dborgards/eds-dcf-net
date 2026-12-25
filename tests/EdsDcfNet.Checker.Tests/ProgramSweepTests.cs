@@ -55,6 +55,33 @@ public class ProgramSweepTests
         }
     }
 
+    [Theory]
+    [InlineData]
+    [InlineData("--no-library")]
+    public void Main_CobIdWithSignAfterHexPrefix_ChecksRemainingFilesAndReturnsOne(params string[] options)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "edsdcf-sweep-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var bad = Path.Combine(dir, "bad.eds");
+            var good = Path.Combine(dir, "good.eds");
+            File.WriteAllText(bad, "[1014]\nObjectType=7\nDataType=7\nAccessType=rw\nDefaultValue=0x-1\n");
+            File.WriteAllText(good, MinimalEds);
+
+            var (exitCode, stdout, stderr) = Cli.Run([.. options, bad, good]);
+
+            exitCode.Should().Be(1);
+            stderr.Should().BeEmpty();
+            stdout.Should().Contain(bad + ":5: error VAL001 [1014] DefaultValue=0x-1");
+            stdout.Should().Contain(good + ":").And.Contain("Checked 2 file(s)");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public void CollectSweepFiles_EnumerationThrowsMidway_KeepsFilesYieldedBeforeTheError()
     {

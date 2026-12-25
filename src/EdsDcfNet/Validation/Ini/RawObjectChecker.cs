@@ -107,6 +107,7 @@ internal sealed class RawObjectChecker
         }
 
         CheckPdoMappings();
+        CheckCobIds();
     }
 
     // ---------------------------------------------------------------- setup
@@ -1221,7 +1222,7 @@ internal sealed class RawObjectChecker
                 continue;
             }
 
-            if (!TryResolveMappingEntry(subIndex, subs, parent, compactMax, valueSection, out var section, out var entry, out var raw))
+            if (!TryResolveEffectiveEntry(subIndex, subs, parent, compactMax, valueSection, out var section, out var entry, out var raw))
             {
                 continue;
             }
@@ -1303,10 +1304,10 @@ internal sealed class RawObjectChecker
     }
 
     /// <summary>
-    /// Resolves one PDO mapping slot. DCF <c>[xxxxValue]</c> overwrites <c>ParameterValue</c>;
+    /// Resolves the value of one sub-index as the reader does. DCF <c>[xxxxValue]</c> overwrites <c>ParameterValue</c>;
     /// otherwise an explicit <c>[XXXXsubY]</c> is used, then the compact parent template.
     /// </summary>
-    private bool TryResolveMappingEntry(
+    private bool TryResolveEffectiveEntry(
         byte subIndex,
         SortedDictionary<byte, RawSection>? subs,
         RawSection? parent,
@@ -1508,6 +1509,50 @@ internal sealed class RawObjectChecker
         {
             // reported by value checks
         }
+    }
+
+    // ---------------------------------------------------------------- COB-IDs
+
+    private void CheckCobIds()
+    {
+        var entries = new List<CobIdEntry>();
+        foreach (var index in new SortedSet<ushort>(_objects.Keys.Concat(_subObjects.Keys)))
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var subIndexes = CobIdRules.CobIdSubIndexes(index);
+            if (subIndexes.Length == 0)
+            {
+                continue;
+            }
+
+            _objects.TryGetValue(index, out var parent);
+            _subObjects.TryGetValue(index, out var subs);
+            var compact = parent is null ? null : ParseOptionalByte(parent, "CompactSubObj", report: false);
+            var compactMax = compact is > 0 ? Math.Min((int)compact.Value, 254) : 0;
+            var valueSection = _isDcf ? GetValueSection(index) : null;
+
+            foreach (var subIndex in subIndexes)
+            {
+                if (subIndex == 0)
+                {
+                    var key = _isDcf && parent?.GetValue("ParameterValue") is not null ? "ParameterValue" : "DefaultValue";
+                    if (parent?.Get(key) is { } own && parent.GetValue(key) is { } value)
+                    {
+                        entries.Add(new CobIdEntry(index, subIndex, parent, own, value.Trim()));
+                    }
+                }
+                else if (TryResolveEffectiveEntry(subIndex, subs, parent, compactMax, valueSection, out var section, out var entry, out var raw))
+                {
+                    entries.Add(new CobIdEntry(index, subIndex, section, entry, raw.Trim()));
+                }
+            }
+        }
+
+        // The bounds are not enough here: a CAN-ID can be restricted or taken in between.
+        var nodeIds = _nodeIds.Length == 1
+            ? _nodeIds
+            : Enumerable.Range(CanOpenNodeId.MinValue, CanOpenNodeId.MaxValue).Select(id => (byte)id).ToArray();
+        CobIdRules.Check(_file, entries, nodeIds, _findings, _cancellationToken);
     }
 
     // ---------------------------------------------------------------- helpers

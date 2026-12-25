@@ -917,6 +917,9 @@ public class ValueConverterTests
     [InlineData("0xag", "*hexadecimal literal contains non-hex characters*")]
     [InlineData("0x/", "*hexadecimal literal contains non-hex characters*")]
     [InlineData("0x", "*hexadecimal literal has no digits after the 0x prefix*")]
+    [InlineData("0x-1", "*hexadecimal literal contains non-hex characters*")]
+    [InlineData("0x -1", "*hexadecimal literal contains non-hex characters*")]
+    [InlineData("0x\t-1", "*hexadecimal literal contains non-hex characters*")]
     [InlineData("008", "*octal literal contains characters outside 0-7*")]
     [InlineData("00/", "*octal literal contains characters outside 0-7*")]
     [InlineData("+", "*decimal literal contains non-digit characters*")]
@@ -945,6 +948,9 @@ public class ValueConverterTests
 
     [Theory]
     [InlineData("0x", "*hexadecimal literal has no digits after the 0x prefix*")]
+    [InlineData("0x-1", "*hexadecimal literal contains non-hex characters*")]
+    [InlineData("0x -1", "*hexadecimal literal contains non-hex characters*")]
+    [InlineData("0x\t-1", "*hexadecimal literal contains non-hex characters*")]
     [InlineData("0xGGG", "*hexadecimal literal contains non-hex characters*")]
     public void ParseByte_InvalidLiteral_ProvidesActionableContext(string input, string expectedMessageFragment)
     {
@@ -984,6 +990,9 @@ public class ValueConverterTests
 
     [Theory]
     [InlineData("0x", "*hexadecimal literal has no digits after the 0x prefix*")]
+    [InlineData("0x-1", "*hexadecimal literal contains non-hex characters*")]
+    [InlineData("0x -1", "*hexadecimal literal contains non-hex characters*")]
+    [InlineData("0x\t-1", "*hexadecimal literal contains non-hex characters*")]
     [InlineData("0xGGGG", "*hexadecimal literal contains non-hex characters*")]
     public void ParseUInt16_InvalidLiteral_ProvidesActionableContext(string input, string expectedMessageFragment)
     {
@@ -1042,4 +1051,27 @@ public class ValueConverterTests
     }
 
     #endregion
+
+    [Fact]
+    public void ParseInteger_AnyTextAfterHexPrefix_ParsesOrThrowsEdsParseException()
+    {
+        const string Characters = "-+ \t\u00A00x1Gg.$";
+        foreach (var first in Characters)
+        {
+            foreach (var second in Characters)
+            {
+                foreach (var tail in new[] { string.Empty, "1", "-1" })
+                {
+                    var text = "0x" + first + second + tail;
+
+                    var exception = Record.Exception(() => ValueConverter.ParseInteger(text));
+
+                    if (exception is not null)
+                    {
+                        exception.Should().BeOfType<EdsParseException>("'{0}' is no other kind of failure", text);
+                    }
+                }
+            }
+        }
+    }
 }
