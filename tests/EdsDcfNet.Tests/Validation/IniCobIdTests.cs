@@ -208,6 +208,8 @@ public class IniCobIdTests
     [InlineData("")]
     [InlineData("abc")]
     [InlineData("0x-1")]
+    [InlineData("0x -1")]
+    [InlineData("$NODEID+0x -1")]
     [InlineData("0x180+$NODEID")]
     [InlineData("$NODEID+0xFFFFFFFF")]
     [InlineData("$NODEID-200")]
