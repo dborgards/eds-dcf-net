@@ -173,6 +173,7 @@ nav:
       - Error handling: error-handling.md
       - Command-line checker: command-line-checker.md
       - Compatibility check: compatibility-check.md
+      - PDO tests: pdo-tests.md
       - Device profile checks: device-profile-checks.md
       - Profile checking: profile-checking.md
       - CiA 408 profile checking: cia408-profile-checking.md

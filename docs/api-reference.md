@@ -630,6 +630,19 @@ An absent object is left out when the device type declares only other functions,
 
 See [Compatibility check](compatibility-check.md) for the rules and what is not compared.
 
+## PDO tests (`CanOpenPdoTests`)
+
+| Member | Description |
+|--------|-------------|
+| `CanOpenPdoTests.LoadFile(path)`, `Parse(json)` | Read the test cases of a `.pdotests.json` file; a `FormatException` says what is wrong with it |
+| `CanOpenPdoTests.PathFor(deviceFilePath)` | Where the test cases of a device description are looked for |
+| `CanOpenPdoTests.Run(device, tests)` | One `PdoTestResult` for each test case, for an `ElectronicDataSheet` or a `DeviceConfigurationFile` |
+| `PdoTestCase` | `Name`, `Direction`, `Number`, `Frame`, `Expected`, `PdoName`, `MappingIndex` |
+| `PdoTestResult` | `Case`, `Passed`, `IsPdoMissing`, `Deviations` |
+| `PdoDeviation` | `Expected`, `MappingSubIndex`, `Actual`, `ToDisplayString()` |
+
+See [PDO tests](pdo-tests.md) for the file format and when a test case fails.
+
 ## Options Types
 
 ### `CanOpenFileOptions`

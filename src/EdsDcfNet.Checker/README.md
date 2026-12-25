@@ -80,6 +80,17 @@ breaking, to review, extension or editorial. Exit code `1` means a breaking chan
 review with `--fail-on review`. Text, JSON and SARIF reports; `--help` lists the options. The
 [rules and their reasons](https://www.eds-dcf.net/compatibility-check/) are in the documentation.
 
+### PDO tests
+
+```bash
+edsdcf-check pdo-test device.eds --tests device.pdotests.json --format sarif
+```
+
+reads the CAN frame of every test case as the device description says and compares the values with
+the expected ones. Without `--tests` the file beside the device description is taken. Exit code `1`
+means that a test case failed. The [file format](https://www.eds-dcf.net/pdo-tests/) is the one
+the PDO simulator of EdsDcf Studio writes.
+
 ### Config file
 
 ```jsonc

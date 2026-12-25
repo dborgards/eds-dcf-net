@@ -191,13 +191,13 @@ public static class CompatibilityCommand
         }
     }
 
-    private static Models.ElectronicDataSheet ReadDescription(string file, bool quiet)
+    internal static Models.ElectronicDataSheet ReadDescription(string file, bool quiet)
         => ModelOf(file, IsXml(file) ? CanOpenFile.Xdd.ReadFileWithDiagnostics(file) : CanOpenFile.Eds.ReadFileWithDiagnostics(file), quiet);
 
-    private static Models.DeviceConfigurationFile ReadConfiguration(string file, bool quiet)
+    internal static Models.DeviceConfigurationFile ReadConfiguration(string file, bool quiet)
         => ModelOf(file, IsXml(file) ? CanOpenFile.Xdc.ReadFileWithDiagnostics(file) : CanOpenFile.Dcf.ReadFileWithDiagnostics(file), quiet);
 
-    // The comparison sees what the reader took for a value it could not read, so say where that happened.
+    // The result rests on what the reader took for a value it could not read, so say where that happened.
     private static TModel ModelOf<TModel>(string file, CanOpenReadResult<TModel> result, bool quiet)
         where TModel : class
     {
