@@ -495,6 +495,10 @@ public static class ValueConverter
             if (hexDigits.Length == 0)
                 throw new FormatException($"The value '{value}' has no digits after the hex prefix.");
 
+            // Convert.ToUInt32 and its siblings throw ArgumentException for a sign in base 16.
+            if (hexDigits[0] == '-')
+                throw new FormatException($"The value '{value}' has a sign after the hex prefix.");
+
             return (hexDigits, NumericBase.Hexadecimal);
         }
 
