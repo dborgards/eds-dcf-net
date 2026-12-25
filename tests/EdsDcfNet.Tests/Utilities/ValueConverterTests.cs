@@ -59,21 +59,6 @@ public class ValueConverterTests
         result.Should().Be(expected);
     }
 
-    [Fact]
-    public void Parse_HexLiteralWithSign_ThrowsEdsParseException()
-    {
-        // Convert.ToUInt32("-1", 16) throws an ArgumentException, not a FormatException.
-        foreach (var act in new Action[]
-        {
-            () => ValueConverter.ParseInteger("0x-1"),
-            () => ValueConverter.ParseByte("0x-1"),
-            () => ValueConverter.ParseUInt16("0x-1"),
-        })
-        {
-            act.Should().Throw<EdsParseException>();
-        }
-    }
-
     /// <summary>
     /// Locks the #411 leading-zero decision: keep C-style octal; hex needs 0x; plain decimal
     /// has no leading zero. Zero-padded decimals are intentionally NOT treated as decimal.

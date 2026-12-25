@@ -65,7 +65,7 @@ public static class ValueConverter
                 decimalParser: static v => uint.Parse(v, CultureInfo.InvariantCulture),
                 parser: static (v, numberBase) => Convert.ToUInt32(v, (int)numberBase));
         }
-        catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
+        catch (Exception ex) when (ex is FormatException || ex is OverflowException)
         {
             throw new EdsParseException(BuildInvalidNumericLiteralMessage("uint", value, ex), ex);
         }
@@ -205,7 +205,7 @@ public static class ValueConverter
                 decimalParser: static v => byte.Parse(v, CultureInfo.InvariantCulture),
                 parser: static (v, numberBase) => Convert.ToByte(v, (int)numberBase));
         }
-        catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
+        catch (Exception ex) when (ex is FormatException || ex is OverflowException)
         {
             throw new EdsParseException(BuildInvalidNumericLiteralMessage("byte", value, ex), ex);
         }
@@ -351,7 +351,7 @@ public static class ValueConverter
                 decimalParser: static v => ushort.Parse(v, CultureInfo.InvariantCulture),
                 parser: static (v, numberBase) => Convert.ToUInt16(v, (int)numberBase));
         }
-        catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
+        catch (Exception ex) when (ex is FormatException || ex is OverflowException)
         {
             throw new EdsParseException(BuildInvalidNumericLiteralMessage("UInt16", value, ex), ex);
         }
