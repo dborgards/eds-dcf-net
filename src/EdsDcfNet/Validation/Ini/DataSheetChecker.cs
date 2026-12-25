@@ -358,19 +358,13 @@ internal sealed class DataSheetChecker
             return true;
         }
 
-        if (_nodeId is null && IsFormula(own, ownType) != IsFormula(other, otherType))
-        {
-            // Some tools write the number the formula gives. Without a node-ID there is nothing to compare it with.
-            return true;
-        }
+        // Some tools write the number the formula gives. Without a node-ID, that of any node may be meant.
+        return _nodeId is { } known
+            ? IsSameFor(known)
+            : Enumerable.Range(CanOpenNodeId.MinValue, CanOpenNodeId.MaxValue).Any(nodeId => IsSameFor((byte)nodeId));
 
-        // Two formulas that agree for one node-ID agree for all: they are $NODEID plus an offset.
-        var nodeId = _nodeId ?? CanOpenNodeId.MinValue;
-        return Evaluate(own, ownType, nodeId) is { } left && Evaluate(other, otherType, nodeId) is { } right && left.CompareTo(right) == 0;
-
-        // In a string, $NODEID is text like any other.
-        static bool IsFormula(string value, ushort? type) =>
-            ObjectValueValidator.IsFormula(value) && (type is not { } known || ValueSupport.IsNumeric(known));
+        bool IsSameFor(byte nodeId) =>
+            Evaluate(own, ownType, nodeId) is { } left && Evaluate(other, otherType, nodeId) is { } right && left.CompareTo(right) == 0;
     }
 
     private void CheckConfiguredValue(RawSection? section, string name, string key, Entry own, Entry other)

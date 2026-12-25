@@ -132,15 +132,17 @@ public class IniDataSheetTests
     }
 
     [Theory]
-    [InlineData("DataType=0x0009\n", true)]
-    [InlineData("DataType=0x0006\n", false)]
-    [InlineData("", false)]
-    public void Validate_WithoutNodeId_OnlyANumberMayStandForAFormula(string dataType, bool isReported)
+    [InlineData("0x0009", "5", true)]
+    [InlineData("0x0006", "1", false)]
+    [InlineData("0x0006", "127", false)]
+    [InlineData("0x0006", "128", true)]
+    [InlineData("0x0006", "device", true)]
+    public void Validate_WithoutNodeId_OnlyTheNumberOfANodeMayStandForAFormula(string dataType, string value, bool isReported)
     {
-        string Text(string value) =>
-            "[2000]\nParameterName=Name\nObjectType=0x7\n" + dataType + "AccessType=rw\nPDOMapping=0\nDefaultValue=" + value + "\n";
+        string Text(string text) =>
+            "[2000]\nParameterName=Name\nObjectType=0x7\nDataType=" + dataType + "\nAccessType=rw\nPDOMapping=0\nDefaultValue=" + text + "\n";
 
-        var issues = Check(Dcf(Text("5")).Replace("NodeID=5\n", string.Empty), Eds(Text("$NODEID")));
+        var issues = Check(Dcf(Text(value)).Replace("NodeID=5\n", string.Empty), Eds(Text("$NODEID")));
 
         issues.Select(i => i.Cause).Should().Equal(isReported ? new[] { "REF005.default-value" } : Array.Empty<string>());
     }
