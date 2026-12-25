@@ -888,6 +888,8 @@ public class ValueConverterTests
 
     [Theory]
     [InlineData("0xZZZZ")]
+    [InlineData("0x")]
+    [InlineData("0x-1")]
     [InlineData("0x1FFFFFFFF")]
     [InlineData("not_a_number")]
     [InlineData("999999999999")]
@@ -964,6 +966,7 @@ public class ValueConverterTests
 
     [Theory]
     [InlineData("0xZZ")]
+    [InlineData("0x-1")]
     [InlineData("0x1FF")]
     [InlineData("not_a_byte")]
     [InlineData("256")]
@@ -1006,6 +1009,7 @@ public class ValueConverterTests
 
     [Theory]
     [InlineData("0xZZZZ")]
+    [InlineData("0x-1")]
     [InlineData("0x1FFFF")]
     [InlineData("not_a_ushort")]
     [InlineData("65536")]

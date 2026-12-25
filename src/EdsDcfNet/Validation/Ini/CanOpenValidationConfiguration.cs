@@ -210,6 +210,8 @@ public sealed class CanOpenValidationConfiguration
             SeverityOverrides = merged,
             IncludeReaderDiagnostics = options.IncludeReaderDiagnostics,
             IncludeModelValidation = options.IncludeModelValidation,
+            DataSheet = options.DataSheet,
+            DataSheetName = options.DataSheetName,
         };
     }
 

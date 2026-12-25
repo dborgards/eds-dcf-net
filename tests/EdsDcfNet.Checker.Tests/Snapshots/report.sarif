@@ -673,6 +673,87 @@
               }
             },
             {
+              "id": "REF001",
+              "shortDescription": {
+                "text": "Object or sub-index is not in the EDS the DCF is based on"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "REF002",
+              "shortDescription": {
+                "text": "Objects or sub-indices of the EDS are missing in the DCF"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "REF003",
+              "shortDescription": {
+                "text": "ObjectType or DataType differs from the EDS"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "REF004",
+              "shortDescription": {
+                "text": "AccessType or PDOMapping differs from the EDS"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "REF005",
+              "shortDescription": {
+                "text": "DefaultValue, LowLimit or HighLimit differs from the EDS"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "REF006",
+              "shortDescription": {
+                "text": "ParameterValue is outside the limits of the EDS"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "REF007",
+              "shortDescription": {
+                "text": "The EDS describes another device"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "REF008",
+              "shortDescription": {
+                "text": "The EDS describes another revision of the device"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "REF009",
+              "shortDescription": {
+                "text": "Baudrate is not supported according to the EDS"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
               "id": "LIB001",
               "shortDescription": {
                 "text": "Reader diagnostic without a code"

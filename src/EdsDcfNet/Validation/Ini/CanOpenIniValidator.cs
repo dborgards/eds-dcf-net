@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Validation;
 
 using EdsDcfNet.Diagnostics;
+using EdsDcfNet.Models;
 
 /// <summary>
 /// Validates EDS and DCF source text directly, retaining source lines and reporting all
@@ -54,6 +55,7 @@ public static class CanOpenIniValidator
             () => format == CanOpenIniFormat.Dcf
                 ? LibraryPass.Dcf(CanOpenFile.Dcf.ReadStringWithDiagnostics(text))
                 : LibraryPass.Eds(CanOpenFile.Eds.ReadStringWithDiagnostics(text)),
+            () => CanOpenFile.Dcf.ReadStringWithDiagnostics(text),
             cancellationToken);
     }
 
@@ -94,6 +96,7 @@ public static class CanOpenIniValidator
             () => format == CanOpenIniFormat.Dcf
                 ? LibraryPass.Dcf(CanOpenFile.Dcf.ReadFileWithDiagnostics(filePath))
                 : LibraryPass.Eds(CanOpenFile.Eds.ReadFileWithDiagnostics(filePath)),
+            () => CanOpenFile.Dcf.ReadFileWithDiagnostics(filePath),
             cancellationToken);
     }
 
@@ -103,6 +106,7 @@ public static class CanOpenIniValidator
         CanOpenIniFormat format,
         CanOpenIniValidationOptions options,
         Func<(IReadOnlyList<ParseDiagnostic>, Func<IReadOnlyList<ValidationIssue>>)> libraryRead,
+        Func<CanOpenReadResult<DeviceConfigurationFile>> readDcf,
         CancellationToken cancellationToken)
     {
         if (format is not (CanOpenIniFormat.Eds or CanOpenIniFormat.Dcf))
@@ -117,6 +121,12 @@ public static class CanOpenIniValidator
 
         if (options.IncludeProfileValidation || options.ProfileNumberOverride.HasValue)
             new ProfileChecker(sourceName, document, isDcf, findings, cancellationToken).Run(options.ProfileNumberOverride);
+
+        if (isDcf && options.DataSheet is { } dataSheet)
+        {
+            CheckAgainst(dataSheet, options, readDcf, sourceName, document, findings, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         if (options.IncludeReaderDiagnostics || options.IncludeModelValidation)
         {
@@ -136,6 +146,31 @@ public static class CanOpenIniValidator
             .ThenByDescending(f => f.Severity)
             .ThenBy(f => f.Code, StringComparer.Ordinal)
             .ToList();
+    }
+
+    private static void CheckAgainst(
+        ElectronicDataSheet dataSheet,
+        CanOpenIniValidationOptions options,
+        Func<CanOpenReadResult<DeviceConfigurationFile>> readDcf,
+        string sourceName,
+        RawIniDocument document,
+        List<IniValidationIssue> findings,
+        CancellationToken cancellationToken)
+    {
+        CanOpenReadResult<DeviceConfigurationFile> dcf;
+        try
+        {
+            dcf = readDcf();
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+        {
+            findings.Add(LibraryPass.Aborted(sourceName, ex));
+            return;
+        }
+
+        // A rule that is switched off reports nothing, so its findings must not stand in for one of the data sheet.
+        var reported = options.SeverityOverrides is { } overrides ? ApplyOverrides(findings, overrides) : findings;
+        new DataSheetChecker(sourceName, document, dcf, dataSheet, options.DataSheetName, reported, findings, cancellationToken).Run();
     }
 
     private static IEnumerable<IniValidationIssue> ApplyOverrides(

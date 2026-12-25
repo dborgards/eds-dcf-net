@@ -142,10 +142,10 @@ internal static class ValueSupport
     }
 
     /// <summary>
-    /// Parses a literal (no formula) with the library converter and returns it as a comparable value.
+    /// Parses a literal, or with <paramref name="nodeId"/> also a <c>$NODEID</c> formula, with the library converter and returns it as a comparable value.
     /// Throws the converter's exceptions for values that do not fit the data type.
     /// </summary>
-    public static NumericValue? ParseLiteral(string value, ushort dataType)
+    public static NumericValue? ParseLiteral(string value, ushort dataType, byte? nodeId = null)
     {
         if (dataType == CanOpenDataType.Boolean &&
             (value.Equals("0x0", StringComparison.OrdinalIgnoreCase) ||
@@ -155,7 +155,7 @@ internal static class ValueSupport
             return new NumericValue(value.EndsWith('1') ? BigInteger.One : BigInteger.Zero, null);
         }
 
-        var parsed = CanOpenValueConverter.Parse(value, dataType);
+        var parsed = CanOpenValueConverter.Parse(value, dataType, nodeId);
         return parsed switch
         {
             bool b => new NumericValue(b ? BigInteger.One : BigInteger.Zero, null),

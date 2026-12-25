@@ -33,8 +33,7 @@ internal static class LibraryPass
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {
-            findings.Add(new Finding(Severity.Error, ReaderAbortCode, sourceName, null, null, null, null,
-                "EdsDcfNet reader aborted: " + ex.GetType().Name + ": " + ex.Message));
+            findings.Add(Aborted(sourceName, ex));
             return;
         }
 
@@ -64,6 +63,10 @@ internal static class LibraryPass
                 issue.Path + ": " + issue.Message) { Cause = issue.Cause });
         }
     }
+
+    internal static Finding Aborted(string sourceName, Exception ex) =>
+        new(Severity.Error, ReaderAbortCode, sourceName, null, null, null, null,
+            "EdsDcfNet reader aborted: " + ex.GetType().Name + ": " + ex.Message);
 
     internal static (IReadOnlyList<ParseDiagnostic>, Func<IReadOnlyList<ValidationIssue>>) Eds(
         CanOpenReadResult<ElectronicDataSheet> result) =>

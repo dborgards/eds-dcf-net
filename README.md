@@ -355,7 +355,8 @@ lists all default and opt-in rules.
 
 For line-aware EDS/DCF source validation, use `CanOpenIniValidator`. It reports malformed
 structure, duplicates, non-canonical section names and raw value errors without stopping
-at the first reader error. This is the same rule engine used by `edsdcf-check`:
+at the first reader error. With `CanOpenIniValidationOptions.DataSheet` it also checks a DCF against
+the EDS it is based on. This is the same rule engine used by `edsdcf-check`:
 
 ```csharp
 IReadOnlyList<IniValidationIssue> sourceIssues = CanOpenIniValidator.ValidateFile(
