@@ -123,7 +123,8 @@ internal sealed record PdoValue(ushort? DataType, int BitLength, ulong Pattern)
 
     /// <summary>
     /// Whether this is the value that <paramref name="expected"/> says. The number counts, not the data
-    /// type or the number of bits. An integer is compared exactly, also with a REAL.
+    /// type or the number of bits. An integer is compared exactly, also with a REAL. A number with a
+    /// decimal point or an exponent stands for the REAL closest to it, because few have an exact one.
     /// </summary>
     /// <param name="expected">A decimal number, or <c>0x…</c> for the pattern of the bits.</param>
     public bool Matches(string expected)
@@ -149,9 +150,20 @@ internal sealed record PdoValue(ushort? DataType, int BitLength, ulong Pattern)
     public override string ToString()
         => IsReal ? (IsWhole(Real) ? new BigInteger(Real).ToString(CultureInfo.InvariantCulture)
                 : IsSingle ? ((float)Real).ToString("R", CultureInfo.InvariantCulture)
-                : Real.ToString("R", CultureInfo.InvariantCulture))
+                : TextOf(Real))
             : IsSigned || IsUnsigned ? Integer.ToString(CultureInfo.InvariantCulture)
             : "0x" + Pattern.ToString("X" + ((BitLength + 3) / 4).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+
+    private static string TextOf(double real)
+    {
+        var text = real.ToString("R", CultureInfo.InvariantCulture);
+#if NETSTANDARD2_0
+        // On .NET Framework, "R" loses the last digit of a few numbers.
+        if (!double.Parse(text, CultureInfo.InvariantCulture).Equals(real))
+            return real.ToString("G17", CultureInfo.InvariantCulture);
+#endif
+        return text;
+    }
 
     private double ToReal(ulong pattern)
         => IsSingle ? BitConverter.ToSingle(BitConverter.GetBytes((uint)pattern), 0) : BitConverter.Int64BitsToDouble((long)pattern);

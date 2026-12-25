@@ -96,7 +96,7 @@ What the files do not say cannot be found: another unit or scaling, or firmware 
 | `frame` | Up to 8 data bytes in hexadecimal, without the CAN-ID |
 | `expected` | At least one object with its value. An object that is mapped twice is listed twice, in the order of the mapping |
 
-A value is raw, without scaling or unit. It is a decimal number, also with a leading zero, or `0x…` for the pattern of the bits. A REAL32 or REAL64 can have a decimal point. An object whose data type is not known gives the pattern of its bits.
+A value is raw, without scaling or unit. It is a decimal number, also with a leading zero, or `0x…` for the pattern of the bits. A REAL32 or REAL64 can have a decimal point; such a number stands for the REAL closest to it, while an integer is compared exactly. An object whose data type is not known gives the pattern of its bits.
 
 Bytes are read as CiA 301 packs them: the first mapped object starts at the lowest bit of byte 0, and the lowest byte goes first. An unknown property is an error, so that a typing error does not go unnoticed.
 

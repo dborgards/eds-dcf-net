@@ -76,6 +76,7 @@ public class CanOpenPdoTestsTests
     }
 
     [Theory]
+    [InlineData("TPDO512", "00 80 FF", "0x2001:00")]
     [InlineData("tpdo 1", "0080FF", "0x2001:0")]
     [InlineData("TPDO1", "0x00, 0x80, 0xFF", "0x2001:00")]
     [InlineData("TPDO1", "0-80-ff", "0X2001:00")]
@@ -118,6 +119,7 @@ public class CanOpenPdoTestsTests
     [Theory]
     [InlineData("PDO1", "00", "0x2000:00", "'PDO1' is no PDO*")]
     [InlineData("TPDO0", "00", "0x2000:00", "'TPDO0' is no PDO*")]
+    [InlineData("TPDO513", "00", "0x2000:00", "'TPDO513' is no PDO*")]
     [InlineData("TPDO1\uFF12", "00", "0x2000:00", "*is no PDO*")]
     [InlineData("TPDO1", "", "0x2000:00", "'' is no frame*")]
     [InlineData("TPDO1", "x", "0x2000:00", "'x' is no frame*")]
@@ -360,6 +362,18 @@ public class CanOpenPdoTestsTests
         ActualOf(CanOpenDataType.Real32, 32, 0x00, 0x00, 0xC0, 0x7F).Should().Be("NaN");
         ActualOf(CanOpenDataType.Real32, 16, 0x01, 0x00).Should().Be("0x0001", "a REAL32 in 16 bits is no number");
         ActualOf(CanOpenDataType.Real64, 32, 0x01, 0, 0, 0).Should().Be("0x00000001");
+    }
+
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(-1e-300)]
+    [InlineData(double.Epsilon)]
+    [InlineData(0.84551240822557006)] // "R" loses its last digit on .NET Framework
+    public void Run_ActualReal64_IsAcceptedAsExpectedValue(double real)
+    {
+        var frame = BitConverter.GetBytes(real);
+
+        Passes(CanOpenDataType.Real64, 64, ActualOf(CanOpenDataType.Real64, 64, frame)!, frame).Should().BeTrue();
     }
 
     [Fact]

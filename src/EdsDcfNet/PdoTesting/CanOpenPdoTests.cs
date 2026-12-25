@@ -44,6 +44,7 @@ public static class CanOpenPdoTests
 
     private const string Version = "1";
     private const int MaxFrameLength = 8;
+    private const int MaxPdoNumber = 512;
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     private static readonly char[] ByteSeparators = { ' ', '\t', ',', ';', '-', ':' };
@@ -142,13 +143,14 @@ public static class CanOpenPdoTests
 
         var text = ReadString(properties[1], "pdo");
         var pdo = Regex.Match(text, @"^([RT])PDO ?([1-9][0-9]{0,2})\z", Options);
-        if (!pdo.Success)
+        var number = pdo.Success ? int.Parse(pdo.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+        if (number is 0 or > MaxPdoNumber)
             throw new FormatException("'" + text + "' is no PDO, such as 'TPDO1'.");
 
         return new PdoTestCase(
             name,
             text.StartsWith("R", StringComparison.OrdinalIgnoreCase) ? PdoDirection.Receive : PdoDirection.Transmit,
-            int.Parse(pdo.Groups[2].Value, CultureInfo.InvariantCulture),
+            number,
             ReadFrame(ReadString(properties[2], "frame")),
             expected);
     }
