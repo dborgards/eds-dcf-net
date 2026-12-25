@@ -614,6 +614,19 @@ public class CanOpenCompatibilityTests
     }
 
     [Theory]
+    [InlineData(0x1A00, "254", 1, "CMP026")] // the scanner list names the objects
+    [InlineData(0x1A00, "255", 1, "CMP013")] // the object that is sent
+    [InlineData(0x1A00, "255", 2, "CMP026")]
+    [InlineData(0x1600, "255", 1, "CMP026")] // the frame names the object
+    public void Compare_EntryOfMultiplexedPdo_CountsWhenItIsTheObjectToSend(ushort index, string mode, byte subIndex, string code)
+    {
+        var after = Record(index, mode, "0x20000008", "0x20010008");
+        after.SubObjects[subIndex].DefaultValue = "0x20020008";
+
+        Codes(Record(index, mode, "0x20000008", "0x20010008"), after).Should().Equal(code);
+    }
+
+    [Theory]
     [InlineData(5, "CMP001")] // 5 entries become 4
     [InlineData(1, "CMP022")] // 1 entry becomes 4
     [InlineData(0, "CMP022")]

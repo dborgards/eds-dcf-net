@@ -114,7 +114,7 @@ Details:
 - An entry of `[DummyUsage]` that is no longer supported is rated like an object that is no longer mappable.
 - In XDD and XDC the firmware version is the revision, also when it is no number.
 - Spaces around a string value belong to the value.
-- A PDO whose sub-index 0 is 254 or 255 is a multiplexed one and counts as used without any entry, so another mode is breaking.
+- A PDO whose sub-index 0 is 254 or 255 is a multiplexed one and counts as used without any entry, so another mode is breaking. Of its entries, only the first one of a transmit PDO with 255 counts, the object that is sent.
 - Changing the COB-ID of a message that was not in use is a change to review. Bit 31 marks such a message, except for TIME (`1012h`), where bit 31 makes the device a consumer and bit 30 a producer, and for SYNC (`1005h`), where bit 31 has no meaning.
 - Between two configurations, the configured values decide which PDOs and COB-IDs are compared. The files of a DOMAIN are configured values too.
 

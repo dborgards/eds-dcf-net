@@ -301,13 +301,16 @@ internal sealed class ObjectCompatibility
 
     private CompatibilityRule RuleForMapping(MappingUse mapping)
     {
-        if (mapping.WasMultiplexed)
+        var subIndex = _subIndex.GetValueOrDefault();
+        if (mapping.MultiplexMode is { } mode)
         {
-            // The object is named in the frame or in the scanner list, so no entry says whether the PDO was used.
-            return CompatibilityRules.PdoLayoutChanged;
+            // The mode itself is always in use: the frame or the scanner list names the object. Of the
+            // entries only the first one of a DAM-MPDO that is sent counts, it is the object to send.
+            return subIndex == 0 || (subIndex == 1 && mode == MappingUse.DestinationAddressMode && _index >= 0x1A00)
+                ? CompatibilityRules.PdoLayoutChanged
+                : CompatibilityRules.UnusedPdoEntryChanged;
         }
 
-        var subIndex = _subIndex.GetValueOrDefault();
         if (mapping.LastUsed == 0 || subIndex > mapping.CountBefore)
         {
             return CompatibilityRules.UnusedPdoEntryChanged;
@@ -488,14 +491,16 @@ internal sealed class ObjectCompatibility
     private sealed class MappingUse
     {
         private const uint SourceAddressMode = 254;
-        private const uint DestinationAddressMode = 255;
+        public const uint DestinationAddressMode = 255;
 
         public MappingUse(ObjectCompatibility owner, CanOpenObject before, CanOpenObject after)
         {
             CountBefore = Count(before, owner.NodeBefore);
             CountAfter = Count(after, owner.NodeAfter);
-            WasMultiplexed = owner._index >= 0x1600 && before.SubObjects.TryGetValue(0, out var mode)
-                && ComparedNumber.ReadUnsigned(ValueOf(mode), owner.NodeBefore) is SourceAddressMode or DestinationAddressMode;
+            MultiplexMode = owner._index >= 0x1600 && before.SubObjects.TryGetValue(0, out var first)
+                && ComparedNumber.ReadUnsigned(ValueOf(first), owner.NodeBefore) is { } mode and (SourceAddressMode or DestinationAddressMode)
+                ? mode
+                : null;
             LastUsed = before.SubObjects
                 .Where(s => s.Key != 0 && s.Key <= CountBefore && ValueOf(s.Value) is { Length: > 0 } value && ComparedNumber.ReadUnsigned(value, owner.NodeBefore) != 0)
                 .Select(s => s.Key)
@@ -509,8 +514,8 @@ internal sealed class ObjectCompatibility
             string ValueOf(CanOpenSubObject entry) => owner.EffectiveOf(entry.ParameterValue, entry.DefaultValue);
         }
 
-        /// <summary>Sub-index 0 of the baseline made the PDO a multiplexed one (SAM-MPDO or DAM-MPDO) instead of counting entries.</summary>
-        public bool WasMultiplexed { get; }
+        /// <summary>The mode when sub-index 0 of the baseline made the PDO a multiplexed one (SAM-MPDO or DAM-MPDO) instead of counting entries.</summary>
+        public uint? MultiplexMode { get; }
 
         /// <summary>How many entries sub-index 0 of the baseline counts.</summary>
         public uint CountBefore { get; }
