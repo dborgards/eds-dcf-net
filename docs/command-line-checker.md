@@ -27,6 +27,22 @@ edsdcf-check --profiles --severity PRF001=error --format sarif -o profiles.sarif
 
 Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive checks, CiA 404 measuring-device checks, CiA 406 encoder checks and additional factory PDO checks are available on `main`. See [Device Profile Checks](device-profile-checks.md) for a reproducible example and the meaning of `PRF001` through `PRF004`. All four rules start as warnings. Setting a severity alone leaves profile checking off.
 
+## Compatibility of a new revision
+
+`edsdcf-check compatibility --baseline old.eds --candidate new.eds` rates every change between two revisions and returns exit code 1 for breaking ones. See [Compatibility check](compatibility-check.md).
+
+## DCF against its EDS
+
+A DCF carries a copy of the types, limits and defaults of its EDS. It can be valid by itself and still be wrong for the device when the EDS has moved on. Name the EDS with `--eds`, or let `--last-eds` take the one each DCF names in `LastEDS`:
+
+```bash
+edsdcf-check --eds device.eds node.dcf
+edsdcf-check --last-eds machine/
+edsdcf-check --last-eds --severity REF002=none --format sarif -o machine.sarif machine/
+```
+
+`--last-eds` looks for the file name in the folder of the DCF, in any letter case. A path in `LastEDS` is not followed. A DCF whose `LastEDS` is empty is named on stderr and gets the other checks only. When the named EDS is missing or cannot be read, the exit code is `2`, because the requested check did not run. The findings are the rules `REF001` to `REF009`, whose severity can be changed like that of any other rule.
+
 ## Reports and exit codes
 
 ```bash
@@ -97,6 +113,8 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
 | `--profiles` | Detect and [check device profiles](profile-checking.md) in EDS/DCF files (CiA 401, 402, 404, 406 and 408) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
+| `--eds <file>` | Also check every DCF against this EDS (rules `REF001` to `REF009`) |
+| `--last-eds` | Also check every DCF against the EDS its `LastEDS` names, looked up by file name in the folder of the DCF |
 | `--version` | Print the checker version and exit |
 | `-h`, `--help` | Show help and exit |
 
@@ -200,6 +218,9 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | PDO003 | error | Mapping length does not match the mapped data type (compact maps included; synthesized compact sub-index 0 is 8 bits) |
 | PDO004 | error | PDO maps more than 64 bits (compact `[XXXXValue]` maps included) |
 | PDO005 | warning | Object mapped more than once in the same PDO (compact `[XXXXValue]` maps included; dummy entries may repeat). CiA 301 does not forbid it, but it is usually a mistake |
+| COB001 | error | CAN-ID of a COB-ID parameter needs more than 11 bits, but bit 29 (29-bit CAN-ID) is not set. Covers SYNC, TIME, EMCY, SDO and PDO (0x1005, 0x1012, 0x1014, 0x1200-0x12FF, 0x1400-0x15FF, 0x1800-0x19FF); `$NODEID` formulas are evaluated for the DCF node-ID, or for every node-ID 1..127 in an EDS, and the message names the affected node-IDs. Communication objects that are switched off are skipped |
+| COB002 | warning | COB-ID parameter uses a CAN-ID that CiA 301 restricts (0x000-0x07F, 0x101-0x180, 0x581-0x5FF, 0x601-0x67F, 0x6E0-0x6FF, 0x701-0x7FF). The CAN-IDs of the default SDO are allowed in their own direction: 0x600 + node-ID in sub-index 1 and 0x580 + node-ID in sub-index 2, in 0x1200 for the node itself and in an SDO client for any node |
+| COB003 | warning | Two communication objects of the device use the same CAN-ID and at least one of them sends it. CAN-IDs of other nodes are not compared |
 | MND001 | error | Mandatory section missing (`[FileInfo]`, `[DeviceInfo]`, `[MandatoryObjects]`, DCF `[DeviceComissioning]`) |
 | MND002 | warning | Mandatory `[FileInfo]`/`[DeviceInfo]`/`[DeviceComissioning]` entry missing or empty |
 | MND003 | error/warning | Entry value has the wrong type/format (UNSIGNED8/16/32, BOOLEAN 0/1, `X.Y`, `hh:mm(AM\|PM)`, `mm-dd-yyyy`, max. length, Granularity 0..64, Baudrate). `FileVersion`/`FileRevision`: warning only for a genuine major.minor form (`1.0`, `1,0`); hex and signed literals are errors |
@@ -209,6 +230,15 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | DCF001 | warning | DCF without configured `NodeID` |
 | DCF002 | error | DCF `NodeID` outside 1..127 |
 | DCF003 | warning | DCF has both `[DeviceComissioning]` and `[DeviceCommissioning]`; the normative single-`m` section is read, the other is ignored (like `DcfReader`) |
+| REF001 | error | Object or sub-index of the DCF is not in the EDS. Not reported when the EDS describes modules, nor for A000h-AFFFh with dynamic channels |
+| REF002 | warning | Objects or sub-indices of the EDS are missing in the DCF (one finding for all objects, one per object for its sub-indices) |
+| REF003 | error | `ObjectType` or `DataType` differs from the EDS |
+| REF004 | warning | `AccessType` or `PDOMapping` differs from the EDS |
+| REF005 | warning | `DefaultValue`, `LowLimit` or `HighLimit` differs from the EDS; compared as numbers, a `$NODEID` formula with the node-ID of the DCF |
+| REF006 | error | `ParameterValue` outside the limits of the EDS, unless `VAL004` reports the value for the limits of the DCF itself |
+| REF007 | error | `VendorNumber` or `ProductNumber` differs: the EDS describes another device, and the objects are not compared |
+| REF008 | warning | `RevisionNumber` differs from the EDS |
+| REF009 | error | `Baudrate` of the DCF is not among the rates of the EDS |
 | `INI_*`, `INVALID_*`, … | warning | EdsDcfNet reader diagnostics, reported with their `ParseDiagnosticCodes` code |
 | LIB001 | warning | Reader diagnostic without a code (fallback) |
 | LIB002 | error | EdsDcfNet reader aborted |

@@ -65,7 +65,7 @@ public static class ValueConverter
                 decimalParser: static v => uint.Parse(v, CultureInfo.InvariantCulture),
                 parser: static (v, numberBase) => Convert.ToUInt32(v, (int)numberBase));
         }
-        catch (Exception ex) when (ex is FormatException || ex is OverflowException)
+        catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
         {
             throw new EdsParseException(BuildInvalidNumericLiteralMessage("uint", value, ex), ex);
         }
@@ -205,7 +205,7 @@ public static class ValueConverter
                 decimalParser: static v => byte.Parse(v, CultureInfo.InvariantCulture),
                 parser: static (v, numberBase) => Convert.ToByte(v, (int)numberBase));
         }
-        catch (Exception ex) when (ex is FormatException || ex is OverflowException)
+        catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
         {
             throw new EdsParseException(BuildInvalidNumericLiteralMessage("byte", value, ex), ex);
         }
@@ -351,7 +351,7 @@ public static class ValueConverter
                 decimalParser: static v => ushort.Parse(v, CultureInfo.InvariantCulture),
                 parser: static (v, numberBase) => Convert.ToUInt16(v, (int)numberBase));
         }
-        catch (Exception ex) when (ex is FormatException || ex is OverflowException)
+        catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
         {
             throw new EdsParseException(BuildInvalidNumericLiteralMessage("UInt16", value, ex), ex);
         }
@@ -494,6 +494,10 @@ public static class ValueConverter
             var hexDigits = value[2..];
             if (hexDigits.Length == 0)
                 throw new FormatException($"The value '{value}' has no digits after the hex prefix.");
+
+            // Convert.ToUInt32 and its siblings throw ArgumentException for a sign in base 16.
+            if (hexDigits[0] == '-')
+                throw new FormatException($"The value '{value}' has a sign after the hex prefix.");
 
             return (hexDigits, NumericBase.Hexadecimal);
         }

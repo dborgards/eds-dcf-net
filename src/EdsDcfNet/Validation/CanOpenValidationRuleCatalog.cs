@@ -81,6 +81,10 @@ public static class CanOpenValidationRuleCatalog
         Rule("PDO004", Error, "PDO maps more than 64 bits", Cia301),
         Rule("PDO005", Warning, "Object is mapped more than once in the same PDO", null),
 
+        Rule("COB001", Error, "CAN-ID of a COB-ID needs more than 11 bits, but bit 29 is not set", Cia301),
+        Rule("COB002", Warning, "COB-ID uses a CAN-ID that CiA 301 restricts", "CiA 301, restricted CAN-IDs"),
+        Rule("COB003", Warning, "CAN-ID is used by two communication objects of the device", null),
+
         Rule("MND001", Error, "Mandatory section is missing", "CiA 306-1 Tables 1, 2, 4 and 12"),
         Rule("MND002", Warning, "Mandatory FileInfo/DeviceInfo/DeviceComissioning entry is missing or empty", "CiA 306-1 Tables 1, 2 and 12"),
         Rule("MND003", Error, "Entry value has the wrong type or format", "CiA 306-1 Tables 1, 2 and 12"),
@@ -91,6 +95,16 @@ public static class CanOpenValidationRuleCatalog
         Rule("DCF001", Warning, "DCF without configured NodeID", Commissioning),
         Rule("DCF002", Error, "DCF NodeID is outside 1..127", Commissioning),
         Rule("DCF003", Warning, "DCF has both [DeviceComissioning] and [DeviceCommissioning]", Commissioning),
+
+        Rule("REF001", Error, "Object or sub-index is not in the EDS the DCF is based on", null),
+        Rule("REF002", Warning, "Objects or sub-indices of the EDS are missing in the DCF", null),
+        Rule("REF003", Error, "ObjectType or DataType differs from the EDS", null),
+        Rule("REF004", Warning, "AccessType or PDOMapping differs from the EDS", null),
+        Rule("REF005", Warning, "DefaultValue, LowLimit or HighLimit differs from the EDS", null),
+        Rule("REF006", Error, "ParameterValue is outside the limits of the EDS", null),
+        Rule("REF007", Error, "The EDS describes another device", null),
+        Rule("REF008", Warning, "The EDS describes another revision of the device", null),
+        Rule("REF009", Error, "Baudrate is not supported according to the EDS", null),
 
         Rule("LIB001", Warning, "Reader diagnostic without a code", null),
         Rule("LIB002", Error, "The EdsDcfNet reader aborted", null),
@@ -231,6 +245,9 @@ public static class CanOpenValidationRuleCatalog
         Add("PDO003", "compact-count-length", "data-type-length", "dummy-length");
         Add("PDO004", "length-exceeded");
         Add("PDO005", "object-repeated");
+        Add("COB001", "identifier-too-long");
+        Add("COB002", "restricted-identifier");
+        Add("COB003", "identifier-repeated");
         Add("MND001", "commissioning-missing", "device-info-missing", "file-info-missing",
             "mandatory-objects-missing");
         Add("MND002", "eds-version-defaulted", "entry-empty", "entry-missing");
@@ -244,6 +261,15 @@ public static class CanOpenValidationRuleCatalog
         Add("DCF001", "node-id-missing");
         Add("DCF002", "node-id-invalid");
         Add("DCF003", "duplicate-commissioning");
+        Add("REF001", "object-unknown", "sub-index-unknown");
+        Add("REF002", "objects-missing", "sub-indices-missing");
+        Add("REF003", "data-type", "object-type");
+        Add("REF004", "access-type", "pdo-mapping");
+        Add("REF005", "default-value", "high-limit", "low-limit");
+        Add("REF006", "above-maximum", "below-minimum");
+        Add("REF007", "product-number", "vendor-number");
+        Add("REF008", "revision-number");
+        Add("REF009", "baud-rate-unsupported");
         Add(ValidationIssueCodes.IniTextNotRoundTrippable, "empty", "outer-whitespace", "key-delimiter",
             "key-comment", "section-delimiter", "control-character");
         Add(ValidationIssueCodes.XddLexicalValueInvalid, "empty-access-list", "enumeration", "schema-type");

@@ -7,10 +7,22 @@ namespace EdsDcfNet.Models;
 /// </summary>
 public class DeviceCommissioning
 {
+    private byte _nodeId;
+
     /// <summary>
     /// Device's address/Node-ID (Unsigned8).
     /// </summary>
-    public byte NodeId { get; set; }
+    public byte NodeId
+    {
+        get => _nodeId;
+        set => (_nodeId, IsNodeIdAssumed) = (value, false);
+    }
+
+    /// <summary>
+    /// The DCF states no node-ID that can be read, and <see cref="NodeId"/> is what the reader
+    /// took instead. Setting <see cref="NodeId"/> ends that.
+    /// </summary>
+    internal bool IsNodeIdAssumed { get; set; }
 
     /// <summary>
     /// Node name (max 246 characters).

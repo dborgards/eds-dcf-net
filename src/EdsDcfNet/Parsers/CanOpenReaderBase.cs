@@ -844,11 +844,24 @@ public abstract class CanOpenReaderBase
         var compactMax = Math.Min(compactSubObj, MaxCompactListableSubIndex);
         obj.ExpandedCompactLimit = (byte)compactMax;
 
+        // The parser knows which sub-indexes have a section. A reader derived outside the library
+        // may override ParseSubObject and return an object without one, so it is asked for all.
+        var described = sections is IniSectionsDictionary parsed && GetType().Assembly == typeof(CanOpenReaderBase).Assembly
+            ? parsed.SubIndexesOf(index)
+            : null;
+        var pending = described?.Count ?? int.MaxValue;
+
         // Use an int loop counter so a max sub-index of 0xFF does not wrap back to 0.
-        for (var subIndex = 0; subIndex <= maxSubIndex; subIndex++)
+        for (var subIndex = 0; subIndex <= maxSubIndex && (pending > 0 || subIndex <= compactMax); subIndex++)
         {
             var subIndexValue = (byte)subIndex;
-            var subObj = ParseSubObject(sections, index, subIndexValue);
+            CanOpenSubObject? subObj = null;
+            if (described == null || described.Contains(subIndexValue))
+            {
+                subObj = ParseSubObject(sections, index, subIndexValue);
+                pending--;
+            }
+
             if (subObj == null && compactMax > 0 && subIndex <= compactMax)
             {
                 subObj = SynthesizeCompactSubObject(obj, subIndexValue);

@@ -962,6 +962,23 @@ public class IniTextUpdaterTests
     }
 
     [Fact]
+    public void UpdateAndVerify_CanonicalTextsThatDifferInOrderOnly_ReturnsTheOriginalInstanceWithoutReading()
+    {
+        var original = "[A]\nx=1\ny=2\n";
+
+        var result = IniTextUpdater.UpdateAndVerify(
+            original,
+            "[A]\nx=1\ny=2\n",
+            "[A]\ny=2\nx=1\n",
+            null,
+            IniNameAliases.None,
+            _ => throw new InvalidOperationException("the check must not run"),
+            Create);
+
+        result.Should().BeSameAs(original);
+    }
+
+    [Fact]
     public void UpdateAndVerify_UpdatedTextTheReaderRejects_ThrowsWithTheReaderExceptionAsInner()
     {
         var act = () => IniTextUpdater.UpdateAndVerify(

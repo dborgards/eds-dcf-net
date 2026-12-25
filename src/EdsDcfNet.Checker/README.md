@@ -25,6 +25,10 @@ and selected factory PDO mappings. A wrong factory mapping produces a `PRF002` w
 [profile-checking guide](https://www.eds-dcf.net/profile-checking/)
 for the specification editions and coverage limits. These checks do not require a CAN device.
 
+`--eds` and `--last-eds` check a DCF against the EDS it is based on: a DCF carries a copy of the
+types and limits of its EDS, so it can be valid by itself and still be wrong for the device.
+See the `REF` rules below.
+
 ## Usage
 
 Install it as a .NET tool (it runs on .NET 10 or newer):
@@ -39,6 +43,8 @@ edsdcf-check --list-rules
 edsdcf-check --profiles drive.eds
 edsdcf-check --profile 404 measurement.eds
 edsdcf-check --profile 406 encoder.dcf
+edsdcf-check --eds device.eds node.dcf
+edsdcf-check --last-eds machine/
 ```
 
 From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- device.eds`.
@@ -56,10 +62,23 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
 | `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401, 402, 404, 406 and 408) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
+| `--eds <file>` | Also check every DCF against this EDS (rules `REF001` to `REF009`) |
+| `--last-eds` | Also check every DCF against the EDS its `LastEDS` names, looked up by file name in the folder of the DCF |
 | `--version` | Print the checker version and exit |
 | `-h`, `--help` | Show help and exit |
 
 Exit codes: `0` valid, `1` errors found (after overrides), `2` usage or I/O problem. Exit code `2` is also used when every given file is skipped because it is not `.eds` or `.dcf`. An unreadable file or inaccessible directory is reported on stderr and skipped (never silently); the remaining files are still checked, and exit code `2` is returned at the end (it takes precedence over `1`). Unknown rule ids in `--severity` or `--config` are a usage error, so a typo never turns a rule off silently.
+
+### Compatibility of a new revision
+
+```bash
+edsdcf-check compatibility --baseline firmware-1.0.eds --candidate firmware-2.0.eds
+```
+
+compares two revisions of a device description (or two configurations) and rates every change as
+breaking, to review, extension or editorial. Exit code `1` means a breaking change, or one to
+review with `--fail-on review`. Text, JSON and SARIF reports; `--help` lists the options. The
+[rules and their reasons](https://www.eds-dcf.net/compatibility-check/) are in the documentation.
 
 ### Config file
 
@@ -159,6 +178,9 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | PDO003 | error | Mapping length does not match the mapped data type (compact maps included; synthesized compact sub-index 0 is 8 bits) |
 | PDO004 | error | PDO maps more than 64 bits (compact `[XXXXValue]` maps included) |
 | PDO005 | warning | Object mapped more than once in the same PDO (compact `[XXXXValue]` maps included; dummy entries may repeat). CiA 301 does not forbid it, but it is usually a mistake |
+| COB001 | error | CAN-ID of a COB-ID parameter needs more than 11 bits, but bit 29 (29-bit CAN-ID) is not set. Covers SYNC, TIME, EMCY, SDO and PDO (0x1005, 0x1012, 0x1014, 0x1200-0x12FF, 0x1400-0x15FF, 0x1800-0x19FF); `$NODEID` formulas are evaluated for the DCF node-ID, or for every node-ID 1..127 in an EDS, and the message names the affected node-IDs. Communication objects that are switched off are skipped |
+| COB002 | warning | COB-ID parameter uses a CAN-ID that CiA 301 restricts (0x000-0x07F, 0x101-0x180, 0x581-0x5FF, 0x601-0x67F, 0x6E0-0x6FF, 0x701-0x7FF). The CAN-IDs of the default SDO are allowed in their own direction: 0x600 + node-ID in sub-index 1 and 0x580 + node-ID in sub-index 2, in 0x1200 for the node itself and in an SDO client for any node |
+| COB003 | warning | Two communication objects of the device use the same CAN-ID and at least one of them sends it. CAN-IDs of other nodes are not compared |
 | MND001 | error | Mandatory section missing (`[FileInfo]`, `[DeviceInfo]`, `[MandatoryObjects]`, DCF `[DeviceComissioning]`) |
 | MND002 | warning | Mandatory `[FileInfo]`/`[DeviceInfo]`/`[DeviceComissioning]` entry missing or empty |
 | MND003 | error/warning | Entry value has the wrong type/format (UNSIGNED8/16/32, BOOLEAN 0/1, `X.Y`, `hh:mm(AM\|PM)`, `mm-dd-yyyy`, max. length, Granularity 0..64, Baudrate). `FileVersion`/`FileRevision`: warning only for a genuine major.minor form (`1.0`, `1,0`); hex and signed literals are errors |
@@ -168,6 +190,15 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | DCF001 | warning | DCF without configured `NodeID` |
 | DCF002 | error | DCF `NodeID` outside 1..127 |
 | DCF003 | warning | DCF has both `[DeviceComissioning]` and `[DeviceCommissioning]`; the normative single-`m` section is read, the other is ignored (like `DcfReader`) |
+| REF001 | error | Object or sub-index of the DCF is not in the EDS. Not reported when the EDS describes modules, nor for A000h-AFFFh with dynamic channels |
+| REF002 | warning | Objects or sub-indices of the EDS are missing in the DCF (one finding for all objects, one per object for its sub-indices) |
+| REF003 | error | `ObjectType` or `DataType` differs from the EDS |
+| REF004 | warning | `AccessType` or `PDOMapping` differs from the EDS |
+| REF005 | warning | `DefaultValue`, `LowLimit` or `HighLimit` differs from the EDS; compared as numbers, a `$NODEID` formula with the node-ID of the DCF |
+| REF006 | error | `ParameterValue` outside the limits of the EDS, unless `VAL004` reports the value for the limits of the DCF itself |
+| REF007 | error | `VendorNumber` or `ProductNumber` differs: the EDS describes another device, and the objects are not compared |
+| REF008 | warning | `RevisionNumber` differs from the EDS |
+| REF009 | error | `Baudrate` of the DCF is not among the rates of the EDS |
 | `INI_*`, `INVALID_*`, … | warning | EdsDcfNet reader diagnostics, reported with their `ParseDiagnosticCodes` code |
 | LIB001 | warning | Reader diagnostic without a code (fallback) |
 | LIB002 | error | EdsDcfNet reader aborted |

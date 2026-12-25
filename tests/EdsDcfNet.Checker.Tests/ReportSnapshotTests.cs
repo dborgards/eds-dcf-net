@@ -13,7 +13,7 @@ using Xunit;
 [Collection("CheckerConsole")]
 public sealed class ReportSnapshotTests : IDisposable
 {
-    private static readonly Lazy<JsonSchema> SarifSchema =
+    internal static readonly Lazy<JsonSchema> SarifSchema =
         new(() => JsonSchema.FromFile(Path.Combine(AppContext.BaseDirectory, "Schemas", "sarif-schema-2.1.0.json")));
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "edsdcf-report-" + Guid.NewGuid().ToString("N"));

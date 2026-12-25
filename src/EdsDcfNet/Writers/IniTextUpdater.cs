@@ -81,9 +81,16 @@ internal static class IniTextUpdater
         string? newLine,
         IniNameAliases? aliases = null,
         Func<string, string, bool>? numericKey = null)
+        => UpdateParsed(originalText, Parse(canonicalOriginal), Parse(canonicalUpdated), newLine, aliases, numericKey);
+
+    private static string UpdateParsed(
+        string originalText,
+        IniSectionsDictionary a,
+        IniSectionsDictionary b,
+        string? newLine,
+        IniNameAliases? aliases,
+        Func<string, string, bool>? numericKey)
     {
-        var a = Parse(canonicalOriginal);
-        var b = Parse(canonicalUpdated);
         var lines = Scan(originalText, a, b, aliases ?? IniNameAliases.None);
         var edits = new Edits(numericKey);
 
@@ -153,10 +160,16 @@ internal static class IniTextUpdater
     {
         // The fast path: the model carries no difference to the text, nothing to apply or verify. A difference
         // that no line can express still leaves the text as it is, and the check below catches that.
-        if (FirstDifference(canonicalOriginal, canonicalUpdated) == null)
+        if (string.Equals(canonicalOriginal, canonicalUpdated, StringComparison.Ordinal))
             return originalText;
 
-        var updated = Update(originalText, canonicalOriginal, canonicalUpdated, newLine, aliases, numericKey);
+        // Each text is parsed once: a large file has tens of thousands of lines.
+        var a = Parse(canonicalOriginal);
+        var b = Parse(canonicalUpdated);
+        if (FirstParsedDifference(a, b) == null)
+            return originalText;
+
+        var updated = UpdateParsed(originalText, a, b, newLine, aliases, numericKey);
 
         const string Tail = "The change could not be applied to the text in place; "
             + "WriteToString writes the model in canonical form.";
@@ -164,7 +177,10 @@ internal static class IniTextUpdater
         string? difference;
         try
         {
-            difference = FirstDifference(canonicalUpdated, canonicalize(updated));
+            var canonicalResult = canonicalize(updated);
+            difference = string.Equals(canonicalUpdated, canonicalResult, StringComparison.Ordinal)
+                ? null
+                : FirstParsedDifference(b, Parse(canonicalResult));
         }
         catch (EdsParseException ex)
         {
@@ -189,10 +205,10 @@ internal static class IniTextUpdater
     /// </summary>
     /// <returns>A description of the first difference, or <see langword="null"/> when there is none.</returns>
     internal static string? FirstDifference(string canonicalExpected, string canonicalActual)
-    {
-        var expected = Parse(canonicalExpected);
-        var actual = Parse(canonicalActual);
+        => FirstParsedDifference(Parse(canonicalExpected), Parse(canonicalActual));
 
+    private static string? FirstParsedDifference(IniSectionsDictionary expected, IniSectionsDictionary actual)
+    {
         foreach (var name in expected.NamesInOrder)
         {
             if (!actual.TryGetValue(name, out var actualSection))
@@ -284,6 +300,10 @@ internal static class IniTextUpdater
         IniSectionDictionary b,
         Edits edits)
     {
+        // Most sections of a file have no change.
+        if (a != null && !HasDelta(a, b))
+            return;
+
         var bOrder = new List<KeyValuePair<string, string>>(b.EntriesInOrder());
 
         if (a != null)
@@ -318,7 +338,7 @@ internal static class IniTextUpdater
             {
                 if (section.Keys.TryGetValue(bOrder[j].Key, out var previous))
                 {
-                    anchor = previous.Lines[previous.Lines.Count - 1];
+                    anchor = previous.LastLine;
                     break;
                 }
             }
@@ -372,32 +392,32 @@ internal static class IniTextUpdater
     /// </summary>
     private sealed class KeyGroup
     {
-        private readonly Dictionary<string, (int First, int Last)> _spellings = new(StringComparer.OrdinalIgnoreCase);
+        // Nearly every key has one line; a large file has tens of thousands of keys.
+        private readonly List<(string Spelling, int Line)> _lines = new(1);
 
         /// <summary>Every line of the key, in text order.</summary>
-        internal List<int> Lines { get; } = new();
+        internal IEnumerable<int> Lines => _lines.Select(static l => l.Line);
+
+        internal int LastLine => _lines[_lines.Count - 1].Line;
 
         /// <summary>The line the reader takes the value from: the last line of the spelling that comes last.</summary>
         internal int ValueLine
         {
             get
             {
-                var winner = (First: -1, Last: -1);
-                foreach (var spelling in _spellings.Values)
+                var first = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var winner = _lines[0].Spelling;
+                foreach (var (spelling, _) in _lines)
                 {
-                    if (spelling.First > winner.First)
+                    if (first.Add(spelling))
                         winner = spelling;
                 }
 
-                return winner.Last;
+                return _lines.FindLast(l => l.Spelling.Equals(winner, StringComparison.OrdinalIgnoreCase)).Line;
             }
         }
 
-        internal void Add(string spelling, int line)
-        {
-            Lines.Add(line);
-            _spellings[spelling] = _spellings.TryGetValue(spelling, out var known) ? (known.First, line) : (line, line);
-        }
+        internal void Add(string spelling, int line) => _lines.Add((spelling, line));
     }
 
     private sealed class ScannedText

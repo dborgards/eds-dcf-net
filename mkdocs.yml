@@ -172,6 +172,7 @@ nav:
       - API overview: api-reference.md
       - Error handling: error-handling.md
       - Command-line checker: command-line-checker.md
+      - Compatibility check: compatibility-check.md
       - Device profile checks: device-profile-checks.md
       - Profile checking: profile-checking.md
       - CiA 408 profile checking: cia408-profile-checking.md

@@ -341,6 +341,8 @@ public sealed class CanOpenValidationConfigurationTests : IDisposable
             ProfileNumberOverride = 408,
             IncludeReaderDiagnostics = true,
             IncludeModelValidation = true,
+            DataSheet = new EdsDcfNet.Models.ElectronicDataSheet(),
+            DataSheetName = "device.eds",
             SeverityOverrides = input,
         };
 
@@ -351,6 +353,8 @@ public sealed class CanOpenValidationConfigurationTests : IDisposable
         result.ProfileNumberOverride.Should().Be((ushort)408);
         result.IncludeReaderDiagnostics.Should().BeTrue();
         result.IncludeModelValidation.Should().BeTrue();
+        result.DataSheet.Should().BeSameAs(options.DataSheet);
+        result.DataSheetName.Should().Be("device.eds");
         input.Should().HaveCount(1);
         options.SeverityOverrides.Should().BeSameAs(input);
     }
@@ -368,7 +372,9 @@ public sealed class CanOpenValidationConfigurationTests : IDisposable
             nameof(CanOpenIniValidationOptions.ProfileNumberOverride),
             nameof(CanOpenIniValidationOptions.SeverityOverrides),
             nameof(CanOpenIniValidationOptions.IncludeReaderDiagnostics),
-            nameof(CanOpenIniValidationOptions.IncludeModelValidation));
+            nameof(CanOpenIniValidationOptions.IncludeModelValidation),
+            nameof(CanOpenIniValidationOptions.DataSheet),
+            nameof(CanOpenIniValidationOptions.DataSheetName));
     }
 
     [Fact]
