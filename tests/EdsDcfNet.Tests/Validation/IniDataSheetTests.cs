@@ -132,6 +132,20 @@ public class IniDataSheetTests
     }
 
     [Theory]
+    [InlineData("DataType=0x0009\n", true)]
+    [InlineData("DataType=0x0006\n", false)]
+    [InlineData("", false)]
+    public void Validate_WithoutNodeId_OnlyANumberMayStandForAFormula(string dataType, bool isReported)
+    {
+        string Text(string value) =>
+            "[2000]\nParameterName=Name\nObjectType=0x7\n" + dataType + "AccessType=rw\nPDOMapping=0\nDefaultValue=" + value + "\n";
+
+        var issues = Check(Dcf(Text("5")).Replace("NodeID=5\n", string.Empty), Eds(Text("$NODEID")));
+
+        issues.Select(i => i.Cause).Should().Equal(isReported ? new[] { "REF005.default-value" } : Array.Empty<string>());
+    }
+
+    [Theory]
     [InlineData("HighLimit=1000", "HighLimit=500", "above-maximum")]
     [InlineData("LowLimit=0", "LowLimit=900", "below-minimum")]
     public void Validate_ValueOutsideTheLimitsOfTheEds_IsAnError(string own, string inEds, string cause)

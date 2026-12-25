@@ -358,9 +358,7 @@ internal sealed class DataSheetChecker
             return true;
         }
 
-        var ownIsFormula = ObjectValueValidator.IsFormula(own);
-        var otherIsFormula = ObjectValueValidator.IsFormula(other);
-        if (_nodeId is null && ownIsFormula != otherIsFormula)
+        if (_nodeId is null && IsFormula(own, ownType) != IsFormula(other, otherType))
         {
             // Some tools write the number the formula gives. Without a node-ID there is nothing to compare it with.
             return true;
@@ -369,6 +367,10 @@ internal sealed class DataSheetChecker
         // Two formulas that agree for one node-ID agree for all: they are $NODEID plus an offset.
         var nodeId = _nodeId ?? CanOpenNodeId.MinValue;
         return Evaluate(own, ownType, nodeId) is { } left && Evaluate(other, otherType, nodeId) is { } right && left.CompareTo(right) == 0;
+
+        // In a string, $NODEID is text like any other.
+        static bool IsFormula(string value, ushort? type) =>
+            ObjectValueValidator.IsFormula(value) && (type is not { } known || ValueSupport.IsNumeric(known));
     }
 
     private void CheckConfiguredValue(RawSection? section, string name, string key, Entry own, Entry other)
