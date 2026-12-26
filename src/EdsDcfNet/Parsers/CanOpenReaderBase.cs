@@ -843,6 +843,8 @@ public abstract class CanOpenReaderBase
         // from the template — only an explicit section can populate it.
         var compactMax = Math.Min(compactSubObj, MaxCompactListableSubIndex);
         obj.ExpandedCompactLimit = (byte)compactMax;
+        obj.ReadUnsupportedCompactStorage = compactMax > 0
+            && ObjectTypeKeyMatrix.IsNotSupported(obj.ObjectType, hasCompactSubObj: true, "CompactSubObj");
 
         // The parser knows which sub-indexes have a section. A reader derived outside the library
         // may override ParseSubObject and return an object without one, so it is asked for all.

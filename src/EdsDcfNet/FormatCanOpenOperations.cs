@@ -451,6 +451,13 @@ public class FormatCanOpenOperations<TModel>
             Writers.IniUpdateRules.CheckCompactRemovals(target, createWriteException);
             numericKey = (name, key) => Writers.IniUpdateRules.IsNumber(target, name, key);
         }
+        // The writer materializes all members of a leniently read compact DOMAIN. Raw
+        // compact lists may still exist even where the canonical comparison omitted them.
+        var compactDomains = original is Models.ICanOpenFileModel source
+            ? source.ObjectDictionary.Objects.Values.Where(obj => obj.ReadUnsupportedCompactStorage
+                && obj.ObjectType == CanOpenObjectType.Domain)
+                .Select(obj => obj.Index).ToArray()
+            : Array.Empty<ushort>();
         return Writers.IniTextUpdater.UpdateAndVerify(
             originalText,
             canonicalOriginal,
@@ -459,7 +466,8 @@ public class FormatCanOpenOperations<TModel>
             aliases,
             updated => WriteToString(ReadString(updated)),
             createWriteException,
-            numericKey);
+            numericKey,
+            compactDomains);
     }
 
     private protected static string UpdateXmlText<T>(

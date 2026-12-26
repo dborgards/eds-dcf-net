@@ -247,6 +247,11 @@ public class CanOpenObject
     // omit all those members, so only a gap in a previously expanded range is a removal.
     internal byte ExpandedCompactLimit { get; set; }
 
+    // Preserve compact storage that the lenient INI reader actually expanded, even if
+    // Table 7 forbids it for this object type. Newly constructed malformed models do not
+    // acquire this exception to the canonical writer's key filtering.
+    internal bool ReadUnsupportedCompactStorage { get; set; }
+
     /// <summary>
     /// Object links (related objects grouped together).
     /// </summary>
