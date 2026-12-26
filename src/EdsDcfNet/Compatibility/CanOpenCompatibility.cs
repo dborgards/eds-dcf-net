@@ -73,8 +73,8 @@ public static class CanOpenCompatibility
         var node = NotNull(configuration).DeviceCommissioning;
         var before = Configured(NotNull(baseline));
         var after = Configured(NotNull(candidate));
-        var findings = Compare(before, after, true, NodeIdsOf(node, node), cancellationToken);
         var usage = new ConfigurationUsage(before.ObjectDictionary, after.ObjectDictionary, node, cancellationToken);
+        var findings = Compare(before, after, true, NodeIdsOf(node, node), cancellationToken, usage);
         return findings.ConvertAll(usage.Rate);
 
         DeviceConfigurationFile Configured(ElectronicDataSheet device) => new()
@@ -89,11 +89,12 @@ public static class CanOpenCompatibility
         ICanOpenFileModel candidate,
         bool configured,
         (byte Before, byte After)? nodeIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ConfigurationUsage? usage = null)
     {
         var findings = new List<CompatibilityFinding>();
         DeviceInfoCompatibility.Compare(baseline.DeviceInfo, candidate.DeviceInfo, findings);
-        new ObjectCompatibility(baseline.ObjectDictionary, candidate.ObjectDictionary, configured, nodeIds, findings).Compare(cancellationToken);
+        new ObjectCompatibility(baseline.ObjectDictionary, candidate.ObjectDictionary, configured, nodeIds, findings, usage).Compare(cancellationToken);
         return findings;
     }
 

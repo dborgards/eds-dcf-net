@@ -241,14 +241,22 @@ internal sealed class ConfigurationUsage
             return false;
         }
 
-        var communication = index switch
-        {
-            >= 0x1381 and <= 0x13C0 => (ushort)(index - 0x80),
-            >= 0x1600 and <= 0x17FF or >= 0x1A00 => (ushort)(index - 0x200),
-            _ => index,
-        };
+        var communication = CommunicationOf(index);
         return FrameNodes(communication).All(nodeId => IsUnused(communication, nodeId));
     }
+
+    private static ushort CommunicationOf(ushort index) => index switch
+    {
+        >= 0x1381 and <= 0x13C0 => (ushort)(index - 0x80),
+        >= 0x1600 and <= 0x17FF or >= 0x1A00 and <= 0x1BFF => (ushort)(index - 0x200),
+        _ => index,
+    };
+
+    // Mapping layout and communication availability must be rated using the
+    // same node. Consider communication formulas even when the mapping is literal.
+    internal byte[] MappingNodes(ushort mapping) => FrameNodes(CommunicationOf(mapping), mapping);
+
+    internal bool IsMappingUsed(ushort mapping, byte nodeId) => !IsUnused(CommunicationOf(mapping), nodeId);
 
     // A frame that only the new revision switches on is in use from then on; without the entry it cannot be on.
     private bool IsUnused(ushort communication, byte nodeId)

@@ -667,6 +667,36 @@ public class CanOpenCompatibilityTests
     public void Compare_MappingWithFormulaAsCount_CountsForTheConfiguredNode(byte nodeId, string code)
         => ConfiguredCodes(nodeId, Record(0x1A00, "$NODEID", "0x20000008", "0x20010008"), Record(0x1A00, "$NODEID", "0x20000008", "0x20020008")).Should().Equal(code);
 
+    [Fact]
+    public void Compare_MappingWithFormulaAsCount_UnstatedNodeIncludesOtherNodes()
+        => Codes(Record(0x1A00, "$NODEID", "0x20000008", "0x20010008"),
+            Record(0x1A00, "$NODEID", "0x20000008", "0x20020008")).Should().Equal("CMP013");
+
+    [Fact]
+    public void Compare_MappingCountChange_UsesMostSeverePossibleLayout()
+        => Codes(Record(0x1A00, "$NODEID", "0x20000008", "0x20010008"),
+            Record(0x1A00, "2", "0x20000008", "0x20010008")).Should().Equal("CMP013");
+
+    [Fact]
+    public void Compare_OnlyCandidateMappingCountHasFormula_RecognisesGrowth()
+        => Codes(Record(0x1A00, "1", "0x20000008"), Record(0x1A00, "0*$NODEID+2", "0x20000008")).Should().Equal("CMP014");
+
+    [Fact]
+    public void Compare_FormulaMappingEntryThatIsZeroOnlyAtFirstNode_IsPotentiallyUsed()
+        => Codes(Record(0x1A00, "1", "$NODEID-1"), Record(0x1A00, "1", "0x20000008")).Should().Equal("CMP013");
+
+    [Fact]
+    public void Compare_MappingWithDifferentCommissionedNodeIds_UsesBothContexts()
+    {
+        var before = new DeviceConfigurationFile();
+        var after = new DeviceConfigurationFile();
+        before.DeviceCommissioning.NodeId = 1;
+        after.DeviceCommissioning.NodeId = 2;
+        before.ObjectDictionary.Objects[0x1A00] = Record(0x1A00, "$NODEID", "0x20000008", "0x20010008");
+        after.ObjectDictionary.Objects[0x1A00] = Record(0x1A00, "2", "0x20000008", "0x20010008");
+        CanOpenCompatibility.Compare(before, after).Should().ContainSingle().Which.Rule.Id.Should().Be("CMP014");
+    }
+
     private static string[] ConfiguredCodes(byte nodeId, CanOpenObject before, CanOpenObject after)
     {
         var first = new DeviceConfigurationFile();
