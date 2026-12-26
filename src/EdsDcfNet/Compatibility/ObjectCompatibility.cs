@@ -105,7 +105,7 @@ internal sealed class ObjectCompatibility
             return;
         }
 
-        var mapping = IsMapping(_index) ? new MappingUse(this, before, after) : null;
+        var mapping = IsMapping(_index) ? MappingUses(before, after) : null;
         foreach (var subIndex in before.SubObjects.Keys.Union(after.SubObjects.Keys).OrderBy(s => s))
         {
             before.SubObjects.TryGetValue(subIndex, out var first);
@@ -121,7 +121,8 @@ internal sealed class ObjectCompatibility
             var entryAfter = Entry.Of(second);
             CompareGeneral(entryBefore, entryAfter);
             CompareAccess(entryBefore, entryAfter);
-            CompareValues(entryBefore, entryAfter, mapping is null ? RuleForValue : (_, _) => RuleForMapping(mapping));
+            CompareValues(entryBefore, entryAfter, mapping is null ? RuleForValue
+                : (firstValue, secondValue) => RuleForMapping(mapping, firstValue, entryBefore.DataType, secondValue, entryAfter.DataType));
         }
     }
 
@@ -299,6 +300,45 @@ internal sealed class ObjectCompatibility
         // All others: bit 31 marks a message that is not valid.
         _ => ~cobId & Bit31,
     };
+
+    // When the node is not stated, the mapping count and entries may depend on it.
+    // Keep each node's count, active mode and last used entry together. Literal
+    // mappings need only one evaluation, as do explicitly commissioned nodes.
+    private MappingUse[] MappingUses(CanOpenObject before, CanOpenObject after)
+    {
+        if (_nodeIds is { } nodes)
+            return new[] { new MappingUse(this, before, after, nodes.Before, nodes.After) };
+
+        if (!HasFormula(before) && !HasFormula(after))
+            return new[] { new MappingUse(this, before, after, ComparedNumber.FirstNodeId, ComparedNumber.FirstNodeId) };
+
+        return Enumerable.Range(ComparedNumber.FirstNodeId, ComparedNumber.LastNodeId - ComparedNumber.FirstNodeId + 1)
+            .Select(nodeId => new MappingUse(this, before, after, (byte)nodeId, (byte)nodeId)).ToArray();
+
+        bool HasFormula(CanOpenObject parameter) => parameter.SubObjects.Values.Any(entry =>
+            NodeIdFormula.IsFormula(EffectiveOf(entry.ParameterValue, entry.DefaultValue)));
+    }
+
+    private CompatibilityRule RuleForMapping(MappingUse[] mappings, string before, ushort? beforeType,
+        string after, ushort? afterType)
+    {
+        var strongest = CompatibilityRules.NoEffect;
+        foreach (var mapping in mappings)
+        {
+            // A formula change that has no effect on a particular node cannot
+            // break that node's layout, even if its mapping uses the entry.
+            if (ComparedNumber.AreSame(before, beforeType, after, afterType, mapping.NodeBefore, mapping.NodeAfter))
+                continue;
+
+            var rule = RuleForMapping(mapping);
+            if (rule.Impact > strongest.Impact)
+                strongest = rule;
+            if (strongest == CompatibilityRules.PdoLayoutChanged)
+                break;
+        }
+
+        return strongest;
+    }
 
     private CompatibilityRule RuleForMapping(MappingUse mapping)
     {
@@ -494,16 +534,18 @@ internal sealed class ObjectCompatibility
         private const uint SourceAddressMode = 254;
         public const uint DestinationAddressMode = 255;
 
-        public MappingUse(ObjectCompatibility owner, CanOpenObject before, CanOpenObject after)
+        public MappingUse(ObjectCompatibility owner, CanOpenObject before, CanOpenObject after, byte nodeBefore, byte nodeAfter)
         {
-            CountBefore = Count(before, owner.NodeBefore);
-            CountAfter = Count(after, owner.NodeAfter);
+            NodeBefore = nodeBefore;
+            NodeAfter = nodeAfter;
+            CountBefore = Count(before, nodeBefore);
+            CountAfter = Count(after, nodeAfter);
             MultiplexMode = owner._index >= 0x1600 && before.SubObjects.TryGetValue(0, out var first)
-                && ComparedNumber.ReadUnsigned(ValueOf(first), owner.NodeBefore) is { } mode and (SourceAddressMode or DestinationAddressMode)
+                && ComparedNumber.ReadUnsigned(ValueOf(first), nodeBefore) is { } mode and (SourceAddressMode or DestinationAddressMode)
                 ? mode
                 : null;
             LastUsed = before.SubObjects
-                .Where(s => s.Key != 0 && s.Key <= CountBefore && ValueOf(s.Value) is { Length: > 0 } value && ComparedNumber.ReadUnsigned(value, owner.NodeBefore) != 0)
+                .Where(s => s.Key != 0 && s.Key <= CountBefore && ValueOf(s.Value) is { Length: > 0 } value && ComparedNumber.ReadUnsigned(value, nodeBefore) != 0)
                 .Select(s => s.Key)
                 .DefaultIfEmpty((byte)0)
                 .Max();
@@ -514,6 +556,10 @@ internal sealed class ObjectCompatibility
 
             string ValueOf(CanOpenSubObject entry) => owner.EffectiveOf(entry.ParameterValue, entry.DefaultValue);
         }
+
+        public byte NodeBefore { get; }
+
+        public byte NodeAfter { get; }
 
         /// <summary>The mode when sub-index 0 of the baseline made the PDO a multiplexed one (SAM-MPDO or DAM-MPDO) instead of counting entries.</summary>
         public uint? MultiplexMode { get; }

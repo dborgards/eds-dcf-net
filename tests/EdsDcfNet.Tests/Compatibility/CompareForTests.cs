@@ -623,6 +623,41 @@ public class CompareForTests
         Rate(Device([Var(), .. Frame()]), Device(Frame()), node).Should().Equal(rule);
     }
 
+    [Theory]
+    [InlineData(0, "CMP013")]
+    [InlineData(1, "CMP026")]
+    [InlineData(2, "CMP013")]
+    [InlineData(127, "CMP013")]
+    public void CompareFor_ChangedMappingEntryWithFormulaCount_UsesEveryPossibleNode(byte nodeId, string rule)
+    {
+        ElectronicDataSheet Frame(string second) => Device(Record(0x1800, "1", On),
+            Record(0x1A00, "$NODEID", "0x20010010", second));
+        var node = Node();
+        node.DeviceCommissioning.NodeId = nodeId;
+        Rate(Frame("0x20020010"), Frame("0x20030010"), node).Should().Equal(rule);
+    }
+
+    [Fact]
+    public void CompareFor_AssumedNodeId_ChangedMappingEntryIsNotUnused()
+    {
+        ElectronicDataSheet Frame(string second) => Device(Record(0x1800, "1", On),
+            Record(0x1A00, "$NODEID", "0x20010010", second));
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 1;
+        node.DeviceCommissioning.IsNodeIdAssumed = true;
+        Rate(Frame("0x20020010"), Frame("0x20030010"), node).Should().Equal("CMP013");
+    }
+
+    [Fact]
+    public void CompareFor_ChangedMappingEntryOnDisabledFrame_StaysUnusedByNode()
+    {
+        ElectronicDataSheet Frame(string second) => Device(Record(0x1800, "1", Off),
+            Record(0x1A00, "$NODEID", "0x20010010", second));
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 0;
+        Rate(Frame("0x20020010"), Frame("0x20030010"), node).Should().Equal("CMP033");
+    }
+
     [Fact]
     public void CompareFor_NodeWithoutNodeId_TakesFormulasForAll()
     {
