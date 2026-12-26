@@ -109,9 +109,10 @@ internal sealed class ConfigurationUsage
         {
             // Whoever wrote the old default down may have wanted the default, whatever it is.
             return ValuesOf(index, finding.SubIndex) is [var own]
-                ? ComparedNumber.AreSame(own.Value, own.DataType, finding.Baseline, own.DataType, _nodeId, _nodeId)
+                ? IsDefault(own, finding.Baseline)
                     ? CompatibilityRules.ConfiguredDefaultChanged
                     : CompatibilityRules.SetByConfiguration
+                : finding.SubIndex == 1 && TurnsSrdo(index) ? CompatibilityRules.FrameBroken
                 : rule == CompatibilityRules.Removed || IsParameterOfUnusedFrame(index) ? Unused(index, rule) : rule;
         }
 
@@ -202,6 +203,20 @@ internal sealed class ConfigurationUsage
     // What the communication profile defines, a master and the device itself use without any configuration.
     private static CompatibilityRule Unused(ushort index, CompatibilityRule rule)
         => index >= FirstDeviceObject || IsFrameParameter(index) ? CompatibilityRules.NotConfigured : rule;
+
+    // The default may be a formula. Without a stated node-ID, the default of any node may be meant.
+    private bool IsDefault(ConfiguredValue value, string baseline)
+        => _nodeId is { } nodeId
+            ? IsDefaultFor(value, baseline, nodeId)
+            : Enumerable.Range(ComparedNumber.FirstNodeId, ComparedNumber.LastNodeId).Any(n => IsDefaultFor(value, baseline, (byte)n));
+
+    private static bool IsDefaultFor(ConfiguredValue value, string baseline, byte nodeId)
+        => ComparedNumber.AreSame(value.Value, value.DataType, baseline, value.DataType, nodeId, nodeId);
+
+    // An SRDO in use that is sent instead of received, the other way round, or switched off.
+    private bool TurnsSrdo(ushort index)
+        => index is >= 0x1301 and <= 0x1340 && !IsOff(_before, index)
+            && Number(_before, index, 1) is { } before && Number(_after, index, 1) is { } after && before != after;
 
     private static bool IsFrameParameter(ushort index)
         => index is >= 0x1301 and <= 0x1340 or >= 0x1381 and <= 0x13C0 or >= 0x1400 and <= 0x1BFF;

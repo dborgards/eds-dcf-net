@@ -397,6 +397,27 @@ public class CompareForTests
         Rate(before, Device(Record(0x1800, "0"), mapping), Node()).Should().OnlyContain(id => id == "CMP033");
     }
 
+    [Theory]
+    [InlineData("1", "2", null, "CMP032")]
+    [InlineData("2", "0", null, "CMP032")]
+    [InlineData("0", "1", null, "CMP016")]
+    [InlineData("1", "2", "2", "CMP034")]
+    public void CompareFor_DirectionOfAnSrdo_MattersToOneInUse(string first, string second, string? value, string rule)
+        => Rate(Device(Record(0x1301, "1", first)), Device(Record(0x1301, "1", second)), Node(Values(Record(0x1301, "1", ""), null, value))).Should().Equal(rule);
+
+    [Theory]
+    [InlineData((byte)5, "0x185", "CMP036")]
+    [InlineData((byte)5, "0x186", "CMP034")]
+    [InlineData((byte)0, "0x186", "CMP036")]
+    [InlineData((byte)0, "0x200", "CMP034")]
+    public void CompareFor_OldDefaultOfANodeThatIsNotStated_CountsForAnyNode(byte nodeId, string value, string rule)
+    {
+        var node = Node(Values(Record(0x1800, "1", ""), null, value));
+        node.DeviceCommissioning.NodeId = nodeId;
+
+        Rate(Device(Record(0x1800, "1", On)), Device(Record(0x1800, "1", "$NODEID+0x280")), node).Should().Equal(rule);
+    }
+
     [Fact]
     public void CompareFor_CobIdOfAnSrdo_MattersOnlyIfItIsInUse()
     {
