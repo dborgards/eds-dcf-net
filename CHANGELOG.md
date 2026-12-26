@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.22.0...v1.23.0-beta.1) (2026-12-26)
+
+### ✨ Features
+
+* rate the changes of a device description for concrete configurations ([#814](https://github.com/dborgards/eds-dcf-net/issues/814)) ([17bf9c3](https://github.com/dborgards/eds-dcf-net/commit/17bf9c385cf63b7e59bb616a92e8adaa80015dd2))
+* run PDO test cases against a device description ([#813](https://github.com/dborgards/eds-dcf-net/issues/813)) ([a43a9df](https://github.com/dborgards/eds-dcf-net/commit/a43a9df0d6d1cb6cad0aa7d2ae158fb61964f29f))
+
 ## [1.22.0](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0...v1.22.0) (2026-12-25)
 
 ### ✨ Features
