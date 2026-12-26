@@ -288,14 +288,14 @@ public class DcfReader : CanOpenReaderBase, IFileReader<DeviceConfigurationFile>
     internal const string CommonCommissioningSection = "DeviceCommissioning";
 
     /// <summary>Whether the text is a number the reader takes as it is, so that no fallback replaces it.</summary>
-    private static bool StatesNumber(string text)
+    private static bool StatesNumber<T>(string text, Func<string, T> parse)
     {
         if (string.IsNullOrWhiteSpace(text))
             return false;
 
         try
         {
-            _ = ValueConverter.ParseByte(text);
+            _ = parse(text);
             return true;
         }
         catch (EdsParseException)
@@ -335,7 +335,7 @@ public class DcfReader : CanOpenReaderBase, IFileReader<DeviceConfigurationFile>
             code: ParseDiagnosticCodes.InvalidNodeId,
             coercedTo: "1",
             fallbackDescription: "Treated as 1.");
-        dc.IsNodeIdAssumed = !StatesNumber(IniParser.GetValue(sections, sectionName, "NodeID"));
+        dc.IsNodeIdAssumed = !StatesNumber(IniParser.GetValue(sections, sectionName, "NodeID"), ValueConverter.ParseByte);
         if (!CanOpenNodeId.IsInRange(dc.NodeId))
         {
             // The value is kept: CanOpenModelValidator reports Node-ID 0 and values above 127.
@@ -364,6 +364,7 @@ public class DcfReader : CanOpenReaderBase, IFileReader<DeviceConfigurationFile>
             code: ParseDiagnosticCodes.InvalidBaudrate,
             coercedTo: "250",
             fallbackDescription: "Treated as 250.");
+        dc.IsBaudrateAssumed = !StatesNumber(IniParser.GetValue(sections, sectionName, "Baudrate"), ValueConverter.ParseUInt16);
         dc.NetNumber = LenientIniNumber.ParseUInt32(
             sections,
             sectionName,

@@ -21,6 +21,7 @@ public static class CompatibilityCommand
 
         Usage:
           edsdcf-check compatibility --baseline <file> --candidate <file> [options]
+          edsdcf-check compatibility --baseline <file> --candidate <file> --configuration <file>
           edsdcf-check compatibility --list-rules [--format text|json]
 
         Compares two device descriptions (.eds, .xdd) or two configurations (.dcf, .xdc) and
@@ -34,6 +35,9 @@ public static class CompatibilityCommand
         Options:
           --baseline <file>            The revision that is in use.
           --candidate <file>           The revision that is to replace it.
+          --configuration <file>       Also rate the changes for a node that uses the device (.dcf,
+                                       .xdc): its values, PDOs, node-ID and bit rate. Can be given
+                                       more than once; --fail-on then looks at the configurations.
           --fail-on <level>            Exit with code 1 from this level on: breaking (default),
                                        review, or never.
           --format <text|json|sarif>   Report format (default text).
@@ -56,6 +60,7 @@ public static class CompatibilityCommand
         string? baseline = null;
         string? candidate = null;
         string? output = null;
+        var configurations = new List<string>();
         var format = "text";
         var failOn = "breaking";
         var quiet = false;
@@ -72,7 +77,7 @@ public static class CompatibilityCommand
                 case "-h" or "--help" or "/?":
                     Console.WriteLine(Usage);
                     return 0;
-                case "--baseline" or "--candidate" or "--fail-on" or "--format" or "-o" or "--output":
+                case "--baseline" or "--candidate" or "--configuration" or "--fail-on" or "--format" or "-o" or "--output":
                     if (i + 1 >= args.Length)
                     {
                         return UsageError("Option '" + arg + "' needs a value.");
@@ -83,6 +88,7 @@ public static class CompatibilityCommand
                     {
                         case "--baseline": baseline = value; break;
                         case "--candidate": candidate = value; break;
+                        case "--configuration": configurations.Add(value); break;
                         case "--fail-on":
                             if (value is not ("breaking" or "review" or "never"))
                             {
@@ -128,12 +134,16 @@ public static class CompatibilityCommand
             return UsageError("A device description (.eds, .xdd) and a configuration (.dcf, .xdc) cannot be compared for compatibility.");
         }
 
-        if (Read(baseline, candidate, kind, quiet) is not { } findings)
+        if (configurations.Count > 0 && (kind == Kind.Configuration || configurations.Exists(c => KindOf(c) != Kind.Configuration)))
+        {
+            return UsageError("--configuration takes a .dcf or .xdc file and needs two device descriptions (.eds, .xdd) to compare.");
+        }
+
+        if (Read(baseline, candidate, kind, configurations, quiet) is not { } result)
         {
             return 2;
         }
 
-        var result = new CompatibilityResult(baseline, candidate, findings);
         var minimum = quiet ? CompatibilityImpact.Review : CompatibilityImpact.Editorial;
         var written = Program.Emit(output, writer =>
         {
@@ -145,10 +155,13 @@ public static class CompatibilityCommand
             }
         });
 
+        // With configurations, the question is whether they still work.
+        var worst = (result.Configurations.Count == 0 ? result.Findings : result.Configurations.SelectMany(c => c.Findings))
+            .Select(f => f.Impact).DefaultIfEmpty().Max();
         var failed = failOn switch
         {
-            "breaking" => findings.Any(f => f.Impact == CompatibilityImpact.Breaking),
-            "review" => findings.Any(f => f.Impact >= CompatibilityImpact.Review),
+            "breaking" => worst == CompatibilityImpact.Breaking,
+            "review" => worst >= CompatibilityImpact.Review,
             _ => false,
         };
         return written != 0 ? written : failed ? 1 : 0;
@@ -168,7 +181,7 @@ public static class CompatibilityCommand
     };
 
     // Null when a file cannot be read, which is then said on stderr.
-    private static IReadOnlyList<CompatibilityFinding>? Read(string baseline, string candidate, Kind kind, bool quiet)
+    private static CompatibilityResult? Read(string baseline, string candidate, Kind kind, List<string> configurations, bool quiet)
     {
         var reading = baseline;
         try
@@ -177,12 +190,26 @@ public static class CompatibilityCommand
             {
                 var first = ReadConfiguration(baseline, quiet);
                 reading = candidate;
-                return CanOpenCompatibility.Compare(first, ReadConfiguration(candidate, quiet));
+                return new CompatibilityResult(baseline, candidate, CanOpenCompatibility.Compare(first, ReadConfiguration(candidate, quiet)), []);
             }
 
             var before = ReadDescription(baseline, quiet);
             reading = candidate;
-            return CanOpenCompatibility.Compare(before, ReadDescription(candidate, quiet));
+            var after = ReadDescription(candidate, quiet);
+            var rated = new List<RatedConfiguration>();
+            foreach (var file in configurations)
+            {
+                reading = file;
+                var configuration = ReadConfiguration(file, quiet);
+                if (!quiet && IsOtherDevice(before.DeviceInfo, configuration.DeviceInfo))
+                {
+                    Console.Error.WriteLine("Warning: '" + file + "' is the configuration of another device than '" + baseline + "'.");
+                }
+
+                rated.Add(new RatedConfiguration(file, CanOpenCompatibility.CompareFor(before, after, configuration)));
+            }
+
+            return new CompatibilityResult(baseline, candidate, CanOpenCompatibility.Compare(before, after), rated);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EdsParseException)
         {
@@ -191,13 +218,16 @@ public static class CompatibilityCommand
         }
     }
 
-    private static Models.ElectronicDataSheet ReadDescription(string file, bool quiet)
+    private static bool IsOtherDevice(Models.DeviceInfo device, Models.DeviceInfo configured)
+        => device.VendorNumber != configured.VendorNumber || device.ProductNumber != configured.ProductNumber;
+
+    internal static Models.ElectronicDataSheet ReadDescription(string file, bool quiet)
         => ModelOf(file, IsXml(file) ? CanOpenFile.Xdd.ReadFileWithDiagnostics(file) : CanOpenFile.Eds.ReadFileWithDiagnostics(file), quiet);
 
-    private static Models.DeviceConfigurationFile ReadConfiguration(string file, bool quiet)
+    internal static Models.DeviceConfigurationFile ReadConfiguration(string file, bool quiet)
         => ModelOf(file, IsXml(file) ? CanOpenFile.Xdc.ReadFileWithDiagnostics(file) : CanOpenFile.Dcf.ReadFileWithDiagnostics(file), quiet);
 
-    // The comparison sees what the reader took for a value it could not read, so say where that happened.
+    // The result rests on what the reader took for a value it could not read, so say where that happened.
     private static TModel ModelOf<TModel>(string file, CanOpenReadResult<TModel> result, bool quiet)
         where TModel : class
     {
