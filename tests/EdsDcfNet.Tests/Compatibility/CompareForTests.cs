@@ -500,6 +500,129 @@ public class CompareForTests
     public void CompareFor_KindOfAccess_StaysToReview()
         => Rate(Device(Var(change: v => v.AccessType = AccessType.ReadOnly)), Device(Var(change: v => v.AccessType = AccessType.Constant)), Node()).Should().Equal("CMP007");
 
+    [Theory]
+    [InlineData(0, "CMP032")]
+    [InlineData(1, "CMP033")]
+    [InlineData(2, "CMP032")]
+    [InlineData(127, "CMP033")]
+    public void CompareFor_NodeWithoutNodeId_AccountsForAllFormulaMappedObjects(byte nodeId, string rule)
+    {
+        CanOpenObject[] Frame() => [Record(0x1800, "1", On), Record(0x1A00, "1", "0x20000010+65536*$NODEID")];
+        var node = Node();
+        node.DeviceCommissioning.NodeId = nodeId;
+        Rate(Device([Var(0x2002), .. Frame()]), Device(Frame()), node).Should().Equal(rule);
+    }
+
+    [Theory]
+    [InlineData(0, "CMP032")]
+    [InlineData(1, "CMP033")]
+    [InlineData(2, "CMP032")]
+    public void CompareFor_NodeWithoutNodeId_AccountsForFormulaMappingCount(byte nodeId, string rule)
+    {
+        CanOpenObject[] Frame() => [Record(0x1800, "1", On), Record(0x1A00, "$NODEID", "0x20010010", "0x20020010")];
+        var node = Node();
+        node.DeviceCommissioning.NodeId = nodeId;
+        Rate(Device([Var(0x2002), .. Frame()]), Device(Frame()), node).Should().Equal(rule);
+    }
+
+    [Fact]
+    public void CompareFor_AssumedNodeId_DoesNotRestrictFrameUsage()
+    {
+        CanOpenObject[] Frame() => [Record(0x1800, "1", On), Record(0x1A00, "1", "0x20000010+65536*$NODEID")];
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 1;
+        node.DeviceCommissioning.IsNodeIdAssumed = true;
+        Rate(Device([Var(0x207F), .. Frame()]), Device(Frame()), node).Should().Equal("CMP032");
+    }
+
+    [Fact]
+    public void CompareFor_NodeWithoutNodeId_AccountsForFrameEnabledByNewRevision()
+    {
+        var before = Device(Var(0x2002), Record(0x1800, "1", Off), Record(0x1A00, "1", "0x20010010"));
+        var after = Device(Record(0x1800, "1", "0x181"), Record(0x1A00, "1", "0x20000010+65536*$NODEID"));
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 0;
+        CanOpenCompatibility.CompareFor(before, after, node).Single(f => f.Index == 0x2002).Rule.Id.Should().Be("CMP032");
+    }
+
+    [Theory]
+    [InlineData(0, "CMP032")]
+    [InlineData(1, "CMP033")]
+    [InlineData(2, "CMP032")]
+    public void CompareFor_NodeWithoutNodeId_AccountsForSrdoDirection(byte nodeId, string rule)
+    {
+        CanOpenObject[] Frame() => [Record(0x1301, "1", "$NODEID"), Record(0x1381, "1", "0x20000010")];
+        var node = Node();
+        node.DeviceCommissioning.NodeId = nodeId;
+        Rate(Device([Var(), .. Frame()]), Device([Var(change: v => v.AccessType = AccessType.ReadOnly), .. Frame()]), node).Last().Should().Be(rule);
+    }
+
+    [Fact]
+    public void CompareFor_NodeWithoutNodeId_AccountsForSrdoDirectionChange()
+    {
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 0;
+        Rate(Device(Record(0x1301, "1", "1")), Device(Record(0x1301, "1", "$NODEID")), node).Should().Equal("CMP032");
+    }
+
+    [Fact]
+    public void CompareFor_NodeWithoutNodeId_LiteralDisabledFrameStaysUnused()
+    {
+        CanOpenObject[] Frame() => [Record(0x1800, "1", Off), Record(0x1A00, "1", "0x20000010")];
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 0;
+        Rate(Device([Var(), .. Frame()]), Device(Frame()), node).Should().Equal("CMP033");
+    }
+
+    [Fact]
+    public void CompareFor_NodeWithoutNodeId_DoesNotCombineDifferentNodes()
+    {
+        // Only node 1 maps 2002h in entry 2, but its count is one. At every
+        // node whose count includes entry 2, the entry maps a different object.
+        CanOpenObject[] Frame() => [Record(0x1800, "1", On), Record(0x1A00, "$NODEID", "0x20010010", "0x20010010+65536*$NODEID")];
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 0;
+        Rate(Device([Var(0x2002), .. Frame()]), Device(Frame()), node).Should().Equal("CMP033");
+    }
+
+    [Fact]
+    public void CompareFor_NodeWithoutNodeId_UsesConfiguredMappingFormula()
+    {
+        CanOpenObject[] Frame() => [Record(0x1800, "1", "0x181"), Record(0x1A00, "1", "0x20010010")];
+        var node = Node(Values(Record(0x1A00, "1", ""), null, "0x20000010+65536*$NODEID"));
+        node.DeviceCommissioning.NodeId = 0;
+        Rate(Device([Var(0x2002), .. Frame()]), Device(Frame()), node).Should().Equal("CMP032");
+    }
+
+    [Fact]
+    public void CompareFor_NodeWithoutNodeId_MissingCommunicationStillCountsMappedObject()
+    {
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 0;
+        Rate(Device(Var(), Record(0x1A00, "1", "0x20000010")), Device(Record(0x1A00, "1", "0x20000010")), node).Should().Equal("CMP032");
+    }
+
+    [Fact]
+    public void CompareFor_NodeWithoutNodeId_IgnoresFormulaOutsideCommunicationCobId()
+    {
+        CanOpenObject[] Frame() => [Record(0x1800, "$NODEID"), Record(0x1A00, "1", "0x20000010")];
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 0;
+        Rate(Device([Var(), .. Frame()]), Device(Frame()), node).Should().Equal("CMP032");
+    }
+
+    [Theory]
+    [InlineData(0, "CMP032")]
+    [InlineData(1, "CMP033")]
+    [InlineData(2, "CMP032")]
+    public void CompareFor_NodeWithoutNodeId_AccountsForSrdoDisabledOnlyAtFirstNode(byte nodeId, string rule)
+    {
+        CanOpenObject[] Frame() => [Record(0x1301, "1", "$NODEID-1"), Record(0x1381, "1", "0x20000010")];
+        var node = Node();
+        node.DeviceCommissioning.NodeId = nodeId;
+        Rate(Device([Var(), .. Frame()]), Device(Frame()), node).Should().Equal(rule);
+    }
+
     [Fact]
     public void CompareFor_NodeWithoutNodeId_TakesFormulasForAll()
     {

@@ -55,7 +55,8 @@ public static class CanOpenCompatibility
     /// <remarks>
     /// The changes are those of <see cref="Compare(ElectronicDataSheet, ElectronicDataSheet, CancellationToken)"/>;
     /// the rating depends on the values the configuration sets, on its PDOs and SRDOs, its node-ID
-    /// and its bit rate. What a control program does by SDO is in no file: the loss of an object that
+    /// and its bit rate. If the node-ID is missing or assumed, formula-dependent frame usage
+    /// conservatively includes all possible node-IDs. What a control program does by SDO is in no file: the loss of an object that
     /// the configuration does not use is therefore to be reviewed.
     /// </remarks>
     /// <param name="baseline">The revision the configuration was made for.</param>
@@ -73,7 +74,7 @@ public static class CanOpenCompatibility
         var before = Configured(NotNull(baseline));
         var after = Configured(NotNull(candidate));
         var findings = Compare(before, after, true, NodeIdsOf(node, node), cancellationToken);
-        var usage = new ConfigurationUsage(before.ObjectDictionary, after.ObjectDictionary, node);
+        var usage = new ConfigurationUsage(before.ObjectDictionary, after.ObjectDictionary, node, cancellationToken);
         return findings.ConvertAll(usage.Rate);
 
         DeviceConfigurationFile Configured(ElectronicDataSheet device) => new()

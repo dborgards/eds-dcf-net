@@ -12,6 +12,10 @@ internal sealed class ConfigurationUsage
     private const byte MaxMappedObjects = 64;
     private const ushort FirstDeviceObject = 0x2000;
 
+    private static readonly byte[] AllNodeIds = Enumerable.Range(ComparedNumber.FirstNodeId,
+        ComparedNumber.LastNodeId - ComparedNumber.FirstNodeId + 1).Select(n => (byte)n).ToArray();
+    private static readonly byte[] FirstNodeOnly = { ComparedNumber.FirstNodeId };
+
     private readonly ObjectDictionary _before;
     private readonly ObjectDictionary _after;
     private readonly DeviceCommissioning _node;
@@ -30,7 +34,9 @@ internal sealed class ConfigurationUsage
     /// <param name="before">The objects in use, with the values of the configuration.</param>
     /// <param name="after">The objects that are to replace them, with the same values.</param>
     /// <param name="node">Says which node it is and its bit rate.</param>
-    public ConfigurationUsage(ObjectDictionary before, ObjectDictionary after, DeviceCommissioning node)
+    /// <param name="cancellationToken">Cancels frame-usage evaluation between possible nodes.</param>
+    public ConfigurationUsage(ObjectDictionary before, ObjectDictionary after, DeviceCommissioning node,
+        CancellationToken cancellationToken)
     {
         (_before, _after, _node) = (before, after, node);
         _nodeId = CanOpenCompatibility.IsStated(node) ? node.NodeId : null;
@@ -38,9 +44,9 @@ internal sealed class ConfigurationUsage
         {
             switch (index)
             {
-                case >= 0x1600 and <= 0x17FF: AddFrame(index, 0x200, Frame.Received); break;
-                case >= 0x1A00 and <= 0x1BFF: AddFrame(index, 0x200, Frame.Sent); break;
-                case >= 0x1381 and <= 0x13C0: AddFrame(index, 0x80, SafetyFrameOf((ushort)(index - 0x80))); break;
+                case >= 0x1600 and <= 0x17FF: AddFrame(index, 0x200, Frame.Received, cancellationToken); break;
+                case >= 0x1A00 and <= 0x1BFF: AddFrame(index, 0x200, Frame.Sent, cancellationToken); break;
+                case >= 0x1381 and <= 0x13C0: AddFrame(index, 0x80, Frame.AnySafety, cancellationToken); break;
             }
         }
     }
@@ -215,8 +221,9 @@ internal sealed class ConfigurationUsage
 
     // An SRDO in use that is sent instead of received, the other way round, or switched off.
     private bool TurnsSrdo(ushort index)
-        => index is >= 0x1301 and <= 0x1340 && !IsOff(_before, index)
-            && Number(_before, index, 1) is { } before && Number(_after, index, 1) is { } after && before != after;
+        => index is >= 0x1301 and <= 0x1340 && FrameNodes(index).Any(nodeId => !IsOff(_before, index, nodeId)
+            && Number(_before, index, 1, nodeId) is { } before
+            && Number(_after, index, 1, nodeId) is { } after && before != after);
 
     private static bool IsFrameParameter(ushort index)
         => index is >= 0x1301 and <= 0x1340 or >= 0x1381 and <= 0x13C0 or >= 0x1400 and <= 0x1BFF;
@@ -240,20 +247,21 @@ internal sealed class ConfigurationUsage
             >= 0x1600 and <= 0x17FF or >= 0x1A00 => (ushort)(index - 0x200),
             _ => index,
         };
-        return IsUnused(communication);
+        return FrameNodes(communication).All(nodeId => IsUnused(communication, nodeId));
     }
 
     // A frame that only the new revision switches on is in use from then on; without the entry it cannot be on.
-    private bool IsUnused(ushort communication)
-        => IsOff(_before, communication)
-            && (IsOff(_after, communication) || !_after.Objects.TryGetValue(communication, out var parameter) || !parameter.SubObjects.ContainsKey(1));
+    private bool IsUnused(ushort communication, byte nodeId)
+        => IsOff(_before, communication, nodeId)
+            && (IsOff(_after, communication, nodeId) || !_after.Objects.TryGetValue(communication, out var parameter) || !parameter.SubObjects.ContainsKey(1));
 
     // The revision that has the frame in use, the one before if both do.
-    private ObjectDictionary RevisionOf(ushort communication) => IsOff(_before, communication) ? _after : _before;
+    private ObjectDictionary RevisionOf(ushort communication, byte nodeId)
+        => IsOff(_before, communication, nodeId) ? _after : _before;
 
     // The direction 0 switches an SRDO off, bit 31 of its COB-ID a PDO. One that does not say it counts as used.
-    private bool IsOff(ObjectDictionary objects, ushort communication)
-        => Number(objects, communication, 1) is { } value && (communication < 0x1400 ? value == 0 : (value & NotValid) != 0);
+    private static bool IsOff(ObjectDictionary objects, ushort communication, byte nodeId)
+        => Number(objects, communication, 1, nodeId) is { } value && (communication < 0x1400 ? value == 0 : (value & NotValid) != 0);
 
     private bool LosesMapping(CompatibilityFinding finding, Frame use)
     {
@@ -307,51 +315,70 @@ internal sealed class ConfigurationUsage
     }
 
     // The direction of an SRDO is its sub-index 1.
-    private Frame SafetyFrameOf(ushort communication)
-        => Number(RevisionOf(communication), communication, 1) switch
+    private Frame SafetyFrameOf(ushort communication, byte nodeId)
+        => Number(RevisionOf(communication, nodeId), communication, 1, nodeId) switch
         {
             1 => Frame.SafetySent,
             2 => Frame.SafetyReceived,
             _ => Frame.AnySafety,
         };
 
-    // Notes what a frame carries, unless it is off.
-    private void AddFrame(ushort mapping, ushort distance, Frame frame)
+    // A stated node is evaluated exactly. If a node is not stated, frame use is
+    // the union of possible nodes, so a change cannot be rated unused merely
+    // because node 1 happens not to use it. Literal parameters need just one pass.
+    private byte[] FrameNodes(ushort communication, ushort? mapping = null)
+    {
+        if (_nodeId is { } nodeId)
+            return new[] { nodeId };
+
+        return HasFormula(_before, communication, 1) || HasFormula(_after, communication, 1)
+            || (mapping is { } index && (HasFormula(_before, index, null) || HasFormula(_after, index, null)))
+            ? AllNodeIds : FirstNodeOnly;
+    }
+
+    private static bool HasFormula(ObjectDictionary objects, ushort index, byte? subIndex)
+        => objects.Objects.TryGetValue(index, out var parameter)
+            && parameter.SubObjects.Any(sub => (subIndex is not { } specified || sub.Key == specified)
+                && NodeIdFormula.IsFormula(EffectiveText(sub.Value)));
+
+    private static string EffectiveText(CanOpenSubObject entry)
+        => (string.IsNullOrWhiteSpace(entry.ParameterValue) ? entry.DefaultValue : entry.ParameterValue)?.Trim() ?? string.Empty;
+
+    // Note each possible mapping and direction coherently for the same node,
+    // accumulating use across nodes but never mixing fields from different nodes.
+    private void AddFrame(ushort mapping, ushort distance, Frame frame, CancellationToken cancellationToken)
     {
         var communication = (ushort)(mapping - distance);
-        if (IsUnused(communication))
+        foreach (var nodeId in FrameNodes(communication, mapping))
         {
-            return;
-        }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (IsUnused(communication, nodeId))
+                continue;
 
-        var objects = RevisionOf(communication);
-
-        // A multiplexed PDO names its object in the frame; only one that is sent to an address maps it.
-        var count = Number(objects, mapping, 0) ?? MaxMappedObjects;
-        var last = count <= MaxMappedObjects ? count : count == DestinationAddressMode && frame == Frame.Sent ? 1u : 0u;
-        _mappings[mapping] = last;
-        _communications.Add(communication);
-        for (byte subIndex = 1; subIndex <= last; subIndex++)
-        {
-            if (Number(objects, mapping, subIndex) is { } entry && entry != 0)
+            var objects = RevisionOf(communication, nodeId);
+            var direction = frame == Frame.AnySafety ? SafetyFrameOf(communication, nodeId) : frame;
+            // A multiplexed PDO names its object in the frame; only one that is sent to an address maps it.
+            var count = Number(objects, mapping, 0, nodeId) ?? MaxMappedObjects;
+            var last = count <= MaxMappedObjects ? count : count == DestinationAddressMode && direction == Frame.Sent ? 1u : 0u;
+            _mappings.TryGetValue(mapping, out var previous);
+            _mappings[mapping] = Math.Max(previous, last);
+            _communications.Add(communication);
+            for (byte subIndex = 1; subIndex <= last; subIndex++)
             {
-                var key = ((ushort)(entry >> 16), (byte)(entry >> 8));
-                _carried.TryGetValue(key, out var known);
-                _carried[key] = known | frame;
+                if (Number(objects, mapping, subIndex, nodeId) is { } entry && entry != 0)
+                {
+                    var key = ((ushort)(entry >> 16), (byte)(entry >> 8));
+                    _carried.TryGetValue(key, out var known);
+                    _carried[key] = known | direction;
+                }
             }
         }
     }
 
-    private uint? Number(ObjectDictionary objects, ushort index, byte subIndex)
-    {
-        if (!objects.Objects.TryGetValue(index, out var parameter) || !parameter.SubObjects.TryGetValue(subIndex, out var entry))
-        {
-            return null;
-        }
-
-        var text = string.IsNullOrWhiteSpace(entry.ParameterValue) ? entry.DefaultValue : entry.ParameterValue;
-        return ComparedNumber.ReadUnsigned(text?.Trim() ?? string.Empty, _nodeId ?? ComparedNumber.FirstNodeId);
-    }
+    private static uint? Number(ObjectDictionary objects, ushort index, byte subIndex, byte nodeId)
+        => objects.Objects.TryGetValue(index, out var parameter) && parameter.SubObjects.TryGetValue(subIndex, out var entry)
+            ? ComparedNumber.ReadUnsigned(EffectiveText(entry), nodeId)
+            : null;
 
     private sealed record ConfiguredValue(string Value, ushort? DataType);
 }
