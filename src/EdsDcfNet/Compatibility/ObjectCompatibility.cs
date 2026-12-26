@@ -16,6 +16,7 @@ internal sealed class ObjectCompatibility
     private readonly bool _configured;
     private readonly (byte Before, byte After)? _nodeIds;
     private readonly List<CompatibilityFinding> _findings;
+    private readonly ConfigurationUsage? _usage;
 
     // The object that is compared.
     private ushort _index;
@@ -28,13 +29,15 @@ internal sealed class ObjectCompatibility
     /// <param name="configured">Whether both are of a configuration, so that configured values count.</param>
     /// <param name="nodeIds">The node-IDs of the two configurations; without them, formulas are compared for the whole range.</param>
     /// <param name="findings">Takes what is found.</param>
+    /// <param name="usage">Frame usage for configuration-specific ratings, if requested.</param>
     public ObjectCompatibility(
         ObjectDictionary before,
         ObjectDictionary after,
         bool configured,
         (byte Before, byte After)? nodeIds,
-        List<CompatibilityFinding> findings)
-        => (_before, _after, _configured, _nodeIds, _findings) = (before, after, configured, nodeIds, findings);
+        List<CompatibilityFinding> findings,
+        ConfigurationUsage? usage = null)
+        => (_before, _after, _configured, _nodeIds, _findings, _usage) = (before, after, configured, nodeIds, findings, usage);
 
     // The nodes that numbers such as a count are read for.
     private byte NodeBefore => _nodeIds?.Before ?? ComparedNumber.FirstNodeId;
@@ -306,6 +309,9 @@ internal sealed class ObjectCompatibility
     // mappings need only one evaluation, as do explicitly commissioned nodes.
     private MappingUse[] MappingUses(CanOpenObject before, CanOpenObject after)
     {
+        if (_usage is not null)
+            return _usage.MappingNodes(_index).Select(nodeId => new MappingUse(this, before, after, nodeId, nodeId)).ToArray();
+
         if (_nodeIds is { } nodes)
             return new[] { new MappingUse(this, before, after, nodes.Before, nodes.After) };
 
@@ -323,6 +329,7 @@ internal sealed class ObjectCompatibility
         string after, ushort? afterType)
     {
         var strongest = CompatibilityRules.NoEffect;
+        bool inactiveImpact = false;
         foreach (var mapping in mappings)
         {
             // A formula change that has no effect on a particular node cannot
@@ -331,13 +338,25 @@ internal sealed class ObjectCompatibility
                 continue;
 
             var rule = RuleForMapping(mapping);
+            // A breaking/review layout change for an inactive frame does not
+            // break the configured node. Re-rate before combining different nodes.
+            if (_usage is not null && rule.Impact >= CompatibilityImpact.Review
+                && !_usage.IsMappingUsed(_index, mapping.NodeBefore))
+            {
+                inactiveImpact = true;
+                continue;
+            }
+
             if (rule.Impact > strongest.Impact)
                 strongest = rule;
             if (strongest == CompatibilityRules.PdoLayoutChanged)
                 break;
         }
 
-        return strongest;
+        // Preserve the established not-configured review for a layout change
+        // that matters only on inactive nodes, without masking an active review.
+        return inactiveImpact && strongest.Impact < CompatibilityImpact.Review
+            ? CompatibilityRules.NotConfigured : strongest;
     }
 
     private CompatibilityRule RuleForMapping(MappingUse mapping)

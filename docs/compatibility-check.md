@@ -155,7 +155,7 @@ Details:
 
 - For a configuration, only values of objects that can be written count, because some tools note a value for every object. A new data type of the same length keeps a value that fits both types. Limits of an object that a receive PDO writes stay to be reviewed.
 - What the communication profile defines (`1000h` to `1FFFh`, apart from PDOs and SRDOs) is used without any configuration, so its loss stays breaking.
-- A configuration that does not state its bit rate or node-ID is rated for all of them. If a node-ID is missing or only assumed, formula-dependent PDO/SRDO usage is conservatively evaluated for every possible node-ID (1–127); the rating includes any object or direction used by any of those nodes. A stated node-ID is evaluated exactly. Mapping layout changes are also rated for each possible node independently when a mapping count or entry depends on the node-ID; the most severe applicable rating is retained.
+- A configuration that does not state its bit rate or node-ID is rated for all of them. If a node-ID is missing or only assumed, formula-dependent PDO/SRDO usage is conservatively evaluated for every possible node-ID (1–127); the rating includes any object or direction used by any of those nodes. A stated node-ID is evaluated exactly. Mapping layout changes are also rated for each possible node independently when a mapping count or entry depends on the node-ID; the most severe applicable rating is retained. For a selected configuration, a mapping layout change is rated against the frame activity for that same node-ID, rather than combining activity for one possible node with a layout change for another.
 
 ## What is not compared
 

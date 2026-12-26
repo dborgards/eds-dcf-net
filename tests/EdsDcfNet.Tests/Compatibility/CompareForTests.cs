@@ -658,6 +658,44 @@ public class CompareForTests
         Rate(Frame("0x20020010"), Frame("0x20030010"), node).Should().Equal("CMP033");
     }
 
+    [Theory]
+    [InlineData(0, "CMP033")]
+    [InlineData(1, "CMP026")]
+    [InlineData(2, "CMP033")]
+    [InlineData(127, "CMP033")]
+    public void CompareFor_MappingChangeAndFrameActivity_MustReferToSameNode(byte nodeId, string rule)
+    {
+        // Only node 1 has bit 31 clear; its mapping count is 1. Entry 2 differs
+        // for nodes 2..127, but their PDO is disabled.
+        ElectronicDataSheet Frame(string second) => Device(Record(0x1800, "1", "$NODEID+0x7FFFFFFE"),
+            Record(0x1A00, "$NODEID", "0x20010010", second));
+        var node = Node();
+        node.DeviceCommissioning.NodeId = nodeId;
+        Rate(Frame("0x20020010"), Frame("0x20030010"), node).Should().Equal(rule);
+    }
+
+    [Fact]
+    public void CompareFor_ActiveNodeGrowth_OverridesInactiveNodeLayoutChange()
+    {
+        // The only active node grows its transmit mapping. Nodes outside
+        // the supported mapping-count range are inactive, so do not break it.
+        ElectronicDataSheet Frame(string count) => Device(Record(0x1800, "1", "$NODEID+0x7FFFFFFE"),
+            Record(0x1A00, count, "0x20010010", "0x20020010"));
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 0;
+        Rate(Frame("1"), Frame("$NODEID+1"), node).Should().Equal("CMP014");
+    }
+
+    [Fact]
+    public void CompareFor_CommunicationFormulaAlone_CannotHideActiveMappingChange()
+    {
+        ElectronicDataSheet Frame(string entry) => Device(Record(0x1301, "1", "$NODEID-1"),
+            Record(0x1381, "1", entry));
+        var node = Node();
+        node.DeviceCommissioning.NodeId = 0;
+        Rate(Frame("0x20010010"), Frame("0x20020010"), node).Should().Equal("CMP013");
+    }
+
     [Fact]
     public void CompareFor_NodeWithoutNodeId_TakesFormulasForAll()
     {
