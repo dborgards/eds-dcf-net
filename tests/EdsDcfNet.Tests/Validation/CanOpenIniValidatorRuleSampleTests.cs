@@ -35,6 +35,7 @@ public class CanOpenIniValidatorRuleSampleTests
         Add("FRM003", Manufacturer("DataType=0x0009\nAccessType=rw\nDefaultValue=$NODEID+1\n"));
         Add("FRM004", Manufacturer("DataType=0x0005\nAccessType=rw\nDefaultValue=$NODEID+0xFF\n"));
         Add("FRM005", Manufacturer("DataType=0x0006\nAccessType=rw\nDefaultValue=$NODEID-1\n"));
+        Add("FRM006", Manufacturer("DataType=0x0007\nAccessType=rw\nDefaultValue=0xFF+2*$NODEID\n"));
         Add("STD001", Eds(
             optionalList: "SupportedObjects=1\n1=0x1017\n",
             extra: "\n[1017]\nParameterName=Producer heartbeat time\nObjectType=0x7\nDataType=0x0007\nAccessType=rw\nDefaultValue=0\nPDOMapping=0\n"));

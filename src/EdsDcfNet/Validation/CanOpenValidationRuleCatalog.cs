@@ -59,6 +59,7 @@ public static class CanOpenValidationRuleCatalog
         Rule("FRM003", Error, "$NODEID formula on a non-integer data type", Formula),
         Rule("FRM004", Error, "Formula result out of range", Formula),
         Rule("FRM005", Warning, "Subtraction in a $NODEID formula is not CiA 306 syntax", Formula),
+        Rule("FRM006", Warning, "Factor in a $NODEID formula is not CiA 306 syntax", Formula),
 
         Rule("STD001", Error, "Well-known CiA 301 entry has the wrong DataType", Cia301),
 
@@ -199,6 +200,7 @@ public static class CanOpenValidationRuleCatalog
         Add("FRM003", "non-integer");
         Add("FRM004", "result-overflow");
         Add("FRM005", "subtraction");
+        Add("FRM006", "factor");
         Add("STD001", "data-type-mismatch");
         Add("PRF001", "cia401-array-count-missing", "cia401-first-channel-missing", "cia401-sub-index-missing",
             "cia402-sub-index-missing", "cia404-representation-missing", "cia408-sub-index-missing",

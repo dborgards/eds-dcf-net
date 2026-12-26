@@ -378,6 +378,9 @@ public abstract class IniWriterBase
                 return true; // tolerant write retains even a scalar's expanded sub-objects
         }
 
+        if (key.Equals("CompactSubObj", StringComparison.OrdinalIgnoreCase) && GetCompactMaxSubIndex(obj) > 0)
+            return true;
+
         return IsObjectKeyWritten(obj, key);
     }
 
@@ -416,13 +419,16 @@ public abstract class IniWriterBase
     /// Highest compact-listable sub-index for <paramref name="obj"/>, or 0 when
     /// CompactSubObj is absent/zero. Caps at 254 per CiA 306. Also 0 for VAR, DEFTYPE and
     /// DOMAIN, for which CiA 306-1 Table 7 does not support <c>CompactSubObj</c>: their
-    /// sub-objects are written as expanded sections and the key is omitted.
+    /// sub-objects are normally written as expanded sections and the key is omitted.
+    /// A compact template actually read from such a malformed INI object is preserved
+    /// on unvalidated writes, so the canonical delta can remove or edit it without loss.
     /// </summary>
     internal static int GetCompactMaxSubIndex(CanOpenObject obj)
     {
         if (!obj.CompactSubObj.HasValue || obj.CompactSubObj.Value == 0)
             return 0;
-        if (ObjectTypeKeyMatrix.IsNotSupported(obj.ObjectType, hasCompactSubObj: true, "CompactSubObj"))
+        if (!obj.ReadUnsupportedCompactStorage
+            && ObjectTypeKeyMatrix.IsNotSupported(obj.ObjectType, hasCompactSubObj: true, "CompactSubObj"))
             return 0;
         return Math.Min((int)obj.CompactSubObj.Value, 254);
     }
@@ -506,6 +512,13 @@ public abstract class IniWriterBase
 
     private static bool MatchesCompactElementTemplate(CanOpenObject parent, CanOpenSubObject subObj)
     {
+        // A malformed DOMAIN compact template can carry bounds, PDO mapping and a
+        // datatype that would not survive serialization of the parent. Keep its
+        // reader-expanded members explicit on every write, even if those parent
+        // fields are now cleared: UpdateString may retain the unsupported raw keys.
+        if (parent.ObjectType == CanOpenObjectType.Domain && parent.ReadUnsupportedCompactStorage)
+            return false;
+
         var expectedDataType = parent.DataType ?? 0;
         return subObj.ObjectType == CanOpenObjectType.Var
                && subObj.DataType == expectedDataType

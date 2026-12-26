@@ -124,7 +124,7 @@ internal static class ObjectValueValidator
             return null;
         }
 
-        var isFormula = value.StartsWith("$NODEID", StringComparison.OrdinalIgnoreCase);
+        var isFormula = NodeIdFormula.IsFormula(value);
         var result = new ComparableValue?[nodeIds.Length];
         for (var n = 0; n < nodeIds.Length; n++)
         {
@@ -192,7 +192,7 @@ internal static class ObjectValueValidator
             : string.Empty;
 
     internal static bool IsFormula(string? value) =>
-        value != null && value.TrimStart().StartsWith("$NODEID", StringComparison.OrdinalIgnoreCase);
+        value != null && NodeIdFormula.IsFormula(value.Trim());
 
     /// <summary>
     /// A parsed value: 64-bit integers are compared exactly as <see cref="decimal"/>, REAL

@@ -45,7 +45,7 @@ public static class ValueConverter
             return 0;
 
         // Handle $NODEID formula
-        if (value.StartsWith("$NODEID", StringComparison.OrdinalIgnoreCase))
+        if (NodeIdFormula.IsFormula(value))
         {
             if (!nodeId.HasValue)
             {
@@ -584,11 +584,26 @@ public static class ValueConverter
     /// <summary>
     /// Evaluates a $NODEID formula with the given node ID.
     /// Supports formulas like "$NODEID", "$NODEID+0x200", "$NODEID+512", "$NODEID+0x200+1"
-    /// (CiA 306-1 §6.3 allows several "+" offsets) and a single "$NODEID-n" (EdsDcfNet extension).
+    /// (CiA 306-1 §6.3 allows several "+" offsets), and as EdsDcfNet extensions a single "$NODEID-n"
+    /// and a factor with offsets on either side ("0xFF+2*$NODEID").
     /// </summary>
     private static uint EvaluateNodeIdFormula(string formula, byte nodeId)
     {
         formula = formula.Trim();
+
+        if (NodeIdFormula.TrySplitFactor(formula, out var factor, out var offsets))
+        {
+            var multiplier = ParseInteger(factor);
+            var summands = offsets.ConvertAll(static o => ParseInteger(o));
+            try
+            {
+                return summands.Aggregate(checked(multiplier * nodeId), static (sum, summand) => checked(sum + summand));
+            }
+            catch (OverflowException ex)
+            {
+                throw new EdsParseException($"$NODEID formula '{formula}' overflows uint range.", ex);
+            }
+        }
 
         const string token = "$NODEID";
         var suffix = formula[token.Length..].Trim();
@@ -647,5 +662,5 @@ public static class ValueConverter
     }
 
     private static EdsParseException UnsupportedNodeIdFormula(string formula) =>
-        new($"Unsupported $NODEID formula '{formula}'. Expected '$NODEID', '$NODEID+<number>[+<number>...]' or '$NODEID-<number>'.");
+        new($"Unsupported $NODEID formula '{formula}'. Expected '$NODEID', '$NODEID+<number>[+<number>...]', '$NODEID-<number>' or '[<number>+]<factor>*$NODEID[+<number>...]'.");
 }

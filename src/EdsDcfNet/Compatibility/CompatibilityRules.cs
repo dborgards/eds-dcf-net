@@ -124,6 +124,35 @@ public static class CompatibilityRules
         "CMP029", Editorial, "No effect on the bus",
         "The description is organised differently, the device behaves the same.", Manufacturer);
 
+    // The rules from here on rate a change for one configuration of the device.
+    internal static readonly CompatibilityRule ConfiguredValueLost = new(
+        "CMP030", Breaking, "Configured value can no longer be written",
+        "The configuration sets this value, and its download now ends with an SDO abort.", ExistingConfigurations | Commissioning | Service);
+
+    internal static readonly CompatibilityRule ConfiguredValueNotAllowed = new(
+        "CMP031", Breaking, "Configured value no longer allowed",
+        "The value of the configuration is outside the new limits, so the device may refuse it.", ExistingConfigurations | Commissioning | Service);
+
+    internal static readonly CompatibilityRule FrameBroken = new(
+        "CMP032", Breaking, "Used PDO or SRDO no longer works",
+        "A PDO or SRDO this configuration uses can no longer be set up, or its bytes mean something else.", ControlProgram | ExistingConfigurations | Commissioning);
+
+    internal static readonly CompatibilityRule NotConfigured = new(
+        "CMP033", Review, "Not used by the configuration",
+        "The configuration does not depend on it; only a program that accesses the object by SDO is affected.", ControlProgram | Service);
+
+    internal static readonly CompatibilityRule SetByConfiguration = new(
+        "CMP034", Editorial, "Set by the configuration",
+        "The configuration writes its own value, which works as before.", None);
+
+    internal static readonly CompatibilityRule NotUsedByNode = new(
+        "CMP035", Editorial, "Not used by the node",
+        "Neither the PDOs and SRDOs of the configuration nor its bit rate depend on it.", None);
+
+    internal static readonly CompatibilityRule ConfiguredDefaultChanged = new(
+        "CMP036", Review, "Configured value was the default",
+        "The configuration still writes the old default value; decide whether the node is to use the new one.", ExistingConfigurations | Commissioning);
+
     /// <summary>All rules, sorted by code.</summary>
     public static IReadOnlyList<CompatibilityRule> All { get; } = new[]
     {
@@ -131,6 +160,7 @@ public static class CompatibilityRules
         LimitsNarrowed, DefaultChanged, IdentityChanged, RevisionChanged, PdoLayoutChanged, PdoGrown, CobIdChanged,
         CommunicationSettingChanged, ConfiguredValueChanged, SpecialHandlingChanged, SafetySettingChanged, FeatureLost,
         FeatureChanged, Added, AccessExtended, MappingGained, LimitsWidened, UnusedPdoEntryChanged, FeatureGained,
-        TextChanged, NoEffect,
+        TextChanged, NoEffect, ConfiguredValueLost, ConfiguredValueNotAllowed, FrameBroken, NotConfigured, SetByConfiguration,
+        NotUsedByNode, ConfiguredDefaultChanged,
     };
 }

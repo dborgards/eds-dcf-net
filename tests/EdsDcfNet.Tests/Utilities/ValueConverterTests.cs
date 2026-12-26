@@ -146,7 +146,10 @@ public class ValueConverterTests
     }
 
     [Theory]
-    [InlineData("$NODEID*2")]
+    [InlineData("$NODEID/2")]
+    [InlineData("$NODEID*")]
+    [InlineData("$NODEID*2-1")]
+    [InlineData("$NODEID*2*2")]
     [InlineData("$NODEID+0x200+")]
     [InlineData("$NODEID++1")]
     [InlineData("$NODEID+1-1")]

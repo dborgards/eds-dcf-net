@@ -8,6 +8,7 @@ namespace EdsDcfNet.Models;
 public class DeviceCommissioning
 {
     private byte _nodeId;
+    private ushort _baudrate;
 
     /// <summary>
     /// Device's address/Node-ID (Unsigned8).
@@ -40,7 +41,17 @@ public class DeviceCommissioning
     /// An XDC written with <c>0</c> and no such value gets an empty <c>actualBaudRate</c>, which is
     /// schema-valid; a validated XDC write rejects it.
     /// </remarks>
-    public ushort Baudrate { get; set; }
+    public ushort Baudrate
+    {
+        get => _baudrate;
+        set => (_baudrate, IsBaudrateAssumed) = (value, false);
+    }
+
+    /// <summary>
+    /// The DCF states no baudrate that can be read, and <see cref="Baudrate"/> is what the reader
+    /// took instead. Setting <see cref="Baudrate"/> ends that.
+    /// </summary>
+    internal bool IsBaudrateAssumed { get; set; }
 
     /// <summary>Original <c>actualBaudRate</c> text of an XDC read.</summary>
     internal string? ActualBaudRateLexical { get; set; }

@@ -80,6 +80,17 @@ breaking, to review, extension or editorial. Exit code `1` means a breaking chan
 review with `--fail-on review`. Text, JSON and SARIF reports; `--help` lists the options. The
 [rules and their reasons](https://www.eds-dcf.net/compatibility-check/) are in the documentation.
 
+### PDO tests
+
+```bash
+edsdcf-check pdo-test device.eds --tests device.pdotests.json --format sarif
+```
+
+reads the CAN frame of every test case as the device description says and compares the values with
+the expected ones. Without `--tests` the file beside the device description is taken. Exit code `1`
+means that a test case failed. The [file format](https://www.eds-dcf.net/pdo-tests/) is the one
+the PDO simulator of EdsDcf Studio writes.
+
 ### Config file
 
 ```jsonc
@@ -125,7 +136,7 @@ Example output:
 device.eds: INVALID (4 error(s), 0 warning(s))
   device.eds:122: error VAL001 [2000] DefaultValue=1000: Value does not fit UNSIGNED8 (0..255).
   device.eds:132: error VAL003 [2001] DefaultValue=20: DefaultValue 20 is above HighLimit 10.
-  device.eds:149: error FRM001 [2003] DefaultValue=$NODEID*2: Invalid $NODEID formula. ...
+  device.eds:149: error FRM001 [2003] DefaultValue=$NODEID/2: Invalid $NODEID formula. ...
   device.eds:50: error VAL001 [1017] DefaultValue=08: Value is not a valid UNSIGNED16 (0..65535) literal. A leading zero marks an octal literal, ...
 ```
 
@@ -161,6 +172,7 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FRM003 | error | `$NODEID` formula on a non-integer data type |
 | FRM004 | error | Formula result out of range (EDS: checked for node-ID 1 and 127, DCF: configured NodeID) |
 | FRM005 | warning | `$NODEID-n` — subtraction is not part of the CiA 306 syntax |
+| FRM006 | warning | `2*$NODEID`, `0xFF+2*$NODEID` — a factor is not part of the CiA 306 syntax; EDS files of CANopen Safety devices use it for the COB-IDs of SRDOs |
 | STD001 | error | Well-known CiA 301 entry (0x1000, 0x1018, PDO parameters, …) has the wrong `DataType` |
 | PRF001 | warning | Required profile object or sub-index is missing |
 | PRF002 | warning | Reserved index or incorrect profile attribute, factory mapping or object-list placement |

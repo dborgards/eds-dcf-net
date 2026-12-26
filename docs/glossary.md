@@ -138,7 +138,7 @@ Exception thrown when a model fails validation before a write operation. Exposes
 A description of one CANopen network within a CPJ file, including network name, all participating nodes (1–127), and optional base path for EDS/DCF files.
 
 **$NODEID Formula**
-An expression in EDS/DCF files (e.g., `$NODEID+0x180`) used to compute node-relative COB-IDs for PDOs and SDOs. [Typed Object Dictionary reads](eds-to-dcf-conversion.md#nodeid-formula-evaluation) evaluate the formula when you pass `nodeId`. Since v1.14.0 several `+` offsets are summed (`$NODEID+0x200+1`). A single `-` offset is an EdsDcfNet extension. Mixed operators and empty terms are rejected.
+An expression in EDS/DCF files (e.g., `$NODEID+0x180`) used to compute node-relative COB-IDs for PDOs and SDOs. [Typed Object Dictionary reads](eds-to-dcf-conversion.md#nodeid-formula-evaluation) evaluate the formula when you pass `nodeId`. Since v1.14.0 several `+` offsets are summed (`$NODEID+0x200+1`). A single `-` offset is an EdsDcfNet extension, and so is a factor with offsets on either side (`0xFF+2*$NODEID`), which EDS files of CANopen Safety devices use for the COB-IDs of SRDOs. Mixed operators and empty terms are rejected.
 
 **Node ID**
 A unique address (1–127) of a CANopen device on the network. Node ID 0 is reserved; node IDs 128–255 are not valid in standard CANopen.

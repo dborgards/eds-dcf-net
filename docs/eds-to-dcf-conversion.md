@@ -65,9 +65,10 @@ od.SetParameterValue(0x1800, 1, cobId);
 | `$NODEID+0x180` | 3 | `387` (= `0x183`) |
 | `$NODEID+0x200` | 3 | `515` (= `0x203`) |
 | `$NODEID+0x600` | 3 | `1539` (= `0x603`) |
+| `0xFF+2*$NODEID` | 3 | `261` (= `0x105`) |
 | `$NODEID+0x200+1` | 3 | `516` (several `+` offsets are summed, v1.14.0) |
 
-CiA 306-1 §6.3 allows any number of `+` offsets. EdsDcfNet also accepts a single `-` offset (`$NODEID-2`). Typed integer reads throw `FormatException` for mixed operators or empty terms and `OverflowException` for results outside the data type's range. See [Object Dictionary](object-dictionary.md#nodeid-formulas).
+CiA 306-1 §6.3 allows any number of `+` offsets. EdsDcfNet also accepts a single `-` offset (`$NODEID-2`) and a factor with `+` offsets on either side (`0xFF+2*$NODEID`, `$NODEID*2+0xFF`). Without a factor, `$NODEID` has to come first. Typed integer reads throw `FormatException` for mixed operators or empty terms and `OverflowException` for results outside the data type's range. See [Object Dictionary](object-dictionary.md#nodeid-formulas).
 
 ---
 

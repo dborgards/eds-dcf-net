@@ -244,6 +244,8 @@ with `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)`.
 - A removed section loses its header, the comment block immediately above it, and its body. A blank line separates a preamble from the header. Comments attached to the next header stay. An added section goes after the nearest preceding section that the text contains, else at the end of the text.
 - In EDS and DCF, numbered object links and their count keep decimal, hexadecimal or octal notation. The same applies to the DCF commissioning keys `NodeID`, `Baudrate`, `NetNumber` and `LSS_SerialNumber`. Hexadecimal digits keep the original width where possible. New keys use the canonical writer spelling.
 - An explicitly empty `Line<n>=` in `[Comments]` is an empty string in `CommentLines`. Missing keys remain absent. Entries above the declared count stay in `RemainingEntries`.
+- For a DOMAIN/non-DOMAIN object type change, an unchanged effective `AccessType` or `DataType` supplied by an implicit default is made explicit if the original key was missing or empty. Explicit values and unrelated lines retain their spelling.
+- The unvalidated INI writer preserves non-zero `CompactSubObj` storage actually expanded by the lenient reader, even on a VAR where CiA 306 does not support it. This lets `UpdateString` expand or remove the object and its compact lists, or change its template without changing individual member values. Reader-expanded malformed DOMAIN templates keep their members in explicit sub-index sections, even when unsupported parent fields are cleared. During subsequent EDS/DCF text updates, stale consumed name, value and denotation list entries (including alternate numeric key spellings) that would override changed members are removed according to the reader’s list applicability, even after retyping to a supported object type. Unrelated entries and their spelling are preserved. Validated writes still reject the malformed object until corrected; a newly constructed malformed scalar does not acquire this preservation exception.
 - If the compact template would recreate a member removed from a reader-expanded object, `UpdateString` throws `EdsWriteException` or `DcfWriteException` with the index and sub-index. Reduce `CompactSubObj` when removing the final member or clear it to write the remaining members explicitly. A newly constructed compact object may omit template members even when replacing an existing object.
 - Everything else is kept byte for byte: comments, blank lines, order, casing, unknown sections and keys, mixed line endings. Inserted lines use the line ending of the line they follow; a text without a final line ending stays without one when lines are appended.
 - Duplicate keys: the last occurrence (the one the reader uses) is edited. Duplicate sections are one section, as in the reader.
@@ -436,6 +438,7 @@ The following stable suffixes follow the code and a dot. New causes may be added
 | `FRM003` | `non-integer` |
 | `FRM004` | `result-overflow` |
 | `FRM005` | `subtraction` |
+| `FRM006` | `factor` |
 | `STD001` | `data-type-mismatch` |
 | `PRF001` | `cia401-array-count-missing`, `cia401-first-channel-missing`, `cia401-sub-index-missing`, `cia402-sub-index-missing`, `cia404-representation-missing`, `cia408-sub-index-missing`, `fd-description-missing`, `logical-description-missing`, `object-missing`, `sub-index-missing` |
 | `PRF002` | `access-type`, `cia401-absent-function-pdo`, `cia401-additional-pdo`, `cia401-cob-id`, `cia401-pdo-highest`, `cia401-tpdo-reserved`, `cia406-cob-id`, `cia406-fd-safety-object`, `cia406-tpdo-reserved`, `compact-count`, `data-type`, `default-value`, `mapping-count-fixed`, `mapping-count-range`, `mapping-word`, `object-type`, `optional-list-required`, `pdo-enabled`, `pdo-mapping`, `reserved-index`, `srdo-mapping` |
@@ -629,6 +632,19 @@ An absent object is left out when the device type declares only other functions,
 | `CompatibilityRules.All` | Every rule with code, impact, title, reason and who is affected (`CompatibilityAudience`) |
 
 See [Compatibility check](compatibility-check.md) for the rules and what is not compared.
+
+## PDO tests (`CanOpenPdoTests`)
+
+| Member | Description |
+|--------|-------------|
+| `CanOpenPdoTests.LoadFile(path)`, `Parse(json)` | Read the test cases of a `.pdotests.json` file; a `FormatException` says what is wrong with it |
+| `CanOpenPdoTests.PathFor(deviceFilePath)` | Where the test cases of a device description are looked for |
+| `CanOpenPdoTests.Run(device, tests)` | One `PdoTestResult` for each test case, for an `ElectronicDataSheet` or a `DeviceConfigurationFile` |
+| `PdoTestCase` | `Name`, `Direction`, `Number`, `Frame`, `Expected`, `PdoName`, `MappingIndex` |
+| `PdoTestResult` | `Case`, `Passed`, `IsPdoMissing`, `Deviations` |
+| `PdoDeviation` | `Expected`, `MappingSubIndex`, `Actual`, `ToDisplayString()` |
+
+See [PDO tests](pdo-tests.md) for the file format and when a test case fails.
 
 ## Options Types
 

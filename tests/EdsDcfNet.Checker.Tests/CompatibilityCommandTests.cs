@@ -314,6 +314,94 @@ public sealed class CompatibilityCommandTests : IDisposable
         }
     }
 
+    // A node with the device of old.eds.
+    private static void WriteNode(string file, string? value)
+    {
+        var dcf = CanOpenFile.Eds.ConvertToDcf(CanOpenFile.Eds.ReadFile("old.eds"), 5, 500);
+        dcf.ObjectDictionary.Objects[0x2000].ParameterValue = value;
+        if (Path.GetExtension(file) == ".xdc")
+        {
+            CanOpenFile.Xdc.WriteFile(dcf, file);
+        }
+        else
+        {
+            CanOpenFile.Dcf.WriteFile(dcf, file);
+        }
+    }
+
+    [Theory]
+    [InlineData("review.eds", "60", "breaking", 1, "NOT COMPATIBLE")]
+    [InlineData("review.eds", "40", "review", 0, "COMPATIBLE")]
+    [InlineData("broken.eds", null, "breaking", 0, "REVIEW NEEDED")]
+    [InlineData("broken.eds", null, "review", 1, "REVIEW NEEDED")]
+    [InlineData("broken.eds", "60", "never", 0, "NOT COMPATIBLE")]
+    public void Run_Configuration_DecidesTheExitCode(string candidate, string? value, string failOn, int exitCode, string verdict)
+    {
+        WriteNode("node.dcf", value);
+
+        var result = Run("--baseline", "old.eds", "--candidate", candidate, "--configuration", "node.dcf", "--fail-on", failOn);
+
+        result.ExitCode.Should().Be(exitCode);
+        result.Stdout.Should().StartWith("old.eds -> " + candidate).And.Contain("\nnode.dcf: " + verdict);
+        result.Stderr.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Run_SeveralConfigurations_FailsWhenOneBreaks()
+    {
+        WriteNode("good.dcf", "40");
+        WriteNode("bad.xdc", "60");
+
+        var result = Run("--baseline", "old.eds", "--candidate", "review.eds", "--configuration", "good.dcf", "--configuration", "bad.xdc", "--json");
+
+        result.ExitCode.Should().Be(1);
+        var configurations = JsonDocument.Parse(result.Stdout).RootElement.GetProperty("configurations").EnumerateArray().ToArray();
+        configurations.Select(c => c.GetProperty("file").GetString()).Should().Equal("good.dcf", "bad.xdc");
+        configurations.Select(c => c.GetProperty("compatible").GetBoolean()).Should().Equal(true, false);
+        configurations.Select(c => c.GetProperty("findings")[0].GetProperty("code").GetString()).Should().Equal("CMP034", "CMP031");
+    }
+
+    [Fact]
+    public void Run_SarifOfConfigurations_HasWhatMattersForThem()
+    {
+        WriteNode("good.dcf", "40");
+        WriteNode("bad.dcf", "60");
+
+        var result = Run("--baseline", "old.eds", "--candidate", "review.eds", "--configuration", "good.dcf", "--configuration", "bad.dcf", "--format", "sarif");
+
+        var only = JsonDocument.Parse(result.Stdout).RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Should().ContainSingle().Subject;
+        only.GetProperty("ruleId").GetString().Should().Be("CMP031");
+        only.GetProperty("message").GetProperty("text").GetString().Should().StartWith("bad.dcf: 0x2000 Setting: HighLimit 100 -> 50.");
+    }
+
+    [Theory]
+    [InlineData(1u, 0u)]
+    [InlineData(0u, 1u)]
+    public void Run_ConfigurationOfAnotherDevice_IsAWarning(uint vendor, uint product)
+    {
+        var dcf = CanOpenFile.Eds.ConvertToDcf(CanOpenFile.Eds.ReadFile("old.eds"), 5, 500);
+        dcf.DeviceInfo.VendorNumber += vendor;
+        dcf.DeviceInfo.ProductNumber += product;
+        CanOpenFile.Dcf.WriteFile(dcf, "other.dcf");
+
+        Run("--baseline", "old.eds", "--candidate", "same.eds", "--configuration", "other.dcf").Stderr
+            .Should().Contain("'other.dcf' is the configuration of another device than 'old.eds'");
+        Run("--baseline", "old.eds", "--candidate", "same.eds", "--configuration", "other.dcf", "-q").Stderr.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Run_ConfigurationThatDoesNotFit_IsAUsageError()
+    {
+        WriteNode("node.dcf", null);
+
+        Run("--baseline", "old.eds", "--candidate", "same.eds", "--configuration", "same.eds").ExitCode.Should().Be(2);
+        Run("--baseline", "node.dcf", "--candidate", "node.dcf", "--configuration", "node.dcf").ExitCode.Should().Be(2);
+
+        var missing = Run("--baseline", "old.eds", "--candidate", "same.eds", "--configuration", "none.dcf");
+        missing.ExitCode.Should().Be(2);
+        missing.Stderr.Should().Contain("Cannot read 'none.dcf'");
+    }
+
     private static string Dcf(string value, string name, string denotation) => $"""
         [DeviceInfo]
         VendorName=V

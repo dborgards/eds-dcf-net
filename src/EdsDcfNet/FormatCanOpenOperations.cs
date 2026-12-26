@@ -451,6 +451,16 @@ public class FormatCanOpenOperations<TModel>
             Writers.IniUpdateRules.CheckCompactRemovals(target, createWriteException);
             numericKey = (name, key) => Writers.IniUpdateRules.IsNumber(target, name, key);
         }
+        // A raw compact list can override a member even after its parent has been
+        // retyped. Use the actual model members rather than their canonical representation.
+        var listOwners = original is Models.ICanOpenFileModel source
+            ? source.ObjectDictionary.Objects.Values.Where(obj => obj.SubObjects.Count > 0
+                && (obj.CompactSubObj.GetValueOrDefault() > 0 || ReferenceEquals(aliases, Writers.IniNameAliases.Dcf)))
+                .Select(obj => obj.Index).ToArray()
+            : Array.Empty<ushort>();
+        Func<ushort, byte, string, Writers.CompactListChange?>? compactListChange = null;
+        if (original is Models.ICanOpenFileModel before && model is Models.ICanOpenFileModel after)
+            compactListChange = (index, subIndex, suffix) => Writers.IniUpdateRules.GetCompactListChange(before, after, index, subIndex, suffix);
         return Writers.IniTextUpdater.UpdateAndVerify(
             originalText,
             canonicalOriginal,
@@ -459,7 +469,9 @@ public class FormatCanOpenOperations<TModel>
             aliases,
             updated => WriteToString(ReadString(updated)),
             createWriteException,
-            numericKey);
+            numericKey,
+            listOwners,
+            compactListChange);
     }
 
     private protected static string UpdateXmlText<T>(

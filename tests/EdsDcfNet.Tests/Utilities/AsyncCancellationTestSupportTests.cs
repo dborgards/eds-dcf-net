@@ -15,11 +15,15 @@ public class AsyncCancellationTestSupportTests
             cancellationToken => Task.Run(
                 () =>
                 {
-                    Interlocked.Exchange(ref delegateRan, 1);
+                    Interlocked.Increment(ref delegateRan);
                     while (!cancellationToken.IsCancellationRequested)
                         Thread.Sleep(0);
+
+                    // Returning would complete the task: no cancellation is observed and the helper tries again.
+                    cancellationToken.ThrowIfCancellationRequested();
                 },
-                cancellationToken));
+                // With the token of the run, a cancellation could come before the delegate starts.
+                CancellationToken.None));
 
         delegateRan.Should().Be(1);
     }

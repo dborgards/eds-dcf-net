@@ -53,15 +53,19 @@ internal sealed class EntryLines
     /// </summary>
     public int? Find(CompatibilityFinding finding)
     {
-        if (finding.Index is not { } index)
-        {
-            return Find(finding.Name, finding.Attribute);
-        }
+        return finding.Index is { } index ? Find(index, finding.SubIndex, finding.Attribute) : Find(finding.Name, finding.Attribute);
+    }
 
+    /// <summary>
+    /// The line of an attribute of an object or sub-object, or of the closest thing around it the file
+    /// has; <see langword="null"/> when it has no such object.
+    /// </summary>
+    public int? Find(int index, byte? subIndex, string? attribute)
+    {
         var section = index.ToString("X", CultureInfo.InvariantCulture);
-        return (finding.SubIndex is { } listed && ListOf(section, finding.Attribute) is { } list ? FindListed(section + list, listed) : null)
-            ?? (finding.SubIndex is { } sub ? Find(section + "sub" + sub.ToString("X", CultureInfo.InvariantCulture), finding.Attribute) : null)
-            ?? Find(section, finding.SubIndex is null ? finding.Attribute : null);
+        return (subIndex is { } listed && ListOf(section, attribute) is { } list ? FindListed(section + list, listed) : null)
+            ?? (subIndex is { } sub ? Find(section + "sub" + sub.ToString("X", CultureInfo.InvariantCulture), attribute) : null)
+            ?? Find(section, subIndex is null ? attribute : null);
     }
 
     // The list whose entries replace what the sections of the sub-objects say, as for the reader.

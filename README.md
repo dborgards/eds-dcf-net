@@ -410,6 +410,7 @@ edsdcf-check devices/                                   # text report, exit code
 edsdcf-check --format sarif --output edsdcf.sarif devices/
 edsdcf-check --list-rules                               # the rule catalog
 edsdcf-check compatibility --baseline v1.eds --candidate v2.eds   # is the new revision compatible?
+edsdcf-check pdo-test device.eds                        # does it still read its PDOs the same way?
 ```
 
 It supports JSON and SARIF 2.1.0 output, `--severity <ID>=error|warning|none`, a JSON config file
@@ -424,6 +425,14 @@ and a GitHub code scanning example.
 device description as breaking, to review, extension or editorial. `edsdcf-check compatibility`
 does it in a build, with exit code 1 on breaking changes and a SARIF report. See
 [Compatibility check](https://www.eds-dcf.net/compatibility-check/).
+
+### PDO tests
+
+`edsdcf-check pdo-test device.eds` reads recorded CAN frames as the device description says and
+compares the values with the expected ones. The test cases are a `device.pdotests.json` file beside
+the device description, as the PDO simulator of EdsDcf Studio writes it. In code,
+`CanOpenPdoTests.Run(device, tests)` does the same. See
+[PDO tests](https://www.eds-dcf.net/pdo-tests/).
 
 ### MCP server for AI assistants (`edsdcf-mcp`, prototype)
 
@@ -776,6 +785,7 @@ eds-dcf-net/
 │   │   ├── Exceptions/         # Custom exceptions
 │   │   ├── Validation/         # Model and EDS/DCF source validation, rule catalog
 │   │   ├── Compatibility/      # Rated changes between two revisions
+│   │   ├── PdoTesting/         # PDO test cases: frames and expected values
 │   │   └── Extensions/         # Extension methods
 │   ├── EdsDcfNet.Checker/      # edsdcf-check .NET tool
 │   └── EdsDcfNet.Mcp/          # edsdcf-mcp MCP server (.NET tool)

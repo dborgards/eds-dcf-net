@@ -185,7 +185,7 @@ public static class CanOpenValueConverter
         }
 
         long result;
-        if (trimmed.StartsWith("$NODEID", StringComparison.OrdinalIgnoreCase))
+        if (NodeIdFormula.IsFormula(trimmed))
         {
             result = EvaluateSignedNodeIdFormula(trimmed, nodeId);
             ValidateSignedRange(result, bits);
@@ -231,7 +231,7 @@ public static class CanOpenValueConverter
         }
 
         ulong result;
-        if (trimmed.StartsWith("$NODEID", StringComparison.OrdinalIgnoreCase))
+        if (NodeIdFormula.IsFormula(trimmed))
         {
             result = EvaluateUnsignedNodeIdFormula(trimmed, nodeId);
         }
@@ -409,17 +409,18 @@ public static class CanOpenValueConverter
     }
 
     /// <summary>
-    /// Splits a <c>$NODEID</c> formula into its operator and unsigned operand. The operand is
+    /// Splits a <c>$NODEID</c> formula into its start value (the node ID, multiplied when the formula
+    /// has a factor), its operator and unsigned operand. The operand is
     /// parsed as <see cref="ulong"/> so 40/48/56/64-bit offsets are preserved, and malformed
     /// input consistently surfaces as <see cref="FormatException"/> like other literals in
     /// this converter.
     /// </summary>
     /// <remarks>
     /// CiA 306-1 §6.3 defines <c>IntEntryValue = $NODEID {"+" number}</c>, so several <c>+</c>
-    /// offsets are summed into one operand (#560). A single <c>-</c> offset is an EdsDcfNet
-    /// extension; mixing operators is rejected.
+    /// offsets are summed into one operand (#560). A single <c>-</c> offset and a
+    /// factor (<c>0xFF+2*$NODEID</c>) are EdsDcfNet extensions; mixing operators is rejected.
     /// </remarks>
-    private static (char? Operator, ulong Operand) SplitNodeIdFormula(string formula, byte? nodeId)
+    private static (ulong Start, char? Operator, ulong Operand) SplitNodeIdFormula(string formula, byte? nodeId)
     {
         if (!nodeId.HasValue)
         {
@@ -427,11 +428,24 @@ public static class CanOpenValueConverter
                 $"Cannot evaluate $NODEID formula '{formula}' without a node ID context.");
         }
 
+        ulong start = nodeId.Value;
+        if (NodeIdFormula.TrySplitFactor(formula, out var factor, out var offsets))
+        {
+            try
+            {
+                return (checked(ParseUnsignedLiteral(factor) * start), '+', Sum(offsets));
+            }
+            catch (OverflowException ex)
+            {
+                throw Overflow(ex);
+            }
+        }
+
         const string token = "$NODEID";
         var suffix = formula[token.Length..].Trim();
         if (suffix.Length == 0)
         {
-            return (null, 0);
+            return (start, null, 0);
         }
 
         if (suffix[0] == '-')
@@ -442,38 +456,38 @@ public static class CanOpenValueConverter
                 throw UnsupportedFormula(formula);
             }
 
-            return ('-', ParseUnsignedLiteral(rightSide));
+            return (start, '-', ParseUnsignedLiteral(rightSide));
         }
 
         if (suffix[0] == '+')
         {
-            ulong sum = 0;
-            foreach (var term in suffix[1..].Split('+'))
+            var terms = suffix[1..].Split('+').Select(static t => t.Trim()).ToList();
+            if (terms.Exists(static t => t.Length == 0 || t.Contains('-')))
             {
-                var trimmedTerm = term.Trim();
-                if (trimmedTerm.Length == 0 || trimmedTerm.Contains('-'))
-                {
-                    throw UnsupportedFormula(formula);
-                }
-
-                try
-                {
-                    sum = checked(sum + ParseUnsignedLiteral(trimmedTerm));
-                }
-                catch (OverflowException ex)
-                {
-                    throw new OverflowException($"$NODEID formula '{formula}' overflows the unsigned 64-bit range.", ex);
-                }
+                throw UnsupportedFormula(formula);
             }
 
-            return ('+', sum);
+            try
+            {
+                return (start, '+', Sum(terms));
+            }
+            catch (OverflowException ex)
+            {
+                throw Overflow(ex);
+            }
         }
 
         throw UnsupportedFormula(formula);
+
+        static ulong Sum(List<string> literals) =>
+            literals.Aggregate(0UL, static (sum, literal) => checked(sum + ParseUnsignedLiteral(literal)));
+
+        OverflowException Overflow(OverflowException inner) =>
+            new($"$NODEID formula '{formula}' overflows the unsigned 64-bit range.", inner);
     }
 
     private static FormatException UnsupportedFormula(string formula) =>
-        new($"Unsupported $NODEID formula '{formula}'. Expected '$NODEID', '$NODEID+<number>[+<number>...]' or '$NODEID-<number>'.");
+        new($"Unsupported $NODEID formula '{formula}'. Expected '$NODEID', '$NODEID+<number>[+<number>...]', '$NODEID-<number>' or '[<number>+]<factor>*$NODEID[+<number>...]'.");
 
     /// <summary>
     /// Evaluates a <c>$NODEID</c> formula in signed 64-bit arithmetic so subtraction can yield
@@ -481,8 +495,13 @@ public static class CanOpenValueConverter
     /// </summary>
     private static long EvaluateSignedNodeIdFormula(string formula, byte? nodeId)
     {
-        var (op, operand) = SplitNodeIdFormula(formula, nodeId);
-        long baseValue = nodeId!.Value;
+        var (start, op, operand) = SplitNodeIdFormula(formula, nodeId);
+        if (start > long.MaxValue)
+        {
+            throw new OverflowException($"$NODEID formula '{formula}' overflows the signed 64-bit range.");
+        }
+
+        var baseValue = (long)start;
         if (op is null)
         {
             return baseValue;
@@ -522,13 +541,13 @@ public static class CanOpenValueConverter
     /// </summary>
     private static ulong EvaluateUnsignedNodeIdFormula(string formula, byte? nodeId)
     {
-        var (op, operand) = SplitNodeIdFormula(formula, nodeId);
+        var (start, op, operand) = SplitNodeIdFormula(formula, nodeId);
         return op switch
         {
-            null => nodeId!.Value,
-            '+' => checked(nodeId!.Value + operand),
-            _ => nodeId!.Value >= operand
-                ? nodeId!.Value - operand
+            null => start,
+            '+' => checked(start + operand),
+            _ => start >= operand
+                ? start - operand
                 : throw new OverflowException($"$NODEID formula '{formula}' underflows the unsigned value range.")
         };
     }

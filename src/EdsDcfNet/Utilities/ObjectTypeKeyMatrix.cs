@@ -12,10 +12,11 @@ namespace EdsDcfNet.Utilities;
 /// keys. Only <see cref="KeyRule.NotSupported"/> drives behavior. "nc" (footnote c: not
 /// supported, the value may be 0) is not reported on read; the writer emits <c>SubNumber</c>
 /// under <c>CompactSubObj</c> only for expanded sub-objects above the compact range (review
-/// finding S18) and never writes a zero <c>CompactSubObj</c>. One "n" key is still written:
+/// finding S18) and never writes a zero <c>CompactSubObj</c>. One other "n" key may be written:
 /// <c>SubNumber</c> of a VAR, DEFTYPE, or DOMAIN object that has sub-objects, so an
 /// unvalidated write does not lose them on re-read. A validated EDS/DCF write rejects such an
-/// object instead (decision E10, <c>IniWriteRules</c>).
+/// object instead (decision E10, <c>IniWriteRules</c>). The unvalidated INI writer also preserves
+/// an unsupported compact representation actually expanded by the reader.
 /// </remarks>
 internal static class ObjectTypeKeyMatrix
 {

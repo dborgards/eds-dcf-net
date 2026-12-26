@@ -9,7 +9,7 @@ using Severity = EdsDcfNet.Validation.IniValidationSeverity;
 /// <summary>A COB-ID parameter of the object dictionary and the entry that holds its value.</summary>
 internal sealed record CobIdEntry(ushort Index, byte SubIndex, RawSection Section, RawEntry Entry, string Raw)
 {
-    public bool IsFormula => Raw.StartsWith("$NODEID", StringComparison.OrdinalIgnoreCase);
+    public bool IsFormula => NodeIdFormula.IsFormula(Raw);
 
     public string Name => SubIndex == 0
         ? string.Format(CultureInfo.InvariantCulture, "0x{0:X4}", Index)

@@ -29,7 +29,11 @@ Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive c
 
 ## Compatibility of a new revision
 
-`edsdcf-check compatibility --baseline old.eds --candidate new.eds` rates every change between two revisions and returns exit code 1 for breaking ones. See [Compatibility check](compatibility-check.md).
+`edsdcf-check compatibility --baseline old.eds --candidate new.eds` rates every change between two revisions and returns exit code 1 for breaking ones; `--configuration machine.dcf` rates them for a machine that uses the device. See [Compatibility check](compatibility-check.md).
+
+## PDO tests
+
+`edsdcf-check pdo-test device.eds --tests device.pdotests.json` reads recorded CAN frames as the device description says and returns exit code 1 when a value is not the expected one. See [PDO tests](pdo-tests.md).
 
 ## DCF against its EDS
 
@@ -165,7 +169,7 @@ Example output:
 device.eds: INVALID (4 error(s), 0 warning(s))
   device.eds:122: error VAL001 [2000] DefaultValue=1000: Value does not fit UNSIGNED8 (0..255).
   device.eds:132: error VAL003 [2001] DefaultValue=20: DefaultValue 20 is above HighLimit 10.
-  device.eds:149: error FRM001 [2003] DefaultValue=$NODEID*2: Invalid $NODEID formula. ...
+  device.eds:149: error FRM001 [2003] DefaultValue=$NODEID/2: Invalid $NODEID formula. ...
   device.eds:50: error VAL001 [1017] DefaultValue=08: Value is not a valid UNSIGNED16 (0..65535) literal. A leading zero marks an octal literal, ...
 ```
 
@@ -201,6 +205,7 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FRM003 | error | `$NODEID` formula on a non-integer data type |
 | FRM004 | error | Formula result out of range (EDS: checked for node-ID 1 and 127, DCF: configured NodeID) |
 | FRM005 | warning | `$NODEID-n` — subtraction is not part of the CiA 306 syntax |
+| FRM006 | warning | `2*$NODEID`, `0xFF+2*$NODEID` — a factor is not part of the CiA 306 syntax; EDS files of CANopen Safety devices use it for the COB-IDs of SRDOs |
 | STD001 | error | Well-known CiA 301 entry (0x1000, 0x1018, PDO parameters, …) has the wrong `DataType` |
 | PRF001 | warning | Required profile object or sub-index is missing |
 | PRF002 | warning | Reserved index or incorrect profile attribute, factory mapping or object-list placement |

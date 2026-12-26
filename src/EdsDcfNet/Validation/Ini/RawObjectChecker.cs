@@ -969,7 +969,22 @@ internal sealed class RawObjectChecker
             return null;
         }
 
-        if (!ValueSupport.TrySplitFormula(value, out var terms, out var prefixForm))
+        var factor = BigInteger.One;
+        var prefixForm = false;
+        List<(int Sign, string Operand)> terms;
+        if (NodeIdFormula.TrySplitFactor(value, out var factorText, out var offsets))
+        {
+            terms = offsets.ConvertAll(static o => (1, o));
+            if (ParseOperand(factorText) is not { } multiplier)
+            {
+                return null;
+            }
+
+            factor = multiplier;
+            Add(Severity.Warning, "FRM006.factor", section, entry,
+                "A factor is not part of the CiA 306 formula syntax ($NODEID {\"+\" number}); other tools may reject it.");
+        }
+        else if (!ValueSupport.TrySplitFormula(value, out terms, out prefixForm))
         {
             Add(Severity.Error, "FRM001.syntax", section, entry,
                 "Invalid $NODEID formula. CiA 306 allows only '$NODEID' followed by '+<number>' offsets.");
@@ -993,15 +1008,12 @@ internal sealed class RawObjectChecker
         var offset = BigInteger.Zero;
         foreach (var (termSign, operandText) in terms)
         {
-            try
+            if (ParseOperand(operandText) is not { } operand)
             {
-                offset += termSign * new BigInteger(ValueSupport.ParseOperand(operandText));
-            }
-            catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException)
-            {
-                Add(Severity.Error, "FRM001.invalid-operand", section, entry, "Formula operand '" + operandText + "' is not a valid number.");
                 return null;
             }
+
+            offset += termSign * operand;
         }
 
         if (terms.Any(t => t.Sign < 0))
@@ -1013,7 +1025,7 @@ internal sealed class RawObjectChecker
         var evaluation = new ValueEvaluation { IsFormula = true };
         foreach (var nodeId in _nodeIds)
         {
-            var result = nodeId + offset;
+            var result = (factor * nodeId) + offset;
             try
             {
                 var parsed = ValueSupport.ParseLiteral(result.ToString(CultureInfo.InvariantCulture), dataType);
@@ -1032,6 +1044,19 @@ internal sealed class RawObjectChecker
         }
 
         return evaluation;
+
+        BigInteger? ParseOperand(string text)
+        {
+            try
+            {
+                return new BigInteger(ValueSupport.ParseOperand(text));
+            }
+            catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException)
+            {
+                Add(Severity.Error, "FRM001.invalid-operand", section, entry, "Formula operand '" + text + "' is not a valid number.");
+                return null;
+            }
+        }
     }
 
     private void ReportInvalidValue(RawSection section, RawEntry entry, ushort dataType, string value, Exception ex)
