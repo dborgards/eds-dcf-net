@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.23.0-beta.2](https://github.com/dborgards/eds-dcf-net/compare/v1.23.0-beta.1...v1.23.0-beta.2) (2026-12-26)
+
+### ✨ Features
+
+* evaluate $NODEID formulas with a factor ([#818](https://github.com/dborgards/eds-dcf-net/issues/818)) ([9a6cc77](https://github.com/dborgards/eds-dcf-net/commit/9a6cc7797de2aaa57d097f19872aceaeebc4513b)), closes [#817](https://github.com/dborgards/eds-dcf-net/issues/817)
+
+### 🐛 Bug Fixes
+
+* **compatibility:** rate a turned SRDO as broken and an old default of an unstated node as one to review ([#816](https://github.com/dborgards/eds-dcf-net/issues/816)) ([109ff93](https://github.com/dborgards/eds-dcf-net/commit/109ff93198b4b1f284c8835eed54beed0ec82da8))
+
 ## [1.23.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.22.0...v1.23.0-beta.1) (2026-12-26)
 
 ### ✨ Features
