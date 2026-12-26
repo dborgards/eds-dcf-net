@@ -391,6 +391,155 @@ public class UpdateStringRetypingTests
             read.SubObjects[1].ParameterValue.Should().Be("0");
     }
 
+    [Theory]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, true, false, true)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, true, false)]
+    public void UpdateString_RetypeCompactDomainThenEditMember_PreservesSecondSave(bool dcf, bool keepCompact, bool clear, bool validated)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nAccessType=rw\nDefaultValue=3\nCompactSubObj=2\n\n[2000Name]\nNrOfEntries=2\n1=One\n2=Two\nVendorTag=Keep\n" +
+            (dcf ? "\n[2000Value]\nNrOfEntries=2\n1=4\n2=8\nVendorTag=Keep\n\n[2000Denotation]\nNrOfEntries=2\n1=Old\n2=Other\nVendorTag=Keep\n" : ""));
+        var model = Read(dcf, source);
+        var obj = model.ObjectDictionary.Objects[Index];
+        obj.ObjectType = CanOpenObjectType.Array;
+        if (!keepCompact)
+        {
+            obj.CompactSubObj = null;
+            obj.SubNumber = 3;
+            obj.DataType = null;
+        }
+        // Force member 1 to be explicit even if the new ARRAY remains compact.
+        obj.SubObjects[1].DefaultValue = "7";
+        var options = validated ? CanOpenWriteOptions.Validated : null;
+        var first = Update(dcf, source, model, options);
+        first.Should().Contain(Control).And.Contain("VendorTag=Keep");
+        var reopened = Read(dcf, first);
+        obj = reopened.ObjectDictionary.Objects[Index];
+        obj.SubObjects[1].ParameterName.Should().Be("One");
+        obj.SubObjects[1].DefaultValue.Should().Be("7");
+        if (dcf)
+        {
+            obj.SubObjects[1].ParameterValue.Should().Be("4");
+            obj.SubObjects[1].Denotation.Should().Be("Old");
+            obj.SubObjects[1].ParameterValue = clear ? null : "0";
+            obj.SubObjects[1].Denotation = clear ? null : "Changed";
+        }
+        obj.SubObjects[1].ParameterName = "Renamed";
+        var second = Update(dcf, first, reopened, options);
+        second.Should().Contain(Control).And.Contain("VendorTag=Keep");
+        var again = Read(dcf, second);
+        obj = again.ObjectDictionary.Objects[Index];
+        obj.SubObjects[1].ParameterName.Should().Be("Renamed");
+        obj.SubObjects[1].DefaultValue.Should().Be("7");
+        obj.SubObjects[2].ParameterName.Should().Be("Two");
+        if (dcf)
+        {
+            (obj.SubObjects[1].ParameterValue ?? "").Should().Be(clear ? "" : "0");
+            (obj.SubObjects[1].Denotation ?? "").Should().Be(clear ? "" : "Changed");
+            obj.SubObjects[2].ParameterValue.Should().Be("8");
+            obj.SubObjects[2].Denotation.Should().Be("Other");
+        }
+        Update(dcf, second, again).Should().Be(second);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateString_RetypeCompactDomainThenEditGeneratedList_AliasCannotOverride(bool dcf)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nAccessType=rw\nDefaultValue=3\nCompactSubObj=1\n\n[2000Name]\nNrOfEntries=1\n1=One\n01=One\nVendorTag=Keep\n" +
+            (dcf ? "\n[2000Value]\nNrOfEntries=1\n1=4\n01=4\nVendorTag=Keep\n\n[2000Denotation]\nNrOfEntries=1\n1=Old\n01=Old\nVendorTag=Keep\n" : ""));
+        var model = Read(dcf, source);
+        model.ObjectDictionary.Objects[Index].ObjectType = CanOpenObjectType.Array;
+        var first = Update(dcf, source, model);
+        var reopened = Read(dcf, first);
+        reopened.DeviceInfo.ProductName = "Unrelated";
+        first = Update(dcf, first, reopened);
+        first.Should().Contain("01=One");
+        reopened = Read(dcf, first);
+        var obj = reopened.ObjectDictionary.Objects[Index];
+        obj.SubObjects[1].ParameterName.Should().Be("One");
+        obj.SubObjects[1].ParameterName = "Changed";
+        if (dcf)
+        {
+            obj.SubObjects[1].ParameterValue = "0";
+            obj.SubObjects[1].Denotation = null;
+        }
+        var second = Update(dcf, first, reopened);
+        second.Should().Contain(Control).And.Contain("VendorTag=Keep");
+        var again = Read(dcf, second);
+        obj = again.ObjectDictionary.Objects[Index];
+        obj.SubObjects[1].ParameterName.Should().Be("Changed");
+        if (dcf)
+        {
+            obj.SubObjects[1].ParameterValue.Should().Be("0");
+            obj.SubObjects[1].Denotation.Should().BeNullOrEmpty();
+        }
+        Update(dcf, second, again).Should().Be(second);
+    }
+
+    [Fact]
+    public void UpdateString_NonCompactDcfNameList_IsNotConsumed()
+    {
+        const string extra = "[2000Name]\nNrOfEntries=1\n1=IgnoredName\n";
+        var source = Source(true, "[2000]\nParameterName=D\nObjectType=0x8\nSubNumber=2\n\n[2000sub0]\nParameterName=NrOfObjects\nObjectType=0x7\nDataType=0x5\nAccessType=ro\nDefaultValue=1\n\n[2000sub1]\nParameterName=One\nObjectType=0x7\nDataType=0x5\nAccessType=rw\n\n" + extra);
+        var model = Read(true, source);
+        var member = model.ObjectDictionary.Objects[Index].SubObjects[1];
+        member.ParameterName.Should().Be("One");
+        member.ParameterName = "Changed";
+        var updated = Update(true, source, model);
+        updated.Should().Contain(extra).And.Contain(Control);
+        Read(true, updated).ObjectDictionary.Objects[Index].SubObjects[1].ParameterName.Should().Be("Changed");
+    }
+
+    [Fact]
+    public void UpdateString_ExpandedDcfMemberRemoved_OnlyConsumedListEntriesDisappear()
+    {
+        var source = Source(true, "[2000]\nParameterName=D\nObjectType=0x8\nSubNumber=2\n\n[2000sub0]\nParameterName=NrOfObjects\nObjectType=0x7\nDataType=0x5\nAccessType=ro\nDefaultValue=1\n\n[2000sub1]\nParameterName=One\nObjectType=0x7\nDataType=0x5\nAccessType=rw\n\n[2000Value]\nNrOfEntries=2\n01=4\n7=Orphan\nVendorTag=Keep\n\n[2000Denotation]\nNrOfEntries=1\n1=Old\nVendorTag=Keep\n");
+        var model = Read(true, source);
+        var obj = model.ObjectDictionary.Objects[Index];
+        obj.SubObjects[1].ParameterValue.Should().Be("4");
+        obj.SubObjects[1].Denotation.Should().Be("Old");
+        obj.SubObjects.Remove(1);
+        obj.SubNumber = 1;
+        obj.SubObjects[0].DefaultValue = "0";
+        var updated = Update(true, source, model);
+        updated.Should().NotContain("01=4").And.NotContain("1=Old").And.Contain("7=Orphan").And.Contain("VendorTag=Keep");
+        var again = Read(true, updated);
+        again.ObjectDictionary.Objects[Index].SubObjects.Should().NotContainKey(1);
+        Update(true, updated, again).Should().Be(updated);
+    }
+
+    [Fact]
+    public void UpdateString_ExpandedDcfEmptyListEntries_StayIgnoredWhenMemberChanges()
+    {
+        var source = Source(true, "[2000]\nParameterName=D\nObjectType=0x8\nSubNumber=2\n\n[2000sub0]\nParameterName=NrOfObjects\nObjectType=0x7\nDataType=0x5\nAccessType=ro\nDefaultValue=1\n\n[2000sub1]\nParameterName=One\nObjectType=0x7\nDataType=0x5\nAccessType=rw\n\n[2000Value]\nNrOfEntries=0\n1=\n\n[2000Denotation]\nNrOfEntries=0\n1=\n");
+        var model = Read(true, source);
+        var sub = model.ObjectDictionary.Objects[Index].SubObjects[1];
+        sub.ParameterValue.Should().BeNullOrEmpty();
+        sub.Denotation.Should().BeNullOrEmpty();
+        sub.ParameterValue = "0";
+        sub.Denotation = "New";
+        var updated = Update(true, source, model);
+        updated.Should().Contain("[2000Value]\nNrOfEntries=0\n1=\n").And.Contain("[2000Denotation]\nNrOfEntries=0\n1=\n");
+        var reread = Read(true, updated).ObjectDictionary.Objects[Index].SubObjects[1];
+        reread.ParameterValue.Should().Be("0");
+        reread.Denotation.Should().Be("New");
+    }
+
+    [Fact]
+    public void CompactListChange_IgnoresNonexistentObjectsAndMembersAndNonCompactNames()
+    {
+        var original = Read(true, Source(true, "[2000]\nParameterName=D\nObjectType=0x8\nSubNumber=2\n\n[2000sub1]\nParameterName=One\nObjectType=0x7\nDataType=0x5\nAccessType=rw\n"));
+        IniUpdateRules.GetCompactListChange(original, original, 0x2001, 1, "Value").Should().BeNull();
+        IniUpdateRules.GetCompactListChange(original, original, Index, 7, "Value").Should().BeNull();
+        IniUpdateRules.GetCompactListChange(original, original, Index, 1, "Name").Should().BeNull();
+    }
+
     [Fact]
     public void UpdateString_CompactDomainShadowedListAlias_UnrelatedEditKeepsBothSpellings()
     {
