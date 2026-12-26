@@ -29,6 +29,33 @@ internal static class IniUpdateRules
         }
     }
 
+    // A compact-list key is consumed only if its source member actually exists and,
+    // for Name, the source object uses compact storage. The desired value comes
+    // from the edited model, regardless of whether the writer emits a list or section.
+    internal static CompactListChange? GetCompactListChange(ICanOpenFileModel before, ICanOpenFileModel after,
+        ushort index, byte subIndex, string suffix)
+    {
+        if (!before.ObjectDictionary.Objects.TryGetValue(index, out var source)
+            || !source.SubObjects.TryGetValue(subIndex, out var original)
+            || (suffix == "Name" && source.CompactSubObj.GetValueOrDefault() == 0))
+            return null;
+
+        var oldValue = Select(original, suffix);
+        if (!after.ObjectDictionary.Objects.TryGetValue(index, out var target)
+            || !target.SubObjects.TryGetValue(subIndex, out var updated)
+            || (suffix == "Name" && IniWriterBase.GetCompactMaxSubIndex(target) == 0))
+            return new CompactListChange(oldValue, null, false);
+
+        return new CompactListChange(oldValue, Select(updated, suffix), true);
+    }
+
+    private static string? Select(CanOpenSubObject member, string suffix) => suffix switch
+    {
+        "Name" => member.ParameterName,
+        "Value" => member.ParameterValue,
+        _ => member.Denotation
+    };
+
     private static readonly HashSet<string> CommissioningNumbers = new(StringComparer.OrdinalIgnoreCase)
     {
         "NodeID", "Baudrate", "NetNumber", "LSS_SerialNumber"
@@ -75,3 +102,6 @@ internal static class IniUpdateRules
         return canonical;
     }
 }
+
+/// <summary>Effective member values of a consumed source list entry, independent of storage format.</summary>
+internal readonly record struct CompactListChange(string? Before, string? After, bool TargetApplies);

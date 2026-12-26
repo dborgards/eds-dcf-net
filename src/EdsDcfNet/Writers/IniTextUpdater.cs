@@ -89,9 +89,12 @@ internal static class IniTextUpdater
         IniSectionsDictionary b,
         string? newLine,
         IniNameAliases? aliases,
-        Func<string, string, bool>? numericKey)
+        Func<string, string, bool>? numericKey,
+        IReadOnlyCollection<ushort>? listOwners = null,
+        Func<ushort, byte, string, CompactListChange?>? compactListChange = null)
     {
-        var lines = Scan(originalText, a, b, aliases ?? IniNameAliases.None);
+        aliases ??= IniNameAliases.None;
+        var lines = Scan(originalText, a, b, aliases);
         var edits = new Edits(numericKey);
 
         // Sections of the original (A) that the update (B) no longer has.
@@ -125,11 +128,23 @@ internal static class IniTextUpdater
             edits.InsertSection(anchor, lines.SectionBlock(name, keys));
         }
 
-        if (edits.IsEmpty)
-            return originalText;
+        // Avoid rescanning files with no original applicable list sections.
+        var updated = edits.IsEmpty ? originalText : edits.Apply(lines, newLine);
+        listOwners ??= Array.Empty<ushort>();
+        if (compactListChange != null && listOwners.Count > 0)
+        {
+            var ownersWithLists = listOwners.Where(index =>
+            {
+                var parent = index.ToString("X", CultureInfo.InvariantCulture);
+                return lines.Sections.ContainsKey(parent + "Name")
+                    || (ReferenceEquals(aliases, IniNameAliases.Dcf)
+                        && (lines.Sections.ContainsKey(parent + "Value") || lines.Sections.ContainsKey(parent + "Denotation")));
+            }).ToArray();
+            if (ownersWithLists.Length > 0)
+                updated = ReconcileCompactLists(updated, a, b, aliases, newLine, ownersWithLists, compactListChange);
+        }
 
         // An edit that rewrites a value with the spelling it already has changes nothing.
-        var updated = edits.Apply(lines, newLine);
         return string.Equals(updated, originalText, StringComparison.Ordinal) ? originalText : updated;
     }
 
@@ -147,7 +162,8 @@ internal static class IniTextUpdater
     /// <param name="canonicalize">Reads a text with the format's reader and writes it canonically.</param>
     /// <param name="createWriteException">Creates the format's write exception from a message and an optional inner exception.</param>
     /// <param name="numericKey">Identifies typed numeric keys whose original notation can be reused.</param>
-    /// <param name="compactDomains">Indexes of reader-expanded malformed compact DOMAIN objects in the original model.</param>
+    /// <param name="listOwners">Indexes of objects in the original model whose sub-objects can consume compact lists.</param>
+    /// <param name="compactListChange">Effective source and target values of a list entry, or null if not consumed.</param>
     /// <exception cref="WriteException">The updated text does not carry the model.</exception>
     internal static string UpdateAndVerify(
         string originalText,
@@ -158,7 +174,8 @@ internal static class IniTextUpdater
         Func<string, string> canonicalize,
         Func<string, Exception?, WriteException> createWriteException,
         Func<string, string, bool>? numericKey = null,
-        IReadOnlyCollection<ushort>? compactDomains = null)
+        IReadOnlyCollection<ushort>? listOwners = null,
+        Func<ushort, byte, string, CompactListChange?>? compactListChange = null)
     {
         // The fast path: the model carries no difference to the text, nothing to apply or verify. A difference
         // that no line can express still leaves the text as it is, and the check below catches that.
@@ -171,9 +188,7 @@ internal static class IniTextUpdater
         if (FirstParsedDifference(a, b) == null)
             return originalText;
 
-        var updated = UpdateParsed(originalText, a, b, newLine, aliases, numericKey);
-        if (compactDomains is { Count: > 0 })
-            updated = ReconcileCompactDomainLists(updated, a, b, aliases, newLine, compactDomains);
+        var updated = UpdateParsed(originalText, a, b, newLine, aliases, numericKey, listOwners, compactListChange);
 
         const string Tail = "The change could not be applied to the text in place; "
             + "WriteToString writes the model in canonical form.";
@@ -203,23 +218,25 @@ internal static class IniTextUpdater
         return updated;
     }
 
-    // Explicit members of malformed compact DOMAINs may still have raw list overrides.
-    // Those overrides are absent from both canonical texts because the writer materializes
-    // the members; a normal delta cannot notice the stale raw lines. Remove only consumed
+    // Explicit members may still have raw list overrides, including after retyping
+    // a malformed compact DOMAIN. Those overrides can be absent from both canonical
+    // texts because the writer materializes the members; a normal delta cannot notice them.
+    // The same applies to alternate spellings of a generated list key. Remove only consumed
     // entries that conflict with the new member (or whose member/object no longer exists).
     // Adjacent entries, comments and vendor keys stay in their original spelling and order.
-    private static string ReconcileCompactDomainLists(string text, IniSectionsDictionary a, IniSectionsDictionary b,
-        IniNameAliases aliases, string? newLine, IReadOnlyCollection<ushort> compactDomains)
+    private static string ReconcileCompactLists(string text, IniSectionsDictionary a, IniSectionsDictionary b,
+        IniNameAliases aliases, string? newLine, IReadOnlyCollection<ushort> listOwners,
+        Func<ushort, byte, string, CompactListChange?> compactListChange)
     {
         var lines = Scan(text, a, b, aliases);
         var edits = new Edits(numericKey: null);
         var lists = ReferenceEquals(aliases, IniNameAliases.Dcf)
-            ? new[] { ("Name", "ParameterName"), ("Value", "ParameterValue"), ("Denotation", "Denotation") }
-            : new[] { ("Name", "ParameterName") };
-        foreach (var index in compactDomains)
+            ? new[] { "Name", "Value", "Denotation" }
+            : new[] { "Name" };
+        foreach (var index in listOwners)
         {
             var parent = index.ToString("X", CultureInfo.InvariantCulture);
-            foreach (var (suffix, field) in lists)
+            foreach (var suffix in lists)
             {
                 var listName = parent + suffix;
                 if (!lines.Sections.TryGetValue(listName, out var list))
@@ -242,32 +259,32 @@ internal static class IniTextUpdater
                     var value = line[(line.IndexOf('=') + 1)..].Trim();
                     var member = parent + "sub" + subIndex.ToString("X", CultureInfo.InvariantCulture);
                     // Canonical keys themselves and formerly orphaned entries belong to
-                    // the regular delta. An alternate numeric spelling of a generated key
-                    // must not override its new value, but an unchanged shadowed spelling
-                    // on an unrelated edit should remain just as it was.
+                    // the regular delta. Compare consumed aliases with the actual member,
+                    // not the presence of its canonical explicit section.
                     bool stale = false;
-                    if (a.TryGetValue(member, out var originalMember) && expectedList?.ContainsKey(entry.Key) != true)
+                    if (expectedList?.ContainsKey(entry.Key) != true
+                        && compactListChange(index, subIndex, suffix) is { } change)
                     {
-                        string? listedValue = (expectedList as IniSectionDictionary)?.EntriesInOrder()
-                            .Where(e => Models.SectionEntryKeys.TryParseCompactListSubIndex(e.Key, out var wanted)
-                                && wanted == subIndex && !string.IsNullOrEmpty(e.Value))
-                            .Select(e => e.Value).LastOrDefault();
-                        if (listedValue != null)
-                        {
-                            stale = !string.Equals(value, listedValue, StringComparison.Ordinal);
-                        }
-                        else if (!b.TryGetValue(member, out var target)
-                            || (suffix == "Name" && (!b.TryGetValue(parent, out var targetParent)
-                                || !targetParent.ContainsKey("CompactSubObj"))))
+                        if (!change.TargetApplies)
                         {
                             stale = true;
                         }
                         else
                         {
-                            originalMember.TryGetValue(field, out var originalValue);
-                            target.TryGetValue(field, out var wantedValue);
-                            stale = value.Length > 0 && !string.Equals(originalValue, wantedValue, StringComparison.Ordinal)
-                                && !string.Equals(value, wantedValue, StringComparison.Ordinal);
+                            string? listedValue = (expectedList as IniSectionDictionary)?.EntriesInOrder()
+                                .Where(e => Models.SectionEntryKeys.TryParseCompactListSubIndex(e.Key, out var wanted)
+                                    && wanted == subIndex && !string.IsNullOrEmpty(e.Value))
+                                .Select(e => e.Value).LastOrDefault();
+                            bool changed = !string.Equals(change.Before, change.After, StringComparison.Ordinal);
+                            if (listedValue != null && (changed || a.ContainsKey(member)))
+                            {
+                                stale = !string.Equals(value, listedValue, StringComparison.Ordinal);
+                            }
+                            else
+                            {
+                                stale = value.Length > 0 && changed
+                                    && !string.Equals(value, change.After, StringComparison.Ordinal);
+                            }
                         }
                     }
 
