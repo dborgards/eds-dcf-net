@@ -137,7 +137,7 @@ internal sealed record PdoValue(ushort? DataType, int BitLength, ulong Pattern)
             return BigInteger.TryParse(text.Remove(1, 1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var pattern)
                 && text.Length > 2
                 && pattern < BigInteger.One << BitLength
-                && (IsReal ? Real.Equals(ToReal((ulong)pattern)) : pattern == Pattern);
+                && pattern == Pattern;
         }
 
         // Not as in a device description, where a leading zero makes a number octal.

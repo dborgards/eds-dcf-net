@@ -352,6 +352,38 @@ public class CanOpenPdoTestsTests
     public void Run_Real64_IsNotRoundedIntoAMatch(string expected, bool passes)
         => Passes(CanOpenDataType.Real64, 64, expected, 0, 0, 0, 0, 0, 0, 0x40, 0x43).Should().Be(passes);
 
+    [Theory]
+    [InlineData("0x80000000", true)]
+    [InlineData("0x00000000", false)]
+    [InlineData("0", true)]
+    [InlineData("0.0", true)]
+    [InlineData("0x180000000", false)]
+    public void Run_Real32SignedZero_HexMatchesExactBits(string expected, bool passes)
+        => Passes(CanOpenDataType.Real32, 32, expected, 0, 0, 0, 0x80).Should().Be(passes);
+
+    [Theory]
+    [InlineData("0x8000000000000000", true)]
+    [InlineData("0x0000000000000000", false)]
+    [InlineData("0", true)]
+    [InlineData("0.0", true)]
+    [InlineData("0x18000000000000000", false)]
+    public void Run_Real64SignedZero_HexMatchesExactBits(string expected, bool passes)
+        => Passes(CanOpenDataType.Real64, 64, expected, 0, 0, 0, 0, 0, 0, 0, 0x80).Should().Be(passes);
+
+    [Theory]
+    [InlineData("0x7FC00001", true)]
+    [InlineData("0x7FC00002", false)]
+    [InlineData("NaN", true)]
+    public void Run_Real32NaN_HexMatchesExactPayload(string expected, bool passes)
+        => Passes(CanOpenDataType.Real32, 32, expected, 1, 0, 0xC0, 0x7F).Should().Be(passes);
+
+    [Theory]
+    [InlineData("0x7FF8000000000001", true)]
+    [InlineData("0x7FF8000000000002", false)]
+    [InlineData("NaN", true)]
+    public void Run_Real64NaN_HexMatchesExactPayload(string expected, bool passes)
+        => Passes(CanOpenDataType.Real64, 64, expected, 1, 0, 0, 0, 0, 0, 0xF8, 0x7F).Should().Be(passes);
+
     [Fact]
     public void Run_RealValues_AreWrittenExactly()
     {
