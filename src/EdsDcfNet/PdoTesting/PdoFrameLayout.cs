@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using EdsDcfNet.Compatibility;
 using EdsDcfNet.Models;
+using EdsDcfNet.Utilities;
 
 /// <summary>Reads the places of the mapped objects in the frame of a PDO.</summary>
 internal static class PdoFrameLayout
@@ -58,7 +59,7 @@ internal static class PdoFrameLayout
             return null;
 
         var text = (configured && !string.IsNullOrWhiteSpace(entry.ParameterValue) ? entry.ParameterValue : entry.DefaultValue)?.Trim() ?? string.Empty;
-        return nodeId is null && text.StartsWith("$NODEID", StringComparison.OrdinalIgnoreCase)
+        return nodeId is null && NodeIdFormula.IsFormula(text)
             ? null
             : ComparedNumber.ReadUnsigned(text, nodeId ?? CanOpenNodeId.MinValue);
     }

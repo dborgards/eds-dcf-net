@@ -337,6 +337,18 @@
               }
             },
             {
+              "id": "FRM006",
+              "shortDescription": {
+                "text": "Factor in a $NODEID formula is not CiA 306 syntax"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "specReference": "CiA 306-1 clause 6.3"
+              }
+            },
+            {
               "id": "STD001",
               "shortDescription": {
                 "text": "Well-known CiA 301 entry has the wrong DataType"
@@ -1221,7 +1233,7 @@
         },
         {
           "ruleId": "LST003",
-          "ruleIndex": 35,
+          "ruleIndex": 36,
           "level": "error",
           "message": {
             "text": "Object is not listed in [MandatoryObjects], [OptionalObjects] or [ManufacturerObjects]; EdsDcfNet and other list-driven tools ignore it."
@@ -1275,7 +1287,7 @@
         },
         {
           "ruleId": "LST003",
-          "ruleIndex": 35,
+          "ruleIndex": 36,
           "level": "error",
           "message": {
             "text": "Object is not listed in [MandatoryObjects], [OptionalObjects] or [ManufacturerObjects]; EdsDcfNet and other list-driven tools ignore it."

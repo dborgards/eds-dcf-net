@@ -441,7 +441,11 @@ public class TypedObjectDictionaryValueTests
 
     [Theory]
     [InlineData("$NODEID+")]
-    [InlineData("$NODEID*2")]
+    [InlineData("$NODEID/2")]
+    [InlineData("$NODEID*")]
+    [InlineData("2*$NODEID-1")]
+    [InlineData("2*$NODEID*2")]
+    [InlineData("0x180+$NODEID")]
     [InlineData("$NODEID+1+")]
     [InlineData("$NODEID++1")]
     [InlineData("$NODEID-1+1")]

@@ -436,6 +436,7 @@ The following stable suffixes follow the code and a dot. New causes may be added
 | `FRM003` | `non-integer` |
 | `FRM004` | `result-overflow` |
 | `FRM005` | `subtraction` |
+| `FRM006` | `factor` |
 | `STD001` | `data-type-mismatch` |
 | `PRF001` | `cia401-array-count-missing`, `cia401-first-channel-missing`, `cia401-sub-index-missing`, `cia402-sub-index-missing`, `cia404-representation-missing`, `cia408-sub-index-missing`, `fd-description-missing`, `logical-description-missing`, `object-missing`, `sub-index-missing` |
 | `PRF002` | `access-type`, `cia401-absent-function-pdo`, `cia401-additional-pdo`, `cia401-cob-id`, `cia401-pdo-highest`, `cia401-tpdo-reserved`, `cia406-cob-id`, `cia406-fd-safety-object`, `cia406-tpdo-reserved`, `compact-count`, `data-type`, `default-value`, `mapping-count-fixed`, `mapping-count-range`, `mapping-word`, `object-type`, `optional-list-required`, `pdo-enabled`, `pdo-mapping`, `reserved-index`, `srdo-mapping` |

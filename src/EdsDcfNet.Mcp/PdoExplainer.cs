@@ -317,7 +317,7 @@ internal static class PdoExplainer
     private static bool TryInteger(string text, byte? nodeId, out uint value, out string problem)
     {
         problem = string.Empty;
-        if (text.StartsWith("$NODEID", StringComparison.OrdinalIgnoreCase) && nodeId is null)
+        if (text.Contains("$NODEID", StringComparison.OrdinalIgnoreCase) && nodeId is null)
         {
             value = 0;
             problem = "'" + text + "' depends on the node-ID; pass nodeId to resolve it.";
