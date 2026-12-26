@@ -512,18 +512,12 @@ public abstract class IniWriterBase
 
     private static bool MatchesCompactElementTemplate(CanOpenObject parent, CanOpenSubObject subObj)
     {
-        // The reader can expand a malformed DOMAIN template that contains fields the
-        // writer suppresses. Its members may match the source template, but they must
-        // also match what reading the emitted template would synthesize. Keep explicit
-        // sections when those templates differ, including when a member was changed
-        // to the emitted default while the unsupported source field still exists.
-        if ((!IsObjectKeyWritten(parent, "PDOMapping") && parent.PdoMapping)
-            || (!IsObjectKeyWritten(parent, "LowLimit") && !string.IsNullOrEmpty(parent.LowLimit))
-            || (!IsObjectKeyWritten(parent, "HighLimit") && !string.IsNullOrEmpty(parent.HighLimit))
-            || (parent.ObjectType == CanOpenObjectType.Domain && !parent.DataType.HasValue))
-        {
+        // A malformed DOMAIN compact template can carry bounds, PDO mapping and a
+        // datatype that would not survive serialization of the parent. Keep its
+        // reader-expanded members explicit on every write, even if those parent
+        // fields are now cleared: UpdateString may retain the unsupported raw keys.
+        if (parent.ObjectType == CanOpenObjectType.Domain && parent.ReadUnsupportedCompactStorage)
             return false;
-        }
 
         var expectedDataType = parent.DataType ?? 0;
         return subObj.ObjectType == CanOpenObjectType.Var

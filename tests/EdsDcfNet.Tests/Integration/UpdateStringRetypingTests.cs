@@ -272,6 +272,154 @@ public class UpdateStringRetypingTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateString_CompactDomainParentAndMemberCleared_PreservesMemberOverrides(bool dcf)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nAccessType=rw\nDefaultValue=3\nCompactSubObj=1\nPDOMapping=1\nLowLimit=1\nHighLimit=9\n");
+        var model = Read(dcf, source);
+        var obj = model.ObjectDictionary.Objects[Index];
+        obj.PdoMapping = false;
+        obj.LowLimit = null;
+        obj.HighLimit = null;
+        var member = obj.SubObjects[1];
+        member.PdoMapping = false;
+        member.LowLimit = null;
+        member.HighLimit = null;
+        var updated = Update(dcf, source, model);
+        var reread = Read(dcf, updated).ObjectDictionary.Objects[Index];
+        reread.SubObjects[1].PdoMapping.Should().BeFalse();
+        reread.SubObjects[1].LowLimit.Should().BeNullOrEmpty();
+        reread.SubObjects[1].HighLimit.Should().BeNullOrEmpty();
+        updated.Should().Contain(Control);
+        Update(dcf, updated, Read(dcf, updated)).Should().Be(updated);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void UpdateString_CompactDomainWithListOverrides_ChangedExplicitMemberSurvives(bool dcf, bool clear)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nAccessType=rw\nDefaultValue=3\nCompactSubObj=2\nPDOMapping=1\nLowLimit=1\nHighLimit=9\n\n[2000Name]\nNrOfEntries=2\n1=One\n2=Two\n" +
+            (dcf ? "\n[2000Value]\nNrOfEntries=2\n1=4\n2=8\n\n[2000Denotation]\nNrOfEntries=2\n1=Old\n2=Other\n" : ""));
+        var model = Read(dcf, source);
+        var member = model.ObjectDictionary.Objects[Index].SubObjects[1];
+        member.ParameterName = "New";
+        if (dcf)
+        {
+            member.ParameterValue = clear ? null : "0";
+            member.Denotation = clear ? null : "Changed";
+        }
+        var updated = Update(dcf, source, model);
+        var reread = Read(dcf, updated);
+        var obj = reread.ObjectDictionary.Objects[Index];
+        obj.SubObjects[1].ParameterName.Should().Be("New");
+        obj.SubObjects[2].ParameterName.Should().Be("Two");
+        updated.Should().Contain("2=Two").And.Contain(Control);
+        if (dcf)
+        {
+            (obj.SubObjects[1].ParameterValue ?? "").Should().Be(clear ? "" : "0");
+            (obj.SubObjects[1].Denotation ?? "").Should().Be(clear ? "" : "Changed");
+            obj.SubObjects[2].ParameterValue.Should().Be("8");
+            obj.SubObjects[2].Denotation.Should().Be("Other");
+            updated.Should().Contain("2=8").And.Contain("2=Other");
+        }
+        reread.DeviceInfo.ProductName = "Unrelated";
+        var again = Update(dcf, updated, reread);
+        Read(dcf, again).ObjectDictionary.Objects[Index].SubObjects[1].ParameterName.Should().Be("New");
+        again.Should().Contain(Control);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateString_RemoveCompactDomain_RemovesConsumedLists(bool dcf)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nCompactSubObj=1\n\n[2000Name]\nNrOfEntries=1\n1=One\n" +
+            (dcf ? "\n[2000Value]\nNrOfEntries=1\n1=0\n\n[2000Denotation]\nNrOfEntries=1\n1=Label\n" : ""));
+        var model = Read(dcf, source);
+        model.ObjectDictionary.Objects.Remove(Index);
+        model.ObjectDictionary.ManufacturerObjects.Remove(Index);
+        var updated = Update(dcf, source, model, CanOpenWriteOptions.Validated);
+        updated.Should().NotContain("[2000Name]").And.NotContain("[2000Value]").And.NotContain("[2000Denotation]").And.Contain(Control);
+        Read(dcf, updated).ObjectDictionary.Objects.Should().NotContainKey(Index);
+    }
+
+    [Fact]
+    public void UpdateString_CompactDomainNameList_PreservesAdjacentAndOrphanEntries()
+    {
+        var source = Source(false, "[2000]\nParameterName=D\nObjectType=0x2\nCompactSubObj=2\n\n[2000Name]\nNrOfEntries=3\n01=Shadowed\n1=One\n 2 = Two  \n7=Orphan\nVendorTag=Keep\n\n[2000Value]\nVendorKey=Unrelated\n");
+        var model = Read(false, source);
+        model.ObjectDictionary.Objects[Index].SubObjects[1].ParameterName = "New";
+        var updated = Update(false, source, model);
+        updated.Should().Contain("NrOfEntries=2\n 2 = Two  \n7=Orphan\nVendorTag=Keep").And.Contain("[2000Value]\nVendorKey=Unrelated");
+        updated.Should().NotContain("01=Shadowed").And.NotContain("1=One");
+        var read = Read(false, updated);
+        read.ObjectDictionary.Objects[Index].SubObjects[1].ParameterName.Should().Be("New");
+        read.ObjectDictionary.Objects[Index].SubObjects[2].ParameterName.Should().Be("Two");
+    }
+
+    [Fact]
+    public void UpdateString_CompactDomainEmptyNameEntry_UnrelatedEditKeepsText()
+    {
+        var source = Source(false, "[2000]\nParameterName=D\nObjectType=0x2\nCompactSubObj=1\n\n[2000Name]\nNrOfEntries=0\n1=\n");
+        var model = Read(false, source);
+        model.DeviceInfo.ProductName = "Changed";
+        var updated = Update(false, source, model);
+        updated.Should().Contain("[2000Name]\nNrOfEntries=0\n1=\n").And.Contain(Control);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateString_CompactDomainToArray_RemovesConsumedNameList(bool dcf)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nCompactSubObj=1\n\n[2000Name]\nNrOfEntries=1\n1=One\n" +
+            (dcf ? "\n[2000Value]\nNrOfEntries=1\n1=0\n" : ""));
+        var model = Read(dcf, source);
+        var obj = model.ObjectDictionary.Objects[Index];
+        obj.ObjectType = CanOpenObjectType.Array;
+        obj.CompactSubObj = null;
+        obj.SubNumber = 2;
+        obj.DataType = null;
+        var updated = Update(dcf, source, model, CanOpenWriteOptions.Validated);
+        updated.Should().NotContain("[2000Name]").And.Contain(Control);
+        var read = Read(dcf, updated).ObjectDictionary.Objects[Index];
+        read.SubObjects[1].ParameterName.Should().Be("One");
+        if (dcf)
+            read.SubObjects[1].ParameterValue.Should().Be("0");
+    }
+
+    [Fact]
+    public void UpdateString_CompactDomainShadowedListAlias_UnrelatedEditKeepsBothSpellings()
+    {
+        var source = Source(false, "[2000]\nParameterName=D\nObjectType=0x2\nCompactSubObj=1\n\n[2000Name]\nNrOfEntries=1\n01=Shadowed\n1=One\n");
+        var model = Read(false, source);
+        model.DeviceInfo.ProductName = "Changed";
+        var updated = Update(false, source, model);
+        updated.Should().Contain("[2000Name]\nNrOfEntries=1\n01=Shadowed\n1=One\n");
+        Read(false, updated).ObjectDictionary.Objects[Index].SubObjects[1].ParameterName.Should().Be("One");
+    }
+
+    [Theory]
+    [InlineData("OldAlias", false)]
+    [InlineData("New", true)]
+    [InlineData("", false)]
+    public void UpdateString_CompactDomainToCompactArray_StaleAlternateListSpellingDoesNotOverrideNewName(string alias, bool keepAlias)
+    {
+        var source = Source(false, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nAccessType=rw\nCompactSubObj=1\n\n[2000Name]\nNrOfEntries=1\n1=Old\n01=" + alias + "\n");
+        var model = Read(false, source);
+        var obj = model.ObjectDictionary.Objects[Index];
+        obj.ObjectType = CanOpenObjectType.Array;
+        obj.SubObjects[1].ParameterName = "New";
+        var updated = Update(false, source, model, CanOpenWriteOptions.Validated);
+        updated.Should().Contain("1=New");
+        updated.Contains("01=" + alias + "\n", StringComparison.Ordinal).Should().Be(keepAlias);
+        Read(false, updated).ObjectDictionary.Objects[Index].SubObjects[1].ParameterName.Should().Be("New");
+    }
+
+    [Theory]
     [InlineData("2000subGG", "[2000]\nCompactSubObj=1\n", "[2000]\nCompactSubObj=2\n")]
     [InlineData("VendorSub1", "[2000]\nCompactSubObj=1\n", "[2000]\nCompactSubObj=2\n")]
     [InlineData("2000sub1", "", "")]
