@@ -1,21 +1,21 @@
 # Changelog
 
-## [1.23.0-beta.2](https://github.com/dborgards/eds-dcf-net/compare/v1.23.0-beta.1...v1.23.0-beta.2) (2026-12-26)
+## [1.23.0](https://github.com/dborgards/eds-dcf-net/compare/v1.22.0...v1.23.0) (2026-12-26)
 
 ### ✨ Features
 
 * evaluate $NODEID formulas with a factor ([#818](https://github.com/dborgards/eds-dcf-net/issues/818)) ([9a6cc77](https://github.com/dborgards/eds-dcf-net/commit/9a6cc7797de2aaa57d097f19872aceaeebc4513b)), closes [#817](https://github.com/dborgards/eds-dcf-net/issues/817)
+* rate the changes of a device description for concrete configurations ([#814](https://github.com/dborgards/eds-dcf-net/issues/814)) ([17bf9c3](https://github.com/dborgards/eds-dcf-net/commit/17bf9c385cf63b7e59bb616a92e8adaa80015dd2))
+* run PDO test cases against a device description ([#813](https://github.com/dborgards/eds-dcf-net/issues/813)) ([a43a9df](https://github.com/dborgards/eds-dcf-net/commit/a43a9df0d6d1cb6cad0aa7d2ae158fb61964f29f))
 
 ### 🐛 Bug Fixes
 
+* **compatibility:** consider all possible unstated node IDs for frame usage ([#825](https://github.com/dborgards/eds-dcf-net/issues/825)) ([4460f3f](https://github.com/dborgards/eds-dcf-net/commit/4460f3fbb79e0660fd0892bd24e90603320c7c46))
 * **compatibility:** rate a turned SRDO as broken and an old default of an unstated node as one to review ([#816](https://github.com/dborgards/eds-dcf-net/issues/816)) ([109ff93](https://github.com/dborgards/eds-dcf-net/commit/109ff93198b4b1f284c8835eed54beed0ec82da8))
-
-## [1.23.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.22.0...v1.23.0-beta.1) (2026-12-26)
-
-### ✨ Features
-
-* rate the changes of a device description for concrete configurations ([#814](https://github.com/dborgards/eds-dcf-net/issues/814)) ([17bf9c3](https://github.com/dborgards/eds-dcf-net/commit/17bf9c385cf63b7e59bb616a92e8adaa80015dd2))
-* run PDO test cases against a device description ([#813](https://github.com/dborgards/eds-dcf-net/issues/813)) ([a43a9df](https://github.com/dborgards/eds-dcf-net/commit/a43a9df0d6d1cb6cad0aa7d2ae158fb61964f29f))
+* **compatibility:** rate mapping changes for all possible node IDs ([#826](https://github.com/dborgards/eds-dcf-net/issues/826)) ([79befa8](https://github.com/dborgards/eds-dcf-net/commit/79befa8c8f74d4b63f9bc176baf9100ee0b91631))
+* **pdo:** compare hexadecimal REAL expectations as raw bits ([#824](https://github.com/dborgards/eds-dcf-net/issues/824)) ([1a63b9a](https://github.com/dborgards/eds-dcf-net/commit/1a63b9a902c2b0cc7eaf887662caab902784017e))
+* **writer:** preserve compact scalar and implicit defaults during retyping ([#820](https://github.com/dborgards/eds-dcf-net/issues/820)) ([8ae9be8](https://github.com/dborgards/eds-dcf-net/commit/8ae9be8ddb1822e013655d6885ff85580f8897f5))
+* **writer:** reconcile compact list overrides across retyping ([#821](https://github.com/dborgards/eds-dcf-net/issues/821)) ([456b5b0](https://github.com/dborgards/eds-dcf-net/commit/456b5b0686fb3b4a9f84ac1c81148088abe7548c))
 
 ## [1.22.0](https://github.com/dborgards/eds-dcf-net/compare/v1.21.0...v1.22.0) (2026-12-25)
 
