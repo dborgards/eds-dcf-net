@@ -116,7 +116,7 @@ internal static class IniTextUpdater
                 continue;
             }
 
-            ApplyKeyDelta(name, textSection!, aKeys, bKeys, edits);
+            ApplyKeyDelta(name, textSection!, aKeys, bKeys, lines, edits);
         }
 
         foreach (var (name, keys) in added)
@@ -298,6 +298,7 @@ internal static class IniTextUpdater
         TextSection section,
         IniSectionDictionary? a,
         IniSectionDictionary b,
+        ScannedText lines,
         Edits edits)
     {
         // Most sections of a file have no change.
@@ -322,11 +323,12 @@ internal static class IniTextUpdater
         {
             var key = bOrder[i].Key;
             var value = bOrder[i].Value;
-            var unchanged = a != null && a.TryGetValue(key, out var old) && string.Equals(old, value, StringComparison.Ordinal);
-            if (unchanged)
+            section.Keys.TryGetValue(key, out var existingGroup);
+            if (a != null && a.TryGetValue(key, out var old) && string.Equals(old, value, StringComparison.Ordinal)
+                && !NeedsExplicitDomainDefault(name, a, b, key, existingGroup, lines))
                 continue;
 
-            if (section.Keys.TryGetValue(key, out var existingGroup))
+            if (existingGroup != null)
             {
                 // The reader keeps the last occurrence; edit that one.
                 edits.ReplaceValue(existingGroup.ValueLine, name, key, value);
@@ -345,6 +347,29 @@ internal static class IniTextUpdater
 
             edits.InsertAfter(anchor, key + "=" + value);
         }
+    }
+
+    // An unchanged canonical value may have been supplied by the reader rather than
+    // written in the source. Crossing the DOMAIN boundary changes the implicit DataType
+    // and AccessType, so the value must become explicit when the original key is absent
+    // or empty. Do not rewrite an explicit value or a vendor section.
+    private static bool NeedsExplicitDomainDefault(string name, IniSectionDictionary a, IniSectionDictionary b,
+        string key, KeyGroup? group, ScannedText lines)
+    {
+        if (!key.Equals("AccessType", StringComparison.OrdinalIgnoreCase)
+            && !key.Equals("DataType", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (!ushort.TryParse(name, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _)
+            || ObjectType(a, extension: false) is not byte before
+            || ObjectType(b, extension: false) is not byte after
+            || (before == CanOpenObjectType.Domain) == (after == CanOpenObjectType.Domain))
+            return false;
+
+        if (group == null)
+            return true;
+        var line = lines.Content[group.ValueLine];
+        return line[(line.IndexOf('=') + 1)..].Trim().Length == 0;
     }
 
     // Nearest preceding section of the update that the original text contains; -1: end of text.

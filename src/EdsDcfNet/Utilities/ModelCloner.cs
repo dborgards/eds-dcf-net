@@ -109,6 +109,7 @@ internal static class ModelCloner
             SubNumber = source.SubNumber,
             CompactSubObj = source.CompactSubObj,
             ExpandedCompactLimit = source.ExpandedCompactLimit,
+            ReadUnsupportedCompactStorage = source.ReadUnsupportedCompactStorage,
             ParameterValue = source.ParameterValue,
             Denotation = source.Denotation,
             UploadFile = source.UploadFile,
