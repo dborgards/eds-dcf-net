@@ -111,7 +111,7 @@ internal static class IniTextUpdater
 
             if (!inText)
             {
-                if (aKeys == null || HasDelta(aKeys, bKeys))
+                if (aKeys == null || HasDelta(aKeys, bKeys) || NeedsExplicitCompactMember(name, a, b))
                     added.Add((name, bKeys));
                 continue;
             }
@@ -262,6 +262,37 @@ internal static class IniTextUpdater
         }
 
         return false;
+    }
+
+    // A compact member can be implicit in the source yet expanded in both canonical
+    // texts (for example a malformed DOMAIN whose suppressed parent fields have to be
+    // kept on the member). A change to its parent template can alter that implicit
+    // member even when its own canonical section is unchanged. Materialize that section,
+    // but do not expand members on unrelated changes such as an object flag edit.
+    private static readonly string[] CompactTemplateKeys =
+    {
+        "ParameterName", "ObjectType", "CompactSubObj", "DataType", "AccessType",
+        "DefaultValue", "PDOMapping", "SRDOMapping", "LowLimit", "HighLimit"
+    };
+
+    private static bool NeedsExplicitCompactMember(string name, IniSectionsDictionary a, IniSectionsDictionary b)
+    {
+        int sub = name.IndexOf("sub", StringComparison.OrdinalIgnoreCase);
+        if (sub <= 0 || !ushort.TryParse(name[..sub], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _)
+            || !byte.TryParse(name[(sub + 3)..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _))
+            return false;
+
+        string parent = name[..sub];
+        if (!a.TryGetValue(parent, out var before) || !before.ContainsKey("CompactSubObj")
+            || !b.TryGetValue(parent, out var after))
+            return false;
+
+        return CompactTemplateKeys.Any(key =>
+        {
+            before.TryGetValue(key, out var old);
+            after.TryGetValue(key, out var value);
+            return !string.Equals(old, value, StringComparison.Ordinal);
+        });
     }
 
     // Optional values whose lines can be present in the input but absent

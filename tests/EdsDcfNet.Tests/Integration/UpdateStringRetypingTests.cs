@@ -175,6 +175,119 @@ public class UpdateStringRetypingTests
     }
 
     [Theory]
+    [InlineData(false, "PDOMapping=1\n", true, "", "")]
+    [InlineData(true, "PDOMapping=1\n", true, "", "")]
+    [InlineData(false, "LowLimit=1\n", false, "1", "")]
+    [InlineData(true, "LowLimit=1\n", false, "1", "")]
+    [InlineData(false, "HighLimit=9\n", false, "", "9")]
+    [InlineData(true, "HighLimit=9\n", false, "", "9")]
+    public void WriteToString_CompactDomainWithSuppressedTemplateFields_PreservesMemberValues(
+        bool dcf, string fields, bool pdo, string low, string high)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nAccessType=rw\nDefaultValue=3\nCompactSubObj=1\n" + fields);
+        var model = Read(dcf, source);
+        var member = model.ObjectDictionary.Objects[Index].SubObjects[1];
+        member.PdoMapping.Should().Be(pdo);
+        (member.LowLimit ?? "").Should().Be(low);
+        (member.HighLimit ?? "").Should().Be(high);
+        var canonical = Write(dcf, model);
+        var reread = Read(dcf, canonical).ObjectDictionary.Objects[Index];
+        reread.CompactSubObj.Should().Be(1);
+        reread.SubObjects[1].PdoMapping.Should().Be(pdo);
+        (reread.SubObjects[1].LowLimit ?? "").Should().Be(low);
+        (reread.SubObjects[1].HighLimit ?? "").Should().Be(high);
+        reread.SubObjects[1].DefaultValue.Should().Be("3");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateString_CompactDomainTemplateEdited_PreservesSuppressedFieldsAndMemberDefault(bool dcf)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nAccessType=rw\nDefaultValue=3\nCompactSubObj=1\nPDOMapping=1\nLowLimit=1\nHighLimit=9\n");
+        var model = Read(dcf, source);
+        var obj = model.ObjectDictionary.Objects[Index];
+        obj.DefaultValue = "4";
+        var updated = Update(dcf, source, model);
+        updated.Should().Contain(Control);
+        var reread = Read(dcf, updated).ObjectDictionary.Objects[Index];
+        reread.DefaultValue.Should().Be("4");
+        reread.SubObjects[1].DefaultValue.Should().Be("3");
+        reread.SubObjects[1].PdoMapping.Should().BeTrue();
+        reread.SubObjects[1].LowLimit.Should().Be("1");
+        reread.SubObjects[1].HighLimit.Should().Be("9");
+        Update(dcf, updated, Read(dcf, updated)).Should().Be(updated);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WriteToString_CompactDomainMalformedDataType_PreservesSynthesizedMemberType(bool dcf)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=invalid\nAccessType=rw\nCompactSubObj=1\n");
+        var model = Read(dcf, source);
+        var obj = model.ObjectDictionary.Objects[Index];
+        obj.DataType.Should().BeNull();
+        obj.SubObjects[1].DataType.Should().Be(0);
+        var canonical = Write(dcf, model);
+        var reread = Read(dcf, canonical).ObjectDictionary.Objects[Index];
+        reread.DataType.Should().Be(CanOpenDataType.Domain);
+        reread.SubObjects[1].DataType.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateString_CompactDomainUnrelatedEdit_DoesNotExpandMembers(bool dcf)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nAccessType=rw\nDefaultValue=3\nCompactSubObj=1\nPDOMapping=1\nLowLimit=1\nHighLimit=9\n");
+        var model = Read(dcf, source);
+        Update(dcf, source, model).Should().BeSameAs(source);
+        model.ObjectDictionary.Objects[Index].ObjFlags = 1;
+        var updated = Update(dcf, source, model);
+        updated.Should().Contain(Control).And.NotContain("[2000sub1]");
+        var reread = Read(dcf, updated).ObjectDictionary.Objects[Index];
+        reread.ObjFlags.Should().Be(1);
+        reread.SubObjects[1].PdoMapping.Should().BeTrue();
+        reread.SubObjects[1].LowLimit.Should().Be("1");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateString_CompactDomainMemberChangedToEmittedDefaults_OverridesRawTemplate(bool dcf)
+    {
+        var source = Source(dcf, "[2000]\nParameterName=D\nObjectType=0x2\nDataType=0x5\nAccessType=rw\nDefaultValue=3\nCompactSubObj=1\nPDOMapping=1\nLowLimit=1\nHighLimit=9\n");
+        var model = Read(dcf, source);
+        var member = model.ObjectDictionary.Objects[Index].SubObjects[1];
+        member.PdoMapping = false;
+        member.LowLimit = null;
+        member.HighLimit = null;
+        var updated = Update(dcf, source, model);
+        var reread = Read(dcf, updated).ObjectDictionary.Objects[Index];
+        reread.SubObjects[1].PdoMapping.Should().BeFalse();
+        reread.SubObjects[1].LowLimit.Should().BeNullOrEmpty();
+        reread.SubObjects[1].HighLimit.Should().BeNullOrEmpty();
+        updated.Should().Contain("[2000sub1]").And.Contain(Control);
+    }
+
+    [Theory]
+    [InlineData("2000subGG", "[2000]\nCompactSubObj=1\n", "[2000]\nCompactSubObj=2\n")]
+    [InlineData("VendorSub1", "[2000]\nCompactSubObj=1\n", "[2000]\nCompactSubObj=2\n")]
+    [InlineData("2000sub1", "", "")]
+    [InlineData("2000sub1", "[2000]\nParameterName=Old\n", "[2000]\nParameterName=New\n")]
+    [InlineData("2000sub1", "[2000]\nCompactSubObj=1\n", "")]
+    public void Update_DoesNotMaterializeUnrelatedOrOrphanedSections(string section, string before, string after)
+    {
+        const string header = "[DeviceInfo]\nVendorName=Old\n";
+        const string changedHeader = "[DeviceInfo]\nVendorName=New\n";
+        var canonicalOnly = "[" + section + "]\nDefaultValue=1\n";
+        var source = header + before;
+        IniTextUpdater.Update(source, source + canonicalOnly, changedHeader + after + canonicalOnly, "\n")
+            .Should().Be(changedHeader + after);
+    }
+
+    [Theory]
     [InlineData("vendor-type", "0x2")]
     [InlineData("0x2", "vendor-type")]
     public void Update_VendorSectionWithUnrecognisedType_DoesNotMaterializeDefaults(string before, string after)
