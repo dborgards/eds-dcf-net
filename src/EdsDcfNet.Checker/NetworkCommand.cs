@@ -1,9 +1,11 @@
 namespace EdsDcfNet.Checker;
 
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Validation;
+using Microsoft.Win32.SafeHandles;
 
 internal static class NetworkCommand
 {
@@ -116,6 +118,7 @@ internal static class NetworkCommand
         private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _directories = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, bool> _verifiedDirectories = new(StringComparer.Ordinal);
 
         internal SortedSet<string> Files { get; } = CreateInputSet(ignoreCase: false);
 
@@ -127,8 +130,8 @@ internal static class NetworkCommand
             {
                 try
                 {
-                    var identity = CanonicalDirectory(directory);
-                    if (!_visited.Add(identity))
+                    var identity = CanonicalDirectory(directory, out var verified);
+                    if (!_visited.Add(FallbackIdentity(identity, verified, OperatingSystem.IsWindows(), TryFileKey)))
                     {
                         continue;
                     }
@@ -176,8 +179,19 @@ internal static class NetworkCommand
                 return;
             }
 
-            var identity = enumerated && target is null ? resolved : StoredPath(resolved);
-            if (_seen.Add(identity))
+            string identity;
+            bool verified;
+            if (enumerated && target is null)
+            {
+                identity = resolved;
+                verified = true;
+            }
+            else
+            {
+                identity = StoredPath(resolved, out verified);
+            }
+
+            if (_seen.Add(FallbackIdentity(identity, verified, OperatingSystem.IsWindows(), TryFileKey)))
             {
                 // Group converted copies by their target stem, regardless of discovery order.
                 // A link may also supply the format of an extensionless payload.
@@ -185,7 +199,7 @@ internal static class NetworkCommand
             }
         }
 
-        private string CanonicalDirectory(string path)
+        private string CanonicalDirectory(string path, out bool verified)
         {
             var directory = new DirectoryInfo(path);
             var full = Path.TrimEndingDirectorySeparator(directory.FullName);
@@ -194,6 +208,7 @@ internal static class NetworkCommand
             // before they become ordinal identities.
             if (directory.Parent is null)
             {
+                verified = true;
                 return NormalizeVolumeRoot(full, OperatingSystem.IsWindows());
             }
 
@@ -206,20 +221,27 @@ internal static class NetworkCommand
                     throw new IOException("broken symbolic link.");
                 }
 
-                identity = target is null ? StoredPath(full) : CanonicalDirectory(target.FullName);
+                identity = target is null ? StoredPath(full, out verified) : CanonicalDirectory(target.FullName, out verified);
                 _directories.Add(full, identity);
+                _verifiedDirectories.Add(full, verified);
+            }
+            else
+            {
+                verified = _verifiedDirectories[full];
             }
 
             return identity;
         }
 
-        private string StoredPath(string path)
+        private string StoredPath(string path, out bool verified)
         {
-            var directory = CanonicalDirectory(Path.GetDirectoryName(path)!);
+            var directory = CanonicalDirectory(Path.GetDirectoryName(path)!, out var parentVerified);
             var name = Path.GetFileName(path);
             // Case sensitivity belongs to a volume or even a directory, not an OS.
             // Prefer exact names so distinct files on case-sensitive mounts survive.
-            return Path.Combine(directory, StoredName(name, Names));
+            var stored = StoredName(name, Names, out var nameVerified);
+            verified = parentVerified && nameVerified;
+            return Path.Combine(directory, stored);
 
             IEnumerable<string> Names() => Directory.EnumerateFileSystemEntries(directory, name, new EnumerationOptions
             {
@@ -244,17 +266,23 @@ internal static class NetworkCommand
         }
 
         const string extended = @"\\?\";
-        if (full.StartsWith(extended, StringComparison.Ordinal) &&
+        const string extendedUnc = @"\\?\UNC\";
+        if (full.StartsWith(extendedUnc, StringComparison.OrdinalIgnoreCase))
+        {
+            return extendedUnc + full[extendedUnc.Length..].ToUpperInvariant();
+        }
+
+        if (full.StartsWith(extended, StringComparison.OrdinalIgnoreCase) &&
             full.Length >= 6 &&
             char.IsAsciiLetter(full[4]) &&
             full[5] == ':')
         {
-            return full[..4] + char.ToUpperInvariant(full[4]) + full[5..];
+            return extended + char.ToUpperInvariant(full[4]) + full[5..];
         }
 
         // Share roots are case-insensitive even when a child directory is not.
         if (full.StartsWith(@"\\", StringComparison.Ordinal) &&
-            !full.StartsWith(extended, StringComparison.Ordinal))
+            !full.StartsWith(extended, StringComparison.OrdinalIgnoreCase))
         {
             return full.ToUpperInvariant();
         }
@@ -262,17 +290,86 @@ internal static class NetworkCommand
         return full;
     }
 
-    internal static string StoredName(string name, Func<IEnumerable<string>> readNames)
+    internal static string StoredName(string name, Func<IEnumerable<string>> readNames) =>
+        StoredName(name, readNames, out _);
+
+    internal static string StoredName(string name, Func<IEnumerable<string>> readNames, out bool verified)
     {
         try
         {
+            verified = true;
             return MatchName(name, readNames());
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
             // Recovering spelling is optional. A parent can permit traversal but deny listing.
+            verified = false;
             return name;
         }
+    }
+
+    /// <summary>
+    /// When the stored spelling could not be read, Windows case aliases still need one
+    /// identity. A file key keeps case-sensitive siblings distinct; if the key is missing,
+    /// the unverified path is folded so a case-insensitive folder cannot count twice.
+    /// </summary>
+    internal static string FallbackIdentity(string path, bool verified, bool windows, Func<string, string?> tryFileKey)
+    {
+        if (verified || !windows)
+        {
+            return path;
+        }
+
+        return tryFileKey(path) ?? path.ToUpperInvariant();
+    }
+
+    internal static string? TryFileKey(string path) => WindowsFileKey(path);
+
+    private static string? WindowsFileKey(string path)
+    {
+        const uint shareAll = 0x00000007;
+        const uint openExisting = 3;
+        const uint backupSemantics = 0x02000000;
+        using var handle = CreateFile(path, 0, shareAll, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero);
+        if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info))
+        {
+            return null;
+        }
+
+        return info.VolumeSerialNumber.ToString("X8", CultureInfo.InvariantCulture) + ":" +
+               info.FileIndexHigh.ToString("X8", CultureInfo.InvariantCulture) +
+               info.FileIndexLow.ToString("X8", CultureInfo.InvariantCulture);
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle hFile, out ByHandleFileInformation lpFileInformation);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ByHandleFileInformation
+    {
+        public uint FileAttributes;
+        public uint CreationTimeLow;
+        public uint CreationTimeHigh;
+        public uint LastAccessTimeLow;
+        public uint LastAccessTimeHigh;
+        public uint LastWriteTimeLow;
+        public uint LastWriteTimeHigh;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh;
+        public uint FileIndexLow;
     }
 
     private static string MatchName(string name, IEnumerable<string> names)

@@ -39,8 +39,46 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
     [Fact]
     public void StoredName_DeniedParentListing_DoesNotBlockKnownPaths()
     {
-        NetworkCommand.StoredName("Node", () => throw new UnauthorizedAccessException()).Should().Be("Node");
-        NetworkCommand.StoredName("Node", () => throw new IOException()).Should().Be("Node");
+        NetworkCommand.StoredName("Node", () => throw new UnauthorizedAccessException(), out var verified).Should().Be("Node");
+        verified.Should().BeFalse();
+        NetworkCommand.StoredName("Node", () => throw new IOException(), out verified).Should().Be("Node");
+        verified.Should().BeFalse();
+        NetworkCommand.StoredName("Node", () => ["Node"], out verified).Should().Be("Node");
+        verified.Should().BeTrue();
+    }
+
+    [Fact]
+    public void FallbackIdentity_CollapsesUnverifiedWindowsAliasesWithoutMergingFileKeys()
+    {
+        NetworkCommand.FallbackIdentity("Node.dcf", verified: true, windows: true, _ => "unused").Should().Be("Node.dcf");
+        NetworkCommand.FallbackIdentity("Node.dcf", verified: false, windows: false, _ => "unused").Should().Be("Node.dcf");
+        NetworkCommand.FallbackIdentity("Node.dcf", verified: false, windows: true, _ => "vol:1").Should().Be("vol:1");
+        NetworkCommand.FallbackIdentity("node.dcf", verified: false, windows: true, _ => "vol:1").Should().Be("vol:1");
+        NetworkCommand.FallbackIdentity("Node.dcf", verified: false, windows: true, _ => "vol:2").Should().Be("vol:2");
+        NetworkCommand.FallbackIdentity("Node.dcf", verified: false, windows: true, _ => null).Should().Be("NODE.DCF");
+    }
+
+    [Fact]
+    public void TryFileKey_IdentifiesTheSameWindowsFileAndMissesUnknownPaths()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("File keys are read with the Windows handle API.");
+        }
+
+        var path = Path.Combine(_folder, "Node.dcf");
+        WriteTo(path, "5");
+        var key = NetworkCommand.TryFileKey(path);
+        key.Should().NotBeNullOrEmpty();
+        NetworkCommand.TryFileKey(path).Should().Be(key);
+        var alias = Path.Combine(_folder, "node.dcf");
+        if (File.Exists(alias) && NetworkCommand.TryFileKey(alias) is { } aliasKey && aliasKey == key)
+        {
+            aliasKey.Should().Be(key);
+        }
+
+        NetworkCommand.TryFileKey(Path.Combine(_folder, "missing.dcf")).Should().BeNull();
+        NetworkCommand.TryFileKey(_folder).Should().NotBeNullOrEmpty();
     }
 
     [Theory]
@@ -82,6 +120,9 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
     [InlineData(@"c:\", true, @"C:\")]
     [InlineData(@"C:\", true, @"C:\")]
     [InlineData(@"\\?\c:\", true, @"\\?\C:\")]
+    [InlineData(@"\\?\C:\", true, @"\\?\C:\")]
+    [InlineData(@"\\?\UNC\server\share", true, @"\\?\UNC\SERVER\SHARE")]
+    [InlineData(@"\\?\unc\Server\Share", true, @"\\?\UNC\SERVER\SHARE")]
     [InlineData(@"\\server\share", true, @"\\SERVER\SHARE")]
     [InlineData(@"c:\", false, @"c:\")]
     [InlineData("/tmp", true, "/tmp")]
