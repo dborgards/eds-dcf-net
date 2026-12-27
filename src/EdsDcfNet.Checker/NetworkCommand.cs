@@ -32,11 +32,7 @@ internal static class NetworkCommand
             {
                 if (Directory.Exists(path))
                 {
-                    var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-                    foreach (var file in Directory.EnumerateFiles(path, "*", options).Where(Supported))
-                    {
-                        files.Add(Path.GetFullPath(file));
-                    }
+                    CollectConfigurations(path, files, errors);
                 }
                 else if (Supported(path))
                 {
@@ -103,6 +99,36 @@ internal static class NetworkCommand
         }
 
         return errors.Count > 0 ? 2 : conflicts.Length > 0 ? 1 : 0;
+    }
+
+    private static void CollectConfigurations(string root, SortedSet<string> files, List<string> errors)
+    {
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(root));
+        while (pending.TryPop(out var folder))
+        {
+            foreach (var entry in folder.EnumerateFileSystemInfos())
+            {
+                if (entry is not DirectoryInfo && !Supported(entry.Name))
+                {
+                    continue;
+                }
+
+                // Never follow directory cycles or silently approve a partial scan.
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    errors.Add("Skipped link during network scan: " + entry.FullName);
+                }
+                else if (entry is DirectoryInfo directory)
+                {
+                    pending.Push(directory);
+                }
+                else
+                {
+                    files.Add(entry.FullName);
+                }
+            }
+        }
     }
 
     private static bool IsDcf(string path) => path.EndsWith(".dcf", StringComparison.OrdinalIgnoreCase);

@@ -37,6 +37,31 @@ public sealed class NetworkCommandTests : IDisposable
             """);
 
     [Fact]
+    public void Network_LinkedInputs_MarkFolderScanIncompleteWithoutFollowingCycles()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Windows may require explicit privileges to create symbolic links.
+        }
+
+        string nested = Directory.CreateDirectory(Path.Combine(_folder, "nested")).FullName;
+        Write("drive", "1");
+        File.Move(Path.Combine(_folder, "drive.dcf"), Path.Combine(nested, "drive.dcf"));
+        File.WriteAllText(Path.Combine(nested, "notes.txt"), "not a configuration");
+        File.CreateSymbolicLink(Path.Combine(_folder, "notes-link.txt"), Path.Combine(nested, "notes.txt"));
+        Cli.Run("network", _folder).ExitCode.Should().Be(0);
+
+        File.CreateSymbolicLink(Path.Combine(_folder, "linked.dcf"), Path.Combine(nested, "drive.dcf"));
+        Directory.CreateSymbolicLink(Path.Combine(nested, "loop"), _folder);
+        var result = Cli.Run("network", "--json", _folder);
+        result.ExitCode.Should().Be(2);
+        using var output = JsonDocument.Parse(result.Stdout);
+        output.RootElement.GetProperty("nodes").GetArrayLength().Should().Be(1);
+        output.RootElement.GetProperty("errors").GetArrayLength().Should().Be(2);
+        Cli.Run("network", _folder).Stderr.Should().Contain("linked.dcf").And.Contain("loop");
+    }
+
+    [Fact]
     public void Network_OverlappingSendersAndRates_ReportsBoth()
     {
         Write("a", "5", id: "$NODEID+0x180");
