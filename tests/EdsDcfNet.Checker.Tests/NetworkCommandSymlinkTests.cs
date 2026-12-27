@@ -241,6 +241,32 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
         result.Stderr.Should().Contain("missing.dcf");
     }
 
+    [Fact]
+    public void Network_DirectBrokenNonConfigSymlinkArgument_ReportsErrorAndKeepsValidFile()
+    {
+        Write("node-a", "5");
+        var link = Path.Combine(_folder, "broken.txt");
+        CreateFileLinkOrSkip(link, Path.Combine(_folder, "gone.txt"));
+
+        var result = Cli.Run("network", link, Path.Combine(_folder, "node-a.dcf"));
+        result.ExitCode.Should().Be(2);
+        result.Stderr.Should().Contain(link).And.Contain("broken symbolic link");
+        result.Stdout.Should().Contain("1 configurations, 0 conflicts");
+    }
+
+    [Fact]
+    public void Network_BrokenNonConfigSymlinkInDirectory_ReportsErrorAndKeepsOtherFiles()
+    {
+        Write("node-a", "5");
+        var link = Path.Combine(_folder, "broken.txt");
+        CreateFileLinkOrSkip(link, Path.Combine(_folder, "gone.txt"));
+
+        var result = Cli.Run("network", _folder);
+        result.ExitCode.Should().Be(2);
+        result.Stderr.Should().Contain(link).And.Contain("broken symbolic link");
+        result.Stdout.Should().Contain("1 configurations, 0 conflicts");
+    }
+
     private void Write(string name, string node) => WriteTo(Path.Combine(_folder, name + ".dcf"), node);
 
     private static void WriteTo(string path, string node)
