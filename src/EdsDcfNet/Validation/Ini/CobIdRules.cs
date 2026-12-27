@@ -68,7 +68,7 @@ internal static class CobIdRules
             for (var i = 0; i < entries.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!TryRead(entries[i], nodeId, out var identifier, out var isExtended, out var isSent))
+                if (!TryRead(entries[i].Index, entries[i].SubIndex, entries[i].Raw, nodeId, out var identifier, out var isExtended, out var isSent))
                 {
                     continue;
                 }
@@ -146,7 +146,7 @@ internal static class CobIdRules
     /// Reads the CAN-ID; <see langword="false"/> for an unreadable value (reported by the value
     /// checks) and for a communication object that is switched off.
     /// </summary>
-    private static bool TryRead(CobIdEntry entry, byte nodeId, out uint identifier, out bool isExtended, out bool isSent)
+    internal static bool TryRead(ushort index, byte subIndex, string value, byte nodeId, out uint identifier, out bool isExtended, out bool isSent)
     {
         identifier = 0;
         isExtended = false;
@@ -155,14 +155,14 @@ internal static class CobIdRules
         uint raw;
         try
         {
-            raw = ValueConverter.ParseInteger(entry.Raw, nodeId);
+            raw = ValueConverter.ParseInteger(value, nodeId);
         }
         catch (Exception ex) when (ex is EdsParseException or FormatException or OverflowException or NotSupportedException)
         {
             return false;
         }
 
-        var isUsed = entry.Index switch
+        var isUsed = index switch
         {
             // SYNC has no such flag. TIME says separately whether it is consumed and produced.
             0x1005 => true,
@@ -176,13 +176,13 @@ internal static class CobIdRules
 
         identifier = raw & ExtendedMask;
         isExtended = (raw & Bit29) != 0;
-        isSent = entry.Index switch
+        isSent = index switch
         {
             0x1005 or 0x1012 => (raw & Bit30) != 0,
             0x1014 => true,
-            <= 0x127F => entry.SubIndex == 2,
-            <= 0x12FF => entry.SubIndex == 1,
-            _ => entry.Index >= 0x1800,
+            <= 0x127F => subIndex == 2,
+            <= 0x12FF => subIndex == 1,
+            _ => index >= 0x1800,
         };
         return true;
     }
