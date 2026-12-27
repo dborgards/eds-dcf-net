@@ -45,11 +45,36 @@ public sealed class ArchiveCommandTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("-h")]
+    [InlineData("--help")]
+    public void Archive_Help_PrintsUsageToStdout(string option)
+    {
+        var result = Cli.Run("archive", option);
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Should().Contain("Usage: edsdcf-check archive");
+        result.Stderr.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Archive_WrongArityOrExtension_PrintsUsageWithoutJson()
+    {
+        foreach (var result in new[]
+        {
+            Cli.Run("archive"),
+            Cli.Run("archive", "first.eds", "second.eds"),
+            Cli.Run("archive", "file.txt"),
+        })
+        {
+            result.ExitCode.Should().Be(2);
+            result.Stdout.Should().BeEmpty();
+            result.Stderr.Should().Contain("Usage: edsdcf-check archive");
+        }
+    }
+
     [Fact]
     public void Archive_InvalidInput_ReportsFailureWithoutJson()
     {
-        Cli.Run("archive", "--help").ExitCode.Should().Be(0);
-        Cli.Run("archive", "file.txt").ExitCode.Should().Be(2);
         Cli.Run("archive", "missing.eds").ExitCode.Should().Be(2);
         string file = Path.Combine(_folder, "broken.xdd");
         File.WriteAllText(file, "<bad");
