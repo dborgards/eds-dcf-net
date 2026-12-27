@@ -9,7 +9,7 @@ internal static class NetworkCommand
 {
     private sealed record Source(string Path, ConfiguredNetworkNode Node);
     private sealed record Place(string File, byte NodeId, ushort? BitRate, string? Address = null);
-    private sealed record Conflict(uint Network, string Kind, string Value, Place[] Places);
+    private sealed record Conflict(ulong Network, string Kind, string Value, Place[] Places);
 
     public static int Run(string[] args)
     {
@@ -106,7 +106,7 @@ internal static class NetworkCommand
     private static bool Supported(string path) => IsDcf(path) || path.EndsWith(".xdc", StringComparison.OrdinalIgnoreCase);
     private static Place At(Source s) => new(s.Path, s.Node.NodeId, s.Node.BitRate);
 
-    private static IEnumerable<Conflict> Check(uint network, IEnumerable<Source> group)
+    private static IEnumerable<Conflict> Check(ulong network, IEnumerable<Source> group)
     {
         // Keep the larger group of like-format configurations when converted copies coexist.
         var nodes = group.GroupBy(s => (Path.GetFileNameWithoutExtension(s.Path), s.Node.NodeId, s.Node.NodeName))

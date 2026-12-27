@@ -103,4 +103,19 @@ public sealed class NetworkCommandTests : IDisposable
         srdo.SubObjects[1].ParameterValue = "2";
         ConfiguredNetworkNode.From(node)!.Producers.Should().BeEmpty();
     }
+
+    [Fact]
+    public void Network_XdcUnsignedLong_KeepsDifferentNetworksApart()
+    {
+        var node = CanOpenFile.Eds.ConvertToDcf(CanOpenFile.Eds.ReadString(Samples.CleanEds), 1, 250);
+        node.DeviceCommissioning.NetNumber = 12;
+        string xml = CanOpenFile.Xdc.WriteToString(node);
+        foreach (string number in new[] { "4294967296", "18446744073709551615" })
+        {
+            File.WriteAllText(Path.Combine(_folder, number + ".xdc"),
+                xml.Replace("networkNumber=\"12\"", "networkNumber=\"" + number + "\"", StringComparison.Ordinal));
+        }
+
+        Cli.Run("network", _folder).ExitCode.Should().Be(0);
+    }
 }

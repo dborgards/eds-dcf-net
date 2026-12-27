@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Validation;
 
+using System.Globalization;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
 using EdsDcfNet.Utilities;
@@ -8,7 +9,7 @@ using EdsDcfNet.Utilities;
 public sealed record ConfiguredProducer(ushort Index, byte SubIndex, uint Identifier, bool Extended);
 
 /// <summary>Network facts from a DCF or XDC. A missing or assumed bit rate is unknown.</summary>
-public sealed record ConfiguredNetworkNode(byte NodeId, uint NetNumber, string NodeName, ushort? BitRate, IReadOnlyList<ConfiguredProducer> Producers)
+public sealed record ConfiguredNetworkNode(byte NodeId, ulong NetNumber, string NodeName, ushort? BitRate, IReadOnlyList<ConfiguredProducer> Producers)
 {
     /// <summary>Returns null when there is no explicit node-ID in the range 1 to 127.</summary>
     public static ConfiguredNetworkNode? From(DeviceConfigurationFile configuration)
@@ -21,7 +22,10 @@ public sealed record ConfiguredNetworkNode(byte NodeId, uint NetNumber, string N
             return null;
         }
 
-        return new ConfiguredNetworkNode(dc.NodeId, dc.NetNumber, dc.NodeName,
+        ulong network = dc.NetNumber == dc.NetworkNumberLexicalBaseline &&
+            ulong.TryParse(dc.NetworkNumberLexical, NumberStyles.Integer, CultureInfo.InvariantCulture, out var original)
+            ? original : dc.NetNumber;
+        return new ConfiguredNetworkNode(dc.NodeId, network, dc.NodeName,
             dc.IsBaudrateAssumed || dc.Baudrate == 0 ? null : dc.Baudrate,
             ProducersOf(configuration.ObjectDictionary, dc.NodeId).ToArray());
     }
