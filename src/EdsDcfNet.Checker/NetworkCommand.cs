@@ -11,6 +11,9 @@ internal static class NetworkCommand
     private sealed record Place(string File, byte NodeId, ushort? BitRate, string? Address = null);
     private sealed record Conflict(ulong Network, string Kind, string Value, Place[] Places);
 
+    internal static SortedSet<string> CreateInputSet(bool ignoreCase) =>
+        new(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     public static int Run(string[] args)
     {
         const string usage = "Usage: edsdcf-check network [--json] <directory|file>... (.dcf, .xdc)";
@@ -20,7 +23,7 @@ internal static class NetworkCommand
             return 0;
         }
 
-        var files = new SortedSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var files = CreateInputSet(OperatingSystem.IsWindows());
         var errors = new List<string>();
         var nodes = new List<Source>();
         foreach (var path in args.Where(a => a != "--json"))

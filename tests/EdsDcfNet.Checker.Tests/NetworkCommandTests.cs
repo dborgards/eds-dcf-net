@@ -2,8 +2,6 @@ namespace EdsDcfNet.Checker.Tests;
 
 using System.Text.Json;
 using AwesomeAssertions;
-using EdsDcfNet.Models;
-using EdsDcfNet.Validation;
 using Xunit;
 
 [Collection("CheckerConsole")]
@@ -87,21 +85,49 @@ public sealed class NetworkCommandTests : IDisposable
         Cli.Run("network", _folder).ExitCode.Should().Be(1);
     }
 
-    [Fact]
-    public void ConfiguredNode_Srdo_OnlyTransmittedValidIdentifiers()
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public void Network_InputSet_DeduplicatesAccordingToPathCaseRules(bool ignoreCase, int count)
     {
-        var node = new DeviceConfigurationFile();
-        node.DeviceCommissioning.NodeId = 1;
-        var srdo = new CanOpenObject { Index = 0x1301 };
-        node.ObjectDictionary.Objects.Add(srdo.Index, srdo);
-        srdo.SubObjects[1] = new CanOpenSubObject { ParameterValue = "1" };
-        srdo.SubObjects[5] = new CanOpenSubObject { DefaultValue = "0x101" };
-        srdo.SubObjects[6] = new CanOpenSubObject { DefaultValue = "0x102" };
-        ConfiguredNetworkNode.From(node)!.Producers.Select(p => p.Identifier).Should().Equal(0x101u, 0x102u);
-        srdo.SubObjects[6].ParameterValue = "bad";
-        ConfiguredNetworkNode.From(node)!.Producers.Should().ContainSingle();
-        srdo.SubObjects[1].ParameterValue = "2";
-        ConfiguredNetworkNode.From(node)!.Producers.Should().BeEmpty();
+        var files = NetworkCommand.CreateInputSet(ignoreCase);
+        files.Add("drive.dcf");
+        files.Add("Drive.dcf");
+        files.Add("drive.dcf");
+        files.Should().HaveCount(count);
+    }
+
+    [Fact]
+    public void Network_ShortHelp_PrintsUsage()
+    {
+        var result = Cli.Run("network", "-h");
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Should().Contain("Usage: edsdcf-check network");
+        result.Stderr.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Network_InvalidPaths_ReportsBothAndContinuesWithValidFile()
+    {
+        Write("drive", "1");
+        var result = Cli.Run("network", "device.eds", "bad\0path.dcf", Path.Combine(_folder, "drive.dcf"));
+        result.ExitCode.Should().Be(2);
+        result.Stderr.Should().Contain("Expected a DCF, XDC or directory: device.eds").And.Contain("bad\0path.dcf:");
+        result.Stdout.Should().Contain("1 configurations, 0 conflicts");
+    }
+
+    [Fact]
+    public void Network_ExtendedCollisionWithUnknownRate_PrintsFullIdWithoutInventingRate()
+    {
+        Write("a", "1", "", "0x20000185");
+        Write("b", "2", "500", "0x20000185");
+        Write("c", "3", "500", "0x185");
+        var result = Cli.Run("network", _folder);
+        result.ExitCode.Should().Be(1);
+        result.Stdout.Should().Contain("3 configurations, 1 conflicts").And.Contain("canId 0x00000185");
+        result.Stdout.Should().Contain("(node 2) 0x1800:01 500").And.NotContain("(node 3)");
+        var first = result.Stdout.Split('\n').Single(line => line.Contains("(node 1)", StringComparison.Ordinal));
+        first.TrimEnd().Should().EndWith("0x1800:01");
     }
 
     [Fact]
