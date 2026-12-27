@@ -115,7 +115,7 @@ internal static class NetworkCommand
                 }
 
                 // Never follow directory cycles or silently approve a partial scan.
-                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                if (entry.LinkTarget is not null)
                 {
                     errors.Add("Skipped link during network scan: " + entry.FullName);
                 }
