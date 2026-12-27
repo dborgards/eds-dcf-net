@@ -23,7 +23,10 @@ internal static class NetworkCommand
             return 0;
         }
 
-        var files = CreateInputSet(OperatingSystem.IsWindows());
+        var ignoreCase = OperatingSystem.IsWindows();
+        var files = CreateInputSet(ignoreCase);
+        var seen = CreateInputSet(ignoreCase);
+        var visitedDirectories = new HashSet<string>(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var errors = new List<string>();
         var nodes = new List<Source>();
         foreach (var path in args.Where(a => a != "--json"))
@@ -32,15 +35,15 @@ internal static class NetworkCommand
             {
                 if (Directory.Exists(path))
                 {
-                    var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-                    foreach (var file in Directory.EnumerateFiles(path, "*", options).Where(Supported))
-                    {
-                        files.Add(Path.GetFullPath(file));
-                    }
+                    CollectDirectory(path, files, seen, visitedDirectories, errors);
                 }
                 else if (Supported(path))
                 {
-                    files.Add(Path.GetFullPath(path));
+                    AddConfiguration(path, files, seen, errors);
+                }
+                else if (IsBrokenLink(path))
+                {
+                    errors.Add(path + ": broken symbolic link.");
                 }
                 else
                 {
@@ -103,6 +106,182 @@ internal static class NetworkCommand
         }
 
         return errors.Count > 0 ? 2 : conflicts.Length > 0 ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Recursively collects DCF and XDC files under <paramref name="root"/>.
+    /// Symbolic links to files and directories are followed. Directories already
+    /// visited through another path are skipped so cycles cannot loop forever.
+    /// Broken links and unreadable entries are recorded in <paramref name="errors"/>.
+    /// </summary>
+    private static void CollectDirectory(
+        string root,
+        SortedSet<string> files,
+        SortedSet<string> seen,
+        HashSet<string> visitedDirectories,
+        List<string> errors)
+    {
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var directory = pending.Pop();
+            string identity;
+            try
+            {
+                identity = CanonicalDirectory(directory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                errors.Add(directory + ": " + ex.Message);
+                continue;
+            }
+
+            if (!visitedDirectories.Add(identity))
+            {
+                continue;
+            }
+
+            IEnumerable<string> entries;
+            try
+            {
+                entries = Directory.EnumerateFileSystemEntries(directory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                errors.Add(directory + ": " + ex.Message);
+                continue;
+            }
+
+            try
+            {
+                foreach (var entry in entries)
+                {
+                    CollectEntry(entry, pending, files, seen, errors);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                errors.Add(directory + ": " + ex.Message);
+            }
+        }
+    }
+
+    private static void CollectEntry(
+        string entry,
+        Stack<string> pending,
+        SortedSet<string> files,
+        SortedSet<string> seen,
+        List<string> errors)
+    {
+        try
+        {
+            if (Directory.Exists(entry))
+            {
+                pending.Push(entry);
+                return;
+            }
+
+            if (Supported(entry))
+            {
+                AddConfiguration(entry, files, seen, errors);
+                return;
+            }
+
+            if (IsBrokenLink(entry))
+            {
+                errors.Add(entry + ": broken symbolic link.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            errors.Add(entry + ": " + ex.Message);
+        }
+    }
+
+    private static void AddConfiguration(string path, SortedSet<string> files, SortedSet<string> seen, List<string> errors)
+    {
+        var full = Path.GetFullPath(path);
+        string identity;
+        try
+        {
+            identity = CanonicalFile(full);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            errors.Add(full + ": " + ex.Message);
+            return;
+        }
+
+        // Keep each unreadable or dangling path so the later read still reports it.
+        if (!File.Exists(identity) && !Directory.Exists(identity))
+        {
+            identity = full;
+        }
+
+        if (seen.Add(identity))
+        {
+            files.Add(full);
+        }
+    }
+
+    private static string CanonicalDirectory(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var info = new DirectoryInfo(full);
+        var resolved = info.ResolveLinkTarget(returnFinalTarget: true);
+        if (resolved is not null)
+        {
+            return CanonicalDirectory(resolved.FullName);
+        }
+
+        return info.Parent is null
+            ? full
+            : Path.Combine(CanonicalDirectory(info.Parent.FullName), info.Name);
+    }
+
+    private static string CanonicalFile(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var resolved = new FileInfo(full).ResolveLinkTarget(returnFinalTarget: true);
+        var target = Path.GetFullPath(resolved?.FullName ?? full);
+        var directory = Path.GetDirectoryName(target);
+        var fileName = Path.GetFileName(target);
+        return directory is null ? target : Path.Combine(CanonicalDirectory(directory), fileName);
+    }
+
+    private static bool IsBrokenLink(string path)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            if ((attributes & FileAttributes.ReparsePoint) == 0)
+            {
+                return false;
+            }
+
+            if (Directory.Exists(path))
+            {
+                return false;
+            }
+
+            var resolved = new FileInfo(path).ResolveLinkTarget(returnFinalTarget: true);
+            if (resolved is null)
+            {
+                return false;
+            }
+
+            return !File.Exists(resolved.FullName) && !Directory.Exists(resolved.FullName);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A dangling or looping reparse point is treated as broken so the scan reports it.
+            return true;
+        }
     }
 
     private static bool IsDcf(string path) => path.EndsWith(".dcf", StringComparison.OrdinalIgnoreCase);
