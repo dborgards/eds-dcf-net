@@ -11,8 +11,10 @@ internal static class NetworkCommand
     private sealed record Place(string File, byte NodeId, ushort? BitRate, string? Address = null);
     private sealed record Conflict(ulong Network, string Kind, string Value, Place[] Places);
 
-    internal static SortedSet<string> CreateInputSet(bool ignoreCase) =>
-        new(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private static StringComparer ComparerFor(bool ignoreCase) =>
+        ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    internal static SortedSet<string> CreateInputSet(bool ignoreCase) => new(ComparerFor(ignoreCase));
 
     public static int Run(string[] args)
     {
@@ -108,8 +110,10 @@ internal static class NetworkCommand
 
     internal sealed class NetworkInputs
     {
-        private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private static readonly StringComparer PathComparer = ComparerFor(OperatingSystem.IsWindows());
+
+        private readonly HashSet<string> _visited = new(PathComparer);
+        private readonly HashSet<string> _seen = new(PathComparer);
         private readonly Dictionary<string, string> _directories = new(StringComparer.Ordinal);
 
         internal SortedSet<string> Files { get; } = CreateInputSet(OperatingSystem.IsWindows());
@@ -184,6 +188,12 @@ internal static class NetworkCommand
         {
             var directory = new DirectoryInfo(path);
             var full = Path.TrimEndingDirectorySeparator(directory.FullName);
+            // Windows drive and share roots are not entries that can be resolved as links.
+            if (directory.Parent is null)
+            {
+                return full;
+            }
+
             if (!_directories.TryGetValue(full, out var identity))
             {
                 var target = directory.ResolveLinkTarget(returnFinalTarget: true);
@@ -196,28 +206,36 @@ internal static class NetworkCommand
 
         private string StoredPath(string path)
         {
-            var parent = Path.GetDirectoryName(path);
-            if (parent is null)
-            {
-                return path;
-            }
-
-            var directory = CanonicalDirectory(parent);
+            var directory = CanonicalDirectory(Path.GetDirectoryName(path)!);
             var name = Path.GetFileName(path);
             // Case sensitivity belongs to a volume or even a directory, not an OS.
             // Prefer exact names so distinct files on case-sensitive mounts survive.
-            var entries = Directory.EnumerateFileSystemEntries(directory, name, new EnumerationOptions
+            return Path.Combine(directory, StoredName(name, Names));
+
+            IEnumerable<string> Names() => Directory.EnumerateFileSystemEntries(directory, name, new EnumerationOptions
             {
                 MatchCasing = MatchCasing.CaseInsensitive,
                 MatchType = MatchType.Simple,
                 AttributesToSkip = 0,
                 IgnoreInaccessible = true,
-            });
-            return Path.Combine(directory, StoredName(name, entries.Select(entry => Path.GetFileName(entry))));
+            }).Select(entry => Path.GetFileName(entry));
         }
     }
 
-    internal static string StoredName(string name, IEnumerable<string> names)
+    internal static string StoredName(string name, Func<IEnumerable<string>> readNames)
+    {
+        try
+        {
+            return MatchName(name, readNames());
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            // Recovering spelling is optional. A parent can permit traversal but deny listing.
+            return name;
+        }
+    }
+
+    private static string MatchName(string name, IEnumerable<string> names)
     {
         string? match = null;
         foreach (var candidate in names)
@@ -243,9 +261,10 @@ internal static class NetworkCommand
         {
             return new FileInfo(path).ResolveLinkTarget(returnFinalTarget: true) is { Exists: false };
         }
-        catch (FileNotFoundException)
+        catch (IOException)
         {
-            return false;
+            // On Windows a dangling directory link can fail during resolution itself.
+            return new FileInfo(path).LinkTarget is not null;
         }
     }
 

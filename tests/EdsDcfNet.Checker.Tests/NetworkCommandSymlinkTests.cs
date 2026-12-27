@@ -32,6 +32,13 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
         Cli.Run("network", Path.Combine(_folder, "broken")).Stderr.Should().Contain("broken symbolic link");
     }
 
+    [Fact]
+    public void StoredName_DeniedParentListing_DoesNotBlockKnownPaths()
+    {
+        NetworkCommand.StoredName("Node", () => throw new UnauthorizedAccessException()).Should().Be("Node");
+        NetworkCommand.StoredName("Node", () => throw new IOException()).Should().Be("Node");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -52,9 +59,9 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
     [Fact]
     public void StoredName_UsesActualSpellingAndPreservesDistinctEntries()
     {
-        NetworkCommand.StoredName("DRIVE.dcf", ["drive.dcf", "other.dcf"]).Should().Be("drive.dcf");
-        NetworkCommand.StoredName("Drive.dcf", ["drive.dcf", "Drive.dcf"]).Should().Be("Drive.dcf");
-        NetworkCommand.StoredName("drive", []).Should().Be("drive");
+        NetworkCommand.StoredName("DRIVE.dcf", () => ["drive.dcf", "other.dcf"]).Should().Be("drive.dcf");
+        NetworkCommand.StoredName("Drive.dcf", () => ["drive.dcf", "Drive.dcf"]).Should().Be("Drive.dcf");
+        NetworkCommand.StoredName("drive", () => []).Should().Be("drive");
     }
 
     [Fact]
