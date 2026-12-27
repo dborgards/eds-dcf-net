@@ -2,7 +2,6 @@ namespace EdsDcfNet.Checker;
 
 using System.Text.Json;
 using EdsDcfNet.Exceptions;
-using EdsDcfNet.Models;
 
 internal static class ArchiveCommand
 {
@@ -26,19 +25,21 @@ internal static class ArchiveCommand
         string format = Path.GetExtension(path)[1..].ToLowerInvariant();
         try
         {
-            ElectronicDataSheet? sheet = format switch
+            var sheetRead = format switch
             {
-                "eds" => CanOpenFile.Eds.ReadFile(path),
-                "xdd" => CanOpenFile.Xdd.ReadFile(path),
+                "eds" => CanOpenFile.Eds.ReadFileWithDiagnostics(path),
+                "xdd" => CanOpenFile.Xdd.ReadFileWithDiagnostics(path),
                 _ => null,
             };
-            DeviceConfigurationFile? configuration = format switch
+            var configurationRead = format switch
             {
-                "dcf" => CanOpenFile.Dcf.ReadFile(path),
-                "xdc" => CanOpenFile.Xdc.ReadFile(path),
+                "dcf" => CanOpenFile.Dcf.ReadFileWithDiagnostics(path),
+                "xdc" => CanOpenFile.Xdc.ReadFileWithDiagnostics(path),
                 _ => null,
             };
 
+            var sheet = sheetRead?.Model;
+            var configuration = configurationRead?.Model;
             var dictionary = sheet?.ObjectDictionary ?? configuration!.ObjectDictionary;
             var payload = new
             {
@@ -53,6 +54,7 @@ internal static class ArchiveCommand
                 objects = dictionary.Objects.Values.OrderBy(o => o.Index),
                 validation = new
                 {
+                    reader = sheetRead?.Diagnostics ?? configurationRead!.Diagnostics,
                     model = sheet is null ? CanOpenFile.Validate(configuration!) : CanOpenFile.Validate(sheet),
                     source = format is "eds" or "dcf" ? Program.CheckFile(path, runLibrary: false) : null,
                 },
