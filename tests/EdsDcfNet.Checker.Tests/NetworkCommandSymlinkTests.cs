@@ -28,7 +28,11 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
         var missing = Path.Combine(_folder, "missing");
         new NetworkCommand.NetworkInputs().CollectDirectory(missing, errors);
         errors.Should().ContainSingle().Which.Should().Contain(missing);
-        CreateDirectoryLinkOrSkip(Path.Combine(_folder, "broken"), missing);
+        var broken = Path.Combine(_folder, "broken");
+        CreateDirectoryLinkOrSkip(broken, missing);
+        errors.Clear();
+        new NetworkCommand.NetworkInputs().CollectDirectory(broken, errors);
+        errors.Should().ContainSingle().Which.Should().Contain("broken symbolic link");
         Cli.Run("network", Path.Combine(_folder, "broken")).Stderr.Should().Contain("broken symbolic link");
     }
 

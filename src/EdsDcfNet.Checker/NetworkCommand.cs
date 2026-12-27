@@ -197,6 +197,12 @@ internal static class NetworkCommand
             if (!_directories.TryGetValue(full, out var identity))
             {
                 var target = directory.ResolveLinkTarget(returnFinalTarget: true);
+                // On Windows Directory.Exists can be true for a dangling directory link.
+                if (target is { Exists: false })
+                {
+                    throw new IOException("broken symbolic link.");
+                }
+
                 identity = target is null ? StoredPath(full) : CanonicalDirectory(target.FullName);
                 _directories.Add(full, identity);
             }
