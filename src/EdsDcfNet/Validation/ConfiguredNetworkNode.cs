@@ -59,13 +59,18 @@ public sealed record ConfiguredNetworkNode(byte NodeId, ulong NetNumber, string 
 
     private static string? Raw(CanOpenObject obj, byte sub)
     {
+        // ParseInteger accepts empty text as zero. Only an explicit zero denotes CAN-ID 0.
+        static string? Value(string? configured, string? initial)
+            => !string.IsNullOrWhiteSpace(configured) ? configured
+                : string.IsNullOrWhiteSpace(initial) ? null : initial;
+
         if (sub == 0)
         {
-            return string.IsNullOrWhiteSpace(obj.ParameterValue) ? obj.DefaultValue : obj.ParameterValue;
+            return Value(obj.ParameterValue, obj.DefaultValue);
         }
 
         return obj.SubObjects.TryGetValue(sub, out var entry)
-            ? string.IsNullOrWhiteSpace(entry.ParameterValue) ? entry.DefaultValue : entry.ParameterValue
+            ? Value(entry.ParameterValue, entry.DefaultValue)
             : null;
     }
 

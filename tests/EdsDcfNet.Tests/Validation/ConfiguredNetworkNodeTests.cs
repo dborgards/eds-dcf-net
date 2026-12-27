@@ -75,6 +75,8 @@ public sealed class ConfiguredNetworkNodeTests
     [InlineData(0x1800, "0x80000185")]
     [InlineData(0x1800, "0x800")]
     [InlineData(0x1800, "bad")]
+    [InlineData(0x1800, "")]
+    [InlineData(0x1800, "  ")]
     [InlineData(0x1800, null)]
     public void From_ReceiverDisabledOrInvalidPdo_OmitsProducer(ushort index, string? value)
     {
@@ -84,6 +86,25 @@ public sealed class ConfiguredNetworkNodeTests
         file.ObjectDictionary.Objects.Add(index, pdo);
         pdo.SubObjects[1] = new CanOpenSubObject { DefaultValue = value };
         ConfiguredNetworkNode.From(file)!.Producers.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void From_EmptyValues_OnlyExplicitZeroProducesCanIdZero()
+    {
+        var file = new DeviceConfigurationFile();
+        file.DeviceCommissioning.NodeId = 1;
+        var objects = file.ObjectDictionary.Objects;
+        objects[0x1014] = new CanOpenObject { Index = 0x1014, ParameterValue = " ", DefaultValue = "" };
+        objects[0x1301] = new CanOpenObject { Index = 0x1301 };
+        var sub = objects[0x1301].SubObjects;
+        sub[1] = new CanOpenSubObject { DefaultValue = "1" };
+        sub[5] = new CanOpenSubObject { DefaultValue = " " };
+        sub[6] = new CanOpenSubObject { DefaultValue = "0x102", ParameterValue = " " };
+        ConfiguredNetworkNode.From(file)!.Producers.Should().Equal(new ConfiguredProducer(0x1301, 6, 0x102, false));
+
+        objects[0x1014].ParameterValue = "0";
+        ConfiguredNetworkNode.From(file)!.Producers.Should().Equal(
+            new ConfiguredProducer(0x1014, 0, 0, false), new ConfiguredProducer(0x1301, 6, 0x102, false));
     }
 
     [Theory]
