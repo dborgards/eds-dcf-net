@@ -12,6 +12,72 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, true);
 
     [Fact]
+    public void Network_LinkCanNameAnExtensionlessPayload()
+    {
+        var payload = Path.Combine(_folder, "payload");
+        WriteTo(payload, "5");
+        CreateFileLinkOrSkip(Path.Combine(_folder, "drive.dcf"), payload);
+        CreateFileLinkOrSkip(Path.Combine(_folder, "notes.txt"), payload);
+        Cli.Run("network", _folder).ExitCode.Should().Be(0);
+    }
+
+    [Fact]
+    public void Network_RemovedDirectory_IsReportedAsIncomplete()
+    {
+        var errors = new List<string>();
+        var missing = Path.Combine(_folder, "missing");
+        new NetworkCommand.NetworkInputs().CollectDirectory(missing, errors);
+        errors.Should().ContainSingle().Which.Should().Contain(missing);
+        CreateDirectoryLinkOrSkip(Path.Combine(_folder, "broken"), missing);
+        Cli.Run("network", Path.Combine(_folder, "broken")).Stderr.Should().Contain("broken symbolic link");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Network_AliasedConvertedCopy_PairsByTargetName(bool aliasFirst)
+    {
+        var node = CanOpenFile.Eds.ConvertToDcf(CanOpenFile.Eds.ReadString(Samples.CleanEds), 5, 250);
+        var dcf = Path.Combine(_folder, "sample.dcf");
+        var xdc = Path.Combine(_folder, "sample.xdc");
+        CanOpenFile.Dcf.WriteFile(node, dcf);
+        CanOpenFile.Xdc.WriteFile(node, xdc);
+        var link = Path.Combine(_folder, "alias.dcf");
+        CreateFileLinkOrSkip(link, dcf);
+        var result = Cli.Run("network", aliasFirst ? link : dcf, xdc, aliasFirst ? dcf : link);
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Should().Contain("2 configurations, 0 conflicts");
+    }
+
+    [Fact]
+    public void StoredName_UsesActualSpellingAndPreservesDistinctEntries()
+    {
+        NetworkCommand.StoredName("DRIVE.dcf", ["drive.dcf", "other.dcf"]).Should().Be("drive.dcf");
+        NetworkCommand.StoredName("Drive.dcf", ["drive.dcf", "Drive.dcf"]).Should().Be("Drive.dcf");
+        NetworkCommand.StoredName("drive", []).Should().Be("drive");
+    }
+
+    [Fact]
+    public void Network_RespectsTheInputVolumesCaseRules()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_folder, "Nodes")).FullName;
+        var source = Path.Combine(folder, "Drive.dcf");
+        WriteTo(source, "5");
+        var alternate = Path.Combine(_folder, "nodes", "drive.dcf");
+        if (File.Exists(alternate))
+        {
+            CreateFileLinkOrSkip(Path.Combine(_folder, "alias.dcf"), alternate);
+            CreateDirectoryLinkOrSkip(Path.Combine(folder, "again"), Path.GetDirectoryName(alternate)!);
+            Cli.Run("network", _folder, alternate).Stdout.Should().Contain("1 configurations, 0 conflicts");
+        }
+        else
+        {
+            WriteTo(Path.Combine(folder, "drive.dcf"), "5");
+            Cli.Run("network", _folder).ExitCode.Should().Be(1);
+        }
+    }
+
+    [Fact]
     public void Network_SymlinkedDcf_IsIncludedAndCanConflict()
     {
         Write("node-a", "5");

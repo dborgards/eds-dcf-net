@@ -23,10 +23,8 @@ internal static class NetworkCommand
             return 0;
         }
 
-        var ignoreCase = OperatingSystem.IsWindows();
-        var files = CreateInputSet(ignoreCase);
-        var seen = CreateInputSet(ignoreCase);
-        var visitedDirectories = new HashSet<string>(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var inputs = new NetworkInputs();
+        var files = inputs.Files;
         var errors = new List<string>();
         var nodes = new List<Source>();
         foreach (var path in args.Where(a => a != "--json"))
@@ -35,11 +33,11 @@ internal static class NetworkCommand
             {
                 if (Directory.Exists(path))
                 {
-                    CollectDirectory(path, files, seen, visitedDirectories, errors);
+                    inputs.CollectDirectory(path, errors);
                 }
                 else if (Supported(path))
                 {
-                    AddConfiguration(path, files, seen, errors);
+                    inputs.AddConfiguration(path);
                 }
                 else if (IsBrokenLink(path))
                 {
@@ -108,179 +106,146 @@ internal static class NetworkCommand
         return errors.Count > 0 ? 2 : conflicts.Length > 0 ? 1 : 0;
     }
 
-    /// <summary>
-    /// Recursively collects DCF and XDC files under <paramref name="root"/>.
-    /// Symbolic links to files and directories are followed. Directories already
-    /// visited through another path are skipped so cycles cannot loop forever.
-    /// Broken links and unreadable entries are recorded in <paramref name="errors"/>.
-    /// </summary>
-    private static void CollectDirectory(
-        string root,
-        SortedSet<string> files,
-        SortedSet<string> seen,
-        HashSet<string> visitedDirectories,
-        List<string> errors)
+    internal sealed class NetworkInputs
     {
-        var pending = new Stack<string>();
-        pending.Push(root);
-        while (pending.Count > 0)
+        private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _directories = new(StringComparer.Ordinal);
+
+        internal SortedSet<string> Files { get; } = CreateInputSet(OperatingSystem.IsWindows());
+
+        internal void CollectDirectory(string root, List<string> errors)
         {
-            var directory = pending.Pop();
-            string identity;
-            try
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.TryPop(out var directory))
             {
-                identity = CanonicalDirectory(directory);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                errors.Add(directory + ": " + ex.Message);
-                continue;
-            }
-
-            if (!visitedDirectories.Add(identity))
-            {
-                continue;
-            }
-
-            IEnumerable<string> entries;
-            try
-            {
-                entries = Directory.EnumerateFileSystemEntries(directory);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                errors.Add(directory + ": " + ex.Message);
-                continue;
-            }
-
-            try
-            {
-                foreach (var entry in entries)
+                try
                 {
-                    CollectEntry(entry, pending, files, seen, errors);
+                    var identity = CanonicalDirectory(directory);
+                    if (!_visited.Add(identity))
+                    {
+                        continue;
+                    }
+
+                    // Enumerating the target also preserves the real spelling of every child.
+                    foreach (var entry in Directory.EnumerateFileSystemEntries(identity))
+                    {
+                        try
+                        {
+                            if (Directory.Exists(entry))
+                            {
+                                pending.Push(entry);
+                            }
+                            else if (Supported(entry))
+                            {
+                                AddConfiguration(entry, enumerated: true);
+                            }
+                            else if (IsBrokenLink(entry))
+                            {
+                                errors.Add(entry + ": broken symbolic link.");
+                            }
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                        {
+                            errors.Add(entry + ": " + ex.Message);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    errors.Add(directory + ": " + ex.Message);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                errors.Add(directory + ": " + ex.Message);
-            }
         }
-    }
 
-    private static void CollectEntry(
-        string entry,
-        Stack<string> pending,
-        SortedSet<string> files,
-        SortedSet<string> seen,
-        List<string> errors)
-    {
-        try
+        internal void AddConfiguration(string path, bool enumerated = false)
         {
-            if (Directory.Exists(entry))
+            var file = new FileInfo(path);
+            var target = file.ResolveLinkTarget(returnFinalTarget: true);
+            var resolved = target?.FullName ?? file.FullName;
+            if (!File.Exists(resolved))
             {
-                pending.Push(entry);
+                // Keep the broken alias for the diagnostic produced when reading it.
+                Files.Add(file.FullName);
                 return;
             }
 
-            if (Supported(entry))
+            var identity = enumerated && target is null ? resolved : StoredPath(resolved);
+            if (_seen.Add(identity))
             {
-                AddConfiguration(entry, files, seen, errors);
-                return;
-            }
-
-            if (IsBrokenLink(entry))
-            {
-                errors.Add(entry + ": broken symbolic link.");
+                // Group converted copies by their target stem, regardless of discovery order.
+                // A link may also supply the format of an extensionless payload.
+                Files.Add(Supported(identity) ? identity : file.FullName);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+
+        private string CanonicalDirectory(string path)
         {
-            errors.Add(entry + ": " + ex.Message);
+            var directory = new DirectoryInfo(path);
+            var full = Path.TrimEndingDirectorySeparator(directory.FullName);
+            if (!_directories.TryGetValue(full, out var identity))
+            {
+                var target = directory.ResolveLinkTarget(returnFinalTarget: true);
+                identity = target is null ? StoredPath(full) : CanonicalDirectory(target.FullName);
+                _directories.Add(full, identity);
+            }
+
+            return identity;
+        }
+
+        private string StoredPath(string path)
+        {
+            var parent = Path.GetDirectoryName(path);
+            if (parent is null)
+            {
+                return path;
+            }
+
+            var directory = CanonicalDirectory(parent);
+            var name = Path.GetFileName(path);
+            // Case sensitivity belongs to a volume or even a directory, not an OS.
+            // Prefer exact names so distinct files on case-sensitive mounts survive.
+            var entries = Directory.EnumerateFileSystemEntries(directory, name, new EnumerationOptions
+            {
+                MatchCasing = MatchCasing.CaseInsensitive,
+                MatchType = MatchType.Simple,
+                AttributesToSkip = 0,
+                IgnoreInaccessible = true,
+            });
+            return Path.Combine(directory, StoredName(name, entries.Select(entry => Path.GetFileName(entry))));
         }
     }
 
-    private static void AddConfiguration(string path, SortedSet<string> files, SortedSet<string> seen, List<string> errors)
+    internal static string StoredName(string name, IEnumerable<string> names)
     {
-        var full = Path.GetFullPath(path);
-        string identity;
-        try
+        string? match = null;
+        foreach (var candidate in names)
         {
-            identity = CanonicalFile(full);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            errors.Add(full + ": " + ex.Message);
-            return;
-        }
+            if (candidate == name)
+            {
+                return candidate;
+            }
 
-        // Keep each unreadable or dangling path so the later read still reports it.
-        if (!File.Exists(identity) && !Directory.Exists(identity))
-        {
-            identity = full;
+            if (StringComparer.OrdinalIgnoreCase.Equals(candidate, name))
+            {
+                match = candidate;
+            }
         }
 
-        if (seen.Add(identity))
-        {
-            files.Add(full);
-        }
-    }
-
-    private static string CanonicalDirectory(string path)
-    {
-        var full = Path.GetFullPath(path);
-        var info = new DirectoryInfo(full);
-        var resolved = info.ResolveLinkTarget(returnFinalTarget: true);
-        if (resolved is not null)
-        {
-            return CanonicalDirectory(resolved.FullName);
-        }
-
-        return info.Parent is null
-            ? full
-            : Path.Combine(CanonicalDirectory(info.Parent.FullName), info.Name);
-    }
-
-    private static string CanonicalFile(string path)
-    {
-        var full = Path.GetFullPath(path);
-        var resolved = new FileInfo(full).ResolveLinkTarget(returnFinalTarget: true);
-        var target = Path.GetFullPath(resolved?.FullName ?? full);
-        var directory = Path.GetDirectoryName(target);
-        var fileName = Path.GetFileName(target);
-        return directory is null ? target : Path.Combine(CanonicalDirectory(directory), fileName);
+        return match ?? name;
     }
 
     private static bool IsBrokenLink(string path)
     {
+        // Callers already handle directories and capture I/O errors, including link loops.
         try
         {
-            var attributes = File.GetAttributes(path);
-            if ((attributes & FileAttributes.ReparsePoint) == 0)
-            {
-                return false;
-            }
-
-            if (Directory.Exists(path))
-            {
-                return false;
-            }
-
-            var resolved = new FileInfo(path).ResolveLinkTarget(returnFinalTarget: true);
-            if (resolved is null)
-            {
-                return false;
-            }
-
-            return !File.Exists(resolved.FullName) && !Directory.Exists(resolved.FullName);
+            return new FileInfo(path).ResolveLinkTarget(returnFinalTarget: true) is { Exists: false };
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        catch (FileNotFoundException)
         {
             return false;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A dangling or looping reparse point is treated as broken so the scan reports it.
-            return true;
         }
     }
 
