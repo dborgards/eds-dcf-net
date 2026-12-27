@@ -24,6 +24,7 @@ public static class Program
 
         Usage:
           edsdcf-check [options] <file|directory>...
+          edsdcf-check network [--json] <directory|file>...
           edsdcf-check --list-rules [--format text|json]
           edsdcf-check compatibility --baseline <file> --candidate <file> [options]
                                        (see edsdcf-check compatibility --help)
@@ -57,6 +58,11 @@ public static class Program
 
     public static int Main(string[] args)
     {
+        if (args is ["network", ..])
+        {
+            return NetworkCommand.Run(args[1..]);
+        }
+
         if (args.Length > 0 && args[0] == CompatibilityCommand.Name)
         {
             return CompatibilityCommand.Run(args[1..]);

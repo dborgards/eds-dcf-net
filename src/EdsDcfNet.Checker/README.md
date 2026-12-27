@@ -229,3 +229,16 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | LIB001 | warning | Reader diagnostic without a code (fallback) |
 | LIB002 | error | EdsDcfNet reader aborted |
 | LIB003 | error | Model validation issue without a code |
+
+## Check a configured network
+
+Run `edsdcf-check network path/to/machine --json` on DCF and XDC files or folders.
+Omit `--json` for text. Each network number forms a group across subfolders.
+A DCF and its XDC copy (same stem, node name and ID) count once. Keep unrelated
+machine variants in separate input sets. Only explicit node IDs 1–127 count.
+Unknown rates are ignored. Active SYNC, TIME, EMCY, SDO, PDO and SRDO senders
+compete within the same frame format. Multiple receivers are allowed.
+Exit codes are 0 for no conflicts, 1 for duplicate node IDs, competing producers or
+inconsistent bit rates, and 2 for incomplete input. Run file validation separately
+for individual parameter errors. The network command takes the supplied inputs
+directly and does not apply validation configuration exclusions.
