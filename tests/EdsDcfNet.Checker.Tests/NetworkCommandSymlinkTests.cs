@@ -69,6 +69,51 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
     }
 
     [Fact]
+    public void NetworkInputs_IdentitySets_PreserveCase()
+    {
+        var inputs = new NetworkCommand.NetworkInputs();
+        inputs.Files.Comparer.Should().Be(StringComparer.Ordinal);
+        inputs.Files.Add("Nodes/a.dcf");
+        inputs.Files.Add("nodes/a.dcf");
+        inputs.Files.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData(@"c:\", true, @"C:\")]
+    [InlineData(@"C:\", true, @"C:\")]
+    [InlineData(@"\\?\c:\", true, @"\\?\C:\")]
+    [InlineData(@"\\server\share", true, @"\\SERVER\SHARE")]
+    [InlineData(@"c:\", false, @"c:\")]
+    [InlineData("/tmp", true, "/tmp")]
+    public void NormalizeVolumeRoot_CanonicalizesWindowsRoots(string root, bool windows, string expected)
+        => NetworkCommand.NormalizeVolumeRoot(root, windows).Should().Be(expected);
+
+    [Fact]
+    public void Network_CaseDistinctSiblingDirectories_AreBothScanned()
+    {
+        var upper = Path.Combine(_folder, "Nodes");
+        Directory.CreateDirectory(upper);
+        if (OperatingSystem.IsWindows() && !TryEnableCaseSensitiveDirectory(_folder))
+        {
+            Assert.Skip("Case-sensitive directories are not available here.");
+        }
+
+        var lower = Path.Combine(_folder, "nodes");
+        Directory.CreateDirectory(lower);
+        var names = Directory.GetDirectories(_folder).Select(Path.GetFileName).ToArray();
+        if (!names.Contains("Nodes") || !names.Contains("nodes"))
+        {
+            Assert.Skip("The volume does not keep Nodes and nodes as distinct directories.");
+        }
+
+        WriteTo(Path.Combine(upper, "a.dcf"), "5");
+        WriteTo(Path.Combine(lower, "b.dcf"), "5");
+        var result = Cli.Run("network", _folder);
+        result.ExitCode.Should().Be(1);
+        result.Stdout.Should().Contain("2 configurations, 1 conflicts").And.Contain("nodeId");
+    }
+
+    [Fact]
     public void Network_RespectsTheInputVolumesCaseRules()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_folder, "Nodes")).FullName;
@@ -263,7 +308,7 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
 
         var result = Cli.Run("network", _folder);
         result.ExitCode.Should().Be(2);
-        result.Stderr.Should().Contain(link).And.Contain("broken symbolic link");
+        result.Stderr.Should().Contain("broken.txt").And.Contain("broken symbolic link");
         result.Stdout.Should().Contain("1 configurations, 0 conflicts");
     }
 
@@ -299,6 +344,33 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
         {
             Assert.Skip($"Symbolic links are not available here: {ex.Message}");
+        }
+    }
+
+    private static bool TryEnableCaseSensitiveDirectory(string directory)
+    {
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "fsutil.exe",
+                ArgumentList = { "file", "setCaseSensitiveInfo", directory, "enable" },
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            using var process = System.Diagnostics.Process.Start(start);
+            if (process is null)
+            {
+                return false;
+            }
+
+            process.WaitForExit();
+            return process.ExitCode == 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return false;
         }
     }
 }

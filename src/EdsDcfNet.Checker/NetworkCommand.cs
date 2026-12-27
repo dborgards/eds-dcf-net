@@ -110,13 +110,14 @@ internal static class NetworkCommand
 
     internal sealed class NetworkInputs
     {
-        private static readonly StringComparer PathComparer = ComparerFor(OperatingSystem.IsWindows());
-
-        private readonly HashSet<string> _visited = new(PathComparer);
-        private readonly HashSet<string> _seen = new(PathComparer);
+        // Canonical paths already carry the stored spelling, so identities stay
+        // case-preserving. Case-sensitive Windows folders such as Nodes and nodes
+        // must remain distinct, while case-insensitive aliases collapse earlier.
+        private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _directories = new(StringComparer.Ordinal);
 
-        internal SortedSet<string> Files { get; } = CreateInputSet(OperatingSystem.IsWindows());
+        internal SortedSet<string> Files { get; } = CreateInputSet(ignoreCase: false);
 
         internal void CollectDirectory(string root, List<string> errors)
         {
@@ -189,9 +190,11 @@ internal static class NetworkCommand
             var directory = new DirectoryInfo(path);
             var full = Path.TrimEndingDirectorySeparator(directory.FullName);
             // Windows drive and share roots are not entries that can be resolved as links.
+            // GetFullPath keeps the caller's drive-letter casing, so normalize roots
+            // before they become ordinal identities.
             if (directory.Parent is null)
             {
-                return full;
+                return NormalizeVolumeRoot(full, OperatingSystem.IsWindows());
             }
 
             if (!_directories.TryGetValue(full, out var identity))
@@ -226,6 +229,37 @@ internal static class NetworkCommand
                 IgnoreInaccessible = true,
             }).Select(entry => Path.GetFileName(entry));
         }
+    }
+
+    internal static string NormalizeVolumeRoot(string full, bool windows)
+    {
+        if (!windows)
+        {
+            return full;
+        }
+
+        if (full.Length >= 2 && char.IsAsciiLetter(full[0]) && full[1] == ':')
+        {
+            return char.ToUpperInvariant(full[0]) + full[1..];
+        }
+
+        const string extended = @"\\?\";
+        if (full.StartsWith(extended, StringComparison.Ordinal) &&
+            full.Length >= 6 &&
+            char.IsAsciiLetter(full[4]) &&
+            full[5] == ':')
+        {
+            return full[..4] + char.ToUpperInvariant(full[4]) + full[5..];
+        }
+
+        // Share roots are case-insensitive even when a child directory is not.
+        if (full.StartsWith(@"\\", StringComparison.Ordinal) &&
+            !full.StartsWith(extended, StringComparison.Ordinal))
+        {
+            return full.ToUpperInvariant();
+        }
+
+        return full;
     }
 
     internal static string StoredName(string name, Func<IEnumerable<string>> readNames)
