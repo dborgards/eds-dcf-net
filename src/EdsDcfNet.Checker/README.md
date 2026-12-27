@@ -1,5 +1,23 @@
 # edsdcf-check — EDS/DCF validity checker
 
+## Device JSON snapshot
+
+Run `edsdcf-check archive device.eds > device.json` with an EDS, DCF, XDD or XDC.
+Use a separate output path. Exit 0 means export succeeded even with findings.
+Usage and read failures return 2 and write to stderr. Use the validation command for CI gates.
+
+The schemaVersion 1 device snapshot carries tool name and version, fileName, format,
+fileInfo, deviceInfo, commissioning for configurations, and objects sorted by numeric index.
+SubObjects are keyed by decimal sub-index under `subObjects`. Value strings retain expressions.
+`validation.reader` lists reader diagnostics for all four formats. It is empty when the
+reader reported no issues. Each entry includes severity, code, path and message, plus
+`line`, `rawValue` and `coercedTo` when available. For example, an unknown XML access
+type produces `XDD_UNKNOWN_ACCESS_TYPE` and records the fallback `ro`.
+`validation.model` covers all formats and `validation.source` covers INI files only.
+Null properties are omitted. The snapshot describes the parsed model and cannot recreate
+source formatting. Review vendor data before sharing.
+
+
 Command-line tool that validates CiA 306 **EDS** and **DCF** files (INI format only —
 XDD/XDC are out of scope) and prints every problem with file, line, section, key and value.
 

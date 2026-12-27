@@ -28,6 +28,7 @@ public static class Program
           edsdcf-check --list-rules [--format text|json]
           edsdcf-check compatibility --baseline <file> --candidate <file> [options]
                                        (see edsdcf-check compatibility --help)
+          edsdcf-check archive <file>  Write a JSON device snapshot to standard output.
           edsdcf-check pdo-test <file> [--tests <file>] [options]
                                        (see edsdcf-check pdo-test --help)
 
@@ -65,6 +66,11 @@ public static class Program
         if (args.Length > 0 && args[0] == CompatibilityCommand.Name)
         {
             return CompatibilityCommand.Run(args[1..]);
+        }
+
+        if (args is ["archive", ..])
+        {
+            return ArchiveCommand.Run(args[1..]);
         }
 
         if (args.Length > 0 && args[0] == PdoTestCommand.Name)
