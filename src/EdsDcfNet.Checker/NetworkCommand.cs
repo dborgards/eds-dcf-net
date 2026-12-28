@@ -454,11 +454,14 @@ internal static class NetworkCommand
         {
             if (segment == ".")
             {
+                EnsureDirectory(current);
                 continue;
             }
 
             if (segment == "..")
             {
+                // The filesystem rejects `..` unless the preceding component is an existing directory.
+                EnsureDirectory(current);
                 var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(current));
                 if (!string.IsNullOrEmpty(parent))
                 {
@@ -468,6 +471,7 @@ internal static class NetworkCommand
                 continue;
             }
 
+            EnsureDirectory(current);
             var next = Path.Combine(current, segment);
             current = FollowDirectoryLinks(next, depth);
         }
@@ -484,6 +488,24 @@ internal static class NetworkCommand
         }
 
         return RealizePath(NextLinkPath(path, rawTarget), depth + 1);
+    }
+
+    private static void EnsureDirectory(string path)
+    {
+        FileAttributes attributes;
+        try
+        {
+            attributes = File.GetAttributes(path);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new IOException("Invalid path: " + path, ex);
+        }
+
+        if ((attributes & FileAttributes.Directory) == 0)
+        {
+            throw new IOException("Invalid path: " + path);
+        }
     }
 
     /// <summary>

@@ -277,6 +277,39 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         NetworkCommand.RealizePath(link).Should().Be(Path.GetFullPath(missing));
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("afile")]
+    [InlineData("dangling")]
+    [InlineData("filelink")]
+    public void RealizePath_DotDotAfterInvalidParent_DoesNotResolveToSibling(string parent)
+    {
+        var scan = Path.Combine(_folder, "scan");
+        Directory.CreateDirectory(scan);
+        WriteTo(Path.Combine(scan, "node.dcf"), "5");
+        File.WriteAllText(Path.Combine(scan, "afile"), "x");
+        CreateDirectoryLinkOrSkip(Path.Combine(scan, "dangling"), Path.Combine(scan, "gone"));
+        CreateFileLinkOrSkip(Path.Combine(scan, "filelink"), Path.Combine(scan, "afile"));
+
+        var act = () => NetworkCommand.RealizePath(Path.Combine(scan, parent, "..", "node.dcf"));
+        act.Should().Throw<IOException>().WithMessage("*Invalid path*");
+    }
+
+    [Fact]
+    public void Network_LinkThroughMissingParent_ReportsErrorInsteadOfSibling()
+    {
+        var scan = Path.Combine(_folder, "scan");
+        Directory.CreateDirectory(scan);
+        WriteTo(Path.Combine(scan, "node.dcf"), "5");
+        var alias = Path.Combine(scan, "alias.dcf");
+        CreateFileLinkOrSkip(alias, Path.Combine("missing", "..", "node.dcf"));
+
+        var result = Cli.Run("network", alias);
+        result.ExitCode.Should().Be(2);
+        result.Stderr.Should().Contain("alias.dcf");
+        result.Stdout.Should().NotContain("1 configurations");
+    }
+
     [Fact]
     public void RealizePath_DotDotAtRoot_StaysAtRoot()
     {
@@ -287,8 +320,10 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
     [Fact]
     public void RealizePath_MissingTrailingSegment_KeepsTheUnresolvedName()
     {
-        var missing = Path.Combine(_folder, "gone", "node.dcf");
+        var missing = Path.Combine(_folder, "gone.dcf");
         NetworkCommand.RealizePath(missing).Should().Be(Path.GetFullPath(missing));
+        var nested = () => NetworkCommand.RealizePath(Path.Combine(_folder, "gone", "node.dcf"));
+        nested.Should().Throw<IOException>().WithMessage("*Invalid path*");
     }
 
     [Fact]
