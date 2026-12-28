@@ -430,21 +430,60 @@ internal static class NetworkCommand
     /// Final target of <paramref name="fullPath"/> after following every link in the chain,
     /// including a dangling last hop. Throws when the chain exceeds <see cref="MaxLinkDepth"/>.
     /// </summary>
-    internal static string ResolveLinkChain(string fullPath)
-    {
-        var current = fullPath;
-        for (var depth = 0; depth <= MaxLinkDepth; depth++)
-        {
-            var rawTarget = TryReadLinkTarget(current);
-            if (rawTarget is null)
-            {
-                return current;
-            }
+    internal static string ResolveLinkChain(string fullPath) => RealizePath(fullPath);
 
-            current = NextLinkPath(current, rawTarget);
+    /// <summary>
+    /// Walks <paramref name="path"/> component by component, following directory links before
+    /// applying <c>..</c>. Lexical normalization would collapse <c>dir_link/..</c> to the link's
+    /// own parent instead of the parent of the directory the link points to.
+    /// </summary>
+    internal static string RealizePath(string path) => RealizePath(path, 0);
+
+    private static string RealizePath(string path, int depth)
+    {
+        if (depth > MaxLinkDepth)
+        {
+            throw new IOException("Too many levels of symbolic links: " + path);
         }
 
-        throw new IOException("Too many levels of symbolic links: " + fullPath);
+        var full = Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path);
+        var current = Path.GetPathRoot(full)!;
+        foreach (var segment in full[current.Length..].Split(
+                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".")
+            {
+                continue;
+            }
+
+            if (segment == "..")
+            {
+                var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(current));
+                if (!string.IsNullOrEmpty(parent))
+                {
+                    current = parent;
+                }
+
+                continue;
+            }
+
+            var next = Path.Combine(current, segment);
+            current = FollowDirectoryLinks(next, depth);
+        }
+
+        return current;
+    }
+
+    private static string FollowDirectoryLinks(string path, int depth)
+    {
+        var rawTarget = TryReadLinkTarget(path);
+        if (rawTarget is null)
+        {
+            return path;
+        }
+
+        return RealizePath(NextLinkPath(path, rawTarget), depth + 1);
     }
 
     /// <summary>
@@ -453,41 +492,29 @@ internal static class NetworkCommand
     /// </summary>
     internal static bool IsDirectoryPath(string path)
     {
-        var current = Path.GetFullPath(path);
-        for (var depth = 0; depth <= MaxLinkDepth; depth++)
+        try
         {
-            FileAttributes attributes;
-            try
-            {
-                attributes = File.GetAttributes(current);
-            }
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-            {
-                return false;
-            }
-
-            var rawTarget = TryReadLinkTarget(current);
-            if (rawTarget is not null)
-            {
-                current = NextLinkPath(current, rawTarget);
-                continue;
-            }
-
-            return (attributes & FileAttributes.Directory) != 0;
+            return (File.GetAttributes(RealizePath(path)) & FileAttributes.Directory) != 0;
         }
-
-        throw new IOException("Too many levels of symbolic links: " + path);
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
     }
 
-    internal static string? TryReadLinkTarget(string path)
+    internal static string? TryReadLinkTarget(string path) =>
+        TryReadLinkTarget(path, File.GetAttributes);
+
+    internal static string? TryReadLinkTarget(string path, Func<string, FileAttributes> readAttributes)
     {
         FileAttributes attributes;
         try
         {
-            attributes = File.GetAttributes(path);
+            attributes = readAttributes(path);
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or IOException)
         {
+            // Missing files throw FileNotFoundException; an unreachable UNC share throws IOException.
             return null;
         }
 
