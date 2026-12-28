@@ -35,7 +35,7 @@ internal static class NetworkCommand
         {
             try
             {
-                if (Directory.Exists(path))
+                if (IsDirectoryPath(path))
                 {
                     inputs.CollectDirectory(path, errors);
                 }
@@ -141,7 +141,7 @@ internal static class NetworkCommand
                     {
                         try
                         {
-                            if (Directory.Exists(entry))
+                            if (IsDirectoryPath(entry))
                             {
                                 pending.Push(entry);
                             }
@@ -170,18 +170,19 @@ internal static class NetworkCommand
         internal void AddConfiguration(string path, bool enumerated = false)
         {
             var file = new FileInfo(path);
-            var target = file.ResolveLinkTarget(returnFinalTarget: true);
-            var resolved = target?.FullName ?? file.FullName;
+            var full = file.FullName;
+            var linked = TryReadLinkTarget(full) is not null;
+            var resolved = linked ? ResolveLinkChain(full) : full;
             if (!File.Exists(resolved))
             {
                 // Keep the broken alias for the diagnostic produced when reading it.
-                Files.Add(file.FullName);
+                Files.Add(full);
                 return;
             }
 
             string identity;
             bool verified;
-            if (enumerated && target is null)
+            if (enumerated && !linked)
             {
                 identity = resolved;
                 verified = true;
@@ -195,7 +196,7 @@ internal static class NetworkCommand
             {
                 // Group converted copies by their target stem, regardless of discovery order.
                 // A link may also supply the format of an extensionless payload.
-                Files.Add(Supported(identity) ? identity : file.FullName);
+                Files.Add(Supported(identity) ? identity : full);
             }
         }
 
@@ -214,14 +215,22 @@ internal static class NetworkCommand
 
             if (!_directories.TryGetValue(full, out var identity))
             {
-                var target = directory.ResolveLinkTarget(returnFinalTarget: true);
-                // On Windows Directory.Exists can be true for a dangling directory link.
-                if (target is { Exists: false })
+                if (TryReadLinkTarget(full) is null)
                 {
-                    throw new IOException("broken symbolic link.");
+                    identity = StoredPath(full, out verified);
+                }
+                else
+                {
+                    var resolved = ResolveLinkChain(full);
+                    // On Windows a dangling directory link can still look present to Directory.Exists.
+                    if (!DirectoryTargetExists(resolved))
+                    {
+                        throw new IOException("broken symbolic link.");
+                    }
+
+                    identity = CanonicalDirectory(resolved, out verified);
                 }
 
-                identity = target is null ? StoredPath(full, out verified) : CanonicalDirectory(target.FullName, out verified);
                 _directories.Add(full, identity);
                 _verifiedDirectories.Add(full, verified);
             }
@@ -391,17 +400,137 @@ internal static class NetworkCommand
         return match ?? name;
     }
 
+    /// <summary>Maximum number of links followed before the walk gives up (loop protection).</summary>
+    internal const int MaxLinkDepth = 32;
+
+    /// <summary>
+    /// The path a link at <paramref name="linkPath"/> with the stored text
+    /// <paramref name="rawTarget"/> points to. A fully qualified target, including a UNC
+    /// <c>\\server\share</c> path, is used as is. Walking the raw text avoids
+    /// <c>ResolveLinkTarget(returnFinalTarget: true)</c>, which rewrites a UNC target into a
+    /// malformed local path on Windows.
+    /// </summary>
+    internal static string NextLinkPath(string linkPath, string rawTarget)
+    {
+        if (Path.IsPathRooted(rawTarget) && !Path.IsPathFullyQualified(rawTarget))
+        {
+            return Path.GetFullPath(rawTarget, Path.GetDirectoryName(Path.GetFullPath(linkPath))!);
+        }
+
+        if (Path.IsPathRooted(rawTarget))
+        {
+            return rawTarget;
+        }
+
+        var directory = Path.GetDirectoryName(linkPath);
+        return string.IsNullOrEmpty(directory) ? rawTarget : Path.Combine(directory, rawTarget);
+    }
+
+    /// <summary>
+    /// Final target of <paramref name="fullPath"/> after following every link in the chain,
+    /// including a dangling last hop. Throws when the chain exceeds <see cref="MaxLinkDepth"/>.
+    /// </summary>
+    internal static string ResolveLinkChain(string fullPath)
+    {
+        var current = fullPath;
+        for (var depth = 0; depth <= MaxLinkDepth; depth++)
+        {
+            var rawTarget = TryReadLinkTarget(current);
+            if (rawTarget is null)
+            {
+                return current;
+            }
+
+            current = NextLinkPath(current, rawTarget);
+        }
+
+        throw new IOException("Too many levels of symbolic links: " + fullPath);
+    }
+
+    /// <summary>
+    /// True when <paramref name="path"/> is a directory or a link that resolves to one.
+    /// Missing paths return false. Access failures throw instead of looking like a non-directory.
+    /// </summary>
+    internal static bool IsDirectoryPath(string path)
+    {
+        var current = Path.GetFullPath(path);
+        for (var depth = 0; depth <= MaxLinkDepth; depth++)
+        {
+            FileAttributes attributes;
+            try
+            {
+                attributes = File.GetAttributes(current);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return false;
+            }
+
+            var rawTarget = TryReadLinkTarget(current);
+            if (rawTarget is not null)
+            {
+                current = NextLinkPath(current, rawTarget);
+                continue;
+            }
+
+            return (attributes & FileAttributes.Directory) != 0;
+        }
+
+        throw new IOException("Too many levels of symbolic links: " + path);
+    }
+
+    internal static string? TryReadLinkTarget(string path)
+    {
+        FileAttributes attributes;
+        try
+        {
+            attributes = File.GetAttributes(path);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+
+        if ((attributes & FileAttributes.ReparsePoint) == 0)
+        {
+            return null;
+        }
+
+        FileSystemInfo info = (attributes & FileAttributes.Directory) != 0
+            ? new DirectoryInfo(path)
+            : new FileInfo(path);
+        return info.LinkTarget;
+    }
+
+    private static bool DirectoryTargetExists(string path)
+    {
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.Directory) != 0;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+    }
+
     private static bool IsBrokenLink(string path)
     {
         // Callers already handle directories and capture I/O errors, including link loops.
+        if (TryReadLinkTarget(path) is null)
+        {
+            return false;
+        }
+
+        var resolved = ResolveLinkChain(Path.GetFullPath(path));
         try
         {
-            return new FileInfo(path).ResolveLinkTarget(returnFinalTarget: true) is { Exists: false };
+            _ = File.GetAttributes(resolved);
+            return false;
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            // On Windows a dangling directory link can fail during resolution itself.
-            return new FileInfo(path).LinkTarget is not null;
+            return true;
         }
     }
 
