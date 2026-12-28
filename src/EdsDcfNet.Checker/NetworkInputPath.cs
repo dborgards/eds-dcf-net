@@ -76,14 +76,7 @@ internal readonly record struct NetworkInputPath(string Entry, string Target, Fi
             current.EnsureDirectory();
             if (segment is "." or "..")
             {
-                // Looking up a child checks search permission implicitly. Dot
-                // segments skip that lookup and GetAttributes normalizes them away.
-                const int search = 1; // POSIX X_OK
-                if (!OperatingSystem.IsWindows() && Access(current.Target, search) != 0)
-                {
-                    throw new IOException(Marshal.GetLastPInvokeErrorMessage() + ": " + current.Target);
-                }
-
+                EnsureSearchable(current.Target, OperatingSystem.IsWindows(), Access);
                 if (segment == "..")
                 {
                     var parent = Path.GetDirectoryName(current.Target) ?? current.Target;
@@ -104,12 +97,23 @@ internal readonly record struct NetworkInputPath(string Entry, string Target, Fi
         return current;
     }
 
+    // Looking up a child checks search permission implicitly. Dot segments
+    // skip that lookup and GetAttributes normalizes them away.
+    internal static void EnsureSearchable(string directory, bool windows, Func<string, int, int> access)
+    {
+        const int search = 1; // POSIX X_OK
+        if (!windows && access(directory, search) != 0)
+        {
+            throw new IOException(Marshal.GetLastPInvokeErrorMessage() + ": " + directory);
+        }
+    }
+
     private static NetworkInputPath ResolveEntry(string path, ref int remaining)
     {
         var attributes = ReadAttributes(path);
-        if ((attributes & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint)
+        if (attributes is { } flags && (flags & FileAttributes.ReparsePoint) != 0)
         {
-            FileSystemInfo info = (attributes & FileAttributes.Directory) == FileAttributes.Directory
+            FileSystemInfo info = (flags & FileAttributes.Directory) != 0
                 ? new DirectoryInfo(path)
                 : new FileInfo(path);
             if (info.LinkTarget is { } rawTarget)

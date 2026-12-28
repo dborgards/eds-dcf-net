@@ -75,6 +75,19 @@ public sealed class NetworkCommandTests : IDisposable
     }
 
     [Fact]
+    public void Network_MalformedXdc_ReportsReadFailureAndContinuesWithValidFile()
+    {
+        File.WriteAllText(Path.Combine(_folder, "broken.xdc"), "<invalid");
+        Write("drive", "7");
+
+        var result = Cli.Run("network", _folder);
+
+        result.ExitCode.Should().Be(2);
+        result.Stderr.Should().Contain("broken.xdc");
+        result.Stdout.Should().Contain("1 configurations, 0 conflicts");
+    }
+
+    [Fact]
     public void Network_ConvertedCopy_CountsOnce()
     {
         var node = CanOpenFile.Eds.ConvertToDcf(CanOpenFile.Eds.ReadString(Samples.CleanEds), 127, 250);

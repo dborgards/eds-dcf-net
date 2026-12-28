@@ -99,7 +99,10 @@ internal static class NetworkCommand
         // or otherwise unrecognised target needs the link's name to select a reader.
         internal SortedDictionary<string, string> Files { get; } = CreateInputMap(ignoreCase: false);
 
-        internal void Collect(string root, List<string> errors)
+        internal void Collect(string root, List<string> errors) =>
+            Collect(root, errors, Directory.EnumerateFileSystemEntries);
+
+        internal void Collect(string root, List<string> errors, Func<string, IEnumerable<string>> enumerateEntries)
         {
             var pending = new Stack<(string Input, string Target)>();
             Visit(root, enumerated: false);
@@ -113,7 +116,7 @@ internal static class NetworkCommand
                         continue;
                     }
 
-                    foreach (var entry in Directory.EnumerateFileSystemEntries(identity))
+                    foreach (var entry in enumerateEntries(identity))
                     {
                         Visit(entry, enumerated: true, parentVerified: verified);
                     }

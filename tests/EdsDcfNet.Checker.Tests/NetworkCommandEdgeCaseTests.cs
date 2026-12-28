@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Checker.Tests;
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using AwesomeAssertions;
 using Xunit;
@@ -8,11 +9,25 @@ using Xunit;
 [Collection("CheckerConsole")]
 public sealed class NetworkCommandEdgeCaseTests : IDisposable
 {
-    private readonly string _folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly string _folder = CreateTestDirectory();
     private readonly List<string> _denied = [];
 
     // The temp root itself can contain links (e.g. /var -> /private/var on macOS).
-    private string PhysicalFolder => Path.Combine(NetworkInputPath.Resolve(Path.GetTempPath()).Target, Path.GetFileName(_folder));
+    private string PhysicalFolder => Path.Combine(
+        NetworkInputPath.Resolve(Path.GetDirectoryName(_folder)!).Target, Path.GetFileName(_folder));
+
+    private static string CreateTestDirectory()
+    {
+        // Windows CI puts TEMP and the checkout on different drives. Relative
+        // inputs need a fixture on the working drive without changing the process CWD.
+        var current = Directory.GetCurrentDirectory();
+        if (!StringComparer.OrdinalIgnoreCase.Equals(Path.GetPathRoot(current), Path.GetPathRoot(Path.GetTempPath())))
+        {
+            return Directory.CreateDirectory(Path.Combine(current, Path.GetRandomFileName())).FullName;
+        }
+
+        return Directory.CreateTempSubdirectory().FullName;
+    }
 
     public void Dispose()
     {
@@ -38,6 +53,37 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         result.ExitCode.Should().Be(2);
         result.Stderr.Should().Contain(hidden).And.NotContain("Expected a DCF, XDC or directory");
         result.Stdout.Should().Contain("1 configurations, 0 conflicts");
+    }
+
+    [Fact]
+    public void EnsureSearchable_Windows_SkipsUnixAccessCheck()
+        => NetworkInputPath.EnsureSearchable(_folder, windows: true, (_, _) => throw new PlatformNotSupportedException());
+
+    [Fact]
+    public void EnsureSearchable_Unix_RequestsSearchPermissionAndReportsDenial()
+    {
+        var previous = Marshal.GetLastPInvokeError();
+        try
+        {
+            var result = 0;
+            int Access(string path, int mode)
+            {
+                path.Should().Be(_folder);
+                mode.Should().Be(1); // X_OK
+                Marshal.SetLastPInvokeError(result == 0 ? 0 : 13); // EACCES
+                return result;
+            }
+
+            NetworkInputPath.EnsureSearchable(_folder, windows: false, Access);
+            result = -1;
+            var denied = () => NetworkInputPath.EnsureSearchable(_folder, windows: false, Access);
+            denied.Should().Throw<IOException>().Which.Message.Should()
+                .Contain(_folder).And.Contain(Marshal.GetPInvokeErrorMessage(13));
+        }
+        finally
+        {
+            Marshal.SetLastPInvokeError(previous);
+        }
     }
 
     [Fact]
@@ -110,6 +156,26 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         result.ExitCode.Should().Be(2);
         result.Stderr.Should().Contain("linked");
         result.Stdout.Should().Contain("1 configurations, 0 conflicts");
+    }
+
+    [Fact]
+    public void Collect_EnumerationFailsAfterFirstEntry_ReportsInputAndKeepsDiscoveredFiles()
+    {
+        WriteTo(Path.Combine(_folder, "node.dcf"), "7");
+        var inputs = new NetworkCommand.NetworkInputs();
+        var errors = new List<string>();
+        var root = Path.Combine(_folder, ".");
+
+        inputs.Collect(root, errors, InterruptedListing);
+
+        errors.Should().ContainSingle().Which.Should().Contain(root).And.Contain("listing interrupted");
+        inputs.Files.Values.Should().ContainSingle().Which.Should().EndWith("node.dcf");
+
+        static IEnumerable<string> InterruptedListing(string directory)
+        {
+            yield return Path.Combine(directory, "node.dcf");
+            throw new IOException("listing interrupted");
+        }
     }
 
     [Fact]
@@ -238,7 +304,7 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
 
         var (scan, real) = CreateLinkedDirectories();
         var root = Path.GetPathRoot(scan)!;
-        if (root != Path.GetPathRoot(Directory.GetCurrentDirectory()) || root.Length != 3)
+        if (root.Length != 3)
         {
             Assert.Skip("A temporary directory on the current drive is required.");
         }
