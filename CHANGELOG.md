@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.24.0](https://github.com/dborgards/eds-dcf-net/compare/v1.23.0...v1.24.0) (2026-12-28)
+
+### ✨ Features
+
+* **checker:** detect network conflicts and mismatched bit rates across DCF and XDC files ([#830](https://github.com/dborgards/eds-dcf-net/issues/830)) ([7143397](https://github.com/dborgards/eds-dcf-net/commit/71433977e5dc1a1daa7476ee0e35cac33af6f2c1))
+* **checker:** export versioned device JSON snapshots ([#831](https://github.com/dborgards/eds-dcf-net/issues/831)) ([b576c07](https://github.com/dborgards/eds-dcf-net/commit/b576c072c3ac4c81b17aa570f270315d716bf366))
+
+### 🐛 Bug Fixes
+
+* **checker:** include symlinked DCF and XDC files in network scans ([#834](https://github.com/dborgards/eds-dcf-net/issues/834)) ([a2c6756](https://github.com/dborgards/eds-dcf-net/commit/a2c67560659a5de4a20803e489b5a977f03cdb3f))
+* **checker:** report inaccessible directories and resolve link targets safely ([#835](https://github.com/dborgards/eds-dcf-net/issues/835)) ([cef4fc1](https://github.com/dborgards/eds-dcf-net/commit/cef4fc198d4d9fe32767e5cf395151ba9755bd2f))
+* **checker:** resolve network input links before applying parent segments ([#837](https://github.com/dborgards/eds-dcf-net/issues/837)) ([bb37aba](https://github.com/dborgards/eds-dcf-net/commit/bb37aba121eb3834c4aea50863929874f9c59bd3)), references [#832](https://github.com/dborgards/eds-dcf-net/issues/832)
+* **network:** ignore empty communication values without losing explicit zero ([#833](https://github.com/dborgards/eds-dcf-net/issues/833)) ([b6d3d10](https://github.com/dborgards/eds-dcf-net/commit/b6d3d1041f0f2ce8b28f2924763d77fa96e6c681))
+
 ## [1.23.0](https://github.com/dborgards/eds-dcf-net/compare/v1.22.0...v1.23.0) (2026-12-26)
 
 ### ✨ Features
