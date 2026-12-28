@@ -2,7 +2,7 @@
 
 Does a new revision of a device description still read the same CAN frames the same way? A test case is a frame and the values that have to come out of it. `edsdcf-check pdo-test` runs the test cases of a device on the command line, so that a build notices a changed data type, mapping or bit length even when CAN-ID and length of the PDO stay the same.
 
-The PDO simulator of [EdsDcf Studio](https://github.com/dborgards/eds-dcf-studio) records test cases in this format. They can also be written by hand.
+The PDO simulator of [EdsDcf Studio](https://studio.eds-dcf.net/) records test cases in this format. They can also be written by hand.
 
 ## Command line
 
