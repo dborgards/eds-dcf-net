@@ -33,6 +33,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="EdsDcfNet.Checker.Tests" />
     <ProjectReference Include="../EdsDcfNet/EdsDcfNet.csproj" />
   </ItemGroup>
 
