@@ -20,13 +20,13 @@ Open EDS, DCF, CPJ, XDD and XDC files, edit the Object Dictionary, and write a c
 DCF or XDC for a network node — in a single strong-named package with no external dependencies.
 { .ed-hero__lead }
 
-<div class="ed-hero__actions" markdown>
+<div class="ed-hero__actions" markdown="span">
 [Get started](getting-started.md){ .md-button .md-button--primary }
 [API reference](api/index.md){ .md-button }
 [:fontawesome-brands-github: GitHub](https://github.com/dborgards/eds-dcf-net){ .md-button }
 </div>
 
-<div class="ed-hero__badges" markdown>
+<div class="ed-hero__badges" markdown="span">
 [![NuGet](https://img.shields.io/nuget/v/EdsDcfNet?style=flat-square&logo=nuget&label=nuget&color=e0a045)](https://www.nuget.org/packages/EdsDcfNet)
 [![CI](https://img.shields.io/github/actions/workflow/status/dborgards/eds-dcf-net/build.yml?branch=main&style=flat-square&logo=github&label=CI)](https://github.com/dborgards/eds-dcf-net/actions/workflows/build.yml)
 ![Targets](https://img.shields.io/badge/targets-netstandard2.0%20%7C%20net10.0-512bd4?style=flat-square&logo=dotnet)
@@ -35,6 +35,15 @@ DCF or XDC for a network node — in a single strong-named package with no exter
 
 </div>
 <div class="ed-hero__code" markdown>
+
+<a class="ed-studio" href="https://studio.eds-dcf.net/">
+  <img src="assets/eds-dcf-studio.svg" alt="" width="48" height="48">
+  <span>
+    <strong>EdsDcf Studio</strong>
+    Edit and compare EDS, DCF, XDD and XDC files on your desktop.
+  </span>
+  <span aria-hidden="true">↗</span>
+</a>
 
 ```csharp title="Read an EDS and write a configured DCF"
 using EdsDcfNet;
