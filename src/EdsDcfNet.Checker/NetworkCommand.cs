@@ -13,10 +13,8 @@ internal static class NetworkCommand
     private sealed record Place(string File, byte NodeId, ushort? BitRate, string? Address = null);
     private sealed record Conflict(ulong Network, string Kind, string Value, Place[] Places);
 
-    private static StringComparer ComparerFor(bool ignoreCase) =>
-        ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-
-    internal static SortedSet<string> CreateInputSet(bool ignoreCase) => new(ComparerFor(ignoreCase));
+    internal static SortedDictionary<string, string> CreateInputMap(bool ignoreCase) =>
+        new(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public static int Run(string[] args)
     {
@@ -33,29 +31,7 @@ internal static class NetworkCommand
         var nodes = new List<Source>();
         foreach (var path in args.Where(a => a != "--json"))
         {
-            try
-            {
-                if (IsDirectoryPath(path))
-                {
-                    inputs.CollectDirectory(path, errors);
-                }
-                else if (Supported(path))
-                {
-                    inputs.AddConfiguration(path);
-                }
-                else if (IsBrokenLink(path))
-                {
-                    errors.Add(path + ": broken symbolic link.");
-                }
-                else
-                {
-                    errors.Add("Expected a DCF, XDC or directory: " + path);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                errors.Add(path + ": " + ex.Message);
-            }
+            inputs.Collect(path, errors);
         }
 
         if (files.Count == 0)
@@ -63,11 +39,11 @@ internal static class NetworkCommand
             errors.Add("No configurations found. " + usage);
         }
 
-        foreach (var file in files)
+        foreach (var (file, target) in files)
         {
             try
             {
-                var model = IsDcf(file) ? CanOpenFile.Dcf.ReadFile(file) : CanOpenFile.Xdc.ReadFile(file);
+                var model = IsDcf(file) ? CanOpenFile.Dcf.ReadFile(target) : CanOpenFile.Xdc.ReadFile(target);
                 if (ConfiguredNetworkNode.From(model) is { } node)
                 {
                     nodes.Add(new Source(file, node));
@@ -117,140 +93,109 @@ internal static class NetworkCommand
         // must remain distinct, while case-insensitive aliases collapse earlier.
         private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, string> _directories = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, bool> _verifiedDirectories = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (string Path, bool Verified)> _directories = new(StringComparer.Ordinal);
 
-        internal SortedSet<string> Files { get; } = CreateInputSet(ignoreCase: false);
+        // Key = report name and format, value = path to open. Only an extensionless
+        // or otherwise unrecognised target needs the link's name to select a reader.
+        internal SortedDictionary<string, string> Files { get; } = CreateInputMap(ignoreCase: false);
 
-        internal void CollectDirectory(string root, List<string> errors)
+        internal void Collect(string root, List<string> errors) =>
+            Collect(root, errors, Directory.EnumerateFileSystemEntries);
+
+        internal void Collect(string root, List<string> errors, Func<string, IEnumerable<string>> enumerateEntries)
         {
-            var pending = new Stack<string>();
-            pending.Push(root);
+            var pending = new Stack<(string Input, string Target)>();
+            Visit(root, enumerated: false);
             while (pending.TryPop(out var directory))
             {
                 try
                 {
-                    var identity = CanonicalDirectory(directory, out var verified);
+                    var (identity, verified) = CanonicalDirectory(directory.Target);
                     if (!_visited.Add(FallbackIdentity(identity, verified, OperatingSystem.IsWindows(), TryFileKey)))
                     {
                         continue;
                     }
 
-                    // Enumerating the target also preserves the real spelling of every child.
-                    foreach (var entry in Directory.EnumerateFileSystemEntries(identity))
+                    foreach (var entry in enumerateEntries(identity))
                     {
-                        try
-                        {
-                            if (IsDirectoryPath(entry))
-                            {
-                                pending.Push(entry);
-                            }
-                            else if (Supported(entry))
-                            {
-                                AddConfiguration(entry, enumerated: true);
-                            }
-                            else if (IsBrokenLink(entry))
-                            {
-                                errors.Add(entry + ": broken symbolic link.");
-                            }
-                        }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-                        {
-                            errors.Add(entry + ": " + ex.Message);
-                        }
+                        Visit(entry, enumerated: true, parentVerified: verified);
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
                 {
-                    errors.Add(directory + ": " + ex.Message);
+                    errors.Add(directory.Input + ": " + ex.Message);
+                }
+            }
+
+            void Visit(string path, bool enumerated, bool parentVerified = true)
+            {
+                try
+                {
+                    // Enumeration already supplies a resolved parent and the stored leaf name.
+                    var input = enumerated
+                        ? NetworkInputPath.FromDirectoryEntry(path)
+                        : NetworkInputPath.Resolve(path);
+                    if (input.IsDirectory)
+                    {
+                        pending.Push((path, input.Target));
+                    }
+                    else if (!input.Exists && (input.IsLink || enumerated || Supported(path)))
+                    {
+                        errors.Add(path + (input.IsLink ? ": broken symbolic link." : ": file not found."));
+                    }
+                    else if (Supported(path))
+                    {
+                        AddConfiguration(input, enumerated, parentVerified);
+                    }
+                    else if (!enumerated)
+                    {
+                        errors.Add("Expected a DCF, XDC or directory: " + path);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    errors.Add(path + ": " + ex.Message);
                 }
             }
         }
 
-        internal void AddConfiguration(string path, bool enumerated = false)
+        private void AddConfiguration(NetworkInputPath input, bool enumerated, bool parentVerified)
         {
-            var file = new FileInfo(path);
-            var full = file.FullName;
-            var linked = TryReadLinkTarget(full) is not null;
-            var resolved = linked ? ResolveLinkChain(full) : full;
-            if (!File.Exists(resolved))
-            {
-                // Keep the broken alias for the diagnostic produced when reading it.
-                Files.Add(full);
-                return;
-            }
-
-            string identity;
-            bool verified;
-            if (enumerated && !linked)
-            {
-                identity = resolved;
-                verified = true;
-            }
-            else
-            {
-                identity = StoredPath(resolved, out verified);
-            }
-
+            var (identity, verified) = enumerated && !input.IsLink
+                ? (input.Target, parentVerified)
+                : StoredPath(input.Target);
             if (_seen.Add(FallbackIdentity(identity, verified, OperatingSystem.IsWindows(), TryFileKey)))
             {
                 // Group converted copies by their target stem, regardless of discovery order.
-                // A link may also supply the format of an extensionless payload.
-                Files.Add(Supported(identity) ? identity : full);
+                Files.Add(Supported(identity) ? identity : input.Entry, identity);
             }
         }
 
-        private string CanonicalDirectory(string path, out bool verified)
+        // Only resolved paths reach this cache. It recovers stored casing, never link targets.
+        private (string Path, bool Verified) CanonicalDirectory(string path)
         {
-            var directory = new DirectoryInfo(path);
-            var full = Path.TrimEndingDirectorySeparator(directory.FullName);
-            // Windows drive and share roots are not entries that can be resolved as links.
-            // GetFullPath keeps the caller's drive-letter casing, so normalize roots
-            // before they become ordinal identities.
-            if (directory.Parent is null)
+            if (Path.GetDirectoryName(path) is null)
             {
-                verified = true;
-                return NormalizeVolumeRoot(full, OperatingSystem.IsWindows());
+                return (NormalizeVolumeRoot(path, OperatingSystem.IsWindows()), true);
             }
 
-            if (!_directories.TryGetValue(full, out var identity))
+            if (!_directories.TryGetValue(path, out var identity))
             {
-                if (TryReadLinkTarget(full) is null)
-                {
-                    identity = StoredPath(full, out verified);
-                }
-                else
-                {
-                    var resolved = ResolveLinkChain(full);
-                    // On Windows a dangling directory link can still look present to Directory.Exists.
-                    if (!DirectoryTargetExists(resolved))
-                    {
-                        throw new IOException("broken symbolic link.");
-                    }
-
-                    identity = CanonicalDirectory(resolved, out verified);
-                }
-
-                _directories.Add(full, identity);
-                _verifiedDirectories.Add(full, verified);
-            }
-            else
-            {
-                verified = _verifiedDirectories[full];
+                identity = StoredPath(path);
+                _directories.Add(path, identity);
             }
 
             return identity;
         }
 
-        private string StoredPath(string path, out bool verified)
+        private (string Path, bool Verified) StoredPath(string path)
         {
-            var directory = CanonicalDirectory(Path.GetDirectoryName(path)!, out var parentVerified);
+            var (directory, parentVerified) = CanonicalDirectory(Path.GetDirectoryName(path)!);
             var name = Path.GetFileName(path);
             // Case sensitivity belongs to a volume or even a directory, not an OS.
             // Prefer exact names so distinct files on case-sensitive mounts survive.
             var stored = StoredName(name, Names, out var nameVerified);
-            verified = parentVerified && nameVerified;
-            return Path.Combine(directory, stored);
+            return (Path.Combine(directory, stored), parentVerified && nameVerified);
 
             IEnumerable<string> Names() => Directory.EnumerateFileSystemEntries(directory, name, new EnumerationOptions
             {
@@ -306,8 +251,10 @@ internal static class NetworkCommand
     {
         try
         {
-            verified = true;
-            return MatchName(name, readNames());
+            var match = MatchName(name, readNames());
+            // IgnoreInaccessible can yield no names instead of throwing.
+            verified = match is not null;
+            return match ?? name;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
@@ -381,7 +328,7 @@ internal static class NetworkCommand
         public uint FileIndexLow;
     }
 
-    private static string MatchName(string name, IEnumerable<string> names)
+    private static string? MatchName(string name, IEnumerable<string> names)
     {
         string? match = null;
         foreach (var candidate in names)
@@ -397,190 +344,7 @@ internal static class NetworkCommand
             }
         }
 
-        return match ?? name;
-    }
-
-    /// <summary>Maximum number of links followed before the walk gives up (loop protection).</summary>
-    internal const int MaxLinkDepth = 32;
-
-    /// <summary>
-    /// The path a link at <paramref name="linkPath"/> with the stored text
-    /// <paramref name="rawTarget"/> points to. A fully qualified target, including a UNC
-    /// <c>\\server\share</c> path, is used as is. Walking the raw text avoids
-    /// <c>ResolveLinkTarget(returnFinalTarget: true)</c>, which rewrites a UNC target into a
-    /// malformed local path on Windows.
-    /// </summary>
-    internal static string NextLinkPath(string linkPath, string rawTarget)
-    {
-        if (Path.IsPathRooted(rawTarget) && !Path.IsPathFullyQualified(rawTarget))
-        {
-            return Path.GetFullPath(rawTarget, Path.GetDirectoryName(Path.GetFullPath(linkPath))!);
-        }
-
-        if (Path.IsPathRooted(rawTarget))
-        {
-            return rawTarget;
-        }
-
-        var directory = Path.GetDirectoryName(linkPath);
-        return string.IsNullOrEmpty(directory) ? rawTarget : Path.Combine(directory, rawTarget);
-    }
-
-    /// <summary>
-    /// Final target of <paramref name="fullPath"/> after following every link in the chain,
-    /// including a dangling last hop. Throws when the chain exceeds <see cref="MaxLinkDepth"/>.
-    /// </summary>
-    internal static string ResolveLinkChain(string fullPath) => RealizePath(fullPath);
-
-    /// <summary>
-    /// Walks <paramref name="path"/> component by component, following directory links before
-    /// applying <c>..</c>. Lexical normalization would collapse <c>dir_link/..</c> to the link's
-    /// own parent instead of the parent of the directory the link points to.
-    /// </summary>
-    internal static string RealizePath(string path) => RealizePath(path, 0);
-
-    private static string RealizePath(string path, int depth)
-    {
-        if (depth > MaxLinkDepth)
-        {
-            throw new IOException("Too many levels of symbolic links: " + path);
-        }
-
-        var full = Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path);
-        var current = Path.GetPathRoot(full)!;
-        foreach (var segment in full[current.Length..].Split(
-                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
-                     StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (segment == ".")
-            {
-                EnsureDirectory(current);
-                continue;
-            }
-
-            if (segment == "..")
-            {
-                // The filesystem rejects `..` unless the preceding component is an existing directory.
-                EnsureDirectory(current);
-                var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(current));
-                if (!string.IsNullOrEmpty(parent))
-                {
-                    current = parent;
-                }
-
-                continue;
-            }
-
-            EnsureDirectory(current);
-            var next = Path.Combine(current, segment);
-            current = FollowDirectoryLinks(next, depth);
-        }
-
-        return current;
-    }
-
-    private static string FollowDirectoryLinks(string path, int depth)
-    {
-        var rawTarget = TryReadLinkTarget(path);
-        if (rawTarget is null)
-        {
-            return path;
-        }
-
-        return RealizePath(NextLinkPath(path, rawTarget), depth + 1);
-    }
-
-    private static void EnsureDirectory(string path)
-    {
-        FileAttributes attributes;
-        try
-        {
-            attributes = File.GetAttributes(path);
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            throw new IOException("Invalid path: " + path, ex);
-        }
-
-        if ((attributes & FileAttributes.Directory) == 0)
-        {
-            throw new IOException("Invalid path: " + path);
-        }
-    }
-
-    /// <summary>
-    /// True when <paramref name="path"/> is a directory or a link that resolves to one.
-    /// Missing paths return false. Access failures throw instead of looking like a non-directory.
-    /// </summary>
-    internal static bool IsDirectoryPath(string path)
-    {
-        try
-        {
-            return (File.GetAttributes(RealizePath(path)) & FileAttributes.Directory) != 0;
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return false;
-        }
-    }
-
-    internal static string? TryReadLinkTarget(string path) =>
-        TryReadLinkTarget(path, File.GetAttributes);
-
-    internal static string? TryReadLinkTarget(string path, Func<string, FileAttributes> readAttributes)
-    {
-        FileAttributes attributes;
-        try
-        {
-            attributes = readAttributes(path);
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or IOException)
-        {
-            // Missing files throw FileNotFoundException; an unreachable UNC share throws IOException.
-            return null;
-        }
-
-        if ((attributes & FileAttributes.ReparsePoint) == 0)
-        {
-            return null;
-        }
-
-        FileSystemInfo info = (attributes & FileAttributes.Directory) != 0
-            ? new DirectoryInfo(path)
-            : new FileInfo(path);
-        return info.LinkTarget;
-    }
-
-    private static bool DirectoryTargetExists(string path)
-    {
-        try
-        {
-            return (File.GetAttributes(path) & FileAttributes.Directory) != 0;
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return false;
-        }
-    }
-
-    private static bool IsBrokenLink(string path)
-    {
-        // Callers already handle directories and capture I/O errors, including link loops.
-        if (TryReadLinkTarget(path) is null)
-        {
-            return false;
-        }
-
-        var resolved = ResolveLinkChain(Path.GetFullPath(path));
-        try
-        {
-            _ = File.GetAttributes(resolved);
-            return false;
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return true;
-        }
+        return match;
     }
 
     private static bool IsDcf(string path) => path.EndsWith(".dcf", StringComparison.OrdinalIgnoreCase);

@@ -75,6 +75,19 @@ public sealed class NetworkCommandTests : IDisposable
     }
 
     [Fact]
+    public void Network_MalformedXdc_ReportsReadFailureAndContinuesWithValidFile()
+    {
+        File.WriteAllText(Path.Combine(_folder, "broken.xdc"), "<invalid");
+        Write("drive", "7");
+
+        var result = Cli.Run("network", _folder);
+
+        result.ExitCode.Should().Be(2);
+        result.Stderr.Should().Contain("broken.xdc");
+        result.Stdout.Should().Contain("1 configurations, 0 conflicts");
+    }
+
+    [Fact]
     public void Network_ConvertedCopy_CountsOnce()
     {
         var node = CanOpenFile.Eds.ConvertToDcf(CanOpenFile.Eds.ReadString(Samples.CleanEds), 127, 250);
@@ -88,12 +101,12 @@ public sealed class NetworkCommandTests : IDisposable
     [Theory]
     [InlineData(true, 1)]
     [InlineData(false, 2)]
-    public void Network_InputSet_DeduplicatesAccordingToPathCaseRules(bool ignoreCase, int count)
+    public void Network_InputMap_DeduplicatesAccordingToPathCaseRules(bool ignoreCase, int count)
     {
-        var files = NetworkCommand.CreateInputSet(ignoreCase);
-        files.Add("drive.dcf");
-        files.Add("Drive.dcf");
-        files.Add("drive.dcf");
+        var files = NetworkCommand.CreateInputMap(ignoreCase);
+        files.TryAdd("drive.dcf", "drive.dcf");
+        files.TryAdd("Drive.dcf", "Drive.dcf");
+        files.TryAdd("drive.dcf", "drive.dcf");
         files.Should().HaveCount(count);
     }
 
