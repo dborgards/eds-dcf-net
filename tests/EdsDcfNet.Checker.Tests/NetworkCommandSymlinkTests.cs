@@ -26,12 +26,12 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
     {
         var errors = new List<string>();
         var missing = Path.Combine(_folder, "missing");
-        new NetworkCommand.NetworkInputs().CollectDirectory(missing, errors);
+        new NetworkCommand.NetworkInputs().Collect(missing, errors);
         errors.Should().ContainSingle().Which.Should().Contain(missing);
         var broken = Path.Combine(_folder, "broken");
         CreateDirectoryLinkOrSkip(broken, missing);
         errors.Clear();
-        new NetworkCommand.NetworkInputs().CollectDirectory(broken, errors);
+        new NetworkCommand.NetworkInputs().Collect(broken, errors);
         errors.Should().ContainSingle().Which.Should().Contain("broken symbolic link");
         Cli.Run("network", Path.Combine(_folder, "broken")).Stderr.Should().Contain("broken symbolic link");
     }
@@ -42,6 +42,8 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
         NetworkCommand.StoredName("Node", () => throw new UnauthorizedAccessException(), out var verified).Should().Be("Node");
         verified.Should().BeFalse();
         NetworkCommand.StoredName("Node", () => throw new IOException(), out verified).Should().Be("Node");
+        verified.Should().BeFalse();
+        NetworkCommand.StoredName("Node", () => [], out verified).Should().Be("Node");
         verified.Should().BeFalse();
         NetworkCommand.StoredName("Node", () => ["Node"], out verified).Should().Be("Node");
         verified.Should().BeTrue();
@@ -111,8 +113,8 @@ public sealed class NetworkCommandSymlinkTests : IDisposable
     {
         var inputs = new NetworkCommand.NetworkInputs();
         inputs.Files.Comparer.Should().Be(StringComparer.Ordinal);
-        inputs.Files.Add("Nodes/a.dcf");
-        inputs.Files.Add("nodes/a.dcf");
+        inputs.Files.Add("Nodes/a.dcf", "Nodes/a.dcf");
+        inputs.Files.Add("nodes/a.dcf", "nodes/a.dcf");
         inputs.Files.Should().HaveCount(2);
     }
 

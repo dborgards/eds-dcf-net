@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Checker.Tests;
 
 using System.Diagnostics;
+using System.Text.Json;
 using AwesomeAssertions;
 using Xunit;
 
@@ -9,6 +10,9 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory().FullName;
     private readonly List<string> _denied = [];
+
+    // The temp root itself can contain links (e.g. /var -> /private/var on macOS).
+    private string PhysicalFolder => Path.Combine(NetworkInputPath.Resolve(Path.GetTempPath()).Target, Path.GetFileName(_folder));
 
     public void Dispose()
     {
@@ -34,6 +38,43 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         result.ExitCode.Should().Be(2);
         result.Stderr.Should().Contain(hidden).And.NotContain("Expected a DCF, XDC or directory");
         result.Stdout.Should().Contain("1 configurations, 0 conflicts");
+    }
+
+    [Fact]
+    public void Network_DotDotThroughUnsearchableDirectory_RejectsSibling()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Unix directory search permissions are required.");
+        }
+
+        var gate = Directory.CreateDirectory(Path.Combine(_folder, "gate")).FullName;
+        WriteTo(Path.Combine(_folder, "node.dcf"), "7");
+        DenyAccessOrSkip(gate);
+
+        var path = Path.Combine(gate, "..", "node.dcf");
+        var result = Cli.Run("network", path);
+        result.ExitCode.Should().Be(2);
+        result.Stderr.Should().Contain(path);
+        result.Stdout.Should().Contain("0 configurations");
+    }
+
+    [Fact]
+    public void Network_SearchableDirectoryWithoutListing_AllowsKnownPaths()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Unix directory search permissions are required.");
+            return;
+        }
+
+        var gate = Directory.CreateDirectory(Path.Combine(_folder, "gate")).FullName;
+        var file = Path.Combine(gate, "node.dcf");
+        WriteTo(file, "7");
+        _denied.Add(gate);
+        File.SetUnixFileMode(gate, UnixFileMode.UserExecute);
+
+        AssertSingleNode(file, Path.Combine(gate, "..", "gate", "node.dcf"), file);
     }
 
     [Fact]
@@ -72,7 +113,7 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
     }
 
     [Fact]
-    public void CollectDirectory_UnreadableRoot_ReportsAccessFailure()
+    public void Collect_UnreadableRoot_ReportsAccessFailure()
     {
         var gate = Path.Combine(_folder, "gate");
         var hidden = Path.Combine(gate, "configs");
@@ -81,28 +122,28 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         DenyAccessOrSkip(gate);
 
         var errors = new List<string>();
-        new NetworkCommand.NetworkInputs().CollectDirectory(hidden, errors);
+        new NetworkCommand.NetworkInputs().Collect(hidden, errors);
         errors.Should().ContainSingle().Which.Should().Contain(hidden);
     }
 
     [Fact]
-    public void IsDirectoryPath_MissingPath_IsNotADirectory()
-        => NetworkCommand.IsDirectoryPath(Path.Combine(_folder, "missing")).Should().BeFalse();
+    public void Resolve_MissingPath_IsNotADirectory()
+        => NetworkInputPath.Resolve(Path.Combine(_folder, "missing")).IsDirectory.Should().BeFalse();
 
     [Fact]
-    public void IsDirectoryPath_UnreadablePath_ThrowsAccessFailure()
+    public void Resolve_UnreadablePath_ThrowsAccessFailure()
     {
         var gate = Path.Combine(_folder, "gate");
         var hidden = Path.Combine(gate, "configs");
         Directory.CreateDirectory(hidden);
         DenyAccessOrSkip(gate);
 
-        var act = () => NetworkCommand.IsDirectoryPath(hidden);
+        var act = () => NetworkInputPath.Resolve(hidden);
         act.Should().Throw<UnauthorizedAccessException>();
     }
 
     [Fact]
-    public void ResolveLinkChain_FollowsRelativeAndAbsoluteHops()
+    public void Resolve_FollowsRelativeAndAbsoluteHops()
     {
         var payload = Path.Combine(_folder, "payload.dcf");
         WriteTo(payload, "5");
@@ -111,39 +152,50 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         CreateFileLinkOrSkip(middle, "payload.dcf");
         CreateFileLinkOrSkip(link, middle);
 
-        NetworkCommand.ResolveLinkChain(Path.GetFullPath(link)).Should().Be(Path.GetFullPath(payload));
-        NetworkCommand.TryReadLinkTarget(payload).Should().BeNull();
+        NetworkInputPath.Resolve(link).Target.Should().Be(Path.Combine(PhysicalFolder, "payload.dcf"));
+        NetworkInputPath.Resolve(payload).IsLink.Should().BeFalse();
         Cli.Run("network", link).Stdout.Should().Contain("1 configurations, 0 conflicts");
     }
 
     [Fact]
-    public void ResolveLinkChain_ExceedingHopLimit_Throws()
+    public void Resolve_ExceedingHopLimit_Throws()
     {
         var current = Path.Combine(_folder, "end.dcf");
         WriteTo(current, "5");
-        for (var i = 0; i <= NetworkCommand.MaxLinkDepth; i++)
+        for (var i = 0; i <= NetworkInputPath.MaxLinkDepth; i++)
         {
             var next = Path.Combine(_folder, "hop-" + i + ".dcf");
             CreateFileLinkOrSkip(next, current);
             current = next;
         }
 
-        var act = () => NetworkCommand.ResolveLinkChain(Path.GetFullPath(current));
+        var act = () => NetworkInputPath.Resolve(current);
         act.Should().Throw<IOException>().WithMessage("*Too many levels of symbolic links*");
         Cli.Run("network", current).ExitCode.Should().Be(2);
     }
 
     [Fact]
-    public void IsDirectoryPath_LinkLoop_Throws()
+    public void Resolve_RepeatedDirectoryLinks_ShareOneHopLimit()
+    {
+        CreateDirectoryLinkOrSkip(Path.Combine(_folder, "again"), ".");
+        WriteTo(Path.Combine(_folder, "node.dcf"), "7");
+        var steps = string.Join(Path.DirectorySeparatorChar, Enumerable.Repeat("again", NetworkInputPath.MaxLinkDepth));
+        var path = Path.Combine(PhysicalFolder, steps, "node.dcf");
+
+        NetworkInputPath.Resolve(path).Target.Should().Be(Path.Combine(PhysicalFolder, "node.dcf"));
+        var overLimit = () => NetworkInputPath.Resolve(Path.Combine(PhysicalFolder, steps, "again", "node.dcf"));
+        overLimit.Should().Throw<IOException>().WithMessage("*Too many levels of symbolic links*");
+    }
+
+    [Fact]
+    public void Resolve_LinkLoop_Throws()
     {
         var first = Path.Combine(_folder, "loop-a");
         var second = Path.Combine(_folder, "loop-b");
         CreateDirectoryLinkOrSkip(first, second);
         CreateDirectoryLinkOrSkip(second, first);
 
-        var realize = () => NetworkCommand.RealizePath(first);
-        realize.Should().Throw<IOException>().WithMessage("*Too many levels of symbolic links*");
-        var act = () => NetworkCommand.IsDirectoryPath(first);
+        var act = () => NetworkInputPath.Resolve(first);
         act.Should().Throw<IOException>().WithMessage("*Too many levels of symbolic links*");
         Cli.Run("network", first).ExitCode.Should().Be(2);
     }
@@ -164,7 +216,7 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
     }
 
     [Fact]
-    public void CollectDirectory_DirectoryLinkToFile_ReportsBrokenLink()
+    public void Collect_DirectoryLinkToFile_RejectsDirectoryInput()
     {
         var payload = Path.Combine(_folder, "payload.dcf");
         WriteTo(payload, "5");
@@ -172,8 +224,32 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         CreateDirectoryLinkOrSkip(link, payload);
 
         var errors = new List<string>();
-        new NetworkCommand.NetworkInputs().CollectDirectory(link, errors);
-        errors.Should().ContainSingle().Which.Should().Contain("broken symbolic link");
+        new NetworkCommand.NetworkInputs().Collect(link + Path.DirectorySeparatorChar, errors);
+        errors.Should().ContainSingle().Which.Should().Contain("as-dir").And.Contain("Invalid path");
+    }
+
+    [Fact]
+    public void Resolve_WindowsPartiallyQualifiedInputs_PreserveParentSegments()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Root-relative and drive-relative paths are Windows path syntax.");
+        }
+
+        var (scan, real) = CreateLinkedDirectories();
+        var root = Path.GetPathRoot(scan)!;
+        if (root != Path.GetPathRoot(Directory.GetCurrentDirectory()) || root.Length != 3)
+        {
+            Assert.Skip("A temporary directory on the current drive is required.");
+        }
+
+        var target = Path.Combine(real, "node.dcf");
+        WriteTo(target, "7");
+        WriteTo(Path.Combine(scan, "node.dcf"), "5");
+        var rootRelative = Path.Combine(scan[2..], "dirlink", "..", "node.dcf");
+        var driveRelative = root[..2] + Path.Combine(RelativeToWorkingDirectory(scan), "dirlink", "..", "node.dcf");
+        AssertSingleNode(target, rootRelative);
+        AssertSingleNode(target, driveRelative);
     }
 
     [Fact]
@@ -185,96 +261,202 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         }
 
         var link = Path.Combine(_folder, "unc.dcf");
-        NetworkCommand.NextLinkPath(link, @"\\server\share\node.dcf").Should().Be(@"\\server\share\node.dcf");
-        NetworkCommand.NextLinkPath(link, @"\\?\UNC\server\share\node.dcf").Should().Be(@"\\?\UNC\server\share\node.dcf");
+        NetworkInputPath.NextLinkPath(link, @"\\server\share\node.dcf").Should().Be(@"\\server\share\node.dcf");
+        NetworkInputPath.NextLinkPath(link, @"\\?\UNC\server\share\node.dcf").Should().Be(@"\\?\UNC\server\share\node.dcf");
     }
 
     [Fact]
-    public void TryReadLinkTarget_UnreachablePath_ReturnsNull()
+    public void Resolve_MissingFile_ReturnsAnUnresolvedEntry()
     {
-        NetworkCommand.TryReadLinkTarget(
-            Path.Combine(_folder, "missing.dcf"),
-            _ => throw new IOException("The network path was not found.")).Should().BeNull();
-        NetworkCommand.TryReadLinkTarget(Path.Combine(_folder, "missing.dcf")).Should().BeNull();
+        var input = NetworkInputPath.Resolve(Path.Combine(_folder, "missing.dcf"));
+        input.Exists.Should().BeFalse();
+        input.IsLink.Should().BeFalse();
     }
 
     [Fact]
-    public void RealizePath_DirectorySymlinkThenDotDot_UsesResolvedParent()
+    public void Resolve_DirectorySymlinkThenDotDot_UsesResolvedParent()
     {
-        var real = Path.Combine(_folder, "real");
-        var inner = Path.Combine(real, "inner");
-        var scan = Path.Combine(_folder, "scan");
-        Directory.CreateDirectory(inner);
-        Directory.CreateDirectory(scan);
+        var (scan, real) = CreateLinkedDirectories();
         WriteTo(Path.Combine(real, "target.dcf"), "7");
         WriteTo(Path.Combine(scan, "target.dcf"), "5");
-        CreateDirectoryLinkOrSkip(Path.Combine(scan, "dirlink"), Path.Combine("..", "real", "inner"));
 
         var combined = Path.Combine(scan, "dirlink", "..", "target.dcf");
-        NetworkCommand.RealizePath(combined).Should().Be(Path.GetFullPath(Path.Combine(real, "target.dcf")));
-        NetworkCommand.RealizePath(Path.Combine(scan, ".", "dirlink", "..", "target.dcf"))
-            .Should().Be(Path.GetFullPath(Path.Combine(real, "target.dcf")));
+        var expected = Path.Combine(PhysicalFolder, "real", "target.dcf");
+        NetworkInputPath.Resolve(combined).Target.Should().Be(expected);
+        NetworkInputPath.Resolve(Path.Combine(scan, ".", "dirlink", "..", "target.dcf")).Target
+            .Should().Be(expected);
     }
 
     [Fact]
     public void Network_FileLinkThroughDirectorySymlinkParent_ReadsFilesystemTarget()
     {
-        var real = Path.Combine(_folder, "real");
-        var inner = Path.Combine(real, "inner");
-        var scan = Path.Combine(_folder, "scan");
-        Directory.CreateDirectory(inner);
-        Directory.CreateDirectory(scan);
+        var (scan, real) = CreateLinkedDirectories();
         WriteTo(Path.Combine(real, "target.dcf"), "5");
         WriteTo(Path.Combine(scan, "decoy.dcf"), "5");
         WriteTo(Path.Combine(scan, "target.dcf"), "7");
-        CreateDirectoryLinkOrSkip(Path.Combine(scan, "dirlink"), Path.Combine("..", "real", "inner"));
         var alias = Path.Combine(scan, "alias.dcf");
         CreateFileLinkOrSkip(alias, Path.Combine("dirlink", "..", "target.dcf"));
 
-        NetworkCommand.ResolveLinkChain(Path.GetFullPath(alias))
-            .Should().Be(Path.GetFullPath(Path.Combine(real, "target.dcf")));
+        NetworkInputPath.Resolve(alias).Target.Should().Be(Path.Combine(PhysicalFolder, "real", "target.dcf"));
         var result = Cli.Run("network", alias, Path.Combine(scan, "decoy.dcf"));
         result.ExitCode.Should().Be(1);
         result.Stdout.Should().Contain("2 configurations, 1 conflicts").And.Contain("nodeId");
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Network_ExplicitLinkThenParent_UsesSameTargetForLookupAndDeduplication(bool relative, bool folder)
+    {
+        var (scan, real) = CreateLinkedDirectories();
+        var target = Path.Combine(real, "node.dcf");
+        WriteTo(target, "7");
+        WriteTo(Path.Combine(scan, "node.dcf"), "5");
+        var root = Path.Combine(relative ? RelativeToWorkingDirectory(scan) : scan, "dirlink", "..");
+        var input = folder ? root : Path.Combine(root, "node.dcf");
+
+        AssertSingleNode(target, input);
+        AssertSingleNode(target, input, target, real);
+    }
+
+    [Fact]
+    public void Network_LinkThenParentThenFileAlias_UsesAliasFormatAndResolvedPayload()
+    {
+        var (scan, real) = CreateLinkedDirectories();
+        WriteTo(Path.Combine(real, "payload"), "7");
+        CreateFileLinkOrSkip(Path.Combine(real, "device.dcf"), "payload");
+        WriteTo(Path.Combine(scan, "device.dcf"), "5");
+
+        AssertSingleNode(Path.Combine(real, "device.dcf"), Path.Combine(scan, "dirlink", "..", "device.dcf"));
+    }
+
+    [Fact]
+    public void Network_LinkThenParentThenXdcLink_UsesTargetFormatAndName()
+    {
+        var (scan, real) = CreateLinkedDirectories();
+        var node = CanOpenFile.Eds.ConvertToDcf(CanOpenFile.Eds.ReadString(Samples.CleanEds), 7, 250);
+        var target = Path.Combine(real, "node.xdc");
+        CanOpenFile.Xdc.WriteFile(node, target);
+        CreateFileLinkOrSkip(Path.Combine(real, "alias.dcf"), "node.xdc");
+
+        AssertSingleNode(target, Path.Combine(scan, "dirlink", "..", "alias.dcf"), target);
+    }
+
+    [Theory]
+    [InlineData("missing.dcf")]
+    [InlineData("broken.txt")]
+    [InlineData("broken.dcf")]
+    public void Network_LinkThenParentWithMissingTarget_ReportsOriginalInputAndIgnoresDecoy(string name)
+    {
+        var (scan, real) = CreateLinkedDirectories();
+        if (name.StartsWith("broken", StringComparison.Ordinal))
+        {
+            CreateFileLinkOrSkip(Path.Combine(real, name), "gone");
+        }
+
+        WriteTo(Path.Combine(scan, name), "5");
+        var input = Path.Combine(scan, "dirlink", "..", name);
+        var good = Path.Combine(real, "good.dcf");
+        WriteTo(good, "7");
+        var result = Cli.Run("network", input, good);
+        result.ExitCode.Should().Be(2);
+        result.Stdout.Should().Contain("1 configurations, 0 conflicts");
+        result.Stderr.Should().Contain(input);
+        result.Stderr.Should().Contain(name == "missing.dcf" ? "file not found" : "broken symbolic link");
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("afile")]
+    public void Network_RelativeInputWithInvalidParent_DoesNotReadSibling(string parent)
+    {
+        WriteTo(Path.Combine(_folder, "node.dcf"), "5");
+        File.WriteAllText(Path.Combine(_folder, "afile"), "x");
+        var input = Path.Combine(RelativeToWorkingDirectory(_folder), parent, "..", "node.dcf");
+        var result = Cli.Run("network", input);
+        result.ExitCode.Should().Be(2);
+        result.Stderr.Should().Contain(input).And.Contain("Invalid path");
+        result.Stdout.Should().Contain("0 configurations");
+    }
+
+    [Fact]
+    public void Network_UnixBackslashInNames_PreservesLiteralCharacters()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Backslashes are directory separators on Windows.");
+        }
+
+        var directory = Directory.CreateDirectory(Path.Combine(_folder, @"scan\folder")).FullName;
+        var file = Path.Combine(directory, @"drive\node.dcf");
+        WriteTo(file, "7");
+        AssertSingleNode(file, file, directory);
+    }
+
+    private (string Scan, string Real) CreateLinkedDirectories()
+    {
+        var scan = Directory.CreateDirectory(Path.Combine(_folder, "scan")).FullName;
+        var real = Path.Combine(_folder, "real");
+        Directory.CreateDirectory(Path.Combine(real, "inner"));
+        CreateDirectoryLinkOrSkip(Path.Combine(scan, "dirlink"), Path.Combine("..", "real", "inner"));
+        return (scan, real);
+    }
+
+    private static string RelativeToWorkingDirectory(string path)
+    {
+        var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), path);
+        if (Path.IsPathRooted(relative))
+        {
+            Assert.Skip("Working directory and temporary files are on different drives.");
+        }
+
+        return relative;
+    }
+
+    private void AssertSingleNode(string expected, params string[] inputs)
+    {
+        var result = Cli.Run(["network", "--json", .. inputs]);
+        result.ExitCode.Should().Be(0, result.Stdout);
+        using var output = JsonDocument.Parse(result.Stdout);
+        var node = output.RootElement.GetProperty("nodes").EnumerateArray().Single();
+        node.GetProperty("node").GetProperty("nodeId").GetByte().Should().Be(7);
+        node.GetProperty("path").GetString().Should().EndWith(Path.GetRelativePath(_folder, expected));
+    }
+
     [Fact]
     public void Network_DirectoryLinkThroughParent_ScansResolvedDirectory()
     {
-        var real = Path.Combine(_folder, "real");
-        var inner = Path.Combine(real, "inner");
-        var scan = Path.Combine(_folder, "scan");
-        Directory.CreateDirectory(inner);
-        Directory.CreateDirectory(scan);
+        var (scan, real) = CreateLinkedDirectories();
         WriteTo(Path.Combine(real, "node-b.dcf"), "5");
         WriteTo(Path.Combine(scan, "node-a.dcf"), "5");
-        CreateDirectoryLinkOrSkip(Path.Combine(scan, "dirlink"), Path.Combine("..", "real", "inner"));
         var alias = Path.Combine(scan, "linked-real");
         CreateDirectoryLinkOrSkip(alias, Path.Combine("dirlink", ".."));
 
-        NetworkCommand.IsDirectoryPath(alias).Should().BeTrue();
+        NetworkInputPath.Resolve(alias).IsDirectory.Should().BeTrue();
         var result = Cli.Run("network", scan);
         result.ExitCode.Should().Be(1);
         result.Stdout.Should().Contain("2 configurations, 1 conflicts").And.Contain("nodeId");
     }
 
     [Fact]
-    public void RealizePath_FileSymlink_KeepsTheLinkPath()
+    public void Resolve_FileSymlink_ReturnsTheTargetPath()
     {
         var payload = Path.Combine(_folder, "payload.dcf");
         WriteTo(payload, "5");
         var link = Path.Combine(_folder, "alias.dcf");
         CreateFileLinkOrSkip(link, payload);
-        NetworkCommand.RealizePath(link).Should().Be(Path.GetFullPath(payload));
+        NetworkInputPath.Resolve(link).Target.Should().Be(Path.Combine(PhysicalFolder, "payload.dcf"));
     }
 
     [Fact]
-    public void RealizePath_DanglingDirectoryLink_ReturnsTheMissingTarget()
+    public void Resolve_DanglingDirectoryLink_ReturnsTheMissingTarget()
     {
         var missing = Path.Combine(_folder, "gone-dir");
         var link = Path.Combine(_folder, "missing-dir");
         CreateDirectoryLinkOrSkip(link, missing);
-        NetworkCommand.RealizePath(link).Should().Be(Path.GetFullPath(missing));
+        NetworkInputPath.Resolve(link).Target.Should().Be(Path.Combine(PhysicalFolder, "gone-dir"));
     }
 
     [Theory]
@@ -282,7 +464,7 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
     [InlineData("afile")]
     [InlineData("dangling")]
     [InlineData("filelink")]
-    public void RealizePath_DotDotAfterInvalidParent_DoesNotResolveToSibling(string parent)
+    public void Resolve_DotDotAfterInvalidParent_DoesNotResolveToSibling(string parent)
     {
         var scan = Path.Combine(_folder, "scan");
         Directory.CreateDirectory(scan);
@@ -291,7 +473,7 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         CreateDirectoryLinkOrSkip(Path.Combine(scan, "dangling"), Path.Combine(scan, "gone"));
         CreateFileLinkOrSkip(Path.Combine(scan, "filelink"), Path.Combine(scan, "afile"));
 
-        var act = () => NetworkCommand.RealizePath(Path.Combine(scan, parent, "..", "node.dcf"));
+        var act = () => NetworkInputPath.Resolve(Path.Combine(scan, parent, "..", "node.dcf"));
         act.Should().Throw<IOException>().WithMessage("*Invalid path*");
     }
 
@@ -311,36 +493,25 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
     }
 
     [Fact]
-    public void RealizePath_DotDotAtRoot_StaysAtRoot()
+    public void Resolve_DotDotAtRoot_StaysAtRoot()
     {
         var root = Path.GetPathRoot(Path.GetFullPath(_folder))!;
-        NetworkCommand.RealizePath(Path.Combine(root, "..")).Should().Be(root);
+        NetworkInputPath.Resolve(Path.Combine(root, "..")).Target.Should().Be(root);
     }
 
     [Fact]
-    public void RealizePath_MissingTrailingSegment_KeepsTheUnresolvedName()
+    public void Resolve_MissingTrailingSegment_KeepsTheUnresolvedName()
     {
         var missing = Path.Combine(_folder, "gone.dcf");
-        NetworkCommand.RealizePath(missing).Should().Be(Path.GetFullPath(missing));
-        var nested = () => NetworkCommand.RealizePath(Path.Combine(_folder, "gone", "node.dcf"));
+        NetworkInputPath.Resolve(missing).Target.Should().Be(Path.Combine(PhysicalFolder, "gone.dcf"));
+        var nested = () => NetworkInputPath.Resolve(Path.Combine(_folder, "gone", "node.dcf"));
         nested.Should().Throw<IOException>().WithMessage("*Invalid path*");
     }
 
     [Fact]
-    public void RealizePath_RelativeInput_IsMadeAbsolute()
+    public void Resolve_RelativeInput_IsMadeAbsolute()
     {
-        var name = Path.GetFileName(_folder);
-        var parent = Path.GetDirectoryName(_folder)!;
-        var previous = Directory.GetCurrentDirectory();
-        try
-        {
-            Directory.SetCurrentDirectory(parent);
-            NetworkCommand.RealizePath(name).Should().Be(Path.GetFullPath(_folder));
-        }
-        finally
-        {
-            Directory.SetCurrentDirectory(previous);
-        }
+        NetworkInputPath.Resolve(RelativeToWorkingDirectory(_folder)).Target.Should().Be(PhysicalFolder);
     }
 
     [Theory]
@@ -355,12 +526,14 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
             Assert.Skip("Backslash and drive roots are Windows path syntax.");
         }
 
-        NetworkCommand.NextLinkPath(@"D:\links\link.dcf", rawTarget).Should().Be(rawTarget);
+        NetworkInputPath.NextLinkPath(@"D:\links\link.dcf", rawTarget).Should().Be(rawTarget);
     }
 
     [Theory]
     [InlineData(@"D:\links\link.dcf", @"\x.dcf", @"D:\x.dcf")]
     [InlineData(@"C:\links\link.dcf", @"C:x.dcf", @"C:\links\x.dcf")]
+    [InlineData(@"D:\links\link.dcf", @"\dirlink\..\x.dcf", @"D:\dirlink\..\x.dcf")]
+    [InlineData(@"C:\links\link.dcf", @"C:dirlink\..\x.dcf", @"C:\links\dirlink\..\x.dcf")]
     public void NextLinkPath_WindowsRootedButNotFullyQualifiedTarget_IsQualifiedAgainstLinkLocation(
         string link,
         string rawTarget,
@@ -371,7 +544,7 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
             Assert.Skip("Root-relative and drive-relative paths are Windows path syntax.");
         }
 
-        var next = NetworkCommand.NextLinkPath(link, rawTarget);
+        var next = NetworkInputPath.NextLinkPath(link, rawTarget);
         next.Should().Be(expected);
         Path.IsPathFullyQualified(next).Should().BeTrue();
     }
@@ -384,7 +557,7 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
             Assert.Skip("A leading slash is not fully qualified on Windows.");
         }
 
-        NetworkCommand.NextLinkPath("/links/link.dcf", "/data/x.dcf").Should().Be("/data/x.dcf");
+        NetworkInputPath.NextLinkPath("/links/link.dcf", "/data/x.dcf").Should().Be("/data/x.dcf");
     }
 
     [Fact]
@@ -393,8 +566,8 @@ public sealed class NetworkCommandEdgeCaseTests : IDisposable
         var linkDirectory = Path.Combine(_folder, "links");
         var link = Path.Combine(linkDirectory, "link.dcf");
         var raw = Path.Combine("..", "data", "x.dcf");
-        NetworkCommand.NextLinkPath(link, raw).Should().Be(Path.Combine(linkDirectory, raw));
-        NetworkCommand.NextLinkPath("link.dcf", "target.dcf").Should().Be("target.dcf");
+        NetworkInputPath.NextLinkPath(link, raw).Should().Be(Path.Combine(linkDirectory, raw));
+        NetworkInputPath.NextLinkPath("link.dcf", "target.dcf").Should().Be("target.dcf");
     }
 
     private void DenyAccessOrSkip(string directory)

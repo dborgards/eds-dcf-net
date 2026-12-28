@@ -88,12 +88,12 @@ public sealed class NetworkCommandTests : IDisposable
     [Theory]
     [InlineData(true, 1)]
     [InlineData(false, 2)]
-    public void Network_InputSet_DeduplicatesAccordingToPathCaseRules(bool ignoreCase, int count)
+    public void Network_InputMap_DeduplicatesAccordingToPathCaseRules(bool ignoreCase, int count)
     {
-        var files = NetworkCommand.CreateInputSet(ignoreCase);
-        files.Add("drive.dcf");
-        files.Add("Drive.dcf");
-        files.Add("drive.dcf");
+        var files = NetworkCommand.CreateInputMap(ignoreCase);
+        files.TryAdd("drive.dcf", "drive.dcf");
+        files.TryAdd("Drive.dcf", "Drive.dcf");
+        files.TryAdd("drive.dcf", "drive.dcf");
         files.Should().HaveCount(count);
     }
 

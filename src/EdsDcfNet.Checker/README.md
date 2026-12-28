@@ -238,10 +238,13 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 
 Run `edsdcf-check network path/to/machine --json` on DCF and XDC files or folders.
 Omit `--json` for text. Each network number forms a group across subfolders.
-Directory scans follow symbolic links to configuration files and folders, visit
-each resolved folder once so link cycles cannot loop, count the same target file
-once, and report broken links as incomplete input. The report uses the target
-file name for linked configurations, so a link name cannot change DCF/XDC pairing.
+The checker follows symbolic links in both command-line paths and directory scans.
+It resolves each link before applying `..`, so `link/../node.dcf` looks for the
+file in the parent of the linked directory. It visits each resolved folder and
+counts each target file once. Broken links and inaccessible paths make the
+input incomplete. A linked DCF or XDC keeps its target name for reporting and
+pairing. If the target has no configuration extension, the link name supplies
+the format and report name.
 A DCF and its XDC copy (same stem, node name and ID) count once. Keep unrelated
 machine variants in separate input sets. Only explicit node IDs 1–127 count.
 Unknown rates are ignored. Active SYNC, TIME, EMCY, SDO, PDO and SRDO senders
