@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.24.1-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.24.0...v1.24.1-beta.1) (2026-12-29)
+
+### 🐛 Bug Fixes
+
+* **checker:** keep inputs whose Windows file IDs collide ([#842](https://github.com/dborgards/eds-dcf-net/issues/842)) ([240cd82](https://github.com/dborgards/eds-dcf-net/commit/240cd8237e186f98825f8836682433f4e5e7e00c)), closes [#840](https://github.com/dborgards/eds-dcf-net/issues/840)
+
+### ⚡ Performance Improvements
+
+* halve the time to update large EDS and DCF files ([#841](https://github.com/dborgards/eds-dcf-net/issues/841)) ([e8b8a1e](https://github.com/dborgards/eds-dcf-net/commit/e8b8a1ec308bb67de41a0dba689c58f7a947d00d))
+* update large XDD and XDC files faster ([#843](https://github.com/dborgards/eds-dcf-net/issues/843)) ([7fe5e7a](https://github.com/dborgards/eds-dcf-net/commit/7fe5e7ab3e837872dfe3787a8c00e87efaaadc79))
+
+### 📚 Documentation
+
+* highlight EdsDcf Studio on the MkDocs site ([#838](https://github.com/dborgards/eds-dcf-net/issues/838)) ([4d5a4fc](https://github.com/dborgards/eds-dcf-net/commit/4d5a4fccb6e1ff9388d77d21524b5f5129b77228))
+
 ## [1.24.0](https://github.com/dborgards/eds-dcf-net/compare/v1.23.0...v1.24.0) (2026-12-28)
 
 ### ✨ Features
