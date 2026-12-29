@@ -111,11 +111,11 @@ internal readonly record struct WindowsFileKey(string? Id, string? LegacyId)
 /// </summary>
 internal sealed class InputIdentities(bool windows, Func<string, WindowsFileKey> readKey)
 {
-    private readonly record struct Entry(string FoldedPath, WindowsFileKey Key);
+    private readonly record struct Entry(string Path, WindowsFileKey Key);
 
     private readonly HashSet<string> _paths = new(StringComparer.Ordinal);
     private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<Entry>> _byPath = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<Entry>> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<Entry>> _byLegacyId = new(StringComparer.Ordinal);
 
     internal InputIdentity Add(string path, bool verified)
@@ -130,7 +130,7 @@ internal sealed class InputIdentities(bool windows, Func<string, WindowsFileKey>
             return InputIdentity.New;
         }
 
-        var entry = new Entry(path.ToUpperInvariant(), readKey(path));
+        var entry = new Entry(path, readKey(path));
         var identity = Compare(entry);
         if (identity is InputIdentity.PossiblyNew)
         {
@@ -143,7 +143,7 @@ internal sealed class InputIdentities(bool windows, Func<string, WindowsFileKey>
             _ids.Add(id);
         }
 
-        Remember(_byPath, entry.FoldedPath, entry);
+        Remember(_byPath, entry.Path, entry);
         if (entry.Key.LegacyId is { } legacyId)
         {
             Remember(_byLegacyId, legacyId, entry);
@@ -161,7 +161,7 @@ internal sealed class InputIdentities(bool windows, Func<string, WindowsFileKey>
         }
 
         // Entries that both have a full ID are known to differ at this point.
-        var spellings = Undecided(_byPath, entry.FoldedPath, key).ToArray();
+        var spellings = Undecided(_byPath, entry.Path, key).ToArray();
         if (spellings.Any(e => e.Key.LegacyId is { } legacyId && legacyId == key.LegacyId))
         {
             return InputIdentity.Known;
@@ -181,8 +181,11 @@ internal sealed class InputIdentities(bool windows, Func<string, WindowsFileKey>
         var sameIndex = Undecided(_byLegacyId, key.LegacyId, key).ToArray();
 
         // A directory below two others with its own index is a cycle, not a third collision.
+        // Two spellings of one directory are one level.
+        var levels = sameIndex.Select(e => e.Path).Where(p => IsBelow(entry.Path, p))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count();
         return sameIndex.Length == 0 ? InputIdentity.New
-            : sameIndex.Count(e => IsBelow(entry.FoldedPath, e.FoldedPath)) > 1 ? InputIdentity.PossiblyNew
+            : levels > 1 ? InputIdentity.PossiblyNew
             : InputIdentity.PossiblyKnown;
     }
 
@@ -191,7 +194,7 @@ internal sealed class InputIdentities(bool windows, Func<string, WindowsFileKey>
 
     private static bool IsBelow(string path, string directory) =>
         path.Length > directory.Length
-        && path.StartsWith(directory, StringComparison.Ordinal)
+        && path.StartsWith(directory, StringComparison.OrdinalIgnoreCase)
         && (Path.EndsInDirectorySeparator(directory) || path[directory.Length] == Path.DirectorySeparatorChar);
 
     private static void Remember(Dictionary<string, List<Entry>> entries, string name, Entry entry)

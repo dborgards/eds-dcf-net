@@ -26,6 +26,7 @@ public sealed class InputIdentitiesTests : IDisposable
     [InlineData("A.dcf", "B.dcf", "1", null, "x", "x", InputIdentity.PossiblyKnown)]
     [InlineData("A.dcf", "a.dcf", null, null, "x", "x", InputIdentity.Known)]
     [InlineData("A.dcf", "a.dcf", null, null, "x", "y", InputIdentity.New)]
+    [InlineData("S.dcf", "\u017F.dcf", null, null, "x", "x", InputIdentity.PossiblyKnown)] // long s is another name
     [InlineData("A.dcf", "a.dcf", null, null, null, null, InputIdentity.PossiblyNew)]
     [InlineData("A.dcf", "a.dcf", "1", null, null, "x", InputIdentity.PossiblyNew)]
     public void Add_SecondUnverifiedPath(
@@ -144,6 +145,18 @@ public sealed class InputIdentitiesTests : IDisposable
         }
 
         visited.Should().Be(2);
+    }
+
+    [Fact]
+    public void Add_DirectoryBelowTwoSpellingsOfItsParent_IsNoCycle()
+    {
+        var identities = new InputIdentities(windows: true, _ => new WindowsFileKey(null, "volume:1"));
+        var parent = Path.Combine(_folder, "Nodes");
+        var alias = Path.Combine(_folder, "NODES");
+
+        identities.Add(parent, verified: false).Should().Be(InputIdentity.New);
+        identities.Add(alias, verified: false).Should().Be(InputIdentity.Known);
+        identities.Add(Path.Combine(parent, "axis"), verified: false).Should().Be(InputIdentity.PossiblyKnown);
     }
 
     [Fact]
