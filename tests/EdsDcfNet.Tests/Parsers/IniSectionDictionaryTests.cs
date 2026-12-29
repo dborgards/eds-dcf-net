@@ -42,6 +42,15 @@ public class IniSectionDictionaryTests
     }
 
     [Fact]
+    public void LineOf_KeyWithoutALine_IsNull()
+    {
+        var section = new IniSectionDictionary();
+        section.Set("A", "1");
+
+        section.LineOf("a").Should().BeNull("no line was given");
+    }
+
+    [Fact]
     public void LineOf_SectionWithManyKeys_FindsEveryLine()
     {
         var section = new IniSectionDictionary();

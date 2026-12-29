@@ -666,10 +666,12 @@ internal static class IniTextUpdater
         {
             var start = _starts[line];
             var end = _starts[line + 1];
-            if (end > start && _text[end - 1] == '\n')
+
+            // A line has at least one character: its text or its terminator.
+            if (_text[end - 1] == '\n')
                 return end - 1 > start && _text[end - 2] == '\r' ? end - 2 : end - 1;
 
-            return end > start && _text[end - 1] == '\r' ? end - 1 : end;
+            return _text[end - 1] == '\r' ? end - 1 : end;
         }
 
         internal Dictionary<string, TextSection> Sections { get; } = new(StringComparer.OrdinalIgnoreCase);
