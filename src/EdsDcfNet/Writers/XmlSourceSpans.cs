@@ -45,7 +45,7 @@ internal sealed class XmlSourceSpans
     internal Span SpanOf(XAttribute attribute)
     {
         var position = _text.IndexOfAny(NameEnd, _spans[attribute.Parent!].Start + 1);
-        foreach (var previous in attribute.Parent!.Attributes().TakeWhile(a => a != attribute))
+        for (var previous = attribute.Parent!.FirstAttribute; previous != attribute; previous = previous!.NextAttribute)
             position = AttributeEnd(position);
         return new(position, AttributeEnd(position));
     }

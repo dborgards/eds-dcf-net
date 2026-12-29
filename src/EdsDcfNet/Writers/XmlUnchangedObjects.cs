@@ -25,7 +25,12 @@ internal static class XmlUnchangedObjects
     {
         var old = new Dictionary<string, Block>(StringComparer.Ordinal);
         foreach (var block in Objects(before))
-            old[block.Index] = block;
+        {
+            // Preserved vendor content can repeat an index. Then objects cannot be paired by it.
+            if (old.ContainsKey(block.Index))
+                return false;
+            old.Add(block.Index, block);
+        }
 
         var sameBefore = new List<Block>();
         var sameAfter = new List<Block>();
@@ -35,6 +40,7 @@ internal static class XmlUnchangedObjects
             if (old.TryGetValue(block.Index, out var previous) && previous.End - previous.Start == length
                 && string.CompareOrdinal(before, previous.Start, after, block.Start, length) == 0)
             {
+                old.Remove(block.Index);
                 sameBefore.Add(previous);
                 sameAfter.Add(block);
             }

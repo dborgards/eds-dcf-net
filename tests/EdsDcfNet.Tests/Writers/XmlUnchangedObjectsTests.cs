@@ -17,6 +17,7 @@ public class XmlUnchangedObjectsTests
     [InlineData(A + " " + B, A + "\n" + B, ShortA + " " + ShortB, ShortA + "\n" + ShortB)]
     [InlineData(B + A, A + B, ShortB + ShortA, ShortA + ShortB)] // another order
     [InlineData(A, A + B, ShortA, ShortA + B)] // added
+    [InlineData(A, A + A, ShortA, ShortA + A)] // a second one with the same index
     [InlineData(A + B, B, A + ShortB, ShortB)] // removed
     [InlineData(A + "<v>" + B + "</v>", A + "<v>" + B + "</v>", ShortA + "<v>" + B + "</v>", ShortA + "<v>" + B + "</v>")]
     public void Shorten_EqualObjects_KeepsOnlyTheirIndex(string before, string after, string shortBefore, string shortAfter)
@@ -46,6 +47,17 @@ public class XmlUnchangedObjectsTests
 
         before.Should().Be(text);
         after.Should().Be(text);
+    }
+
+    [Fact]
+    public void Shorten_IndexTwiceInTheOldText_LeavesTheText()
+    {
+        var before = List(A + B + A);
+        var after = before;
+
+        XmlUnchangedObjects.Shorten(ref before, ref after).Should().BeFalse();
+
+        after.Should().Be(List(A + B + A));
     }
 
     [Theory]
