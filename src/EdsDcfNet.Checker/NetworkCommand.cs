@@ -1,11 +1,9 @@
 namespace EdsDcfNet.Checker;
 
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Validation;
-using Microsoft.Win32.SafeHandles;
 
 internal static class NetworkCommand
 {
@@ -16,7 +14,9 @@ internal static class NetworkCommand
     internal static SortedDictionary<string, string> CreateInputMap(bool ignoreCase) =>
         new(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-    public static int Run(string[] args)
+    public static int Run(string[] args) => Run(args, new NetworkInputs());
+
+    internal static int Run(string[] args, NetworkInputs inputs)
     {
         const string usage = "Usage: edsdcf-check network [--json] <directory|file>... (.dcf, .xdc)";
         if (args is ["--help"] or ["-h"])
@@ -25,7 +25,6 @@ internal static class NetworkCommand
             return 0;
         }
 
-        var inputs = new NetworkInputs();
         var files = inputs.Files;
         var errors = new List<string>();
         var nodes = new List<Source>();
@@ -91,9 +90,26 @@ internal static class NetworkCommand
         // Canonical paths already carry the stored spelling, so identities stay
         // case-preserving. Case-sensitive Windows folders such as Nodes and nodes
         // must remain distinct, while case-insensitive aliases collapse earlier.
-        private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private readonly InputIdentities _visited;
+        private readonly InputIdentities _seen;
+        private readonly Func<string, string, IEnumerable<string>> _readNames;
         private readonly Dictionary<string, (string Path, bool Verified)> _directories = new(StringComparer.Ordinal);
+
+        internal NetworkInputs()
+            : this(OperatingSystem.IsWindows(), WindowsFileKey.Read, StoredNames)
+        {
+        }
+
+        // readNames lists the stored names in a directory that match a name in any case.
+        internal NetworkInputs(
+            bool windows,
+            Func<string, WindowsFileKey> readKey,
+            Func<string, string, IEnumerable<string>> readNames)
+        {
+            _visited = new InputIdentities(windows, readKey);
+            _seen = new InputIdentities(windows, readKey);
+            _readNames = readNames;
+        }
 
         // Key = report name and format, value = path to open. Only an extensionless
         // or otherwise unrecognised target needs the link's name to select a reader.
@@ -111,7 +127,7 @@ internal static class NetworkCommand
                 try
                 {
                     var (identity, verified) = CanonicalDirectory(directory.Target);
-                    if (!_visited.Add(FallbackIdentity(identity, verified, OperatingSystem.IsWindows(), TryFileKey)))
+                    if (!IsNew(_visited.Add(identity, verified), directory.Input, errors))
                     {
                         continue;
                     }
@@ -145,7 +161,7 @@ internal static class NetworkCommand
                     }
                     else if (Supported(path))
                     {
-                        AddConfiguration(input, enumerated, parentVerified);
+                        AddConfiguration(input, enumerated, parentVerified, errors);
                     }
                     else if (!enumerated)
                     {
@@ -159,16 +175,31 @@ internal static class NetworkCommand
             }
         }
 
-        private void AddConfiguration(NetworkInputPath input, bool enumerated, bool parentVerified)
+        private void AddConfiguration(NetworkInputPath input, bool enumerated, bool parentVerified, List<string> errors)
         {
             var (identity, verified) = enumerated && !input.IsLink
                 ? (input.Target, parentVerified)
                 : StoredPath(input.Target);
-            if (_seen.Add(FallbackIdentity(identity, verified, OperatingSystem.IsWindows(), TryFileKey)))
+            if (IsNew(_seen.Add(identity, verified), input.Entry, errors))
             {
                 // Group converted copies by their target stem, regardless of discovery order.
                 Files.Add(Supported(identity) ? identity : input.Entry, identity);
             }
+        }
+
+        // Where the identity is uncertain, the result must not pass for a complete scan.
+        private static bool IsNew(InputIdentity identity, string path, List<string> errors)
+        {
+            if (identity is InputIdentity.PossiblyKnown)
+            {
+                errors.Add(path + ": may be another path to an input that is already counted; Windows reports no unique file ID.");
+            }
+            else if (identity is InputIdentity.PossiblyNew)
+            {
+                errors.Add(path + ": skipped, cannot be told apart from an input that is already counted; Windows reports no unique file ID.");
+            }
+
+            return identity is InputIdentity.New or InputIdentity.PossiblyKnown;
         }
 
         // Only resolved paths reach this cache. It recovers stored casing, never link targets.
@@ -194,17 +225,18 @@ internal static class NetworkCommand
             var name = Path.GetFileName(path);
             // Case sensitivity belongs to a volume or even a directory, not an OS.
             // Prefer exact names so distinct files on case-sensitive mounts survive.
-            var stored = StoredName(name, Names, out var nameVerified);
+            var stored = StoredName(name, () => _readNames(directory, name), out var nameVerified);
             return (Path.Combine(directory, stored), parentVerified && nameVerified);
+        }
 
-            IEnumerable<string> Names() => Directory.EnumerateFileSystemEntries(directory, name, new EnumerationOptions
+        private static IEnumerable<string> StoredNames(string directory, string name) =>
+            Directory.EnumerateFileSystemEntries(directory, name, new EnumerationOptions
             {
                 MatchCasing = MatchCasing.CaseInsensitive,
                 MatchType = MatchType.Simple,
                 AttributesToSkip = 0,
                 IgnoreInaccessible = true,
             }).Select(entry => Path.GetFileName(entry));
-        }
     }
 
     internal static string NormalizeVolumeRoot(string full, bool windows)
@@ -262,70 +294,6 @@ internal static class NetworkCommand
             verified = false;
             return name;
         }
-    }
-
-    /// <summary>
-    /// When the stored spelling could not be read, Windows case aliases still need one
-    /// identity. A file key keeps case-sensitive siblings distinct; if the key is missing,
-    /// the unverified path is folded so a case-insensitive folder cannot count twice.
-    /// </summary>
-    internal static string FallbackIdentity(string path, bool verified, bool windows, Func<string, string?> tryFileKey)
-    {
-        if (verified || !windows)
-        {
-            return path;
-        }
-
-        return tryFileKey(path) ?? path.ToUpperInvariant();
-    }
-
-    internal static string? TryFileKey(string path) => WindowsFileKey(path);
-
-    private static string? WindowsFileKey(string path)
-    {
-        const uint shareAll = 0x00000007;
-        const uint openExisting = 3;
-        const uint backupSemantics = 0x02000000;
-        using var handle = CreateFile(path, 0, shareAll, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero);
-        if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info))
-        {
-            return null;
-        }
-
-        return info.VolumeSerialNumber.ToString("X8", CultureInfo.InvariantCulture) + ":" +
-               info.FileIndexHigh.ToString("X8", CultureInfo.InvariantCulture) +
-               info.FileIndexLow.ToString("X8", CultureInfo.InvariantCulture);
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafeFileHandle CreateFile(
-        string lpFileName,
-        uint dwDesiredAccess,
-        uint dwShareMode,
-        IntPtr lpSecurityAttributes,
-        uint dwCreationDisposition,
-        uint dwFlagsAndAttributes,
-        IntPtr hTemplateFile);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetFileInformationByHandle(SafeFileHandle hFile, out ByHandleFileInformation lpFileInformation);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ByHandleFileInformation
-    {
-        public uint FileAttributes;
-        public uint CreationTimeLow;
-        public uint CreationTimeHigh;
-        public uint LastAccessTimeLow;
-        public uint LastAccessTimeHigh;
-        public uint LastWriteTimeLow;
-        public uint LastWriteTimeHigh;
-        public uint VolumeSerialNumber;
-        public uint FileSizeHigh;
-        public uint FileSizeLow;
-        public uint NumberOfLinks;
-        public uint FileIndexHigh;
-        public uint FileIndexLow;
     }
 
     private static string? MatchName(string name, IEnumerable<string> names)
