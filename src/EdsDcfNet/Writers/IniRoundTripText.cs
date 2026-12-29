@@ -1,6 +1,5 @@
 namespace EdsDcfNet.Writers;
 
-using System.Globalization;
 using System.Text;
 using EdsDcfNet.Validation;
 
@@ -13,14 +12,14 @@ internal static class IniRoundTripText
     internal static void WriteSectionHeader(StringBuilder sb, string sectionName)
     {
         Ensure(sectionName, IniWriteRules.IniTextSlot.SectionName);
-        sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "[{0}]", sectionName));
+        sb.Append('[').Append(sectionName).Append(']').AppendLine();
     }
 
     internal static void WriteKeyValue(StringBuilder sb, string key, string? value)
     {
         Ensure(key, IniWriteRules.IniTextSlot.Key);
         Ensure(value, IniWriteRules.IniTextSlot.Value);
-        sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0}={1}", key, value));
+        sb.Append(key).Append('=').Append(value).AppendLine();
     }
 
     private static void Ensure(string? text, IniWriteRules.IniTextSlot slot)

@@ -886,6 +886,14 @@ public class IniTextUpdaterTests
     public void NameAliases_Key_HasNoAlias(string section, string key)
         => IniNameAliases.Eds.Key(section, key).Should().BeNull();
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    public void Update_BlankText_InsertsWithTheTerminatorOfTheFirstLine(string terminator)
+        => Update(terminator, string.Empty, "[A]\nx=1\n", newLine: "|")
+            .Should().Be("[A]" + terminator + "x=1" + terminator + terminator);
+
     // ---------------------------------------------------------------- semantic comparison
 
     [Fact]

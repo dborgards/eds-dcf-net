@@ -15,6 +15,8 @@ public class LargeFileBenchmarks
 
     private string _content = null!;
     private ElectronicDataSheet _edited = null!;
+    private string _dcfContent = null!;
+    private DeviceConfigurationFile _editedDcf = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -55,6 +57,10 @@ public class LargeFileBenchmarks
         _content = CanOpenFile.Eds.WriteToString(eds);
         _edited = CanOpenFile.Eds.ReadString(_content);
         _edited.ObjectDictionary.Objects[0x2500].ParameterName = "Changed";
+
+        _dcfContent = CanOpenFile.Dcf.WriteToString(CanOpenFile.Eds.ConvertToDcf(eds, 5, DateTime.UnixEpoch, 250, "Node"));
+        _editedDcf = CanOpenFile.Dcf.ReadString(_dcfContent);
+        _editedDcf.ObjectDictionary.Objects[0x2500].ParameterName = "Changed";
     }
 
     [Benchmark(Description = "Large EDS parse from string")]
@@ -62,4 +68,7 @@ public class LargeFileBenchmarks
 
     [Benchmark(Description = "Large EDS update after one edit")]
     public string EdsUpdateString() => CanOpenFile.Eds.UpdateString(_content, _edited);
+
+    [Benchmark(Description = "Large DCF update after one edit")]
+    public string DcfUpdateString() => CanOpenFile.Dcf.UpdateString(_dcfContent, _editedDcf);
 }

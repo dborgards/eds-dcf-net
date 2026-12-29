@@ -13,13 +13,17 @@ internal sealed class IniSectionDictionary : Dictionary<string, string>
     // An object section has up to about ten keys; growing in steps is what costs most in a large file.
     private const int UsualKeyCount = 10;
 
+    // Up to this many keys a search is cheaper than an index of the lines.
+    private const int MaxSearchedKeyCount = 32;
+
     private readonly List<string> _order = new(UsualKeyCount);
 
     // The source line of each key in _order; 0 when it is not known.
     private readonly List<int> _lines = new(UsualKeyCount);
 
-    // The lines by key. Only findings ask for lines, so it is made on the first request, or for
-    // the first duplicate key, whose line replaces the one in _lines.
+    // The lines by key: made for the first request in a section with many keys, or for the first
+    // duplicate key, whose line replaces the one in _lines. The reader asks for the line of every
+    // boolean and access type, so an ordinary object section must do without it.
     private Dictionary<string, int>? _lineOf;
 
     internal IniSectionDictionary()
@@ -50,6 +54,17 @@ internal sealed class IniSectionDictionary : Dictionary<string, string>
     /// </summary>
     internal int? LineOf(string key)
     {
+        if (_lineOf == null && _order.Count <= MaxSearchedKeyCount)
+        {
+            for (var i = 0; i < _order.Count; i++)
+            {
+                if (string.Equals(_order[i], key, StringComparison.OrdinalIgnoreCase))
+                    return _lines[i] > 0 ? _lines[i] : null;
+            }
+
+            return null;
+        }
+
         _lineOf ??= IndexLines();
         return _lineOf.TryGetValue(key, out var line) && line > 0 ? line : null;
     }
