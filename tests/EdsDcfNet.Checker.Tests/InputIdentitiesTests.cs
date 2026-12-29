@@ -39,6 +39,18 @@ public sealed class InputIdentitiesTests : IDisposable
         identities.Add(second, verified: false).Should().Be((InputIdentity)expected);
     }
 
+    [Fact]
+    public void Add_LaterPathToASkippedInput_IsNew()
+    {
+        var identities = new InputIdentities(
+            windows: true, path => path == "A.dcf" ? default : new WindowsFileKey("volume:2", "volume:2"));
+
+        identities.Add("A.dcf", verified: false).Should().Be(InputIdentity.New);
+        identities.Add("a.dcf", verified: false).Should().Be(InputIdentity.PossiblyNew);
+        identities.Add("B.dcf", verified: false).Should().Be(InputIdentity.New, "a.dcf was skipped");
+        identities.Add("C.dcf", verified: false).Should().Be(InputIdentity.Known);
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, false)]

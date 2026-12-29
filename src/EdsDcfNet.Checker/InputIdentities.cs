@@ -132,6 +132,17 @@ internal sealed class InputIdentities(bool windows, Func<string, WindowsFileKey>
 
         var entry = new Entry(path.ToUpperInvariant(), readKey(path));
         var identity = Compare(entry);
+        if (identity is InputIdentity.PossiblyNew)
+        {
+            // It is skipped, so a later path to the same file must not count as known.
+            return identity;
+        }
+
+        if (entry.Key.Id is { } id)
+        {
+            _ids.Add(id);
+        }
+
         Remember(_byPath, entry.FoldedPath, entry);
         if (entry.Key.LegacyId is { } legacyId)
         {
@@ -144,7 +155,7 @@ internal sealed class InputIdentities(bool windows, Func<string, WindowsFileKey>
     private InputIdentity Compare(Entry entry)
     {
         var key = entry.Key;
-        if (key.Id is { } id && !_ids.Add(id))
+        if (key.Id is { } id && _ids.Contains(id))
         {
             return InputIdentity.Known;
         }
