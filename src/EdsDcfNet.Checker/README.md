@@ -242,7 +242,8 @@ The checker follows symbolic links in both command-line paths and directory scan
 It resolves each link before applying `..`, so `link/../node.dcf` looks for the
 file in the parent of the linked directory. It visits each resolved folder and
 counts each target file once. Broken links and inaccessible paths make the
-input incomplete. A linked DCF or XDC keeps its target name for reporting and
+input incomplete. So does a path on Windows that may lead to an input already
+counted when neither its stored spelling nor a unique file ID can be read. A linked DCF or XDC keeps its target name for reporting and
 pairing. If the target has no configuration extension, the link name supplies
 the format and report name.
 A DCF and its XDC copy (same stem, node name and ID) count once. Keep unrelated
