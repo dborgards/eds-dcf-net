@@ -214,6 +214,7 @@ public class XmlUpdateStringTests
     [InlineData("<root/>", "<root><child /></root>")]
     [InlineData("<root><a></a><b/></root>", "<root><a>new</a><b id='2'/></root>")]
     [InlineData("<root><a></a><b/></root>", "<root><b id='2'/></root>")]
+    [InlineData("<root><a> </a></root>", "<root><a>new</a></root>")]
     [InlineData("<root/>", "<root /><?after ok?>")]
     [InlineData("<root><?vendor old?></root>", "<root><?vendor new?></root>")]
     [InlineData("<root>\n\t<a />\n</root>", "<root>\n\t<b />\n\t<a />\n</root>")]

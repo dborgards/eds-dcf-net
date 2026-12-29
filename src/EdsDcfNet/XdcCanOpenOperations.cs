@@ -170,6 +170,6 @@ public sealed class XdcCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// <exception cref="XdcWriteException">Writing failed, identity edits conflict,
     /// or the result cannot reproduce the canonical model, edited access types or default values.</exception>
     public string UpdateString(string originalText, DeviceConfigurationFile xdc, CanOpenWriteOptions? options)
-        => UpdateXmlText(this, originalText, xdc, options, nameof(xdc),
+        => UpdateXmlText(this, originalText, xdc, options, nameof(xdc), XdcReader.ReadString,
             static (message, inner) => new XdcWriteException(message, inner!));
 }

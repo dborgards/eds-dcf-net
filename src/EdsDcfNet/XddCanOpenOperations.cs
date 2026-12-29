@@ -172,6 +172,6 @@ public sealed class XddCanOpenOperations : FormatCanOpenOperations<ElectronicDat
     /// <exception cref="XddWriteException">Writing failed, identity edits conflict,
     /// or the result cannot reproduce the canonical model, edited access types or default values.</exception>
     public string UpdateString(string originalText, ElectronicDataSheet xdd, CanOpenWriteOptions? options)
-        => UpdateXmlText(this, originalText, xdd, options, nameof(xdd),
+        => UpdateXmlText(this, originalText, xdd, options, nameof(xdd), XddReader.ReadString,
             static (message, inner) => new XddWriteException(message, inner!));
 }

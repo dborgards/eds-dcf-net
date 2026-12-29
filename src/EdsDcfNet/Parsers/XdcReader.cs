@@ -138,8 +138,14 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
         string content,
         long maxInputSize = ReaderDefaults.DefaultMaxInputSize)
     {
-        var doc = SecureXmlParser.ParseDocument(content, "XDC", "Failed to parse XDC XML content.", maxInputSize);
-        return ParseXdcDocument(doc);
+        return ReadString(content, maxInputSize, out _);
+    }
+
+    /// <summary>Also returns the XML tree. The model does not refer to it.</summary>
+    internal static DeviceConfigurationFile ReadString(string content, long maxInputSize, out XDocument document)
+    {
+        document = SecureXmlParser.ParseDocument(content, "XDC", "Failed to parse XDC XML content.", maxInputSize);
+        return ParseXdcDocument(document);
     }
 
     private static DeviceConfigurationFile ParseXdcDocument(XDocument doc)

@@ -136,8 +136,14 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         string content,
         long maxInputSize = ReaderDefaults.DefaultMaxInputSize)
     {
-        var doc = SecureXmlParser.ParseDocument(content, "XDD", "Failed to parse XDD XML content.", maxInputSize);
-        return ParseDocument(doc, includeActualValues: false);
+        return ReadString(content, maxInputSize, out _);
+    }
+
+    /// <summary>Also returns the XML tree. The model does not refer to it.</summary>
+    internal static ElectronicDataSheet ReadString(string content, long maxInputSize, out XDocument document)
+    {
+        document = SecureXmlParser.ParseDocument(content, "XDD", "Failed to parse XDD XML content.", maxInputSize);
+        return ParseDocument(document, includeActualValues: false);
     }
 
     /// <summary>

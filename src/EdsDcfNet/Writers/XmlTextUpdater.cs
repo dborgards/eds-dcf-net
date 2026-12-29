@@ -23,10 +23,10 @@ internal sealed class XmlTextUpdater
     private readonly string _text;
     private readonly string _newLine;
 
-    private XmlTextUpdater(string text, XDocument source, string fallback)
+    private XmlTextUpdater(string text, XmlSourceSpans spans, string fallback)
     {
         _text = text;
-        _spans = new(text, source);
+        _spans = spans;
         var first = text.IndexOfAny(LineBreaks);
         _newLine = first < 0 ? fallback : text[first] == '\n' ? "\n"
             : first + 1 < text.Length && text[first + 1] == '\n' ? "\r\n" : "\r";
@@ -34,7 +34,8 @@ internal sealed class XmlTextUpdater
 
     internal static string UpdateAndVerify(
         string text, string before, string after, string fallback,
-        Func<string, string> canonicalize, Func<string, Exception?, WriteException> failure)
+        Func<string, string> canonicalize, Func<string, Exception?, WriteException> failure,
+        XDocument? parsedText = null)
     {
         if (before == after)
             return text;
@@ -42,11 +43,14 @@ internal sealed class XmlTextUpdater
         const string message = "Cannot apply the XML changes in place. Use WriteToString to regenerate the document.";
         try
         {
-            var source = Parse(text);
-            var updater = new XmlTextUpdater(text, source, fallback);
+            var source = parsedText ?? Parse(text);
+            var spans = new XmlSourceSpans(text, source);
+            if (UpdateChangedObjects(text, source, spans, before, after, fallback, canonicalize) is { } quick)
+                return quick;
+
+            var updater = new XmlTextUpdater(text, spans, fallback);
             var target = Parse(after);
-            updater.UpdateChildren(source, Parse(before), target);
-            var result = updater._edits.Count == 0 ? text : updater.Apply(0, text.Length, 0);
+            var result = updater.Update(source, Parse(before), target);
             var verified = canonicalize(result);
             if (updater._preservedCounts ? !XNode.DeepEquals(Parse(verified), target) : verified != after)
                 throw failure(message, null);
@@ -56,6 +60,34 @@ internal sealed class XmlTextUpdater
         {
             throw failure(message, ex);
         }
+    }
+
+    // Most edits touch few objects of a large dictionary. Leave the equal ones out of the
+    // comparison, but verify the whole text. Anything unexpected is left to the full comparison.
+    private static string? UpdateChangedObjects(
+        string text, XDocument source, XmlSourceSpans spans, string before, string after, string fallback,
+        Func<string, string> canonicalize)
+    {
+        var (shortBefore, shortAfter) = (before, after);
+        if (!XmlUnchangedObjects.Shorten(ref shortBefore, ref shortAfter))
+            return null;
+
+        try
+        {
+            var updater = new XmlTextUpdater(text, spans, fallback);
+            var result = updater.Update(source, Parse(shortBefore), Parse(shortAfter));
+            return !updater._preservedCounts && canonicalize(result) == after ? result : null;
+        }
+        catch (EdsParseException)
+        {
+            return null;
+        }
+    }
+
+    private string Update(XDocument source, XDocument before, XDocument after)
+    {
+        UpdateChildren(source, before, after);
+        return _edits.Count == 0 ? _text : Apply(0, _text.Length, 0);
     }
 
     private static XDocument Parse(string xml)
@@ -77,9 +109,10 @@ internal sealed class XmlTextUpdater
         return result.Append(_text, position, end - position).ToString();
     }
 
-    private void Replace(XObject item, string value)
+    private void Replace(XNode item, string value) => Replace(_spans[item], value);
+
+    private void Replace(XmlSourceSpans.Span span, string value)
     {
-        var span = _spans[item];
         _edits.Add(new(span.Start, span.End, value));
     }
 
@@ -103,7 +136,7 @@ internal sealed class XmlTextUpdater
         {
             if (!attribute.IsNamespaceDeclaration && after.Attribute(attribute.Name) is null
                 && source.Attribute(attribute.Name) is { } removed)
-                Replace(removed, string.Empty);
+                Replace(_spans.SpanOf(removed), string.Empty);
         }
 
         foreach (var attribute in after.Attributes())
@@ -113,7 +146,7 @@ internal sealed class XmlTextUpdater
 
             if (source.Attribute(attribute.Name) is { } original)
             {
-                var span = _spans[original];
+                var span = _spans.SpanOf(original);
                 var quote = _text[span.End - 1];
                 var start = _text.IndexOf(quote, span.Start) + 1;
                 // XAttribute escapes tabs, CR and LF as character references.
@@ -124,7 +157,7 @@ internal sealed class XmlTextUpdater
             }
             else
             {
-                var tag = _spans[source];
+                var tag = _spans.TagOf(source);
                 var at = tag.Close;
                 while (char.IsWhiteSpace(_text[at - 1])) at--;
                 _edits.Add(new(at, at, " " + attribute.ToString()));
@@ -251,9 +284,9 @@ internal sealed class XmlTextUpdater
 
     private void Insert(XElement parent, string content)
     {
-        var tag = _spans[parent];
+        var tag = _spans.TagOf(parent);
         if (tag.SelfClosing)
-            _edits.Add(new(tag.Close, tag.Content, ">" + content + "</" + tag.Name + ">"));
+            _edits.Add(new(tag.Close, tag.Content, ">" + content + "</" + _spans.NameOf(parent) + ">"));
         else
         {
             var at = tag.EndTag;

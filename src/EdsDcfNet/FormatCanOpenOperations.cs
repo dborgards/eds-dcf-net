@@ -480,12 +480,16 @@ public class FormatCanOpenOperations<TModel>
         T model,
         CanOpenWriteOptions? options,
         string modelParameterName,
+        XmlReadWithDocument<T> read,
         Func<string, Exception?, WriteException> createWriteException)
         where T : class, Models.ICanOpenFileModel
     {
         ThrowIfNull(originalText, nameof(originalText));
         ThrowIfNull(model, modelParameterName);
-        var original = format.ReadString(originalText);
+        T original;
+        System.Xml.Linq.XDocument document;
+        using (EnterRead(null))
+            original = read(originalText, CanOpenFileOptions.ResolveMaxInputSize(null), out document);
         var identity = Writers.XmlUpdateRules.Identity(original.DeviceInfo, model.DeviceInfo, createWriteException);
         var target = identity is null ? model : (T)model.WithDeviceInfo(identity);
         format._ensureValidForWrite(target, options);
@@ -495,10 +499,13 @@ public class FormatCanOpenOperations<TModel>
         var actual = original;
         var result = Writers.XmlTextUpdater.UpdateAndVerify(
             originalText, format.WriteToString(original), format.WriteToString(target), options?.NewLine ?? Environment.NewLine,
-            updated => format.WriteToString(actual = format.ReadString(updated)), createWriteException);
+            updated => format.WriteToString(actual = format.ReadString(updated)), createWriteException, document);
         Writers.XmlUpdateRules.Verify(original, model, actual, createWriteException);
         return result;
     }
+
+    private protected delegate T XmlReadWithDocument<T>(
+        string content, long maxInputSize, out System.Xml.Linq.XDocument document);
 
     private protected static void ThrowIfNull(object? value, string parameterName)
     {
