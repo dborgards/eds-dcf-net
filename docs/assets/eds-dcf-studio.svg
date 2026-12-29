@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>EdsDcf Studio</title>
+  <!-- From dborgards/eds-dcf-studio, src/EdsDcfStudio.App/Assets/app-icon.svg.
+       Copyright (c) 2026 Dietmar Borgards, MIT License (see LICENSE). -->
+  <rect width="64" height="64" rx="14" fill="#10262A"/>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="13.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.14"/>
+  <g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 13H13V51H22" stroke="#FFFFFF"/>
+    <path d="M42 13H51V51H42" stroke="#FFFFFF"/>
+    <path d="M24 24H40" stroke="#3CC8B4"/>
+    <path d="M24 32H34" stroke="#F2B84B"/>
+    <path d="M24 40H37" stroke="#8C9EFF"/>
+  </g>
+</svg>
