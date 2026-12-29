@@ -15,7 +15,7 @@ using EdsDcfNet.Utilities;
 /// The engine knows nothing about models. It takes the <b>original text</b> (as read from a
 /// file), the <b>canonical text of the original</b> (what the writer generates for the model
 /// read from the original) and the <b>canonical text of the updated model</b>. Both canonical
-/// texts are parsed with <see cref="IniParser"/>; the delta between them (sections removed or
+/// texts are read as <see cref="IniParser"/> reads them (<see cref="CanonicalIniText"/>); the delta between them (sections removed or
 /// added, keys removed, added or changed) is then applied to the lines of the original.
 /// Section names and keys are compared case-insensitively and values ordinally, as the INI
 /// parser does. A different order of sections or keys is not a difference.
@@ -81,12 +81,12 @@ internal static class IniTextUpdater
         string? newLine,
         IniNameAliases? aliases = null,
         Func<string, string, bool>? numericKey = null)
-        => UpdateParsed(originalText, Parse(canonicalOriginal), Parse(canonicalUpdated), newLine, aliases, numericKey);
+        => UpdateParsed(originalText, new CanonicalIniText(canonicalOriginal), new CanonicalIniText(canonicalUpdated), newLine, aliases, numericKey);
 
     private static string UpdateParsed(
         string originalText,
-        IniSectionsDictionary a,
-        IniSectionsDictionary b,
+        CanonicalIniText a,
+        CanonicalIniText b,
         string? newLine,
         IniNameAliases? aliases,
         Func<string, string, bool>? numericKey,
@@ -108,18 +108,23 @@ internal static class IniTextUpdater
         var added = new List<(string Name, IniSectionDictionary Keys)>();
         foreach (var name in b.NamesInOrder)
         {
-            var bKeys = (IniSectionDictionary)b[name];
-            var aKeys = a.TryGetValue(name, out var existing) ? (IniSectionDictionary)existing : null;
-            var inText = lines.Sections.TryGetValue(name, out var textSection);
-
-            if (!inText)
+            var unchanged = a.HasSameText(b, name);
+            if (!lines.Sections.TryGetValue(name, out var textSection))
             {
-                if (aKeys == null || HasDelta(aKeys, bKeys) || NeedsExplicitCompactMember(name, a, b))
-                    added.Add((name, bKeys));
+                if ((!unchanged && (!a.TryGetValue(name, out var old) || HasDelta(old, b[name])))
+                    || NeedsExplicitCompactMember(name, a, b))
+                {
+                    added.Add((name, b[name]));
+                }
+
                 continue;
             }
 
-            ApplyKeyDelta(name, textSection!, aKeys, bKeys, lines, edits);
+            // Most sections of a file have no change.
+            if (unchanged)
+                continue;
+
+            ApplyKeyDelta(name, textSection, a.TryGetValue(name, out var aKeys) ? aKeys : null, b[name], lines, edits);
         }
 
         foreach (var (name, keys) in added)
@@ -182,9 +187,9 @@ internal static class IniTextUpdater
         if (string.Equals(canonicalOriginal, canonicalUpdated, StringComparison.Ordinal))
             return originalText;
 
-        // Each text is parsed once: a large file has tens of thousands of lines.
-        var a = Parse(canonicalOriginal);
-        var b = Parse(canonicalUpdated);
+        // A section is parsed only where the texts differ: a large file has tens of thousands of lines.
+        var a = new CanonicalIniText(canonicalOriginal);
+        var b = new CanonicalIniText(canonicalUpdated);
         if (FirstParsedDifference(a, b) == null)
             return originalText;
 
@@ -199,7 +204,7 @@ internal static class IniTextUpdater
             var canonicalResult = canonicalize(updated);
             difference = string.Equals(canonicalUpdated, canonicalResult, StringComparison.Ordinal)
                 ? null
-                : FirstParsedDifference(b, Parse(canonicalResult));
+                : FirstParsedDifference(b, new CanonicalIniText(canonicalResult));
         }
         catch (EdsParseException ex)
         {
@@ -224,7 +229,7 @@ internal static class IniTextUpdater
     // The same applies to alternate spellings of a generated list key. Remove only consumed
     // entries that conflict with the new member (or whose member/object no longer exists).
     // Adjacent entries, comments and vendor keys stay in their original spelling and order.
-    private static string ReconcileCompactLists(string text, IniSectionsDictionary a, IniSectionsDictionary b,
+    private static string ReconcileCompactLists(string text, CanonicalIniText a, CanonicalIniText b,
         IniNameAliases aliases, string? newLine, IReadOnlyCollection<ushort> listOwners,
         Func<ushort, byte, string, CompactListChange?> compactListChange)
     {
@@ -255,7 +260,7 @@ internal static class IniTextUpdater
                         continue;
                     }
 
-                    var line = lines.Content[entry.Value.ValueLine];
+                    var line = lines.Content(entry.Value.ValueLine);
                     var value = line[(line.IndexOf('=') + 1)..].Trim();
                     var member = parent + "sub" + subIndex.ToString("X", CultureInfo.InvariantCulture);
                     // Canonical keys themselves and formerly orphaned entries belong to
@@ -271,7 +276,7 @@ internal static class IniTextUpdater
                         }
                         else
                         {
-                            string? listedValue = (expectedList as IniSectionDictionary)?.EntriesInOrder()
+                            string? listedValue = expectedList?.EntriesInOrder()
                                 .Where(e => Models.SectionEntryKeys.TryParseCompactListSubIndex(e.Key, out var wanted)
                                     && wanted == subIndex && !string.IsNullOrEmpty(e.Value))
                                 .Select(e => e.Value).LastOrDefault();
@@ -317,17 +322,19 @@ internal static class IniTextUpdater
     /// </summary>
     /// <returns>A description of the first difference, or <see langword="null"/> when there is none.</returns>
     internal static string? FirstDifference(string canonicalExpected, string canonicalActual)
-        => FirstParsedDifference(Parse(canonicalExpected), Parse(canonicalActual));
+        => FirstParsedDifference(new CanonicalIniText(canonicalExpected), new CanonicalIniText(canonicalActual));
 
-    private static string? FirstParsedDifference(IniSectionsDictionary expected, IniSectionsDictionary actual)
+    private static string? FirstParsedDifference(CanonicalIniText expected, CanonicalIniText actual)
     {
         foreach (var name in expected.NamesInOrder)
         {
-            if (!actual.TryGetValue(name, out var actualSection))
+            if (expected.HasSameText(actual, name))
+                continue;
+
+            if (!actual.TryGetValue(name, out var actualKeys))
                 return "section [" + name + "] is missing";
 
-            var expectedKeys = (IniSectionDictionary)expected[name];
-            var actualKeys = (IniSectionDictionary)actualSection;
+            var expectedKeys = expected[name];
             foreach (var entry in expectedKeys.EntriesInOrder())
             {
                 if (!actualKeys.TryGetValue(entry.Key, out var actualValue))
@@ -355,9 +362,6 @@ internal static class IniTextUpdater
 
         return null;
     }
-
-    private static IniSectionsDictionary Parse(string canonical)
-        => (IniSectionsDictionary)IniParser.ParseString(canonical, long.MaxValue, strictParsing: false);
 
     private static bool HasDelta(IniSectionDictionary a, IniSectionDictionary b)
     {
@@ -387,7 +391,7 @@ internal static class IniTextUpdater
         "DefaultValue", "PDOMapping", "SRDOMapping", "LowLimit", "HighLimit"
     };
 
-    private static bool NeedsExplicitCompactMember(string name, IniSectionsDictionary a, IniSectionsDictionary b)
+    private static bool NeedsExplicitCompactMember(string name, CanonicalIniText a, CanonicalIniText b)
     {
         int sub = name.IndexOf("sub", StringComparison.OrdinalIgnoreCase);
         if (sub <= 0 || !ushort.TryParse(name[..sub], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _)
@@ -444,7 +448,6 @@ internal static class IniTextUpdater
         ScannedText lines,
         Edits edits)
     {
-        // Most sections of a file have no change.
         if (a != null && !HasDelta(a, b))
             return;
 
@@ -511,12 +514,12 @@ internal static class IniTextUpdater
 
         if (group == null)
             return true;
-        var line = lines.Content[group.ValueLine];
+        var line = lines.Content(group.ValueLine);
         return line[(line.IndexOf('=') + 1)..].Trim().Length == 0;
     }
 
     // Nearest preceding section of the update that the original text contains; -1: end of text.
-    private static int FindSectionAnchor(IniSectionsDictionary b, ScannedText lines, string name)
+    private static int FindSectionAnchor(CanonicalIniText b, ScannedText lines, string name)
     {
         var names = b.NamesInOrder;
         var index = -1;
@@ -542,16 +545,31 @@ internal static class IniTextUpdater
 
     private sealed class TextSection
     {
-        internal int FirstHeaderLine { get; set; } = -1;
+        private readonly Func<TextSection, Dictionary<string, KeyGroup>> _readKeys;
+        private Dictionary<string, KeyGroup>? _keys;
+
+        internal TextSection(string name, int firstHeaderLine, Func<TextSection, Dictionary<string, KeyGroup>> readKeys)
+        {
+            Name = name;
+            FirstHeaderLine = firstHeaderLine;
+            _readKeys = readKeys;
+        }
+
+        internal string Name { get; }
+
+        internal int FirstHeaderLine { get; }
 
         /// <summary>Last non-blank line of the last occurrence (before the comments of the next header).</summary>
         internal int LastNonBlankLine { get; set; } = -1;
 
         /// <summary>Line ranges [start, end) of every occurrence.</summary>
-        internal List<(int Start, int End)> Ranges { get; } = new();
+        internal List<(int Start, int End)> Ranges { get; } = new(1);
 
-        /// <summary>The key lines of the section by the canonical name of the key.</summary>
-        internal Dictionary<string, KeyGroup> Keys { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>
+        /// The key lines of the section by the canonical name of the key. Read on the first request:
+        /// only the few sections with a change need them.
+        /// </summary>
+        internal Dictionary<string, KeyGroup> Keys => _keys ??= _readKeys(this);
     }
 
     /// <summary>
@@ -590,9 +608,69 @@ internal static class IniTextUpdater
 
     private sealed class ScannedText
     {
-        internal List<string> Content { get; } = new();
+        private readonly string _text;
 
-        internal List<string> Terminators { get; } = new();
+        // The start of every line, then the end of the text: line i is [_starts[i], _starts[i + 1]).
+        private readonly List<int> _starts = new();
+
+        internal ScannedText(string text)
+        {
+            _text = text;
+
+            // Physical lines exactly as IniParser splits them: CR, LF and CRLF each end one line.
+            for (var start = 0; IniParser.TryGetLine(text, start, text.Length, out _, out var next); start = next)
+                _starts.Add(start);
+
+            _starts.Add(text.Length);
+        }
+
+        internal string Text => _text;
+
+        internal int Count => _starts.Count - 1;
+
+        internal int Start(int line) => _starts[line];
+
+        /// <summary>The line without its terminator.</summary>
+        internal string Content(int line) => _text.Substring(_starts[line], ContentEnd(line) - _starts[line]);
+
+        internal string Terminator(int line) => (_starts[line + 1] - ContentEnd(line)) switch
+        {
+            0 => string.Empty,
+            2 => "\r\n",
+            _ => _text[_starts[line + 1] - 1] == '\r' ? "\r" : "\n"
+        };
+
+        /// <summary>The line without its terminator and the white space around it.</summary>
+        internal (int Start, int End) Trimmed(int line)
+        {
+            var start = _starts[line];
+            var end = _starts[line + 1];
+            IniParser.Trim(_text, ref start, ref end);
+            return (start, end);
+        }
+
+        internal bool IsBlank(int line)
+        {
+            var (start, end) = Trimmed(line);
+            return start == end;
+        }
+
+        internal bool IsComment(int line)
+        {
+            var (start, end) = Trimmed(line);
+            return start < end
+                && (_text[start] == ';' || (_text[start] == '#' && _text.IndexOf('=', start, end - start) < 0));
+        }
+
+        private int ContentEnd(int line)
+        {
+            var start = _starts[line];
+            var end = _starts[line + 1];
+            if (end > start && _text[end - 1] == '\n')
+                return end - 1 > start && _text[end - 2] == '\r' ? end - 2 : end - 1;
+
+            return end > start && _text[end - 1] == '\r' ? end - 1 : end;
+        }
 
         internal Dictionary<string, TextSection> Sections { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -614,80 +692,32 @@ internal static class IniTextUpdater
         }
     }
 
-    private static ScannedText Scan(string text, IniSectionsDictionary a, IniSectionsDictionary b, IniNameAliases aliases)
+    private static ScannedText Scan(string text, CanonicalIniText a, CanonicalIniText b, IniNameAliases aliases)
     {
-        var result = new ScannedText();
+        var result = new ScannedText(text);
+        Func<TextSection, Dictionary<string, KeyGroup>> readKeys = section => ReadKeys(result, section, a, aliases);
 
-        // Physical lines exactly as IniParser splits them: CR, LF and CRLF each end one line.
-        var start = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (c != '\r' && c != '\n')
-                continue;
-
-            var length = c == '\r' && i + 1 < text.Length && text[i + 1] == '\n' ? 2 : 1;
-            result.Content.Add(text.Substring(start, i - start));
-            result.Terminators.Add(text.Substring(i, length));
-            i += length - 1;
-            start = i + 1;
-        }
-
-        if (start < text.Length)
-        {
-            result.Content.Add(text.Substring(start));
-            result.Terminators.Add(string.Empty);
-        }
-
-        var count = result.Content.Count;
+        var count = result.Count;
         var headers = new List<(int Line, string? Name)>();
-        string? current = null;
-        var discarded = false;
         for (var i = 0; i < count; i++)
         {
-            var line = result.Content[i].Trim();
-            if (line.Length == 0)
+            var (start, end) = result.Trimmed(i);
+            if (start == end)
                 continue;
 
             result.LastNonBlankLine = i;
-            if (line.StartsWith(';'))
+            if (text[start] != '[')
                 continue;
 
-            if (line.StartsWith('['))
+            var name = HeaderName(text.Substring(start, end - start));
+            if (name != null)
             {
-                var name = HeaderName(line);
-                if (name != null)
-                    name = CanonicalSectionName(name, a, b, aliases);
-
-                headers.Add((i, name));
-                current = name;
-                discarded = name == null;
-                if (name != null)
-                {
-                    if (!result.Sections.TryGetValue(name, out var section))
-                    {
-                        section = new TextSection { FirstHeaderLine = i };
-                        result.Sections[name] = section;
-                    }
-                }
-
-                continue;
+                name = CanonicalSectionName(name, a, b, aliases);
+                if (!result.Sections.ContainsKey(name))
+                    result.Sections[name] = new TextSection(name, i, readKeys);
             }
 
-            var equalIndex = line.IndexOf('=');
-            if (equalIndex <= 0 || current == null || discarded)
-                continue;
-
-            var spelling = line.Substring(0, equalIndex).Trim();
-            var key = CanonicalKeyName(current, spelling, a, aliases);
-            var keys = result.Sections[current].Keys;
-            if (!keys.TryGetValue(key, out var group))
-            {
-                group = new KeyGroup();
-                keys[key] = group;
-            }
-
-            group.Add(spelling, i);
+            headers.Add((i, name));
         }
 
         // Each header owns the comment block immediately above it, including on duplicate sections.
@@ -700,26 +730,62 @@ internal static class IniTextUpdater
             var end = h + 1 < headers.Count ? headers[h + 1].Line : count;
             if (h + 1 < headers.Count)
             {
-                while (end - 1 > headerLine && IsComment(result.Content[end - 1]))
+                while (end - 1 > headerLine && result.IsComment(end - 1))
                     end--;
 
                 // A blank line in front of the next header (or of its comments) separates sections.
-                if (end - 1 > headerLine && result.Content[end - 1].Trim().Length == 0)
+                if (end - 1 > headerLine && result.IsBlank(end - 1))
                     result.SeparatesSectionsByBlankLine = true;
             }
 
             var section = result.Sections[name];
             var first = headerLine;
-            while (first > 0 && IsComment(result.Content[first - 1]))
+            while (first > 0 && result.IsComment(first - 1))
                 first--;
             section.Ranges.Add((first, end));
             var last = end - 1;
-            while (last > headerLine && result.Content[last].Trim().Length == 0)
+            while (last > headerLine && result.IsBlank(last))
                 last--;
             section.LastNonBlankLine = Math.Max(section.LastNonBlankLine, last);
         }
 
         return result;
+    }
+
+    // The ranges of a section hold its headers, its key lines and comments; no line of another section.
+    private static Dictionary<string, KeyGroup> ReadKeys(
+        ScannedText lines,
+        TextSection section,
+        CanonicalIniText a,
+        IniNameAliases aliases)
+    {
+        var text = lines.Text;
+        var keys = new Dictionary<string, KeyGroup>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (first, afterLast) in section.Ranges)
+        {
+            for (var i = first; i < afterLast; i++)
+            {
+                var (start, end) = lines.Trimmed(i);
+                if (start == end || text[start] == ';' || text[start] == '[')
+                    continue;
+
+                var equalIndex = text.IndexOf('=', start, end - start);
+                if (equalIndex <= start)
+                    continue;
+
+                var spelling = text.Substring(start, equalIndex - start).Trim();
+                var key = CanonicalKeyName(section.Name, spelling, a, aliases);
+                if (!keys.TryGetValue(key, out var group))
+                {
+                    group = new KeyGroup();
+                    keys[key] = group;
+                }
+
+                group.Add(spelling, i);
+            }
+        }
+
+        return keys;
     }
 
     // A name that the canonical original has is that name. Otherwise the canonical spelling the reader
@@ -728,8 +794,8 @@ internal static class IniTextUpdater
     // found through the canonical update instead, unless that has the written name itself.
     private static string CanonicalSectionName(
         string name,
-        IniSectionsDictionary a,
-        IniSectionsDictionary b,
+        CanonicalIniText a,
+        CanonicalIniText b,
         IniNameAliases aliases)
     {
         if (a.ContainsKey(name))
@@ -748,7 +814,7 @@ internal static class IniTextUpdater
     private static string CanonicalKeyName(
         string canonicalSection,
         string key,
-        IniSectionsDictionary a,
+        CanonicalIniText a,
         IniNameAliases aliases)
     {
         if (!a.TryGetValue(canonicalSection, out var keys) || keys.ContainsKey(key))
@@ -758,14 +824,8 @@ internal static class IniTextUpdater
         return alias != null && keys.ContainsKey(alias) ? alias : key;
     }
 
-    private static bool IsComment(string rawLine)
-    {
-        var line = rawLine.Trim();
-        return line.StartsWith(';') || (line.StartsWith('#') && line.IndexOf('=') < 0);
-    }
-
     // Same rule as IniParser: "[name]" optionally followed by a ';' comment; null when malformed.
-    private static string? HeaderName(string trimmedLine)
+    internal static string? HeaderName(string trimmedLine)
     {
         var close = trimmedLine.IndexOf(']');
         if (close < 0)
@@ -822,38 +882,40 @@ internal static class IniTextUpdater
 
         internal string Apply(ScannedText text, string? newLine)
         {
-            var count = text.Content.Count;
+            var count = text.Count;
             var sb = new StringBuilder();
 
             // Inserted lines of an empty or blank-only text (anchor -1) go in front of everything.
             if (_inserted.TryGetValue(-1, out var leading))
                 AppendInserted(sb, leading, text, -1, newLine, followedByLine: count > 0);
 
+            // Lines without an edit are copied together, from copied up to the next edited line.
+            var copied = 0;
             for (var i = 0; i < count; i++)
             {
-                if (!_deleted.Contains(i))
-                {
-                    var content = text.Content[i];
-                    if (_values.TryGetValue(i, out var value))
-                        content = ReplaceValuePart(content, value.Value, value.Numeric);
+                var deleted = _deleted.Contains(i);
+                var hasValue = _values.TryGetValue(i, out var value);
+                var hasInsert = _inserted.TryGetValue(i, out var inserted);
+                if (!deleted && !hasValue && !hasInsert)
+                    continue;
 
-                    sb.Append(content);
-                    var terminator = text.Terminators[i];
-                    var hasInsert = _inserted.TryGetValue(i, out var inserted);
-                    if (terminator.Length == 0 && hasInsert)
-                        terminator = FallbackTerminator(text, i, newLine);
+                sb.Append(text.Text, copied, text.Start(i) - copied);
+                copied = text.Start(i + 1);
 
-                    sb.Append(terminator);
-                    if (hasInsert)
-                        AppendInserted(sb, inserted!, text, i, newLine, followedByLine: i + 1 < count);
-                }
-                else if (_inserted.TryGetValue(i, out var orphaned))
+                // An anchor line is never deleted by the delta; its insertions are kept if it ever is.
+                if (!deleted)
                 {
-                    // An anchor line is never deleted by the delta; keep the lines if it ever is.
-                    AppendInserted(sb, orphaned, text, i, newLine, followedByLine: i + 1 < count);
+                    var content = text.Content(i);
+                    sb.Append(hasValue ? ReplaceValuePart(content, value.Value, value.Numeric) : content);
+                    var terminator = text.Terminator(i);
+                    sb.Append(terminator.Length == 0 && hasInsert ? FallbackTerminator(text, i, newLine) : terminator);
                 }
+
+                if (hasInsert)
+                    AppendInserted(sb, inserted!, text, i, newLine, followedByLine: i + 1 < count);
             }
 
+            sb.Append(text.Text, copied, text.Text.Length - copied);
             return sb.ToString();
         }
 
@@ -865,12 +927,12 @@ internal static class IniTextUpdater
             string? newLine,
             bool followedByLine)
         {
-            var terminator = after >= 0 && text.Terminators[after].Length > 0
-                ? text.Terminators[after]
+            var terminator = after >= 0 && text.Terminator(after).Length > 0
+                ? text.Terminator(after)
                 : FallbackTerminator(text, after, newLine);
 
             // Appended after a last line that had no terminator: the text stays without one.
-            var keepOpenEnd = !followedByLine && after >= 0 && text.Terminators[after].Length == 0;
+            var keepOpenEnd = !followedByLine && after >= 0 && text.Terminator(after).Length == 0;
             for (var i = 0; i < lines.Count; i++)
             {
                 sb.Append(lines[i]);
@@ -882,21 +944,10 @@ internal static class IniTextUpdater
         // Terminator of the nearest earlier line that has one, else the configured/default one.
         private static string FallbackTerminator(ScannedText text, int line, string? newLine)
         {
-            if (line < 0)
-            {
-                // In front of the first line: that line's own terminator.
-                foreach (var terminator in text.Terminators)
-                {
-                    if (terminator.Length > 0)
-                        return terminator;
-                }
-            }
-
-            for (var i = Math.Min(line, text.Terminators.Count) - 1; i >= 0; i--)
-            {
-                if (text.Terminators[i].Length > 0)
-                    return text.Terminators[i];
-            }
+            // Only the last line of a text can have none. In front of the first line: that line's own terminator.
+            var source = line < 0 ? 0 : line - 1;
+            if (source >= 0 && source < text.Count && text.Terminator(source).Length > 0)
+                return text.Terminator(source);
 
             return newLine ?? Environment.NewLine;
         }

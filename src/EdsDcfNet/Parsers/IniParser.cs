@@ -264,32 +264,69 @@ public static class IniParser
                         "Content is too large ({0:N0} characters). Maximum supported size is {1:N0} characters.",
                         content.Length, maxInputSize));
 
-            return ParseLines(SplitLines(content));
+            return ParseLines(content);
         }
     }
 
     /// <summary>
-    /// Splits content into physical lines exactly like the stream path: CR, LF and CRLF each end
-    /// one line, blank lines are kept (so line numbers match the file), and a trailing segment
-    /// without terminator counts only when it is non-empty.
+    /// Finds the physical line of <paramref name="text"/> that starts at <paramref name="start"/>:
+    /// CR, LF and CRLF each end one line, blank lines count (so line numbers match the file), and a
+    /// trailing segment without terminator is a line only when it is non-empty.
     /// </summary>
-    private static IEnumerable<string> SplitLines(string content)
+    /// <param name="text">The text to split.</param>
+    /// <param name="start">Start of the line; <paramref name="next"/> of the line before it.</param>
+    /// <param name="limit">End of the part of <paramref name="text"/> that is read.</param>
+    /// <param name="end">End of the line without its terminator.</param>
+    /// <param name="next">Start of the line that follows.</param>
+    /// <returns><see langword="false"/> when no line is left.</returns>
+    internal static bool TryGetLine(string text, int start, int limit, out int end, out int next)
     {
-        var start = 0;
-        for (var i = 0; i < content.Length; i++)
+        for (end = start; end < limit; end++)
         {
-            var c = content[i];
+            var c = text[end];
             if (c != '\r' && c != '\n')
                 continue;
 
-            yield return content.Substring(start, i - start);
-            if (c == '\r' && i + 1 < content.Length && content[i + 1] == '\n')
-                i++;
-            start = i + 1;
+            next = c == '\r' && end + 1 < limit && text[end + 1] == '\n' ? end + 2 : end + 1;
+            return true;
         }
 
-        if (start < content.Length)
-            yield return content.Substring(start);
+        next = limit;
+        return start < limit;
+    }
+
+    /// <summary>Moves both ends inwards over white space, as <see cref="string.Trim()"/> does.</summary>
+    internal static void Trim(string text, ref int start, ref int end)
+    {
+        while (start < end && char.IsWhiteSpace(text[start]))
+            start++;
+        while (end > start && char.IsWhiteSpace(text[end - 1]))
+            end--;
+    }
+
+    /// <summary>
+    /// Reads the key lines of one section whose lines are already known.
+    /// </summary>
+    /// <param name="text">The text that contains the section.</param>
+    /// <param name="name">Name of the section, or <see langword="null"/> for lines in front of the first header.</param>
+    /// <param name="ranges">The lines [start, end) of every occurrence, without the headers.</param>
+    internal static IniSectionDictionary ParseSectionBody(string text, string? name, IEnumerable<(int Start, int End)> ranges)
+    {
+        var section = new IniSectionDictionary();
+        var strings = new RepeatedStrings();
+        var lineNumber = 0;
+        foreach (var (start, limit) in ranges)
+        {
+            for (var position = start; TryGetLine(text, position, limit, out var end, out var next); position = next)
+            {
+                lineNumber++;
+                Trim(text, ref position, ref end);
+                if (position < end && text[position] != ';')
+                    ParseKeyLine(text, position, end, lineNumber, name, section, strings);
+            }
+        }
+
+        return section;
     }
 
     /// <summary>
@@ -346,50 +383,54 @@ public static class IniParser
         return Enumerable.Empty<string>();
     }
 
-    private static Dictionary<string, Dictionary<string, string>> ParseLines(IEnumerable<string> lines)
+    private static IniSectionsDictionary ParseLines(string content)
     {
         var sections = new IniSectionsDictionary();
+        var strings = new RepeatedStrings();
         string? currentSection = null;
+        IniSectionDictionary? section = null;
         var lineNumber = 0;
 
-        foreach (var rawLine in lines)
+        for (var start = 0; TryGetLine(content, start, content.Length, out var end, out var next); start = next)
         {
             lineNumber++;
-            ParseLine(rawLine, lineNumber, ref currentSection, sections);
+            Trim(content, ref start, ref end);
+
+            // Skip empty lines and comments
+            if (start == end || content[start] == ';')
+                continue;
+
+            // Check for section header
+            if (content[start] == '[')
+                section = ParseSectionHeader(content.Substring(start, end - start), lineNumber, ref currentSection, sections);
+            else
+                ParseKeyLine(content, start, end, lineNumber, currentSection, section, strings);
         }
 
         return sections;
     }
 
-    private static void ParseLine(
-        string rawLine,
+    // The line text[start..end) is trimmed, not empty and neither a comment nor a header. Only the
+    // key and the value become strings: a large file has tens of thousands of lines.
+    private static void ParseKeyLine(
+        string text,
+        int start,
+        int end,
         int lineNumber,
-        ref string? currentSection,
-        Dictionary<string, Dictionary<string, string>> sections)
+        string? currentSection,
+        IniSectionDictionary? section,
+        RepeatedStrings strings)
     {
-        var line = rawLine.Trim();
-
-        // Skip empty lines and comments
-        if (string.IsNullOrWhiteSpace(line) || line.StartsWith(';'))
-            return;
-
-        // Check for section header
-        if (line.StartsWith('['))
-        {
-            ParseSectionHeader(line, lineNumber, ref currentSection, sections);
-            return;
-        }
-
         // Parse key-value pair
-        var equalIndex = line.IndexOf('=');
-        if (equalIndex <= 0)
+        var equalIndex = text.IndexOf('=', start, end - start);
+        if (equalIndex <= start)
         {
             // Real-world files comment lines out with '#'; such a line without '=' was always
             // ignored silently. ('#' is not a general comment character: "#Key=Value" stays a key.)
-            if (equalIndex < 0 && line.StartsWith('#'))
+            if (equalIndex < 0 && text[start] == '#')
                 return;
 
-            ReportMissingEquals(line, lineNumber, currentSection);
+            ReportMissingEquals(text.Substring(start, end - start), lineNumber, currentSection);
             return;
         }
 
@@ -402,13 +443,10 @@ public static class IniParser
         if (ReferenceEquals(currentSection, DiscardedSection))
             return;
 
-        var key = line[..equalIndex].Trim();
-        var value = equalIndex < line.Length - 1
-            ? line[(equalIndex + 1)..].Trim()
-            : string.Empty;
+        var key = strings.GetTrimmed(text, start, equalIndex);
+        var value = strings.GetTrimmed(text, equalIndex + 1, end);
 
-        var section = (IniSectionDictionary)sections[currentSection];
-        if (section.TryGetValue(key, out var previousValue))
+        if (section!.TryGetValue(key, out var previousValue))
         {
             Diagnostics.ParseDiagnosticScope.Report(new Diagnostics.ParseDiagnostic(
                 Diagnostics.ParseSeverity.Warning,
@@ -445,11 +483,12 @@ public static class IniParser
         section.Set(key, value, lineNumber);
     }
 
-    private static void ParseSectionHeader(
+    // Returns the section that the following keys belong to; null when they are dropped.
+    private static IniSectionDictionary? ParseSectionHeader(
         string line,
         int lineNumber,
         ref string? currentSection,
-        Dictionary<string, Dictionary<string, string>> sections)
+        IniSectionsDictionary sections)
     {
         // A header is "[name]" optionally followed by a ';' comment. The name ends at the first ']'.
         var closeIndex = line.IndexOf(']');
@@ -458,20 +497,24 @@ public static class IniParser
         {
             ReportMalformedHeader(line, lineNumber);
             currentSection = DiscardedSection;
-            return;
+            return null;
         }
 
         var name = line[1..closeIndex].Trim();
-        if (sections.ContainsKey(name))
+        IniSectionDictionary section;
+        if (sections.TryGetValue(name, out var existing))
         {
             ReportDuplicateSection(name, lineNumber);
+            section = (IniSectionDictionary)existing;
         }
         else
         {
-            ((IniSectionsDictionary)sections).Set(name, new IniSectionDictionary());
+            section = new IniSectionDictionary();
+            sections.Set(name, section);
         }
 
         currentSection = name;
+        return section;
     }
 
     private static void ReportMalformedHeader(string line, int lineNumber)
@@ -569,6 +612,41 @@ public static class IniParser
         }
     }
 
+    /// <summary>
+    /// Returns one string instance for text that repeats. The keys and many values of a file
+    /// ("ParameterName", "0x7", "ro") occur thousands of times. A fixed table: a new text replaces
+    /// the one in its slot, so nothing grows with the file.
+    /// </summary>
+    private sealed class RepeatedStrings
+    {
+        private const int SlotCount = 256;
+        private const int MaxLength = 24;
+
+        private string?[]? _slots;
+
+        internal string GetTrimmed(string text, int start, int end)
+        {
+            Trim(text, ref start, ref end);
+            var length = end - start;
+            if (length == 0)
+                return string.Empty;
+            if (length > MaxLength)
+                return text.Substring(start, length);
+
+            var hash = (uint)length;
+            for (var i = start; i < end; i++)
+                hash = unchecked((hash * 31) + text[i]);
+
+            _slots ??= new string?[SlotCount];
+            var slot = (hash ^ (hash >> 8)) % SlotCount;
+            var known = _slots[slot];
+            if (known != null && known.Length == length && string.CompareOrdinal(known, 0, text, start, length) == 0)
+                return known;
+
+            return _slots[slot] = text.Substring(start, length);
+        }
+    }
+
     private const int ReadChunkSize = 8192;
 
     private static Dictionary<string, Dictionary<string, string>> ParseDecodedBytes(byte[] bytes, long maxInputSize)
@@ -584,7 +662,7 @@ public static class IniParser
                     maxInputSize));
         }
 
-        return ParseLines(SplitLines(content));
+        return ParseLines(content);
     }
 
     private static long StreamByteCap(long maxInputSize)

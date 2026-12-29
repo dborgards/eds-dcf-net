@@ -42,6 +42,18 @@ public class IniSectionDictionaryTests
     }
 
     [Fact]
+    public void LineOf_SectionWithManyKeys_FindsEveryLine()
+    {
+        var section = new IniSectionDictionary();
+        for (var i = 1; i <= 100; i++)
+            section.Set("Key" + i, "1", i);
+
+        section.LineOf("key1").Should().Be(1);
+        section.LineOf("KEY100").Should().Be(100);
+        section.LineOf("Key101").Should().BeNull();
+    }
+
+    [Fact]
     public void SubIndexesOf_KnowsExactlyTheSectionsTheReaderLooksUp()
     {
         var sections = new IniSectionsDictionary();
