@@ -54,13 +54,15 @@ public sealed class InputIdentitiesTests : IDisposable
     [Fact]
     public void FileKey_InvalidIds_AreNotIdentities()
     {
-        WindowsFileKey.FormatLegacyId(1, 0).Should().BeNull();
-        WindowsFileKey.FormatLegacyId(1, ulong.MaxValue).Should().BeNull();
-        WindowsFileKey.FormatLegacyId(1, 2).Should().Be("00000001:0000000000000002");
-        WindowsFileKey.FormatId(1, 0, 0).Should().BeNull();
-        WindowsFileKey.FormatId(1, ulong.MaxValue, ulong.MaxValue).Should().BeNull();
-        WindowsFileKey.FormatId(1, 2, 3).Should().Be("0000000000000001:00000000000000020000000000000003");
-        WindowsFileKey.FormatId(1, 0, ulong.MaxValue).Should().NotBeNull();
+        WindowsFileKey.FormatLegacyId(true, 1, 0).Should().BeNull();
+        WindowsFileKey.FormatLegacyId(true, 1, ulong.MaxValue).Should().BeNull();
+        WindowsFileKey.FormatLegacyId(true, 1, 2).Should().Be("00000001:0000000000000002");
+        WindowsFileKey.FormatLegacyId(false, 1, 2).Should().BeNull("the call failed");
+        WindowsFileKey.FormatId(false, 1, 2, 3).Should().BeNull("the call failed");
+        WindowsFileKey.FormatId(true, 1, 0, 0).Should().BeNull();
+        WindowsFileKey.FormatId(true, 1, ulong.MaxValue, ulong.MaxValue).Should().BeNull();
+        WindowsFileKey.FormatId(true, 1, 2, 3).Should().Be("0000000000000001:00000000000000020000000000000003");
+        WindowsFileKey.FormatId(true, 1, 0, ulong.MaxValue).Should().NotBeNull();
     }
 
     [Fact]
@@ -115,11 +117,13 @@ public sealed class InputIdentitiesTests : IDisposable
         result.ExitCode.Should().Be(0);
     }
 
-    [Fact]
-    public void Add_DirectoryCycleWithoutUniqueIds_Ends()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Add_DirectoryCycleWithoutUniqueIds_Ends(bool atRoot)
     {
         var identities = new InputIdentities(windows: true, _ => new WindowsFileKey(null, "volume:1"));
-        var path = Path.Combine(_folder, "loop");
+        var path = atRoot ? Path.GetPathRoot(_folder)! : Path.Combine(_folder, "loop");
         var visited = 0;
         while (visited < 10 && identities.Add(path, verified: false) is InputIdentity.New or InputIdentity.PossiblyKnown)
         {

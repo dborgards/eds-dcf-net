@@ -42,23 +42,21 @@ internal readonly record struct WindowsFileKey(string? Id, string? LegacyId)
             return default;
         }
 
-        var id = GetFileInformationByHandleEx(handle, fileIdInfo, out var full, (uint)Marshal.SizeOf<FileIdInfo>())
-            ? FormatId(full.VolumeSerialNumber, full.FileIdHigh, full.FileIdLow)
-            : null;
-        var legacyId = GetFileInformationByHandle(handle, out var info)
-            ? FormatLegacyId(info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow)
-            : null;
-        return new WindowsFileKey(id, legacyId);
+        var hasId = GetFileInformationByHandleEx(handle, fileIdInfo, out var full, (uint)Marshal.SizeOf<FileIdInfo>());
+        var hasLegacyId = GetFileInformationByHandle(handle, out var info);
+        return new WindowsFileKey(
+            FormatId(hasId, full.VolumeSerialNumber, full.FileIdHigh, full.FileIdLow),
+            FormatLegacyId(hasLegacyId, info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow));
     }
 
-    // A file system without file IDs reports zero, or all bits set for a file it has no ID for.
-    internal static string? FormatId(ulong volume, ulong high, ulong low) =>
-        (high | low) == 0 || (high & low) == ulong.MaxValue
+    // The call can fail (available is false). A file system without file IDs reports zero, or all bits set for a file it has no ID for.
+    internal static string? FormatId(bool available, ulong volume, ulong high, ulong low) =>
+        !available || (high | low) == 0 || (high & low) == ulong.MaxValue
             ? null
             : string.Create(CultureInfo.InvariantCulture, $"{volume:X16}:{high:X16}{low:X16}");
 
-    internal static string? FormatLegacyId(uint volume, ulong index) =>
-        index is 0 or ulong.MaxValue
+    internal static string? FormatLegacyId(bool available, uint volume, ulong index) =>
+        !available || index is 0 or ulong.MaxValue
             ? null
             : string.Create(CultureInfo.InvariantCulture, $"{volume:X8}:{index:X16}");
 
