@@ -17,11 +17,11 @@ internal static class PdoFrameLayout
             return test.Frame.Count <= 8 ? Read(objects, test.MappingIndex, configured, nodeId) : null;
 
         var layout = fd = CanOpenFdPdoLayout.Read(objects, test.MappingIndex, configured);
-        if (layout.Problem != null || layout.FrameBytes == 0 || test.Frame.Count < layout.FrameBytes
+        if (layout.Problem != null || layout.FrameBytes == 0
             || !CanOpenFdPdoLayout.IsFrameLength(test.Frame.Count))
             return null;
         return layout.Entries.Select(e => new PdoSignal(e.MappingSubIndex, e.Index, e.SubIndex,
-            e.StartBit, e.BitLength, e.DataType)).ToList();
+            e.StartBit, e.BitLength, e.DataType) { IsFd = true }).ToList();
     }
 
     private const int MaxFrameBits = 64;
@@ -100,6 +100,8 @@ internal static class PdoFrameLayout
 /// <param name="DataType">The data type; <see langword="null"/> when the file does not say.</param>
 internal sealed record PdoSignal(byte MappingSubIndex, ushort Index, byte SubIndex, int StartBit, int BitLength, ushort? DataType)
 {
+    internal bool IsFd { get; init; }
+
     /// <summary>The value in a frame; <see langword="null"/> when the frame ends before it does.</summary>
     public PdoValue? Read(IReadOnlyList<byte> frame)
     {

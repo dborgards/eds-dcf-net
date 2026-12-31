@@ -56,9 +56,9 @@ internal static class CanOpenFdValidator
             token.ThrowIfCancellationRequested();
             if (index is 0 or 1 or >= 0x0260 and <= 0x0FFF or 0x1003 or 0x100C or 0x100D or >= 0xC000)
                 Add(index, null, FdReserved, "Reserved CANopen FD object index.");
-            CheckValue(index, null, obj.DataType, obj.FdAccess, obj.DefaultValue, obj.ParameterValue);
+            CheckValue(index, null, obj.DataType, obj.FdAccess, obj.DefaultValue, obj.ParameterValue, obj.LowLimit, obj.HighLimit);
             foreach (var (key, sub) in obj.SubObjects)
-                CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue);
+                CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);
             if (index == 0x1000)
                 LogicalDevices(obj);
             if (index is >= 0x1400 and <= 0x1BFF)
@@ -71,19 +71,40 @@ internal static class CanOpenFdValidator
         token.ThrowIfCancellationRequested();
         return issues.AsReadOnly();
 
-        void CheckValue(ushort index, byte? key, ushort? type, CanOpenFdAccess? access, string? initial, string? actual)
+        void CheckValue(ushort index, byte? key, ushort? type, CanOpenFdAccess? access, string? initial, string? actual, string? low, string? high)
         {
             if (type == 1)
                 Add(index, key, FdReserved, "Type 0001h is reserved. Use UNSIGNED8 for Boolean data.");
             if (type == null)
                 return;
+            var numeric = CanOpenDataType.IsSigned(type.Value) || CanOpenDataType.IsUnsigned(type.Value)
+                || type is CanOpenDataType.Real32 or CanOpenDataType.Real64;
+            var minimum = Bound(low);
+            var maximum = Bound(high);
+            if (minimum != null && maximum != null && minimum.CompareTo(maximum) > 0)
+                Add(index, key, ValidationIssueCodes.FdValue, "LowLimit exceeds HighLimit.");
+
+            IComparable? Bound(string? text)
+            {
+                if (!numeric || text is not { Length: > 0 })
+                    return null;
+                try { return Utilities.FdValue.Parse(text, type.Value) as IComparable; }
+                catch (Exception ex) when (ex is OverflowException or FormatException or ArgumentException)
+                {
+                    Add(index, key, ValidationIssueCodes.FdValue, "Invalid FD numeric limit.");
+                    return null;
+                }
+            }
+
             foreach (var text in new[] { initial, actual })
             {
                 if (text is not { Length: > 0 })
                     continue;
                 try
                 {
-                    Utilities.FdValue.Parse(text, type.Value);
+                    var parsed = Utilities.FdValue.Parse(text, type.Value);
+                    if (minimum?.CompareTo(parsed) > 0 || maximum?.CompareTo(parsed) < 0)
+                        Add(index, key, ValidationIssueCodes.FdValue, "Value outside the declared FD limits.");
                     if (access?.IsBoolean == true && (type != 5 || CanOpenFdPdoLayout.Number(text) is not (0 or 1)))
                         Add(index, key, ValidationIssueCodes.FdValue, "A Boolean requires UNSIGNED8 with value 0 or 1.");
                 }
@@ -145,8 +166,13 @@ internal static class CanOpenFdValidator
             var caps = Read(0x650E);
             if (!Cia406Requirements.ValidDeviceType(flags, true))
                 Add(0x1000, slot, FdProfile, "Invalid CiA 406-F device type or reserved capability bits.");
-            if (caps is { } value && ((value & 32) != 0 || type == 11 && (value & 8) == 0))
-                Add((ushort)(0x650E + offset), null, FdProfile, "Inconsistent CiA 406-F encoder capabilities.");
+            if (caps is { } value)
+            {
+                if (Cia406Profile.Problem(0x650E, value, type is >= 1 and <= 5 or 11) is { } problem)
+                    Add((ushort)(0x650E + offset), null, FdProfile, problem.Message);
+                if ((value & 32) != 0 || type == 11 && (value & 8) == 0)
+                    Add((ushort)(0x650E + offset), null, FdProfile, "Inconsistent CiA 406-F encoder capabilities.");
+            }
             foreach (var required in Cia406Requirements.RequiredObjects(type, caps, true, Has, Read))
             {
                 var address = (ushort)(required + offset);

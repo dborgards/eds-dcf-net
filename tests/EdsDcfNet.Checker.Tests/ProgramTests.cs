@@ -190,6 +190,12 @@ public sealed class ProgramTests : IDisposable
         var pdo = Run("pdo-test", path);
         pdo.ExitCode.Should().Be(0);
         pdo.Stdout.Should().Contain("0x2000:00 at bit 0").And.Contain("0x2001:00 at bit 64");
+        var cases = File.ReadAllText(Path.ChangeExtension(path, ".pdotests.json"));
+        var shortCase = Write("short.json", cases.Replace(" 34 12 AA 55", ""));
+        var failure = Run("pdo-test", path, "--tests", shortCase);
+        failure.ExitCode.Should().Be(1);
+        failure.Stdout.Should().Contain("Frame too short");
+        Run("pdo-test", path, "--tests", shortCase, "--format", "sarif").Stdout.Should().Contain("PDT003");
         var invalid = Write("invalid.xdc", xml.Replace("0x187", "0x101"));
         var result = Run("--json", invalid);
         result.ExitCode.Should().Be(1);
@@ -198,7 +204,10 @@ public sealed class ProgramTests : IDisposable
         Run("--severity", "FD_PDO_PARAMETER=none", invalid).ExitCode.Should().Be(0);
         Run("--profile", "406", path).ExitCode.Should().Be(1);
         Run("--profile", "402", path).Stdout.Should().Contain("FD_PROFILE_UNSUPPORTED");
-        Run(Write("broken.xdd", "<xml")).ExitCode.Should().Be(1);
+        var broken = Write("broken.xdd", "<xml");
+        Run(broken).ExitCode.Should().Be(1);
+        Run("--severity", "LIB002=none", broken).ExitCode.Should().Be(0);
+        Run("--severity", "LIB002=warning", broken).ExitCode.Should().Be(0);
         Run("pdo-test", path, "--tests", Write("bad.json", "{}")).ExitCode.Should().Be(2);
     }
 

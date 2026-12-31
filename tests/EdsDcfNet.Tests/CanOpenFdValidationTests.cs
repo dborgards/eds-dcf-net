@@ -94,6 +94,19 @@ public class CanOpenFdValidationTests
         CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdPdoParameter && i.Path.StartsWith("0x1800:"));
     }
 
+    [Theory]
+    [InlineData("0", "100")]
+    [InlineData("501", "500")]
+    [InlineData("0", "invalid")]
+    public void Limits_IncludeConfiguredAndDefaultValues(string low, string high)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var heartbeat = device.ObjectDictionary.Objects[0x1017];
+        heartbeat.LowLimit = low;
+        heartbeat.HighLimit = high;
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdValue && i.Path == "0x1017");
+    }
+
     [Fact]
     public void InvalidConfiguration_ReportsBitrateChannelAndProfile()
     {
@@ -118,6 +131,9 @@ public class CanOpenFdValidationTests
         var issues = CanOpenFile.Validate(device, new() { CheckFdProfiles = true });
         issues.Should().Contain(i => i.Code == FdProfile && i.Path == "0x7004");
         issues.Should().NotContain(i => i.Path == "0x6004" || i.Path == "0x6804");
+        device.ObjectDictionary.Objects[0x750E] = new() { DataType = 6, DefaultValue = "4" };
+        CanOpenFile.Validate(device, new() { CheckFdProfiles = true })
+            .Should().Contain(i => i.Code == FdProfile && i.Path == "0x750E");
     }
 
     [Fact]

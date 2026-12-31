@@ -44,7 +44,7 @@ public static class PdoTestReports
             {
                 foreach (var e in layout.Entries)
                     writer.WriteLine(FormattableString.Invariant($"    0x{e.Index:X4}:{e.SubIndex:X2} at bit {e.StartBit}, {e.BitLength} bits"));
-                if (result.IsPdoMissing)
+                if (result.IsPdoMissing || result.IsFrameTooShort)
                     writer.WriteLine("    " + (layout.Problem ?? (layout.FrameBytes == 0 ? "Mapping disabled."
                         : FormattableString.Invariant($"Frame too short. Expected at least {layout.FrameBytes} bytes."))));
             }
@@ -88,6 +88,7 @@ public static class PdoTestReports
                 passed = r.Passed,
                 pdoMissing = r.IsPdoMissing,
                 fdLayout = r.FdLayout,
+                frameTooShort = r.FdLayout == null ? (bool?)null : r.IsFrameTooShort,
                 deviations = r.Deviations.Select(d => new
                 {
                     code = Rules[RuleIndex(d)].Id,
@@ -148,6 +149,8 @@ public static class PdoTestReports
                     WriteResult(json, result.Case, null, uri, lines);
                 }
 
+                if (result.IsFrameTooShort && result.Deviations.All(d => RuleIndex(d) != 2))
+                    WriteResult(json, result.Case, null, uri, lines, shortFrame: true);
                 foreach (var deviation in result.Deviations)
                 {
                     WriteResult(json, result.Case, deviation, uri, lines);
@@ -163,15 +166,14 @@ public static class PdoTestReports
         writer.WriteLine(Encoding.UTF8.GetString(buffer.ToArray()));
     }
 
-    // Without a deviation the PDO is missing.
-    private static void WriteResult(Utf8JsonWriter json, PdoTestCase test, PdoDeviation? deviation, string uri, EntryLines? lines)
+    private static void WriteResult(Utf8JsonWriter json, PdoTestCase test, PdoDeviation? deviation, string uri, EntryLines? lines, bool shortFrame = false)
     {
-        var rule = deviation is null ? Rules.Length - 1 : RuleIndex(deviation);
+        var rule = shortFrame ? 2 : deviation is null ? Rules.Length - 1 : RuleIndex(deviation);
         json.WriteStartObject();
         json.WriteString("ruleId", Rules[rule].Id);
         json.WriteNumber("ruleIndex", rule);
         json.WriteString("level", "error");
-        WriteText(json, "message", "Test case '" + test.Name + "', " + test.PdoName + " with " + FrameOf(test) + ": " + (deviation is null ? PdoMissing : deviation.ToDisplayString() + "."));
+        WriteText(json, "message", "Test case '" + test.Name + "', " + test.PdoName + " with " + FrameOf(test) + ": " + (shortFrame ? "Frame too short for the complete mapping." : deviation is null ? PdoMissing : deviation.ToDisplayString() + "."));
 
         json.WriteStartArray("locations");
         WriteLocation(json, uri, lines?.Find(test.MappingIndex, deviation?.MappingSubIndex, "ParameterValue"), test.PdoName, null);

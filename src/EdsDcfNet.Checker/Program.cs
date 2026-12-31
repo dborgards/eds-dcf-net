@@ -397,27 +397,29 @@ public static class Program
             CheckFdProfiles = options.IncludeProfileValidation,
             FdProfileOverride = options.ProfileNumberOverride
         };
+        IReadOnlyList<ValidationIssue> issues;
         try
         {
-            var issues = file.EndsWith(".xdc", StringComparison.OrdinalIgnoreCase)
+            issues = file.EndsWith(".xdc", StringComparison.OrdinalIgnoreCase)
                 ? CanOpenFile.Validate(CanOpenFile.Xdc.ReadFile(file), validation)
                 : CanOpenFile.Validate(CanOpenFile.Xdd.ReadFile(file), validation);
-            var results = new List<Finding>();
-            foreach (var issue in issues)
-            {
-                var code = issue.Code ?? "LIB003";
-                Severity? level = issue.Severity == ValidationSeverity.Error ? Severity.Error : Severity.Warning;
-                if (options.SeverityOverrides.TryGetValue(code, out var configured))
-                    level = configured;
-                if (level != null)
-                    results.Add(new(level.Value, code, file, null, issue.Path, null, null, issue.Message));
-            }
-            return results;
         }
         catch (Exceptions.EdsParseException ex)
         {
-            return [new(Severity.Error, "LIB002", file, null, null, null, null, ex.Message)];
+            issues = [new ValidationIssue("File", ex.Message, "LIB002")];
         }
+
+        var results = new List<Finding>();
+        foreach (var issue in issues)
+        {
+            var code = issue.Code ?? "LIB003";
+            Severity? level = issue.Severity == ValidationSeverity.Error ? Severity.Error : Severity.Warning;
+            if (options.SeverityOverrides.TryGetValue(code, out var configured))
+                level = configured;
+            if (level != null)
+                results.Add(new(level.Value, code, file, null, issue.Path, null, null, issue.Message));
+        }
+        return results;
     }
 
     private static bool IsEds(string file) => file.EndsWith(".eds", StringComparison.OrdinalIgnoreCase);
