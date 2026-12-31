@@ -90,21 +90,34 @@ internal static class CanOpenFdValidator
                     || profiles && objects.Values.Any(o => Relative(o.DefaultValue)));
                 var checkDefaults = node != null && obj.SubObjects.Values.Any(s => s.ParameterValue != null && s.DefaultValue != null);
                 var reported = new HashSet<(ushort Index, byte? Sub, string Message)>();
-                for (var id = firstId; id <= (relative ? lastId : firstId); id++)
+                var endId = relative ? lastId : firstId;
+                for (var id = firstId; id <= endId; id++)
                 {
                     LogicalDevices(obj, false, id, reported);
                     if (checkDefaults)
                         LogicalDevices(obj, true, id, reported);
-                    if (!profiles)
-                        continue;
+                }
+
+                if (profiles)
+                {
+                    // Deduplication must prefer a configured finding at any possible node ID
+                    // over the same finding from an earlier factory default.
+                    CheckProfiles(false);
+                    if (node != null)
+                        CheckProfiles(true);
+                }
+
+                void CheckProfiles(bool defaults)
+                {
                     foreach (var (slot, entry) in obj.SubObjects)
                     {
                         if (slot is < 1 or > 8)
                             continue;
-                        Profile(slot, LogicalValue(entry.DefaultValue, entry.ParameterValue, id), false, id, reported);
-                        // Capability objects can be overridden even when the device type is unchanged.
-                        if (node != null)
-                            Profile(slot, LogicalValue(entry.DefaultValue, null, id), true, id, reported);
+                        for (var id = firstId; id <= endId; id++)
+                        {
+                            var declaration = LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id);
+                            Profile(slot, declaration, defaults, id, reported);
+                        }
                     }
                 }
             }
