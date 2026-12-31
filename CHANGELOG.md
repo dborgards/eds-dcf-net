@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.25.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.24.1-beta.1...v1.25.0-beta.1) (2026-12-31)
+
+### ✨ Features
+
+* tell a missing node-ID from a stated 1 ([#845](https://github.com/dborgards/eds-dcf-net/issues/845)) ([eb3d015](https://github.com/dborgards/eds-dcf-net/commit/eb3d01511f6697aeb52d56d1f196cbd9da37ec38)), closes [#844](https://github.com/dborgards/eds-dcf-net/issues/844)
+
 ## [1.24.1-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.24.0...v1.24.1-beta.1) (2026-12-29)
 
 ### 🐛 Bug Fixes
