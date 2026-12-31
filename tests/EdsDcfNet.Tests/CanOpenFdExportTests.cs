@@ -17,6 +17,20 @@ public class CanOpenFdExportTests
         .Replace("</ApplicationLayers>", "<dummyUsage><dummy entry='Dummy0001=1'/><dummy entry='Dummy0002=0'/></dummyUsage></ApplicationLayers>");
 
     [Fact]
+    public void Description_SortsKnownFieldsInPlaceAndAcceptsEmptyDummyWhitespace()
+    {
+        var input = Legacy.Replace("<vendorInfo>", "<v:extra xmlns:v='urn:vendor'/><vendorInfo>")
+            .Replace("</DeviceIdentity>", "<!--last--></DeviceIdentity>")
+            .Replace("<dummy entry='Dummy0001=1'/>", "<dummy entry='Dummy0001=1'> \r\n </dummy>");
+        var export = CanOpenFile.Xdd.ExportCanonicalString(input, "1234ABCD_Device.xdd");
+        var doc = XDocument.Parse(export.Xml);
+        var identity = doc.Descendants(doc.Root!.Name.Namespace + "DeviceIdentity").Single();
+        identity.Elements().Select(e => e.Name.LocalName).Should().Equal("vendorID", "vendorInfo", "extra", "productCode", "deviceName");
+        identity.LastNode.Should().BeOfType<XComment>();
+        export.Xml.Should().NotContain("Dummy0001");
+    }
+
+    [Fact]
     public void Description_ReportsReductionsPreservesTranslationsAndSortsIdentity()
     {
         const string file = "1234ABCD_Device.xdd";
