@@ -136,7 +136,10 @@ public static class CanOpenPdoTests
                 left.Remove(signal);
         }
 
-        return new PdoTestResult(test, false, deviations);
+        return new PdoTestResult(test, false, deviations)
+        {
+            IsFrameTooShort = layout.Any(s => s.IsFd && s.StartBit + s.BitLength > test.Frame.Count * 8)
+        };
     }
 
     private static PdoTestCase ReadTest(object? json, CanOpenProtocol protocol)

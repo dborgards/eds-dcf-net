@@ -25,7 +25,11 @@ public class CanOpenFdPdoTests
             CanOpenPdoTests.Run(description, tests).Single().Passed.Should().BeTrue();
         }
         var shortFrame = CanOpenPdoTests.Parse(Cases.Replace(" 34 12 AA 55", ""), CanOpenProtocol.CanOpenFd);
-        CanOpenPdoTests.Run(device, shortFrame).Single().Passed.Should().BeFalse();
+        var result = CanOpenPdoTests.Run(device, shortFrame).Single();
+        result.Passed.Should().BeFalse();
+        result.IsPdoMissing.Should().BeFalse();
+        result.IsFrameTooShort.Should().BeTrue();
+        result.Deviations.Should().ContainSingle();
         Assert.Throws<FormatException>(() => CanOpenPdoTests.Parse(Cases.Replace(" AA 55", ""), CanOpenProtocol.CanOpenFd));
         device.ObjectDictionary.Objects[0x1A00].SubObjects[0].ParameterValue = "0";
         CanOpenFdPdoLayout.Read(device.ObjectDictionary, 0x1A00, true).Entries.Should().BeEmpty();
@@ -39,6 +43,7 @@ public class CanOpenFdPdoTests
     [InlineData(9, 64, 64, false)]
     [InlineData(1, 7, 64, false)]
     [InlineData(5, 64, 32, false)]
+    [InlineData(5, 64, 40, false)]
     public void MappingLimits(int count, int bits, int limit, bool valid)
     {
         var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;

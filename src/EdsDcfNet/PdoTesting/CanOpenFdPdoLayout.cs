@@ -79,6 +79,8 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
         var bytes = bit / 8;
         while (!IsFrameLength(bytes))
             bytes++;
+        if (bytes > limit)
+            return Invalid(null, "The padded frame exceeds the device payload limit at 1042h.");
         return new(entries, bytes, null, null);
 
         CanOpenFdPdoLayout Invalid(byte? sub, string message) => new(entries, 0, sub, message);
