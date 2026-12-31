@@ -59,6 +59,11 @@ internal static class CanOpenFdReader
         };
         var model = new ElectronicDataSheet { DeviceInfo = info, FileInfo = XddDeviceProfileParser.ParseFileInfo(device) };
         var layers = Required(network, "ApplicationLayers");
+        foreach (var name in new[] { "networkVariableChannels", "dummyUsage" })
+            if (layers.Elements(Ns + name).Skip(1).Any())
+                throw Error(layers, "duplicate " + name);
+        if (identity.Element(Ns + "vendorInfo")?.Elements(Ns + "label").Any(e => e.Attribute("lang") == null) == true)
+            throw Error(identity, "vendorInfo label requires lang");
         var dictionary = model.ObjectDictionary;
         foreach (var element in Required(layers, "CANopenFDObjectList").Elements(Ns + "CANopenFDDataObject"))
         {
