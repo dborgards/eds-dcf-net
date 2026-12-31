@@ -173,6 +173,30 @@ public class CanOpenFdValidationTests
     }
 
     [Theory]
+    [InlineData(0x1800, 0, 6)]
+    [InlineData(0x1800, 1, 5)]
+    [InlineData(0x1800, 2, 6)]
+    [InlineData(0x1800, 3, 5)]
+    [InlineData(0x1800, 5, 7)]
+    [InlineData(0x1800, 6, 6)]
+    [InlineData(0x1A00, 0, 7)]
+    [InlineData(0x1A00, 1, 6)]
+    public void PdoEntries_RejectWrongDataTypesBeforeWriting(ushort index, byte key, ushort wrongType)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var entries = device.ObjectDictionary.Objects[index].SubObjects;
+        if (!entries.ContainsKey(key))
+            entries[key] = new() { SubIndex = key, DefaultValue = "0" };
+        entries[key].DataType = wrongType;
+        if (key == 2)
+            entries[key].DefaultValue = "256";
+        var path = $"0x{index:X4}:{key:X2}";
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdType && i.Path == path);
+        Assert.Throws<EdsDcfNet.Exceptions.ModelValidationException>(() =>
+            CanOpenFile.Xdc.WriteToString(device, new() { ValidateBeforeWrite = true }));
+    }
+
+    [Theory]
     [InlineData(1, "0x40000187")]
     [InlineData(1, "0x20000101")]
     [InlineData(1, "0x101")]

@@ -219,6 +219,17 @@ internal static class CanOpenFdValidator
                 Add(index, null, FdPdoPair, "A PDO requires both a communication and a mapping record.");
             if (obj.ObjectType != 9 || obj.DataType != (mapping ? 0x21 : 0x20))
                 Add(index, null, FdPdoPair, "Unexpected PDO record type.");
+            foreach (var (key, entry) in obj.SubObjects)
+            {
+                if (key == 0xFF)
+                    continue;
+                var expected = key == 0 ? CanOpenDataType.Unsigned8
+                    : mapping || key == 1 ? CanOpenDataType.Unsigned32
+                    : key is 3 or 5 ? CanOpenDataType.Unsigned16
+                    : CanOpenDataType.Unsigned8;
+                if (entry.DataType != expected)
+                    Add(index, key, FdType, "Expected " + CanOpenDataType.GetName(expected) + " for this PDO entry.");
+            }
             if (mapping)
             {
                 var layout = CanOpenFdPdoLayout.Read(dictionary, index, node != null);
@@ -263,8 +274,8 @@ internal static class CanOpenFdValidator
                     || (cob & 0x80000000) == 0 && restricted)
                     Add(index, 1, FdPdoParameter, "Restricted CAN-ID or malformed PDO COB-ID.");
             }
-            if (Values(2).Any(t => t is >= 0xF1 and <= 0xFD))
-                Add(index, 2, FdPdoParameter, "PDO transmission types F1h–FDh are reserved.");
+            if (Values(2).Any(t => t is >= 0xF1 and <= 0xFD or > 0xFF))
+                Add(index, 2, FdPdoParameter, "Expected an 8-bit PDO transmission type outside the reserved range F1h–FDh.");
             if (!receive && Values(6).Any(t => t > 240))
                 Add(index, 6, FdPdoParameter, "TPDO SYNC start must be 0 to 240.");
         }
