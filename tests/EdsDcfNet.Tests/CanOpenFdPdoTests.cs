@@ -67,6 +67,10 @@ public class CanOpenFdPdoTests
         mapping.SubObjects[1].DefaultValue = "0x00050008";
         CanOpenFdPdoLayout.Read(od, 0x1600, false).Problem.Should().BeNull();
         CanOpenFdPdoLayout.Read(od, 0x1A00, false).Problem.Should().NotBeNull();
+        od.DummyUsage[5] = false;
+        CanOpenFdPdoLayout.Read(od, 0x1600, false).Problem.Should().Contain("dummyUsage");
+        od.DummyUsage[5] = true;
+        CanOpenFdPdoLayout.Read(od, 0x1600, false).Problem.Should().BeNull();
         mapping.SubObjects[1].DefaultValue = "0x00080020";
         CanOpenFdPdoLayout.Read(od, 0x1600, false).Problem.Should().NotBeNull();
         mapping.SubObjects[1].DefaultValue = "0x20000040";
