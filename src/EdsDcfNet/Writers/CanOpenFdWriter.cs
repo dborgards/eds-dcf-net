@@ -43,18 +43,17 @@ internal static class CanOpenFdWriter
         XddProfileBuilder.AddFileInfoAttributes(metadata, model.FileInfo);
         if (metadata.Attribute("fileCreationDate") == null)
             throw new XddWriteException("CANopen FD requires a file creation date.");
-        foreach (var name in new[] { "fileCreationTime", "fileModificationDate", "fileModificationTime", "fileModifiedBy" })
+        // FileInfo models the device body. Only deliberate edits apply to both profiles.
+        var baseline = new XElement("metadata");
+        if (fd.Source != null)
+            XddProfileBuilder.AddFileInfoAttributes(baseline, Parsers.XddDeviceProfileParser.ParseFileInfo(device));
+        foreach (var name in metadata.Attributes().Concat(baseline.Attributes()).Select(a => a.Name).Distinct())
         {
-            if (metadata.Attribute(name) == null)
-            {
-                device.SetAttributeValue(name, null);
-                network.SetAttributeValue(name, null);
-            }
-        }
-        foreach (var a in metadata.Attributes())
-        {
-            device.SetAttributeValue(a.Name, a.Value);
-            network.SetAttributeValue(a.Name, a.Value);
+            var value = (string?)metadata.Attribute(name);
+            if (value == (string?)baseline.Attribute(name))
+                continue;
+            device.SetAttributeValue(name, value);
+            network.SetAttributeValue(name, value);
         }
 
         var identity = Child(device, "DeviceIdentity");

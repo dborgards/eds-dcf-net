@@ -286,19 +286,23 @@ internal sealed class ConfigurationUsage
 
     private bool LosesMapping(CompatibilityFinding finding, Frame use)
     {
-        if (finding.Attribute == "SRDOMapping")
-        {
-            return (use & Frame.AnySafety) != 0;
-        }
-
         var entry = _after.Objects[finding.Index.GetValueOrDefault()];
         var (mode, access, isForSafety, fd) = finding.SubIndex is { } subIndex && entry.SubObjects[subIndex] is var sub
             ? (sub.PdoMappingMode, sub.AccessType, sub.SrdoMapping, sub.FdAccess)
             : (entry.PdoMappingMode, entry.AccessType, entry.SrdoMapping, entry.FdAccess);
+        if (finding.Attribute == "SRDOMapping")
+        {
+            if (fd == null)
+                return (use & Frame.AnySafety) != 0;
+            var safety = fd.Srdo.GetValueOrDefault();
+            return (use.HasFlag(Frame.SafetyReceived) && !safety.HasFlag(ProcessDataAccess.Receive))
+                || (use.HasFlag(Frame.SafetySent) && !safety.HasFlag(ProcessDataAccess.Transmit));
+        }
+
         var (receive, transmit) = ObjectCompatibility.Directions(mode, access, fd);
         return (use.HasFlag(Frame.Received) && !receive)
             || (use.HasFlag(Frame.Sent) && !transmit)
-            || (!isForSafety && ((use.HasFlag(Frame.SafetyReceived) && !receive) || (use.HasFlag(Frame.SafetySent) && !transmit)));
+            || (fd == null && !isForSafety && ((use.HasFlag(Frame.SafetyReceived) && !receive) || (use.HasFlag(Frame.SafetySent) && !transmit)));
     }
 
     // The use of an object covers its sub-objects.
