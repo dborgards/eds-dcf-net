@@ -53,6 +53,21 @@ public class CanOpenFdValidationTests
     }
 
     [Fact]
+    public void InvalidManufacturerCodeAndHiddenSlotDefaultAreReported()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.ObjectDictionary.Objects[0x2001].ObjectType = 255;
+        var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
+        slots[0].DefaultValue = null;
+        slots[0].ParameterValue = "1";
+        slots[1].DefaultValue = "0x1000";
+        slots[1].ParameterValue = "0";
+        var issues = CanOpenFile.Validate(device);
+        issues.Should().Contain(i => i.Code == FdType);
+        issues.Should().Contain(i => i.Code == FdLogicalDevice);
+    }
+
+    [Fact]
     public void GapsUseOneAndDoNotCount()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);

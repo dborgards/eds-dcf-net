@@ -65,7 +65,10 @@ public class CanOpenFdPdoTests
         device.ObjectDictionary.Objects[0x1042] = new() { DataType = 6, DefaultValue = "32" };
         var test = CanOpenPdoTests.Parse(Cases, CanOpenProtocol.CanOpenFd).Single();
         var padded = test with { Frame = test.Frame.Concat(new byte[36]).ToArray() };
-        CanOpenPdoTests.Run(device, new[] { padded }).Single().Passed.Should().BeFalse();
+        var result = CanOpenPdoTests.Run(device, new[] { padded }).Single();
+        result.Passed.Should().BeFalse();
+        result.IsPdoMissing.Should().BeFalse();
+        result.IsFrameTooLong.Should().BeTrue();
         CanOpenPdoTests.Run(device, new[] { test }).Single().Passed.Should().BeTrue();
     }
 
