@@ -233,7 +233,7 @@ internal sealed class XmlTextUpdater
             {
                 // A missing writer default stays absent until it changes.
                 if (changed)
-                    pending.Add(node);
+                    pending.Add(CanOpenFdLegacy.ForInsertion(source, node));
                 continue;
             }
 
