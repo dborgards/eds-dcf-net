@@ -67,6 +67,22 @@ public class CanOpenFdWriterTests
     }
 
     [Fact]
+    public void MissingTransport_IsInsertedBeforeManagementAndUnsupportedChannelEditsFail()
+    {
+        var doc = XDocument.Parse(Probe);
+        doc.Descendants().Single(e => e.Name.LocalName == "TransportLayers").Remove();
+        var model = CanOpenFile.Xdc.ReadString(doc.ToString());
+        model.DeviceInfo.Fd!.Bitrates.Add(new("21", 40));
+        var xml = CanOpenFile.Xdc.WriteToString(model);
+        xml.IndexOf("<TransportLayers", StringComparison.Ordinal).Should()
+            .BeLessThan(xml.IndexOf("<NetworkManagement", StringComparison.Ordinal));
+        model.DeviceInfo.Fd.Channels.Add(new(7, 0xA000, 0xA001, 2, 0, null, new(null, null, Unit: "ms")));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(model));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(Probe.Replace("</ApplicationLayers>",
+            "<networkVariableChannels/><networkVariableChannels/></ApplicationLayers>")));
+    }
+
+    [Fact]
     public void UpdateDescription_PreservesNamespacedExtension()
     {
         var input = Description.Replace("</DeviceFunction>", "<vendor xmlns=\"urn:test\" /></DeviceFunction>");

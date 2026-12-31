@@ -193,6 +193,8 @@ internal static class CanOpenFdWriter
         var channels = Detach(container, "networkVariableChannel");
         foreach (var c in fd.Channels)
         {
+            if (c.Access.Modification != null || c.Access.Unit != null || c.Access.ElementName != null)
+                throw new XddWriteException("FD channels support access permissions only. Element attributes require a data element.");
             var e = Take(channels, "networkVariableChannel", x => Hex(x, "startIndex", 4) == c.StartIndex);
             e.SetAttributeValue("dataType", Code(c.DataType));
             e.SetAttributeValue("startIndex", Code(c.StartIndex, "X4"));
@@ -266,6 +268,7 @@ internal static class CanOpenFdWriter
         // Insert an optional field at its schema position when editing a previously sparse profile.
         var order = parent.Name.LocalName switch
         {
+            "ProfileBody" => new[] { "ApplicationLayers", "TransportLayers", "NetworkManagement" },
             "ApplicationLayers" => new[] { "CANopenFDObjectList", "dummyUsage", "networkVariableChannels" },
             "DeviceIdentity" => new[] { "vendorID", "vendorInfo", "productCode", "revisionNumber", "deviceName", "deviceType", "versionInfo", "buildDate" },
             "NetworkManagement" => new[] { "CANopenFDGeneralProperties", "CANopenFDMasterFeatures", "deviceCommissioning" },
