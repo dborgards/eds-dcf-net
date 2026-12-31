@@ -7,6 +7,9 @@ namespace EdsDcfNet.Models;
 /// </summary>
 public class DeviceCommissioning
 {
+    /// <summary>Selected CANopen FD bitrate index (decimal actualBitrates), or null when absent.</summary>
+    public byte? FdBitrateIndex { get; set; }
+
     private byte _nodeId;
     private ushort _baudrate;
 

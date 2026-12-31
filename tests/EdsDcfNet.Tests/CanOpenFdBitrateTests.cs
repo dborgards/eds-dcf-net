@@ -1,0 +1,48 @@
+namespace EdsDcfNet.Tests;
+
+using EdsDcfNet.Compatibility;
+using EdsDcfNet.Utilities;
+using static CanOpenFdReaderTests;
+
+public class CanOpenFdBitrateTests
+{
+    [Fact]
+    public void Read_SeparatesPairClockAndSelection()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe.Replace("master=\"false\"", "master=\"true\" nodeRefd=\"N\" networkRefd=\"L\""));
+        var fd = model.DeviceInfo.Fd!;
+        fd.Bitrates.Select(r => r.Index).Should().Equal("21", "22", "30", "31");
+        fd.Bitrates.Should().OnlyContain(r => r.BaseClock == 40);
+        fd.Bitrates.Select(r => r.BaseRates!.Value).Should().Equal((500, 2000), (500, 4000), (250, 1000), (250, 2000));
+        var c = model.DeviceCommissioning;
+        c.FdBitrateIndex.Should().Be(21);
+        c.NodeId.Should().Be(7);
+        c.NetNumber.Should().Be(1);
+        c.NodeRefd.Should().Be("N");
+        c.NetRefd.Should().Be("L");
+        c.CANopenManager.Should().BeTrue();
+        ModelCloner.CloneDeviceInfo(model.DeviceInfo).Fd!.Bitrates.Clear();
+        fd.Bitrates.Should().HaveCount(4);
+    }
+
+    [Fact]
+    public void UnknownAndAbsentCodes_DoNotFallBack()
+    {
+        var doc = Probe.Replace("bitratesIndex=\"21\"", "bitratesIndex=\"FE\" bitratesIndexInfo=\"custom\"");
+        var rate = CanOpenFile.Xdc.ReadString(doc).DeviceInfo.Fd!.Bitrates[0];
+        rate.BaseRates.Should().BeNull();
+        rate.Info.Should().Be("custom");
+        CanOpenFile.Xdc.ReadString(doc).DeviceCommissioning.FdBitrateIndex.Should().Be(21);
+        CanOpenFile.Xdc.ReadString(doc.Replace("actualBitrates=\"21\"", "")).DeviceCommissioning.FdBitrateIndex.Should().BeNull();
+    }
+
+    [Fact]
+    public void CompareFor_RecognizesRemovalOfSelectedPair()
+    {
+        var after = CanOpenFile.Xdd.ReadString(Description);
+        after.DeviceInfo.Fd!.Bitrates.RemoveRange(0, 2);
+        var changes = CanOpenCompatibility.CompareFor(CanOpenFile.Xdd.ReadString(Description), after, CanOpenFile.Xdc.ReadString(Probe));
+        changes.Single(x => x.Attribute == "FdBitrate_21").Rule.Should().Be(CompatibilityRules.FeatureLost);
+        changes.Single(x => x.Attribute == "FdBitrate_22").Rule.Should().Be(CompatibilityRules.NotUsedByNode);
+    }
+}
