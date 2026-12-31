@@ -105,6 +105,25 @@ public class CanOpenFdCompatibilityTests
     }
 
     [Fact]
+    public void Description_GroupsProfilesUsingOnlyDefaultsEvenWithStrayConfiguredValues()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var slot = eds.ObjectDictionary.Objects[0x1000].SubObjects[1];
+        var options = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        slot.DefaultValue = "$NODEID+0x10000";
+        slot.ParameterValue = "402";
+        var issues = CanOpenFile.Validate(eds, options);
+        issues.Should().ContainSingle(i => i.Code == FdProfileUnsupported);
+        issues.Should().Contain(i => i.Code == FdAttribute && i.Path == "0x1000:01");
+
+        slot.DefaultValue = "402";
+        slot.ParameterValue = "$NODEID+0x10000";
+        eds.ObjectDictionary.Objects[0x650E] = new() { DataType = 7, DefaultValue = "$NODEID+0x0" };
+        CanOpenFile.Validate(eds, options).Should().ContainSingle(i =>
+            i.Code == FdProfileUnsupported && i.Message.Contains("CiA 402"));
+    }
+
+    [Fact]
     public void VariableFactoryProfile_KeepsTheConfiguredProfileNumber()
     {
         var model = CanOpenFile.Xdc.ReadString(Probe);
