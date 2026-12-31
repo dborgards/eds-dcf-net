@@ -537,6 +537,54 @@ The informative Annex B example differs in identity element order, uses
 The tests use synthetic data. The schemas and specifications are excluded from
 the repository pending verification of redistribution rights.
 
+### Importing older CANopen FD exports
+
+The default XDD and XDC readers accept several conventions used by older FD
+tools. Use `ReadFileWithDiagnostics` to see which fields the reader interpreted.
+Set `StrictParsing` to reject these representations with an `EdsParseException`.
+
+```csharp
+var imported = CanOpenFile.Xdd.ReadFileWithDiagnostics(path);
+foreach (var diagnostic in imported.Diagnostics)
+    Console.WriteLine($"{diagnostic.Code} {diagnostic.Path} {diagnostic.Message}");
+
+// Use this instead when legacy syntax must fail the import.
+var strict = new CanOpenFileOptions { StrictParsing = true };
+var description = CanOpenFile.Xdd.ReadFile(path, strict);
+```
+
+- `XDD_OBJ_FLAGS_ODD_HEX_LENGTH` reports a leading zero added to an odd
+  number of hexadecimal digits in `objFlags`. The limit remains eight digits.
+- `XDD_LEGACY_ATTRIBUTE` reports legacy names, a nested device name label,
+  a single-digit bitrate index in a legacy network, or an inferred object type.
+  The reader maps `clockVal` to `baseClock` and `CANopenFDGeneralFeatures` to
+  `CANopenFDGeneralProperties`. In XDC files it maps `bitratesIndexActual`,
+  `netNumber`, `netName` and `netRefd` to their current equivalents.
+  `clockValActual` and `bitratesIndexActualInfo` remain in the XML template.
+  Conflicting old and current names fail in both modes.
+- Only a legacy network enables recovery of counted groups exported as VAR.
+  The reader requires an UNSIGNED8 count at 00h and an entry at 01h. It
+  infers RECORD for recognized record types, object 1020h or mixed member
+  types, and ARRAY otherwise. Check the diagnostics before relying on an
+  inferred type. A legacy `Dummy0001` entry is retained for inspection.
+- An UNSIGNED32 default such as `$NODEID+0x180` stays in the model as text.
+  Pass a node ID to evaluate it, for example
+  `dictionary.GetParameterValue<uint>(0x1800, 1, nodeId: 7)`.
+  Configured values and limits still require ordinary FD values.
+
+Reading an export does not certify conformance. Validation can still report
+reserved types, node ID zero or nonstandard values. A file may need corrections
+before it can be written. The writer does not reproduce the legacy dialect.
+
+The optional eight-file import test uses `EDS_DCF_FD_SAMPLES` as the root
+of the `PEAK/`, `NXP-SDK/` and `CANopenMagic/` directories. Exact filenames
+are listed in `CanOpenFdVendorImportTests`. The files are external. Without
+the variable the eight cases skip and the synthetic regression tests still run.
+
+```sh
+dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdVendorImportTests
+```
+
 ### FD semantic validation
 
 `CanOpenFile.Validate` checks the six mandatory communication objects, logical

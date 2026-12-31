@@ -350,8 +350,8 @@ public static class ParseDiagnosticCodes
     public const string XddAddressOffsetExceedsUInt32 = "XDD_ADDRESS_OFFSET_EXCEEDS_UINT32";
 
     /// <summary>
-    /// An attribute written by an older version of this library and absent from the
-    /// CiA 311 schema. Lenient mode still applies a recognized value. Strict mode throws.
+    /// A legacy CiA 311 attribute or an older CANopen FD XML representation.
+    /// Lenient mode reports the interpretation. Strict mode throws.
     /// </summary>
     public const string XddLegacyAttribute = "XDD_LEGACY_ATTRIBUTE";
 
