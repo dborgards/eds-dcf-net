@@ -149,7 +149,7 @@ public sealed class PdoTestCommandTests : IDisposable
         using var json = JsonDocument.Parse(File.ReadAllText("out.sarif"));
         ReportSnapshotTests.SarifSchema.Value.Evaluate(json.RootElement).IsValid.Should().BeTrue();
         var run = json.RootElement.GetProperty("runs")[0];
-        run.GetProperty("tool").GetProperty("driver").GetProperty("rules").GetArrayLength().Should().Be(4);
+        run.GetProperty("tool").GetProperty("driver").GetProperty("rules").GetArrayLength().Should().Be(5);
         JsonElement[] results = [.. run.GetProperty("results").EnumerateArray()];
         results.Select(r => r.GetProperty("ruleId").GetString()).Should().Equal("PDT001", "PDT002", "PDT003", "PDT004");
         results.Select(r => r.GetProperty("ruleIndex").GetInt32()).Should().Equal(0, 1, 2, 3);

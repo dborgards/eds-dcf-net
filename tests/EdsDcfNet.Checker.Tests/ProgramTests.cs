@@ -190,6 +190,11 @@ public sealed class ProgramTests : IDisposable
         Run(version).Stdout.Should().Contain("XDD_FILE_VERSION_NOT_NUMERIC");
         Run("--warnings-as-errors", version).ExitCode.Should().Be(1);
         Run("--severity", "LIB001=none", "--warnings-as-errors", version).ExitCode.Should().Be(0);
+        Run("--severity", "xdd_file_version_not_numeric=none", "--warnings-as-errors", version).ExitCode.Should().Be(0);
+        Program.CheckFile(version, new Validation.CanOpenIniValidationOptions
+        {
+            SeverityOverrides = new Dictionary<string, Validation.IniValidationSeverity?> { ["lib001"] = null }
+        }).Should().BeEmpty();
         Run("pdo-test", xdd, "--tests", Path.ChangeExtension(path, ".pdotests.json")).ExitCode.Should().Be(0);
         Run("compatibility", "--baseline", xdd, "--candidate", xdd, "--configuration", path).ExitCode.Should().Be(0);
         var pdo = Run("pdo-test", path);
@@ -212,6 +217,11 @@ public sealed class ProgramTests : IDisposable
             """));
         var padded = Write("padded.json", cases.Replace("AA 55", string.Join(" ", Enumerable.Repeat("00", 38))));
         Run("pdo-test", limited, "--tests", padded).Stdout.Should().Contain("1042h");
+        using var report = System.Text.Json.JsonDocument.Parse(Run("pdo-test", limited, "--tests", padded, "--format", "sarif").Stdout);
+        report.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray()
+            .Select(r => r.GetProperty("ruleId").GetString()).Should().Contain("PDT005").And.NotContain("PDT004");
+        var badMapping = Write("mapping.xdc", File.ReadAllText(limited).Replace("0x20010010", "0x20010007"));
+        Run("pdo-test", badMapping, "--tests", padded).Stdout.Should().Contain("1042h").And.Contain("Expected 8");
         var invalid = Write("invalid.xdc", xml.Replace("0x187", "0x101"));
         var result = Run("--json", invalid);
         result.ExitCode.Should().Be(1);

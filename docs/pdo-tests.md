@@ -57,6 +57,7 @@ In SARIF every result is an error in the device description. For an EDS or DCF i
 | PDT002 | The PDO no longer carries the object |
 | PDT003 | The frame of the test case ends before the object |
 | PDT004 | The PDO is missing, or its mapping describes no CAN frame |
+| PDT005 | The CAN FD frame exceeds the device payload limit at 1042h |
 
 These codes are not part of the validation rules, so `--severity` and `edsdcf-check.json` do not apply to them.
 

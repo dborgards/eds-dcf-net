@@ -393,6 +393,9 @@ public static class Program
 
     private static List<Finding> CheckXml(string file, CanOpenIniValidationOptions options)
     {
+        var overrides = new Dictionary<string, Severity?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in options.SeverityOverrides)
+            overrides[pair.Key] = pair.Value;
         var validation = new CanOpenValidationOptions
         {
             CheckFdProfiles = options.IncludeProfileValidation,
@@ -415,7 +418,7 @@ public static class Program
         {
             var code = issue.Code ?? "LIB003";
             Severity? level = issue.Severity == ValidationSeverity.Error ? Severity.Error : Severity.Warning;
-            if (options.SeverityOverrides.TryGetValue(code, out var configured))
+            if (overrides.TryGetValue(code, out var configured))
                 level = configured;
             if (level != null)
                 results.Add(new(level.Value, code, file, null, issue.Path, null, null, issue.Message));
@@ -427,8 +430,8 @@ public static class Program
             foreach (var diagnostic in input.Diagnostics)
             {
                 Severity? severity = diagnostic.Severity == ParseSeverity.Error ? Severity.Error : Severity.Warning;
-                if (options.SeverityOverrides.TryGetValue(diagnostic.Code, out var level)
-                    || options.SeverityOverrides.TryGetValue("LIB001", out level))
+                if (overrides.TryGetValue(diagnostic.Code, out var level)
+                    || overrides.TryGetValue("LIB001", out level))
                     severity = level;
                 if (severity.HasValue)
                     results.Add(new(severity.Value, diagnostic.Code, file, diagnostic.Line, diagnostic.Path, null,
