@@ -44,6 +44,29 @@ public class CanOpenFdWriterTests
     }
 
     [Fact]
+    public void RetainedChildren_KeepExtensionsWhenMetadataIsCleared()
+    {
+        var xml = Probe.Replace("fileCreator=", "fileModifiedBy=\"Test\" fileCreator=")
+            .Replace("bitratesIndex=\"21\" baseClock=\"40\"", "bitratesIndex=\"fe\" baseClock=\"040\" xmlns:v=\"urn:test\" v:note=\"keep\"")
+            .Replace("</ApplicationLayers>", """
+                <networkVariableChannels>
+                  <networkVariableChannel startIndex="A000" endIndex="A007" maxNumber="8" dataType="05" addressOffset="00" xmlns:v="urn:test" v:key="first"/>
+                  <networkVariableChannel startIndex="A008" endIndex="A00F" maxNumber="8" dataType="05" addressOffset="08"/>
+                </networkVariableChannels></ApplicationLayers>
+                """);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        model.FileInfo.ModifiedBy = "";
+        var fd = model.DeviceInfo.Fd!;
+        fd.Bitrates[0] = fd.Bitrates[0] with { Info = "vendor" };
+        fd.Channels[1] = fd.Channels[1] with { MaxNumber = 6 };
+        foreach (var output in new[] { CanOpenFile.Xdc.WriteToString(model), CanOpenFile.Xdc.UpdateString(xml, model) })
+        {
+            output.Should().Contain("v:note=\"keep\"").And.Contain("v:key=\"first\"").And.NotContain("fileModifiedBy");
+            CanOpenFile.Xdc.ReadString(output).DeviceInfo.Fd!.Channels[1].MaxNumber.Should().Be(6);
+        }
+    }
+
+    [Fact]
     public void UpdateDescription_PreservesNamespacedExtension()
     {
         var input = Description.Replace("</DeviceFunction>", "<vendor xmlns=\"urn:test\" /></DeviceFunction>");

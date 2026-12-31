@@ -102,7 +102,9 @@ public static class ObjectDictionaryExtensions
         }
 
         var obj = objDict.GetObject(index);
-        var value = ResolveParameterOrDefaultValue(obj?.ParameterValue, obj?.DefaultValue, obj?.DataType);
+        var value = obj?.FdAccess != null
+            ? obj.ParameterValue ?? obj.DefaultValue
+            : ResolveParameterOrDefaultValue(obj?.ParameterValue, obj?.DefaultValue, obj?.DataType);
         if (value is null)
         {
             return null;
@@ -124,7 +126,9 @@ public static class ObjectDictionaryExtensions
     private static object? GetSubObjectParameterValueAsObject(ObjectDictionary objDict, ushort index, byte subIndex, byte? nodeId)
     {
         var subObj = objDict.GetSubObject(index, subIndex);
-        var value = ResolveParameterOrDefaultValue(subObj?.ParameterValue, subObj?.DefaultValue, subObj?.DataType);
+        var value = subObj?.FdAccess != null
+            ? subObj.ParameterValue ?? subObj.DefaultValue
+            : ResolveParameterOrDefaultValue(subObj?.ParameterValue, subObj?.DefaultValue, subObj?.DataType);
         if (value is null)
         {
             return null;

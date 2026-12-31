@@ -364,8 +364,13 @@ internal sealed class XmlTextUpdater
             case "CANopenSubObject":
                 return XddParsingPrimitives.ParseHexSubIndex((string?)element.Attribute("subIndex") ?? "0")
                     .ToString("X", CultureInfo.InvariantCulture);
-            case "supportedBitrates":
-                return (string?)element.Attribute("bitratesIndex") + "/" + (string?)element.Attribute("baseClock");
+            case "supportedBitrates" when element.Name.Namespace == CanOpenFdReader.Ns:
+                return CanOpenFdReader.Hex(element, "bitratesIndex", 2).ToString("X2", CultureInfo.InvariantCulture)
+                    + "/" + CanOpenFdReader.Number(element, "baseClock", 255).ToString(CultureInfo.InvariantCulture);
+            case "networkVariableChannel" when element.Name.Namespace == CanOpenFdReader.Ns:
+                return CanOpenFdReader.Hex(element, "startIndex", 4).ToString("X4", CultureInfo.InvariantCulture);
+            case "dummy" when element.Name.Namespace == CanOpenFdReader.Ns:
+                return CanOpenFdReader.Attr(element, "entry").Split('=')[0];
             case "supportedBaudRate":
                 // The reader trims both numeric rates and auto-baudRate and
                 // compares them case-insensitively. Keep unknown tokens distinct.
