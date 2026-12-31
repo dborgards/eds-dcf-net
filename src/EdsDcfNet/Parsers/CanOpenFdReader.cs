@@ -152,8 +152,9 @@ internal static class CanOpenFdReader
                 throw Error(item, "duplicate subIndex");
             obj.SubObjects.Add(sub, value);
         }
-        if (obj.SubObjects.Count is 0 or > 255)
-            throw Error(e, "expected 1 to 255 data elements");
+        // Some descriptions include all 256 addresses. The XSD write limit is 255.
+        if (obj.SubObjects.Count == 0)
+            throw Error(e, "expected at least one data element");
         if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType)
         {
             if (obj.SubObjects.Count != 1 || !obj.SubObjects.TryGetValue(0, out var scalar) || obj.DataType != scalar.DataType)

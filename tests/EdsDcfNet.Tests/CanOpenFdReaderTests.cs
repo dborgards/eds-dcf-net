@@ -51,6 +51,21 @@ public class CanOpenFdReaderTests
             .Message.Should().Contain("CANopenFDDataObject[").And.Contain(problem);
 
     [Fact]
+    public void DomainReference_RoundTripsThroughTypedSubIndexZero()
+    {
+        var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        var item = od.Objects[0x2001];
+        item.ObjectType = CanOpenObjectType.Domain;
+        item.DataType = CanOpenDataType.Domain;
+        item.DefaultValue = "file:///missing";
+        var value = od.GetParameterValueAsObject(0x2001, 0);
+        od.SetParameterValue(0x2001, 0, value!).Should().BeTrue();
+        item.ParameterValue.Should().Be(item.DefaultValue);
+        od.SetParameterValue(0x2001, 0, new byte[] { 10, 255 }).Should().BeTrue();
+        item.ParameterValue.Should().Be("0AFF");
+    }
+
+    [Fact]
     public void Values_DoNotResolveUrisOrInterpretLeadingZeroAsOctal()
     {
         FdValue.Parse("file:///nonexistent/path", 15).Should().Be("file:///nonexistent/path");
