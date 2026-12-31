@@ -186,6 +186,11 @@ public sealed class ProgramTests : IDisposable
         }
         var xdd = Write("1234ABCD_Probe.xdd", document.ToString().Replace("Probe.xdc", "1234ABCD_Probe.xdd"));
         Run(xdd, path).ExitCode.Should().Be(0);
+        var version = Write("version.xdc", xml.Replace("fileVersion=\"1\"", "fileVersion=\"vendor\""));
+        Run(version).Stdout.Should().Contain("XDD_FILE_VERSION_NOT_NUMERIC");
+        Run("--warnings-as-errors", version).ExitCode.Should().Be(1);
+        Run("--severity", "LIB001=none", "--warnings-as-errors", version).ExitCode.Should().Be(0);
+        Run("pdo-test", xdd, "--tests", Path.ChangeExtension(path, ".pdotests.json")).ExitCode.Should().Be(0);
         Run("compatibility", "--baseline", xdd, "--candidate", xdd, "--configuration", path).ExitCode.Should().Be(0);
         var pdo = Run("pdo-test", path);
         pdo.ExitCode.Should().Be(0);
@@ -196,6 +201,17 @@ public sealed class ProgramTests : IDisposable
         failure.ExitCode.Should().Be(1);
         failure.Stdout.Should().Contain("Frame too short");
         Run("pdo-test", path, "--tests", shortCase, "--format", "sarif").Stdout.Should().Contain("PDT003");
+        var prefixOnly = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(shortCase))!;
+        prefixOnly["tests"]![0]!["expected"]!.AsArray().RemoveAt(1);
+        Run("pdo-test", path, "--tests", Write("prefix.json", prefixOnly.ToJsonString()), "--format", "sarif")
+            .Stdout.Should().Contain("Frame too short for the complete mapping");
+        var limited = Write("limited.xdc", xml.Replace("</CANopenFDObjectList>", """
+            <CANopenFDDataObject index="1042" name="Limit" objectType="7" dataType="06">
+              <CANopenFDDataElement subIndex="00" name="Limit" dataType="06" defaultValue="32"/>
+            </CANopenFDDataObject></CANopenFDObjectList>
+            """));
+        var padded = Write("padded.json", cases.Replace("AA 55", string.Join(" ", Enumerable.Repeat("00", 38))));
+        Run("pdo-test", limited, "--tests", padded).Stdout.Should().Contain("1042h");
         var invalid = Write("invalid.xdc", xml.Replace("0x187", "0x101"));
         var result = Run("--json", invalid);
         result.ExitCode.Should().Be(1);

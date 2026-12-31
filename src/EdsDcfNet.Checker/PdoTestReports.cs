@@ -44,7 +44,9 @@ public static class PdoTestReports
             {
                 foreach (var e in layout.Entries)
                     writer.WriteLine(FormattableString.Invariant($"    0x{e.Index:X4}:{e.SubIndex:X2} at bit {e.StartBit}, {e.BitLength} bits"));
-                if (result.IsPdoMissing || result.IsFrameTooShort)
+                if (result.Case.Frame.Count > layout.MaximumFrameBytes)
+                    writer.WriteLine("    Frame exceeds the payload limit at 1042h.");
+                else if (result.IsPdoMissing || result.IsFrameTooShort)
                     writer.WriteLine("    " + (layout.Problem ?? (layout.FrameBytes == 0 ? "Mapping disabled."
                         : FormattableString.Invariant($"Frame too short. Expected at least {layout.FrameBytes} bytes."))));
             }

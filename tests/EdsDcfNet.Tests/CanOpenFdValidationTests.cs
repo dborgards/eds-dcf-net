@@ -163,14 +163,18 @@ public class CanOpenFdValidationTests
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
         var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
-        slots[0].ParameterValue = "2";
+        slots[0].DefaultValue = "2";
         slots[2] = new() { DataType = 7, DefaultValue = "1" };
         slots[3] = new() { DataType = 7, DefaultValue = "0x00010196" };
         CanOpenFile.Validate(device).Should().BeEmpty();
         var issues = CanOpenFile.Validate(device, new() { CheckFdProfiles = true });
         issues.Should().Contain(i => i.Code == FdProfile && i.Path == "0x7004");
         issues.Should().NotContain(i => i.Path == "0x6004" || i.Path == "0x6804");
-        device.ObjectDictionary.Objects[0x750E] = new() { DataType = 6, DefaultValue = "4" };
+        device.ObjectDictionary.Objects[0x7004] = new() { DataType = 6 };
+        device.ObjectDictionary.Objects[0x750E] = new() { DataType = 6, DefaultValue = "2" };
+        CanOpenFile.Validate(device, new() { CheckFdProfiles = true })
+            .Should().Contain(i => i.Code == FdProfile && i.Path == "0x7004");
+        device.ObjectDictionary.Objects[0x750E].DefaultValue = "4";
         CanOpenFile.Validate(device, new() { CheckFdProfiles = true })
             .Should().Contain(i => i.Code == FdProfile && i.Path == "0x750E");
     }

@@ -21,6 +21,12 @@ public sealed class DeviceToolsTests : IDisposable
         DeviceTools.ValidateFile(path, profile: 402).Findings.Should().Contain(f => f.Code == "FD_PROFILE_UNSUPPORTED");
         var pdo = DeviceTools.ExplainPdoMapping(path, "tx").Pdos.Single();
         pdo.TotalBits.Should().Be(80);
+        var xml = File.ReadAllText(path);
+        var bad = _files.Write("invalid.xdc", xml.Replace("0x20010010", "0x20010007"));
+        DeviceTools.ExplainPdoMapping(bad).Pdos.Single().Notes.Should().ContainSingle();
+        var disabled = _files.Write("disabled.xdc", xml.Replace("name=\"Entries\" dataType=\"05\"", "name=\"Entries\" dataType=\"05\" actualValue=\"0\""));
+        DeviceTools.ExplainPdoMapping(disabled).Pdos.Single().Notes.Should().Contain("Mapping disabled.");
+        DeviceTools.GetObject(path, "0x2001").Access.Should().Contain("USDO None").And.Contain("PDO Transmit");
         pdo.Entries.Select(e => e.BitOffset).Should().Equal(0, 64);
         pdo.Notes.Should().BeEmpty();
     }

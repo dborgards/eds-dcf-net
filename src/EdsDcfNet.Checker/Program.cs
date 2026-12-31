@@ -2,6 +2,7 @@ namespace EdsDcfNet.Checker;
 
 using System.Globalization;
 using System.Text;
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Validation;
 using Finding = EdsDcfNet.Validation.IniValidationIssue;
 using Severity = EdsDcfNet.Validation.IniValidationSeverity;
@@ -397,19 +398,19 @@ public static class Program
             CheckFdProfiles = options.IncludeProfileValidation,
             FdProfileOverride = options.ProfileNumberOverride
         };
+        var results = new List<Finding>();
         IReadOnlyList<ValidationIssue> issues;
         try
         {
             issues = file.EndsWith(".xdc", StringComparison.OrdinalIgnoreCase)
-                ? CanOpenFile.Validate(CanOpenFile.Xdc.ReadFile(file), validation)
-                : CanOpenFile.Validate(CanOpenFile.Xdd.ReadFile(file), validation);
+                ? CanOpenFile.Validate(WithDiagnostics(CanOpenFile.Xdc.ReadFileWithDiagnostics(file)), validation)
+                : CanOpenFile.Validate(WithDiagnostics(CanOpenFile.Xdd.ReadFileWithDiagnostics(file)), validation);
         }
         catch (Exceptions.EdsParseException ex)
         {
             issues = [new ValidationIssue("File", ex.Message, "LIB002")];
         }
 
-        var results = new List<Finding>();
         foreach (var issue in issues)
         {
             var code = issue.Code ?? "LIB003";
@@ -420,6 +421,21 @@ public static class Program
                 results.Add(new(level.Value, code, file, null, issue.Path, null, null, issue.Message));
         }
         return results;
+
+        T WithDiagnostics<T>(CanOpenReadResult<T> input) where T : class
+        {
+            foreach (var diagnostic in input.Diagnostics)
+            {
+                Severity? severity = diagnostic.Severity == ParseSeverity.Error ? Severity.Error : Severity.Warning;
+                if (options.SeverityOverrides.TryGetValue(diagnostic.Code, out var level)
+                    || options.SeverityOverrides.TryGetValue("LIB001", out level))
+                    severity = level;
+                if (severity.HasValue)
+                    results.Add(new(severity.Value, diagnostic.Code, file, diagnostic.Line, diagnostic.Path, null,
+                        diagnostic.RawValue, diagnostic.Message));
+            }
+            return input.Model;
+        }
     }
 
     private static bool IsEds(string file) => file.EndsWith(".eds", StringComparison.OrdinalIgnoreCase);
