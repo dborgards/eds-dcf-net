@@ -88,10 +88,10 @@ internal static class Cia410PdoMappings
         if (selection != 0 && type is 1 or 3 && mapping.Count == words.Count + 1)
             words.Add(((slope + 0x10) << 16) | bits);
         mapping.CheckFixedCount(words.Count, Name);
-        // Every active entry has to exist. The first one is mandatory even without a readable count.
+        // CheckWord requires every active entry. The first one is mandatory even without a readable count.
         var active = (int)Math.Min(mapping.Count ?? 0, (uint)words.Count);
         for (var sub = 1; sub <= Math.Max(active, 1); sub++)
-            checks.Member(record, sub, new(7, "ro|rw|const", Srdo: false), true);
+            checks.Member(record, sub, new(7, "ro|rw|const", Srdo: false), required: active == 0);
         for (var sub = 1; sub <= active; sub++)
             mapping.CheckWord(sub, words[sub - 1] + ((uint)offset << 16), Name);
 
@@ -156,7 +156,7 @@ internal static class Cia410PdoMappings
         // Plain and inverted bytes alternate, first for the longitudinal and then for the lateral axis.
         for (var i = 0; i < length && i < count; i++)
         {
-            checks.Member(record, i + 1, new(7, "ro|rw|const", Srdo: false), true);
+            checks.Member(record, i + 1, new(7, "ro|rw|const", Srdo: false), required: false);
             var target = sequence + i / (2 * bytes) * 0x10 + i % 2;
             mapping.CheckWord(i + 1, (uint)((target << 16) | ((i / 2 % bytes + 1) << 8) | 8), Name);
         }
