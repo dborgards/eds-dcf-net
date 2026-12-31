@@ -21,14 +21,17 @@ public class CanOpenWriteOptions
     public static CanOpenWriteOptions Default { get; } = new();
 
     /// <summary>
-    /// Gets an options instance that validates the model before writing.
+    /// Gets an instance with <see cref="ValidateBeforeWrite"/> enabled, including FD XML structure checks.
     /// </summary>
     public static CanOpenWriteOptions Validated { get; } = new() { ValidateBeforeWrite = true };
 
     /// <summary>
-    /// When <see langword="true"/>, write methods validate the model and throw
-    /// <see cref="Exceptions.ModelValidationException"/> when validation issues are found.
-    /// Default is <see langword="false"/> for backward compatibility.
+    /// When <see langword="true"/>, blocking model issues cause a
+    /// <see cref="Exceptions.ModelValidationException"/>. CANopen FD writes and updates also
+    /// check the output XML structure. Structural errors throw <see cref="Exceptions.XddWriteException"/>
+    /// or <see cref="Exceptions.XdcWriteException"/> regardless of <see cref="ValidationOptions"/>
+    /// and <see cref="AllowWarnings"/>. Default is <see langword="false"/>.
+    /// An explicit <see cref="CanOpenFdWriteOptions.Schema"/> is checked independently.
     /// </summary>
     public bool ValidateBeforeWrite { get; init; }
 

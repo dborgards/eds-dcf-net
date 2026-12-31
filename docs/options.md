@@ -38,6 +38,9 @@ var eds = CanOpenFile.Eds.ReadFile(
 
 Strict parsing currently covers:
 
+- CANopen FD legacy spellings and structural errors, including missing profile
+  headers, device functions, rates or commissioning attributes and incorrect
+  identity element order. Supply `CanOpenFdReadOptions.Schema` for full XSD validation.
 - Duplicate keys within an INI section.
 - Unknown XDD/XDC baud-rate strings (`supportedBaudRate`, `baudRate/@defaultValue`).
   `deviceCommissioning/@actualBaudRate` is a free string: an unlisted value is reported
@@ -170,7 +173,12 @@ The write throws `ModelValidationException` when validation finds issues. The sa
 works on every format entry point. Async write methods await validation and honor the
 write call's `CancellationToken`; synchronous writes keep synchronous validation.
 
-By default every issue blocks the write. Set `AllowWarnings` so issues with
+For CANopen FD XDD/XDC, validated writes also check output structure.
+Structural errors throw `XddWriteException` or `XdcWriteException` independently
+of `AllowWarnings` and `ValidationOptions`. An explicit
+`CanOpenFdWriteOptions.Schema` also runs when model validation is disabled.
+
+By default every model issue blocks the write. Set `AllowWarnings` so issues with
 `ValidationSeverity.Warning` pass; only errors block the write, and the exception lists
 the errors only. `AllowWarnings` has no effect unless `ValidateBeforeWrite` is set (as it
 is on `CanOpenWriteOptions.Validated`):

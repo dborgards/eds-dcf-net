@@ -51,6 +51,14 @@ public sealed class CanOpenFdSchema
     }
 
     /// <summary>Compiles the five CiA 1311-1 Annex A files in a trusted local directory.</summary>
+    /// <param name="directory">Directory containing the five local XSD files.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="directory"/> is null.</exception>
+    /// <exception cref="ArgumentException">The directory path is invalid.</exception>
+    /// <exception cref="IOException">A directory or file is missing or a file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">Access to a schema file is denied.</exception>
+    /// <exception cref="XmlException">A schema file contains malformed XML or a prohibited DTD.</exception>
+    /// <exception cref="XmlSchemaException">A schema is invalid, uses an unexpected namespace,
+    /// references an unsupported dependency or lacks the FD root declaration.</exception>
     public static CanOpenFdSchema Load(string directory) => new(Path.GetFullPath(directory));
 
     /// <summary>Checks XML independently of legacy parsing or device semantics.</summary>

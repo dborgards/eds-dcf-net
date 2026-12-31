@@ -557,6 +557,11 @@ as a thin shim (prefer `Eds.ConvertToDcf`). `Validate*` is unchanged.
 
 ### Read options
 
+For CANopen FD XDD/XDC, `StrictParsing` also rejects legacy spellings, missing
+profile headers, device functions or required commissioning attributes, and
+incorrect identity element order. Supply `CanOpenFdReadOptions.Schema` for
+a full Annex A check before import.
+
 Reads are limited to **10 MiB** by default. `CanOpenFileOptions` lets trusted callers
 raise `MaxInputSize`, enable `StrictParsing` to throw on malformed tokens instead of
 coercing them, or set `ApplyDomainDataTypeDefault` so a DOMAIN sub-index with no
@@ -640,7 +645,7 @@ Pre-write validation in `CanOpenWriteOptions`:
 
 | Property | Meaning |
 |---|---|
-| `ValidateBeforeWrite` | Validate the model and throw `ModelValidationException` instead of writing when issues are found. Default `false`. |
+| `ValidateBeforeWrite` | Blocking model issues throw `ModelValidationException`. CANopen FD XML structure errors throw `XddWriteException` or `XdcWriteException` independently of `ValidationOptions` and `AllowWarnings`. Default `false`. |
 | `ValidationOptions` | Rules for that validation (`null` = `CanOpenValidationOptions.Default`). Ignored unless `ValidateBeforeWrite` is set. CPJ uses no `CanOpenValidationOptions` today; XDD/XDC ignore the INI-only text rules (`RequireIso646`, `CheckLineLength`). |
 | `AllowWarnings` | Let issues with `ValidationSeverity.Warning` pass; only errors block the write, and the exception lists the errors only. Default `false`. Ignored unless `ValidateBeforeWrite` is set. |
 
