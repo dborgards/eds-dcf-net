@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.25.0-beta.2](https://github.com/dborgards/eds-dcf-net/compare/v1.25.0-beta.1...v1.25.0-beta.2) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* reject node-ID 0 for a DCF with an empty NodeID ([#846](https://github.com/dborgards/eds-dcf-net/issues/846)) ([e9335ed](https://github.com/dborgards/eds-dcf-net/commit/e9335eda22877309eeb3d9ff51808dec30b0fcc7))
+
 ## [1.25.0-beta.1](https://github.com/dborgards/eds-dcf-net/compare/v1.24.1-beta.1...v1.25.0-beta.1) (2026-12-31)
 
 ### ✨ Features
