@@ -9,6 +9,9 @@ public sealed record CanOpenFdPdoEntry(byte MappingSubIndex, ushort Index, byte 
 /// <summary>CANopen FD mapping with its minimum physical frame length. Zero entries disable a valid mapping.</summary>
 public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries, int FrameBytes, byte? InvalidEntry, string? Problem)
 {
+    /// <summary>Maximum payload declared by 1042h, or 64 bytes when unspecified.</summary>
+    public int MaximumFrameBytes { get; private init; } = 64;
+
     /// <summary>Whether a byte count can be encoded by a CAN FD DLC.</summary>
     public static bool IsFrameLength(int bytes) => bytes is >= 0 and <= 8 or 12 or 16 or 20 or 24 or 32 or 48 or 64;
 
@@ -83,7 +86,7 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
             bytes++;
         if (bytes > limit)
             return Invalid(null, "The padded frame exceeds the device payload limit at 1042h.");
-        return new(entries, bytes, null, null);
+        return new(entries, bytes, null, null) { MaximumFrameBytes = (int)limit };
 
         CanOpenFdPdoLayout Invalid(byte? sub, string message) => new(entries, 0, sub, message);
 
