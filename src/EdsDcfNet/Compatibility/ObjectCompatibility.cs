@@ -351,7 +351,7 @@ internal sealed class ObjectCompatibility
             .Select(nodeId => new MappingUse(this, before, after, (byte)nodeId, (byte)nodeId)).ToArray();
 
         bool HasFormula(CanOpenObject parameter) => parameter.SubObjects.Values.Any(entry =>
-            NodeIdFormula.IsFormula(EffectiveOf(entry.ParameterValue, entry.DefaultValue)));
+            NodeIdFormula.IsFormula(EffectiveOf(entry)));
     }
 
     private CompatibilityRule RuleForMapping(MappingUse[] mappings, string before, ushort? beforeType,
@@ -412,8 +412,9 @@ internal sealed class ObjectCompatibility
         return longer && _index >= 0x1A00 ? CompatibilityRules.PdoGrown : CompatibilityRules.PdoLayoutChanged;
     }
 
-    private string EffectiveOf(string? parameterValue, string? defaultValue)
-        => _configured && !string.IsNullOrWhiteSpace(parameterValue) ? parameterValue!.Trim() : Clean(defaultValue);
+    private string EffectiveOf(CanOpenSubObject entry)
+        => CleanNumber(_configured && !string.IsNullOrWhiteSpace(entry.ParameterValue)
+            ? entry.ParameterValue : entry.DefaultValue, entry.DataType, entry.FdAccess);
 
     // The mapping parameters of RPDOs, TPDOs and SRDOs.
     private static bool IsMapping(ushort index)
@@ -545,10 +546,10 @@ internal sealed class ObjectCompatibility
             Access = entry.AccessType,
             Fd = entry.FdAccess,
             Mapping = entry.PdoMappingMode,
-            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
-            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),
-            LowLimit = Clean(entry.LowLimit),
-            HighLimit = Clean(entry.HighLimit),
+            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType, entry.FdAccess),
+            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType, entry.FdAccess),
+            LowLimit = CleanNumber(entry.LowLimit, entry.DataType, entry.FdAccess),
+            HighLimit = CleanNumber(entry.HighLimit, entry.DataType, entry.FdAccess),
             ObjFlags = entry.ObjFlags,
             SrdoMapping = entry.SrdoMapping,
             InvertedSrad = Clean(entry.InvertedSrad),
@@ -566,10 +567,10 @@ internal sealed class ObjectCompatibility
             Access = entry.AccessType,
             Fd = entry.FdAccess,
             Mapping = entry.PdoMappingMode,
-            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
-            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),
-            LowLimit = Clean(entry.LowLimit),
-            HighLimit = Clean(entry.HighLimit),
+            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType, entry.FdAccess),
+            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType, entry.FdAccess),
+            LowLimit = CleanNumber(entry.LowLimit, entry.DataType, entry.FdAccess),
+            HighLimit = CleanNumber(entry.HighLimit, entry.DataType, entry.FdAccess),
             ObjFlags = entry.ObjFlags,
             SrdoMapping = entry.SrdoMapping,
             InvertedSrad = Clean(entry.InvertedSrad),
@@ -579,8 +580,18 @@ internal sealed class ObjectCompatibility
     private static string Clean(string? text) => text?.Trim() ?? string.Empty;
 
     // Spaces around a string belong to it.
-    internal static string CleanValue(string? text, ushort? dataType)
-        => dataType is CanOpenDataType.VisibleString or CanOpenDataType.UnicodeString ? text ?? string.Empty : Clean(text);
+    internal static string CleanValue(string? text, ushort? dataType, CanOpenFdAccess? fd)
+        => dataType is CanOpenDataType.VisibleString or CanOpenDataType.UnicodeString
+            ? text ?? string.Empty : CleanNumber(text, dataType, fd);
+
+    // FD integers use decimal even with leading zeros. Preserve hexadecimal, formulas and non-numeric text.
+    internal static string CleanNumber(string? text, ushort? dataType, CanOpenFdAccess? fd)
+    {
+        if (fd != null && dataType is { } type && (CanOpenDataType.IsSigned(type) || CanOpenDataType.IsUnsigned(type))
+            && decimal.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            return value.ToString(CultureInfo.InvariantCulture);
+        return Clean(text);
+    }
 
     /// <summary>Which entries of a mapping parameter are in use.</summary>
     private sealed class MappingUse
@@ -608,7 +619,7 @@ internal sealed class ObjectCompatibility
             uint Count(CanOpenObject parameter, byte nodeId)
                 => parameter.SubObjects.TryGetValue(0, out var count) && ComparedNumber.ReadUnsigned(ValueOf(count), nodeId) is { } number ? number : byte.MaxValue;
 
-            string ValueOf(CanOpenSubObject entry) => owner.EffectiveOf(entry.ParameterValue, entry.DefaultValue);
+            string ValueOf(CanOpenSubObject entry) => owner.EffectiveOf(entry);
         }
 
         public byte NodeBefore { get; }
