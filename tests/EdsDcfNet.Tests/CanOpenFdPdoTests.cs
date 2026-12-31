@@ -84,6 +84,21 @@ public class CanOpenFdPdoTests
     }
 
     [Fact]
+    public void BlankOverridesUseDefaultsAndBareHexPrefixesAreRejected()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var od = device.ObjectDictionary;
+        od.Objects[0x1A00].SubObjects[1].ParameterValue = " ";
+        od.Objects[0x1042] = new() { DataType = 6, ParameterValue = "", DefaultValue = "32" };
+        od.Objects[0x2001].SubObjects[255] = new() { DataType = 7 };
+        var cases = CanOpenPdoTests.Parse(Cases, CanOpenProtocol.CanOpenFd);
+        CanOpenPdoTests.Run(device, cases).Single().Passed.Should().BeTrue();
+        const string frame = "2A 00 00 00 00 00 00 00 34 12 AA 55";
+        Assert.Throws<FormatException>(() => CanOpenPdoTests.Parse(Cases.Replace(frame, "0x"), CanOpenProtocol.CanOpenFd));
+        CanOpenPdoTests.Parse(Cases.Replace(frame, ""), CanOpenProtocol.CanOpenFd).Single().Frame.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Dummies_RequireReceiveDirectionAndFixedWidths()
     {
         var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
