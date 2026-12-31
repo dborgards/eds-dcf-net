@@ -7,6 +7,63 @@ using static CanOpenFdReaderTests;
 
 public class CanOpenFdBitrateTests
 {
+    [Fact]
+    public void Compare_LeadingZerosInFdIntegersAreDecimal()
+    {
+        var before = CanOpenFile.Xdd.ReadString(Description);
+        var after = CanOpenFile.Xdd.ReadString(Description);
+        var node = CanOpenFile.Xdc.ReadString(Probe);
+        var old = before.ObjectDictionary.Objects[0x1017];
+        var current = after.ObjectDictionary.Objects[0x1017];
+        old.DefaultValue = "010";
+        current.DefaultValue = "8";
+        CanOpenCompatibility.Compare(before, after).Should().Contain(f =>
+            f.Index == 0x1017 && f.Rule == CompatibilityRules.CommunicationSettingChanged);
+        current.DefaultValue = "10";
+        old.LowLimit = "0002";
+        current.LowLimit = "2";
+        old.HighLimit = "0300";
+        current.HighLimit = "300";
+        CanOpenCompatibility.Compare(before, after).Should().BeEmpty();
+
+        node.ObjectDictionary.Objects[0x1017].ParameterValue = "0250";
+        current.HighLimit = "200";
+        CanOpenCompatibility.CompareFor(before, after, node).Should().Contain(f =>
+            f.Index == 0x1017 && f.Rule == CompatibilityRules.ConfiguredValueNotAllowed);
+
+        node.ObjectDictionary.Objects[0x1017].ParameterValue = "150";
+        current.HighLimit = "0200";
+        CanOpenCompatibility.CompareFor(before, after, node).Should().NotContain(f =>
+            f.Index == 0x1017 && f.Rule == CompatibilityRules.ConfiguredValueNotAllowed);
+
+        old.DataType = current.DataType = CanOpenDataType.Integer16;
+        old.DefaultValue = "-010";
+        current.DefaultValue = "-10";
+        CanOpenCompatibility.Compare(before, after).Should().NotContain(f => f.Attribute == "DefaultValue");
+        old.DataType = current.DataType = CanOpenDataType.VisibleString;
+        CanOpenCompatibility.Compare(before, after).Should().Contain(f => f.Attribute == "DefaultValue");
+        old.DataType = current.DataType = null;
+        CanOpenCompatibility.Compare(before, after).Should().Contain(f => f.Attribute == "DefaultValue");
+    }
+
+    [Fact]
+    public void CompareFor_UsesDecimalFdCommunicationAndMappingEntries()
+    {
+        var before = CanOpenFile.Xdd.ReadString(Description);
+        var after = CanOpenFile.Xdd.ReadString(Description);
+        var node = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = before.ObjectDictionary.Objects;
+        objects[0x1800].SubObjects[1].DefaultValue = "0391";
+        after.ObjectDictionary.Objects[0x1800].SubObjects[1].DefaultValue = "0x187";
+        objects[0x1A00].SubObjects[0].DefaultValue = "002";
+        objects[0x1A00].SubObjects[2].DefaultValue = "0536936464";
+        CanOpenCompatibility.Compare(before, after).Should().BeEmpty();
+        node.ObjectDictionary.Objects[0x1800].SubObjects[1].ParameterValue = "0391";
+        after.ObjectDictionary.Objects[0x2001].FdAccess = new(UsdoAccess.None, ProcessDataAccess.None);
+        CanOpenCompatibility.CompareFor(before, after, node).Should().Contain(f =>
+            f.Index == 0x2001 && f.Rule == CompatibilityRules.FrameBroken);
+    }
+
     [Theory]
     [InlineData("TransportLayers")]
     [InlineData("PhysicalLayer")]
