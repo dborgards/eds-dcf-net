@@ -337,6 +337,9 @@ internal sealed class XmlTextUpdater
 
             var (kind, id) = node switch
             {
+                // FD elements must not share occurrence counters with vendor extensions
+                // whose uniqueID happens to match a normalized index or sub-index.
+                XElement element when element.Name.Namespace == CanOpenFdReader.Ns => (element.Name.ToString(), Identity(element)),
                 XElement element => (element.Name.LocalName, Identity(element)),
                 XComment comment => ("#comment", XddRootComments.IsMarked(comment.Value) ? "marked" : ""),
                 _ => ("#pi", ((XProcessingInstruction)node).Target),
