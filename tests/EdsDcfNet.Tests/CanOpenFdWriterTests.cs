@@ -9,6 +9,103 @@ using static CanOpenFdReaderTests;
 public class CanOpenFdWriterTests
 {
     [Fact]
+    public void TargetedUpdate_InsertsIdentityAfterForeignChildren()
+    {
+        var input = Probe.Replace("<DeviceIdentity>", "<DeviceIdentity><v:key xmlns:v=\"urn:lab\"/>")
+            .Replace("</ISO15745ProfileContainer>", "<v:ISO15745Profile xmlns:v=\"urn:lab\"/></ISO15745ProfileContainer>");
+        var device = CanOpenFile.Xdc.ReadString(input);
+        device.DeviceInfo.ProductNumber = 22;
+        var output = CanOpenFile.Xdc.UpdateString(input, device);
+        output.Should().Contain("v:ISO15745Profile").And.Contain("v:key");
+        CanOpenFile.Xdc.ReadString(output).DeviceInfo.ProductNumber.Should().Be(22);
+    }
+
+    [Fact]
+    public void FullWrite_KeepsMixedContentAndVendorContainers()
+    {
+        var input = Probe.Replace("<ApplicationLayers>", """
+            <ApplicationLayers xmlns:v="urn:lab">
+              <v:extension/>
+              <dummyUsage v:key="dummy"/>
+              <networkVariableChannels v:key="channels"/>
+              <extra>before<v:note/>after</extra>
+              <extra><![CDATA[ data ]]><v:note/></extra>
+              <extra xml:space="preserve">  <v:note/>  </extra>
+            """).Replace("<deviceName>Counter</deviceName>", "<vendorInfo><label lang=\"en\">Lab</label></vendorInfo>");
+        var device = CanOpenFile.Xdc.ReadString(input);
+        device.DeviceInfo.VendorName = "";
+        device.DeviceInfo.Fd!.Bitrates[0] = new("21", 80);
+        device.ObjectDictionary.Objects[0x2001].FdAccess = new(UsdoAccess.WriteOnly, ProcessDataAccess.Transmit, ProcessDataAccess.Transmit);
+        device.ObjectDictionary.Objects[0x2000].FdAccess = null;
+        var output = CanOpenFile.Xdc.WriteToString(device);
+        output.Should().Contain("v:key=\"dummy\"").And.Contain("v:key=\"channels\"")
+            .And.Contain("before<v:note").And.Contain("<![CDATA[ data ]]>").And.Contain("xml:space=\"preserve\">  ");
+        var copy = CanOpenFile.Xdc.ReadString(output);
+        copy.DeviceInfo.Fd!.Bitrates[0].BaseClock.Should().Be(80);
+        copy.DeviceInfo.VendorName.Should().BeEmpty();
+        copy.ObjectDictionary.Objects[0x2001].FdAccess!.Srdo.Should().Be(ProcessDataAccess.Transmit);
+    }
+
+    [Fact]
+    public void ExtensionChildren_SurviveClearingListsAndADeviceName()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe.Replace("<ApplicationLayers>", """
+            <ApplicationLayers xmlns:v="urn:lab">
+              <v:initial/><dummyUsage><v:dummy/></dummyUsage>
+              <networkVariableChannels><v:channel/></networkVariableChannels>
+            """));
+        device.DeviceInfo.ProductName = "";
+        device.DeviceInfo.VendorName = "Vendor";
+        device.ObjectDictionary.Objects[0x2001].DataType = 0x123;
+        device.ObjectDictionary.Objects[0x2001].ObjectType = CanOpenObjectType.DefType;
+        var output = CanOpenFile.Xdc.WriteToString(device);
+        output.Should().Contain("v:dummy").And.Contain("v:channel").And.Contain("dataType=\"0123\"");
+        CanOpenFile.Xdc.ReadString(output).DeviceInfo.ProductName.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void IndependentMasterFlags_AreWritten(bool startup, bool manager, bool lss)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.DeviceInfo.SimpleBootUpMaster = startup;
+        device.DeviceInfo.ConfigurationManager = manager;
+        device.DeviceInfo.LayerSettingServiceMaster = lss;
+        var xml = CanOpenFile.Xdc.WriteToString(device);
+        var copy = CanOpenFile.Xdc.ReadString(xml);
+        copy.DeviceInfo.SimpleBootUpMaster.Should().Be(startup);
+        copy.DeviceInfo.ConfigurationManager.Should().Be(manager);
+        copy.DeviceInfo.LayerSettingServiceMaster.Should().Be(lss);
+        CanOpenFile.Xdc.WriteToString(copy).Should().Contain("CANopenFDMasterFeatures");
+    }
+
+    [Fact]
+    public void InvalidProperties_FailIndependently()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var scalar = model.ObjectDictionary.Objects[0x2001];
+        void Reject() => Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.WriteToString(model));
+        scalar.Denotation = "Runtime";
+        Reject();
+        scalar.Denotation = null;
+        scalar.ParamRefd = "P";
+        Reject();
+        scalar.ParamRefd = null;
+        scalar.FdAccess = new((UsdoAccess)99, null);
+        Reject();
+        scalar.FdAccess = new(null, (ProcessDataAccess)99);
+        Reject();
+        scalar.FdAccess = null;
+        scalar.DataType = null;
+        Reject();
+        scalar.DataType = 6;
+        model.FileInfo.FileName = null!;
+        Reject();
+    }
+
+    [Fact]
     public void EditedDictionaryAndFeatures_AreProjectedOntoTemplate()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
