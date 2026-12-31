@@ -33,7 +33,7 @@ internal static class CanOpenFdValidator
                 if (index == 0x1018 && !item.SubObjects.ContainsKey(1))
                     Add(index, 1, FdMandatory, "Missing identity vendor ID.");
                 foreach (var (key, entry) in item.SubObjects)
-                    if (key != 0 && (code == 8 || key <= 4) && entry.DataType != 7)
+                    if (key is not (0 or 0xFF) && (code == 8 || key <= 4) && entry.DataType != 7)
                         Add(index, key, FdType, "Expected an UNSIGNED32 entry.");
             }
         }
@@ -61,7 +61,8 @@ internal static class CanOpenFdValidator
             token.ThrowIfCancellationRequested();
             if (index is 0 or 1 or >= 0x0260 and <= 0x0FFF or >= 0x1003 and <= 0x1004
                 or >= 0x100B and <= 0x100F or >= 0x101A and <= 0x101F or 0x1021 or 0x1022
-                or >= 0x102A and <= 0x102F or >= 0x1033 and <= 0x103F or >= 0x1FA0 and <= 0x1FFF or >= 0xC000)
+                or >= 0x102A and <= 0x102F or >= 0x1033 and <= 0x103F or >= 0x1043 and <= 0x13FF
+                or >= 0x1C00 and <= 0x1F7F or >= 0x1F81 and <= 0x1FFF or >= 0xC000)
                 Add(index, null, FdReserved, "Reserved CANopen FD object index.");
             CheckValue(index, null, obj.DataType, obj.FdAccess, obj.DefaultValue, obj.ParameterValue, obj.LowLimit, obj.HighLimit);
             foreach (var (key, sub) in obj.SubObjects)
@@ -85,6 +86,8 @@ internal static class CanOpenFdValidator
 
         void CheckValue(ushort index, byte? key, ushort? type, CanOpenFdAccess? access, string? initial, string? actual, string? low, string? high)
         {
+            if (key == 0xFF && type != CanOpenDataType.Unsigned32)
+                Add(index, key, FdType, "Structure element FFh requires UNSIGNED32.");
             if (type == 1)
                 Add(index, key, FdReserved, "Type 0001h is reserved. Use UNSIGNED8 for Boolean data.");
             if (access?.IsBoolean == true && type != 5)
@@ -115,7 +118,7 @@ internal static class CanOpenFdValidator
 
             foreach (var text in new[] { initial, actual })
             {
-                if (text is not { Length: > 0 })
+                if (text is not { Length: > 0 } || numeric && string.IsNullOrWhiteSpace(text))
                     continue;
                 try
                 {
@@ -132,7 +135,7 @@ internal static class CanOpenFdValidator
             }
         }
 
-        uint? Value(string? initial, string? actual) => CanOpenFdPdoLayout.Number((node == null ? null : actual) ?? initial);
+        uint? Value(string? initial, string? actual) => CanOpenFdPdoLayout.Number(Utilities.FdValue.Resolve(node == null ? null : actual, initial, CanOpenDataType.Unsigned32));
         uint? Entry(CanOpenObject obj, byte key) => obj.SubObjects.TryGetValue(key, out var s)
             ? Value(s.DefaultValue, s.ParameterValue) : null;
 
@@ -147,7 +150,7 @@ internal static class CanOpenFdValidator
                 Add(0x1000, 0, FdLogicalDevice, "Declare 1 to 8 logical devices including slot 1.");
             var implemented = 0;
             var known = true;
-            foreach (var key in obj.SubObjects.Keys.Where(k => k != 0))
+            foreach (var key in obj.SubObjects.Keys.Where(k => k is not (0 or 0xFF)))
             {
                 if (key > 8)
                     Add(0x1000, key, FdLogicalDevice, "Only slots 1 to 8 are available.");
@@ -236,7 +239,7 @@ internal static class CanOpenFdValidator
                 if (!obj.SubObjects.ContainsKey(key))
                     Add(index, key, FdPdoParameter, "Missing mandatory PDO communication entry.");
             foreach (var key in obj.SubObjects.Keys)
-                if (key == 4 || key > (receive ? 5 : 6))
+                if (key == 4 || key != 0xFF && key > (receive ? 5 : 6))
                     Add(index, key, FdPdoParameter, "Reserved communication entry for this PDO direction.");
             IEnumerable<uint> Values(byte key)
             {
@@ -253,9 +256,11 @@ internal static class CanOpenFdValidator
                 // In Table 213 bit 30 is ignored for RPDOs. Table 223 requires zero for TPDOs.
                 var extended = (cob & 0x20000000) != 0;
                 var id = cob & 0x1FFFFFFF;
+                var restricted = id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
+                    or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
+                // A disabled PDO uses no identifier, but the frame format still has to be valid.
                 if ((!receive && (cob & 0x40000000) != 0) || (!extended && id > 0x7FF)
-                    || id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
-                    or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF)
+                    || (cob & 0x80000000) == 0 && restricted)
                     Add(index, 1, FdPdoParameter, "Restricted CAN-ID or malformed PDO COB-ID.");
             }
             if (Values(2).Any(t => t is >= 0xF1 and <= 0xFD))

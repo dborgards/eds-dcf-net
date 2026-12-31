@@ -184,10 +184,10 @@ public static class CanOpenPdoTests
         var parts = text.Split(ByteSeparators, StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? p.Substring(2) : p)
             .ToList();
-        if (parts.Count == 1 && parts[0].Length % 2 == 0)
+        if (parts.Count == 1 && parts[0].Length != 0 && parts[0].Length % 2 == 0)
             parts = Enumerable.Range(0, parts[0].Length / 2).Select(i => parts[0].Substring(2 * i, 2)).ToList();
 
-        if ((parts.Count == 0 && protocol != CanOpenProtocol.CanOpenFd) || parts.Exists(p => p.Length > 2 || !HexDigits.IsHexDigitsOnly(p)))
+        if ((parts.Count == 0 && protocol != CanOpenProtocol.CanOpenFd) || parts.Exists(p => p.Length is 0 or > 2 || !HexDigits.IsHexDigitsOnly(p)))
             throw new FormatException("'" + text + "' is no frame, such as '01 02 0A'.");
         if (protocol == CanOpenProtocol.CanOpenFd && !CanOpenFdPdoLayout.IsFrameLength(parts.Count))
             throw new FormatException("CAN FD frames require 0–8, 12, 16, 20, 24, 32, 48 or 64 bytes.");

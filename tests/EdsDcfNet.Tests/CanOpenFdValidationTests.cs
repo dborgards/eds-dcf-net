@@ -99,6 +99,34 @@ public class CanOpenFdValidationTests
     }
 
     [Fact]
+    public void StructureIsMetadataAndDisabledPdosDoNotUseTheirCanId()
+    {
+        var device = CanOpenFile.Xdc.ReadString(WithStructure);
+        var objects = device.ObjectDictionary.Objects;
+        foreach (var obj in objects.Values)
+            obj.SubObjects[0xFF] = new() { SubIndex = 0xFF, DataType = 7, DefaultValue = "7" };
+        objects[0x1800].SubObjects[1].ParameterValue = "0x80000000";
+        objects[0x1800].SubObjects[2].ParameterValue = " ";
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        objects[0x1800].SubObjects[1].ParameterValue = "0xC0000000";
+        objects[0x1000].SubObjects[0xFF].DataType = 5;
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdPdoParameter);
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdType && i.Path == "0x1000:FF");
+    }
+
+    [Fact]
+    public void ReservedCommunicationRanges_ExcludePayloadAndNmtStartup()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var od = device.ObjectDictionary.Objects;
+        foreach (var key in new ushort[] { 0x1043, 0x1200, 0x1300, 0x13FF, 0x1C00, 0x1F7F, 0x1F81, 0x1FFF })
+            od[key] = new() { DataType = 7 };
+        od[0x1042] = new() { DataType = 6, DefaultValue = "64" };
+        od[0x1F80] = new() { DataType = 7 };
+        CanOpenFile.Validate(device).Count(i => i.Code == FdReserved).Should().Be(8);
+    }
+
+    [Fact]
     public void IdentityAndNonNumericLimits_AreCheckedAtTheAffectedAddress()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
