@@ -13,6 +13,11 @@ public class DeviceCommissioning
     /// <summary>
     /// Device's address/Node-ID (Unsigned8).
     /// </summary>
+    /// <remarks>
+    /// A DCF whose <c>NodeID</c> is missing or no number is read as <c>1</c>, one whose
+    /// <c>NodeID</c> is empty as <c>0</c>. <see cref="IsNodeIdAssumed"/> is <see langword="true"/> then. Setting this property, also to
+    /// <c>1</c>, states the node-ID and resets the mark.
+    /// </remarks>
     public byte NodeId
     {
         get => _nodeId;
@@ -23,7 +28,14 @@ public class DeviceCommissioning
     /// The DCF states no node-ID that can be read, and <see cref="NodeId"/> is what the reader
     /// took instead. Setting <see cref="NodeId"/> ends that.
     /// </summary>
-    internal bool IsNodeIdAssumed { get; set; }
+    /// <remarks>
+    /// While this is <see langword="true"/>, the DCF writer leaves out the <c>NodeID</c> key. The
+    /// CiA 311 schema requires the node-ID of an XDC, so the XDC writer writes <see cref="NodeId"/>,
+    /// which <c>CanOpenFile.Xdc.GetWriteDiagnostics</c> reports. To put the state back, for example
+    /// for an undo, set <see cref="NodeId"/> first and this property afterwards. A DCF without the
+    /// whole commissioning section has <see cref="NodeId"/> <c>0</c> and is not marked.
+    /// </remarks>
+    public bool IsNodeIdAssumed { get; set; }
 
     /// <summary>
     /// Node name (max 246 characters).

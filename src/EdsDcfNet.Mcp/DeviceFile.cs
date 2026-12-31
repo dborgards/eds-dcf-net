@@ -40,8 +40,8 @@ public sealed record DeviceFile(
     public IReadOnlyList<ValidationIssue> ValidateModel() =>
         Model is ElectronicDataSheet eds ? CanOpenFile.Validate(eds) : CanOpenFile.Validate((DeviceConfigurationFile)Model);
 
-    /// <summary>The configured node-ID, when the file is a configuration with a valid one (1..127).</summary>
-    public byte? NodeId => Commissioning is { NodeId: >= 1 and <= 127 } c ? c.NodeId : null;
+    /// <summary>The configured node-ID, when the file is a configuration that states a valid one (1..127).</summary>
+    public byte? NodeId => Commissioning is { NodeId: >= 1 and <= 127, IsNodeIdAssumed: false } c ? c.NodeId : null;
 
     /// <summary>Detects the format of <paramref name="path"/> from its extension.</summary>
     /// <exception cref="McpException">The extension is not .eds, .dcf, .xdd or .xdc.</exception>

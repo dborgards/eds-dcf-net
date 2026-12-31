@@ -210,14 +210,14 @@ public static class CanOpenModelValidator
         ValidateDeviceInfo(dcf.DeviceInfo, issues);
         var commissioningOmitted = DeviceCommissioningSemantics.IsOmitted(dcf.DeviceCommissioning);
         var nodeIds = ObjectValueValidator.ResolveNodeIds(
-            commissioningOmitted ? null : dcf.DeviceCommissioning.NodeId);
+            commissioningOmitted || dcf.DeviceCommissioning.IsNodeIdAssumed ? null : dcf.DeviceCommissioning.NodeId);
         ValidateObjectDictionary(dcf.ObjectDictionary, options, nodeIds, issues, cancellationToken);
         ValidateSupportedModules(dcf.SupportedModules, options, nodeIds, issues, cancellationToken);
         ValidateDeviceCommissioning(dcf.DeviceCommissioning, issues);
         if (options.RequireMandatoryEntries)
         {
             ValidateMandatoryEntries(dcf.FileInfo, dcf.DeviceInfo, dcf.ObjectDictionary, issues, cancellationToken);
-            if (commissioningOmitted || dcf.DeviceCommissioning.Baudrate == 0)
+            if (commissioningOmitted || dcf.DeviceCommissioning.IsNodeIdAssumed || dcf.DeviceCommissioning.Baudrate == 0)
             {
                 issues.Add(new ValidationIssue(
                     "DeviceCommissioning",

@@ -297,7 +297,7 @@ public class DcfWriter : IniWriterBase
 
     private static void WriteDeviceCommissioning(StringBuilder sb, DeviceCommissioning dc)
     {
-        if (!CanOpenNodeId.IsInRange(dc.NodeId) && !OutOfRangeNodeIdScope.Allows(dc.NodeId))
+        if (!dc.IsNodeIdAssumed && !CanOpenNodeId.IsInRange(dc.NodeId) && !OutOfRangeNodeIdScope.Allows(dc.NodeId))
         {
             throw new DcfWriteException(
                 string.Format(CultureInfo.InvariantCulture,
@@ -308,7 +308,12 @@ public class DcfWriter : IniWriterBase
 
         // CiA 306-1 Table 12 spells the section with a single "m"; the reader accepts both spellings.
         IniRoundTripText.WriteSectionHeader(sb, "DeviceComissioning");
-        WriteKeyValue(sb, "NodeID", dc.NodeId.ToString(CultureInfo.InvariantCulture));
+        // A node-ID the reader only assumed must not become one that the file states.
+        if (!dc.IsNodeIdAssumed)
+        {
+            WriteKeyValue(sb, "NodeID", dc.NodeId.ToString(CultureInfo.InvariantCulture));
+        }
+
         WriteKeyValue(sb, "NodeName", dc.NodeName);
 
         if (!string.IsNullOrEmpty(dc.NodeRefd))
