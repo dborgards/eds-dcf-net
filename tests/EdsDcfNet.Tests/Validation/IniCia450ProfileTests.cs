@@ -266,6 +266,15 @@ public sealed class IniCia450ProfileTests
             ("PRF002.default-value", "1800sub2"), ("PRF002.cia450-pdo-reserved", "1800sub4"),
             ("PRF002.reserved-index", "1401"), ("PRF002.reserved-index", "1801"),
         });
+
+        // A mapping record alone also describes the reserved PDO.
+        entries = Pump(Rotodynamic);
+        Map(entries, "1601", "0x60050108");
+        Map(entries, "1A01", "0x60300008");
+        Check(Text(entries)).Select(i => (i.Cause, i.Section)).Should().BeEquivalentTo(new[]
+        {
+            ("PRF002.reserved-index", "1601"), ("PRF002.reserved-index", "1A01"),
+        });
     }
 
     [Theory]

@@ -23,7 +23,7 @@ internal static class Cia450PdoMappings
         if (type == 3)
             CheckPdo(0x1800, RotodynamicTransmit, "NrOfTXPDO");
         foreach (var index in type == 3 ? new[] { 0x1401, 0x1801 } : new[] { 0x1401 })
-            if (context.Document.Get(Hex(index + slot)) is { } reserved)
+            if ((context.Document.Get(Hex(index + slot)) ?? context.Document.Get(Hex(index + slot + 0x200))) is { } reserved)
                 context.Add("PRF002.reserved-index", reserved, null, Name + " reserves " + (index < 0x1800 ? "RPDO" : "TPDO") + " 2.");
 
         void CheckPdo(int index, uint[] words, string countKey)
