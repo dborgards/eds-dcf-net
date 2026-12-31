@@ -1,7 +1,9 @@
 namespace EdsDcfNet.Tests.Parsers;
 
+using System.Xml.Linq;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
+using EdsDcfNet.Parsers;
 
 public class XddProfileSelectionTests
 {
@@ -56,21 +58,37 @@ public class XddProfileSelectionTests
         read.Should().Throw<EdsParseException>().WithMessage("*CANopen FD*");
     }
 
-    [Fact]
-    public void Read_PrefixedFdBodyWithClassicType_RejectsMixedInput()
+    [Theory]
+    [InlineData("f:ISO15745Profile", "ProfileBody")]
+    [InlineData("ISO15745Profile", "f:ProfileBody")]
+    public void Read_PrefixedFdProfileOrBodyWithClassicType_RejectsMixedInput(string profile, string body)
     {
-        const string xml = """
+        var xml = $"""
             <ISO15745ProfileContainer xmlns:f="http://www.canopenfd.org/xml/1.0"
                                       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-              <ISO15745Profile>
-                <f:ProfileBody xsi:type="ProfileBody_CommunicationNetwork_CANopen"/>
-              </ISO15745Profile>
+              <{profile}>
+                <{body} xsi:type="ProfileBody_CommunicationNetwork_CANopen"/>
+              </{profile}>
             </ISO15745ProfileContainer>
             """;
 
         var read = () => CanOpenFile.Xdd.ReadString(xml);
 
         read.Should().Throw<EdsParseException>().WithMessage("*CANopen FD*");
+    }
+
+    [Fact]
+    public void ProfileBodyType_StandaloneBody_ResolvesLocallyDeclaredFdPrefix()
+    {
+        var body = XElement.Parse("""
+            <ProfileBody xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                         xmlns:q="http://www.canopenfd.org/xml/1.0"
+                         xsi:type="q:ProfileBody_CommunicationNetwork_CANopen"/>
+            """);
+
+        var resolve = () => XddParsingPrimitives.ProfileBodyType(body);
+
+        resolve.Should().Throw<EdsParseException>().WithMessage("*CANopen FD*");
     }
 
     [Fact]
@@ -83,15 +101,32 @@ public class XddProfileSelectionTests
         CanOpenFile.Xdc.ReadString(xml).DeviceCommissioning.NodeId.Should().Be(5);
     }
 
-    [Fact]
-    public void Read_ClassicBodyWithFdObjectList_RejectsMixedInput()
+    [Theory]
+    [InlineData("")]
+    [InlineData("http://www.canopenfd.org/xml/1.0")]
+    [InlineData("http://www.canopen.org/xml/1.1")]
+    public void Read_ClassicBodyWithFdObjectList_RejectsMixedInput(string listNamespace)
     {
         var xml = FdDocument.Replace("xmlns=\"http://www.canopenfd.org/xml/1.0\"", "")
-            .Replace("ProfileBody_CommunicationNetwork_CANopenFD", "ProfileBody_CommunicationNetwork_CANopen");
+            .Replace("ProfileBody_CommunicationNetwork_CANopenFD", "ProfileBody_CommunicationNetwork_CANopen")
+            .Replace("<CANopenFDObjectList>", $"<CANopenFDObjectList xmlns=\"{listNamespace}\">");
 
         var read = () => CanOpenFile.Xdd.ReadString(xml);
 
         read.Should().Throw<EdsParseException>().WithMessage("*CANopen FD*");
+    }
+
+    [Fact]
+    public void Read_VendorElementNamedLikeFdList_PreservesExtensionAndClassicDictionary()
+    {
+        var xml = File.ReadAllText("Fixtures/minimal.xdc").Replace("</ApplicationLayers>",
+            "<v:CANopenFDObjectList xmlns:v=\"urn:vendor\"/></ApplicationLayers>");
+
+        var model = CanOpenFile.Xdc.ReadString(xml);
+
+        model.ObjectDictionary.Objects.Should().HaveCount(2);
+        var written = XDocument.Parse(CanOpenFile.Xdc.WriteToString(model));
+        written.Descendants(XName.Get("CANopenFDObjectList", "urn:vendor")).Should().ContainSingle();
     }
 
     [Fact]
