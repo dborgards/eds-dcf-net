@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
+using EdsDcfNet.Writers;
 
 internal static class XddParsingPrimitives
 {
@@ -14,15 +15,34 @@ internal static class XddParsingPrimitives
     /// </summary>
     internal const NumberStyles UnsignedXsdIntegerStyles = NumberStyles.AllowLeadingSign;
 
-    internal static string GetXsiType(XElement element)
-    {
-        foreach (var attr in element.Attributes())
-        {
-            if (attr.Name.LocalName == "type")
-                return attr.Value;
-        }
+    internal const string FdNamespace = "http://www.canopenfd.org/xml/1.0";
+    internal const string UnsupportedFd = "CANopen FD XDD/XDC files (CiA 1311-1) are not supported.";
 
-        return string.Empty;
+    // Use the same identity for profile selection and in-place edits. Legacy files
+    // omit the CiA 311 namespace, but a vendor may use the same local type name.
+    internal static string ProfileBodyType(XElement body)
+    {
+        var type = (body.Attribute(XddNames.Xsi + "type") ?? body.Attribute("type"))?.Value.Trim() ?? string.Empty;
+        var colon = type.IndexOf(':');
+        var ns = colon > 0 ? body.GetNamespaceOfPrefix(type[..colon]) : body.GetDefaultNamespace();
+        if (body.Name.NamespaceName == FdNamespace || body.Parent?.Name.NamespaceName == FdNamespace || ns == FdNamespace)
+            throw new EdsParseException(UnsupportedFd);
+
+        if (ns == null || colon == 0)
+            return type;
+        var local = type[(colon + 1)..];
+        if (ns != XNamespace.None && ns != XddNames.Namespace)
+            return "{" + ns.NamespaceName + "}" + local;
+
+        if (local.Equals("ProfileBody_Device_CANopenFD", StringComparison.OrdinalIgnoreCase)
+            || local.Equals("ProfileBody_CommunicationNetwork_CANopenFD", StringComparison.OrdinalIgnoreCase))
+            throw new EdsParseException(UnsupportedFd);
+
+        if (local.Equals(XddNames.DeviceProfileBodyType, StringComparison.OrdinalIgnoreCase))
+            return XddNames.DeviceProfileBodyType;
+        if (local.Equals(XddNames.NetworkProfileBodyType, StringComparison.OrdinalIgnoreCase))
+            return XddNames.NetworkProfileBodyType;
+        return local;
     }
 
     internal static string GetChildText(XElement parent, string localName)

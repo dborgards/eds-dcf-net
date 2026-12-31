@@ -353,8 +353,7 @@ internal sealed class XmlTextUpdater
         {
             case "ISO15745Profile":
                 var body = element.Elements().FirstOrDefault(e => e.Name.LocalName == "ProfileBody");
-                var type = body is null ? string.Empty : XddReader.GetXsiType(body);
-                return type[(type.LastIndexOf(':') + 1)..].ToUpperInvariant();
+                return body is null ? string.Empty : XddParsingPrimitives.ProfileBodyType(body);
             case "CANopenObject":
                 return XddParsingPrimitives.ParseHexIndex((string?)element.Attribute("index") ?? "0")
                     .ToString("X", CultureInfo.InvariantCulture);

@@ -9,6 +9,11 @@
 
 XDD/XDC files use a well-defined XML schema and may contain an additional `ApplicationProcess` element that describes device parameters independently of the communication layer (CiA 311 §6.4.5).
 
+CANopen FD (CiA 1311-1) uses the same file extensions. Both readers and
+`UpdateString` reject recognised CANopen FD documents with `EdsParseException`,
+even when `StrictParsing` is off. This prevents a classic CANopen write from
+discarding FD configuration data.
+
 ---
 
 ## Reading an XDD File
