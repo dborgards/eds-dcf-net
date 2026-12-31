@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.25.0-beta.3](https://github.com/dborgards/eds-dcf-net/compare/v1.25.0-beta.2...v1.25.0-beta.3) (2026-12-31)
+
+### ✨ Features
+
+* tell a missing baudrate from a stated 250 ([#847](https://github.com/dborgards/eds-dcf-net/issues/847)) ([d81a12a](https://github.com/dborgards/eds-dcf-net/commit/d81a12ac013b645a3905df2e40f806efcb5b6f4a))
+
 ## [1.25.0-beta.2](https://github.com/dborgards/eds-dcf-net/compare/v1.25.0-beta.1...v1.25.0-beta.2) (2026-12-31)
 
 ### 🐛 Bug Fixes
