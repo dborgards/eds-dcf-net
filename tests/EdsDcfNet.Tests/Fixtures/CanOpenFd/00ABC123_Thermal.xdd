@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synthetic file with a fictitious identity. No manufacturer data. -->
+<fd:ISO15745ProfileContainer xmlns:fd="http://www.canopenfd.org/xml/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <fd:ISO15745Profile>
+    <fd:ProfileHeader>
+      <fd:ProfileIdentification>Thermal-1</fd:ProfileIdentification>
+      <fd:ProfileRevision>2</fd:ProfileRevision>
+      <fd:ProfileName>Thermal monitor</fd:ProfileName>
+      <fd:ProfileSource>Test lab</fd:ProfileSource>
+      <fd:ProfileClassID>Device</fd:ProfileClassID>
+      <fd:ISO15745Reference>
+        <fd:ISO15745Part>1</fd:ISO15745Part>
+        <fd:ISO15745Edition>1</fd:ISO15745Edition>
+        <fd:ProfileTechnology>CANopen FD</fd:ProfileTechnology>
+      </fd:ISO15745Reference>
+    </fd:ProfileHeader>
+    <fd:ProfileBody xsi:type="fd:ProfileBody_Device_CANopenFD" formatName="CANopen FD" formatVersion="1.0"
+                    fileCreator="Test lab" fileName="00ABC123_Thermal.xdd" fileCreationDate="2025-03-01" fileVersion="2"
+                    deviceClass="compact" supportedLanguages="en de">
+      <fd:DeviceIdentity>
+        <fd:vendorID>0x00ABC123</fd:vendorID>
+        <fd:vendorInfo><fd:label lang="en">Test lab</fd:label></fd:vendorInfo>
+        <fd:productCode>42</fd:productCode>
+        <fd:deviceName>Thermal monitor</fd:deviceName>
+        <fd:deviceType>Temperature</fd:deviceType>
+        <fd:versionInfo readOnly="false">Rev A</fd:versionInfo>
+        <fd:buildDate>2024-02-29Z</fd:buildDate>
+      </fd:DeviceIdentity>
+      <fd:DeviceFunction>
+        <fd:capabilities>
+          <fd:label lang="en">Sensor</fd:label>
+          <fd:label lang="de">Temperaturfühler</fd:label>
+        </fd:capabilities>
+      </fd:DeviceFunction>
+    </fd:ProfileBody>
+  </fd:ISO15745Profile>
+  <fd:ISO15745Profile>
+    <fd:ProfileHeader>
+      <fd:ProfileIdentification>Thermal-2</fd:ProfileIdentification>
+      <fd:ProfileRevision>2</fd:ProfileRevision>
+      <fd:ProfileName>Thermal monitor</fd:ProfileName>
+      <fd:ProfileSource>Test lab</fd:ProfileSource>
+      <fd:ProfileClassID>CommunicationNetwork</fd:ProfileClassID>
+      <fd:ISO15745Reference>
+        <fd:ISO15745Part>1</fd:ISO15745Part>
+        <fd:ISO15745Edition>1</fd:ISO15745Edition>
+        <fd:ProfileTechnology>CANopen FD</fd:ProfileTechnology>
+      </fd:ISO15745Reference>
+    </fd:ProfileHeader>
+    <fd:ProfileBody xsi:type="fd:ProfileBody_CommunicationNetwork_CANopenFD" formatName="CANopen FD" formatVersion="1.0"
+                    fileCreator="Test lab" fileName="00ABC123_Thermal.xdd" fileCreationDate="2025-03-01" fileVersion="2">
+      <fd:ApplicationLayers>
+        <fd:CANopenFDObjectList>
+          <fd:CANopenFDDataObject index="1000" name="Logical devices" objectType="8" dataType="07">
+            <fd:CANopenFDDataElement subIndex="00" name="Count" dataType="05" modification="false"
+                accessUSDO="ro" accessPDO="no" defaultValue="1"/>
+            <fd:CANopenFDDataElement subIndex="01" name="Unprofiled" dataType="07" modification="false"
+                accessUSDO="ro" accessPDO="no" defaultValue="0"/>
+          </fd:CANopenFDDataObject>
+          <fd:CANopenFDDataObject index="1001" name="Errors" objectType="7" dataType="05">
+            <fd:CANopenFDDataElement subIndex="00" name="Register" dataType="05" modification="false"
+                accessUSDO="ro" accessPDO="no" defaultValue="0"/>
+          </fd:CANopenFDDataObject>
+          <fd:CANopenFDDataObject index="1017" name="Heartbeat" objectType="7" dataType="06">
+            <fd:CANopenFDDataElement subIndex="00" name="Interval" dataType="06" modification="false"
+                accessUSDO="rw" accessPDO="no" defaultValue="0100" unit="ms" lowLimit="0" highLimit="65535"/>
+          </fd:CANopenFDDataObject>
+          <fd:CANopenFDDataObject index="1018" name="Identity" objectType="9" dataType="23">
+            <fd:CANopenFDDataElement subIndex="00" name="Last entry" dataType="05" modification="false"
+                accessUSDO="ro" accessPDO="no" defaultValue="2"/>
+            <fd:CANopenFDDataElement subIndex="01" name="Vendor" dataType="07" modification="false"
+                accessUSDO="ro" accessPDO="no" defaultValue="0x00ABC123"/>
+            <fd:CANopenFDDataElement subIndex="02" name="Product" dataType="07" modification="false"
+                accessUSDO="ro" accessPDO="no" defaultValue="42"/>
+          </fd:CANopenFDDataObject>
+          <fd:CANopenFDDataObject index="1030" name="Supported specifications" objectType="8" dataType="07">
+            <fd:CANopenFDDataElement subIndex="00" name="Count" dataType="05" modification="false"
+                accessUSDO="ro" accessPDO="no" defaultValue="1"/>
+            <fd:CANopenFDDataElement subIndex="01" name="Application" dataType="07" modification="false"
+                accessUSDO="ro" accessPDO="no" defaultValue="0x51500110"/>
+          </fd:CANopenFDDataObject>
+          <fd:CANopenFDDataObject index="1032" name="Current errors" objectType="8" dataType="07">
+            <fd:CANopenFDDataElement subIndex="00" name="Count" dataType="05" modification="false"
+                accessUSDO="ro" accessPDO="no" defaultValue="0"/>
+            <fd:CANopenFDDataElement subIndex="01" name="Error" dataType="07" modification="false"
+                accessUSDO="ro" accessPDO="no"/>
+          </fd:CANopenFDDataObject>
+          <fd:CANopenFDDataObject index="2100" name="Sensor limit" objectType="7" dataType="03">
+            <fd:CANopenFDDataElement subIndex="00" name="Threshold" dataType="03" modification="false"
+                accessUSDO="rw" accessPDO="no" defaultValue="-15" unit="°C" lowLimit="-40" highLimit="125"/>
+          </fd:CANopenFDDataObject>
+          <fd:CANopenFDDataObject index="2101" name="Calibration" objectType="2" dataType="0F">
+            <fd:CANopenFDDataElement subIndex="00" name="Calibration" dataType="0F" modification="false"
+                accessUSDO="rw"/>
+          </fd:CANopenFDDataObject>
+        </fd:CANopenFDObjectList>
+        <fd:dummyUsage><fd:dummy entry="Dummy0005=1"/></fd:dummyUsage>
+      </fd:ApplicationLayers>
+      <fd:TransportLayers>
+        <fd:PhysicalLayer>
+          <fd:Bitrates><fd:supportedBitrates bitratesIndex="31" baseClock="80"/></fd:Bitrates>
+        </fd:PhysicalLayer>
+      </fd:TransportLayers>
+      <fd:NetworkManagement>
+        <fd:CANopenFDGeneralProperties granularity="0" maxParallelSessionsUSDO="2"/>
+        <fd:CANopenFDMasterFeatures masterCapable="1" masterStartUpCapable="0"/>
+      </fd:NetworkManagement>
+    </fd:ProfileBody>
+  </fd:ISO15745Profile>
+</fd:ISO15745ProfileContainer>

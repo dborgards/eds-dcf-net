@@ -519,6 +519,19 @@ writing a configured value to an FD XDD raises a write exception.
 
 For local schema checks use a separate licensed copy of the five Annex A schemas
 with `xmllint --nonet --noout --schema "$CIA1311_DIR/CANopenFD_Base.xsd" file.xdc`.
+To exercise generated and updated XDD and XDC documents against the same
+schemas, set `CIA1311_DIR` to the absolute path of the FD schema directory
+and run the following command from the repository root.
+
+```bash
+dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdSchemaTests
+```
+
+The prefixed thermal monitor fixture runs without local schemas. Only the
+Annex A test is skipped when the variable is unset. A configured directory
+with a missing or invalid schema fails the test. Keep the CiA 311 and
+CiA 1311-1 schema directories separate.
+
 The informative Annex B example differs in identity element order, uses
 `clockVal` in place of `baseClock`, and includes odd-width hex values.
 The tests use synthetic data. The schemas and specifications are excluded from
