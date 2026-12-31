@@ -67,9 +67,15 @@ public sealed record PdoDeviation(PdoExpectation Expected, byte? MappingSubIndex
 /// <param name="Deviations">The values that are not the expected ones.</param>
 public sealed record PdoTestResult(PdoTestCase Case, bool IsPdoMissing, IReadOnlyList<PdoDeviation> Deviations)
 {
+    /// <summary>Layout and any mapping problem for FD tests. Null for classic frames.</summary>
+    public CanOpenFdPdoLayout? FdLayout { get; init; }
+
+    /// <summary>The physical FD frame exceeds the device payload limit at 1042h.</summary>
+    public bool IsFrameTooLong => FdLayout != null && Case.Frame.Count > FdLayout.MaximumFrameBytes;
+
     /// <summary>The supplied FD frame ends before the complete mapping.</summary>
     public bool IsFrameTooShort { get; internal init; }
 
     /// <summary>Whether every value came out as expected. A test case that expects nothing does not pass.</summary>
-    public bool Passed => !IsPdoMissing && !IsFrameTooShort && Case.Expected.Count > 0 && Deviations.Count == 0;
+    public bool Passed => !IsPdoMissing && !IsFrameTooShort && !IsFrameTooLong && Case.Expected.Count > 0 && Deviations.Count == 0;
 }

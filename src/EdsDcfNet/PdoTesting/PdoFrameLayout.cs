@@ -10,14 +10,15 @@ using EdsDcfNet.Utilities;
 internal static class PdoFrameLayout
 {
     internal static IReadOnlyList<PdoSignal>? ForFrame(ObjectDictionary objects, PdoTestCase test,
-        bool configured, byte? nodeId, CanOpenProtocol protocol)
+        bool configured, byte? nodeId, CanOpenProtocol protocol, out CanOpenFdPdoLayout? fd)
     {
+        fd = null;
         if (protocol == CanOpenProtocol.CanOpenCc)
             return test.Frame.Count <= 8 ? Read(objects, test.MappingIndex, configured, nodeId) : null;
 
-        var layout = CanOpenFdPdoLayout.Read(objects, test.MappingIndex, configured);
+        var layout = fd = CanOpenFdPdoLayout.Read(objects, test.MappingIndex, configured);
         if (layout.Problem != null || layout.FrameBytes == 0
-            || test.Frame.Count > layout.MaximumFrameBytes || !CanOpenFdPdoLayout.IsFrameLength(test.Frame.Count))
+            || !CanOpenFdPdoLayout.IsFrameLength(test.Frame.Count))
             return null;
         return layout.Entries.Select(e => new PdoSignal(e.MappingSubIndex, e.Index, e.SubIndex,
             e.StartBit, e.BitLength, e.DataType) { IsFd = true }).ToList();

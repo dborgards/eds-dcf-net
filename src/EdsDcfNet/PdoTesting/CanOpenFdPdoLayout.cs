@@ -26,6 +26,7 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
         ArgumentNullException.ThrowIfNull(objects);
 #endif
         var entries = new List<CanOpenFdPdoEntry>();
+        var limit = 64u;
         if (mappingIndex is not (>= 0x1600 and <= 0x17FF or >= 0x1A00 and <= 0x1BFF)
             || !objects.Objects.TryGetValue((ushort)mappingIndex, out var mapping))
             return Invalid(null, "Missing PDO mapping record.");
@@ -35,7 +36,6 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
         var transmit = mappingIndex >= 0x1A00;
         var direction = transmit ? ProcessDataAccess.Transmit : ProcessDataAccess.Receive;
         var bit = 0;
-        var limit = 64u;
         if (objects.Objects.TryGetValue(0x1042, out var payload)
             && FdValue.Resolve(configured ? payload.ParameterValue : null, payload.DefaultValue, CanOpenDataType.Unsigned16) is { } text)
         {
@@ -89,7 +89,7 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
             return Invalid(null, "The padded frame exceeds the device payload limit at 1042h.");
         return new(entries, bytes, null, null) { MaximumFrameBytes = (int)limit };
 
-        CanOpenFdPdoLayout Invalid(byte? sub, string message) => new(entries, 0, sub, message);
+        CanOpenFdPdoLayout Invalid(byte? sub, string message) => new(entries, 0, sub, message) { MaximumFrameBytes = (int)limit };
 
         uint? ReadEntry(byte key) => mapping.SubObjects.TryGetValue(key, out var s)
             ? Number(FdValue.Resolve(configured ? s.ParameterValue : null, s.DefaultValue, CanOpenDataType.Unsigned32)) : null;
