@@ -34,8 +34,9 @@ Add `--fd-compatibility` to validate older FD XML exports. This accepts empty
 limit placeholders and checks node-relative UNSIGNED32 defaults. Reserved
 Boolean type 0001h and unassigned node-ID zero become warnings. Invalid values,
 reserved indices, invalid PDO identifiers and reader diagnostics remain visible.
-Use `--warnings-as-errors` to fail on warnings. The flag has no effect on
-classic files or on the separate `compatibility` comparison command.
+Use `--warnings-as-errors` to fail on warnings. The `--fd-compatibility` flag
+has no effect on classic files. The separate `compatibility` comparison
+command rejects this flag with exit code 2.
 
 The synthetic Probe case in the test fixtures maps ten bytes in a twelve-byte
 frame. The text report shows offsets 0 and 64. The last two bytes are padding.

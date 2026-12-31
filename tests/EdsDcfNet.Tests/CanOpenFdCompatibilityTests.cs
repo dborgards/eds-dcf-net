@@ -13,6 +13,9 @@ public class CanOpenFdCompatibilityTests
     [InlineData("0", "1", false)]
     [InlineData("true", "false", false)]
     [InlineData("0x01", "", false)]
+    [InlineData(" ", "1", false)]
+    [InlineData("0", "\t ", false)]
+    [InlineData(" ", "2", true)]
     [InlineData("2", "0", true)]
     [InlineData("", "invalid", true)]
     public void LegacyBooleans_AreWarningsButStillCheckValues(string initial, string actual, bool invalid)

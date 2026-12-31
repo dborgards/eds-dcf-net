@@ -225,7 +225,7 @@ internal static class CanOpenFdValidator
 
             foreach (var text in new[] { initial, actual })
             {
-                if (text is not { Length: > 0 } || numeric && string.IsNullOrWhiteSpace(text))
+                if (text is not { Length: > 0 } || (numeric || legacyBoolean) && string.IsNullOrWhiteSpace(text))
                     continue;
                 if (legacyBoolean)
                 {
