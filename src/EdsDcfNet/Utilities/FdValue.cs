@@ -58,8 +58,20 @@ internal static class FdValue
         return text;
     }
 
-    internal static string Format(object value, ushort type)
+    internal static string Format(object value, ushort type, bool isBoolean = false)
     {
+        if (type == CanOpenDataType.Boolean)
+            throw new NotSupportedException("Type 0001h is reserved in CANopen FD.");
+        if (isBoolean)
+        {
+            if (type != CanOpenDataType.Unsigned8)
+                throw new InvalidOperationException("CANopen FD Boolean data requires UNSIGNED8.");
+            if (value is bool flag)
+                return flag ? "1" : "0";
+            var number = CanOpenValueConverter.Format(value, type);
+            return number is "0" or "1" ? number : throw new ArgumentOutOfRangeException(nameof(value), "Expected 0 or 1.");
+        }
+
         if (type == CanOpenDataType.UnicodeString && value is string s)
             return string.Concat(s.Select(c => ((ushort)c).ToString("X4", CultureInfo.InvariantCulture)));
         if (type is CanOpenDataType.OctetString or CanOpenDataType.Domain && value is string reference
