@@ -46,6 +46,22 @@ public class CanOpenFdVendorImportTests
             diagnostics = read.Diagnostics;
         }
 
+        var text = File.ReadAllText(file);
+        if (model is DeviceConfigurationFile)
+        {
+            var edit = CanOpenFile.Xdc.ReadString(text);
+            edit.ObjectDictionary.Objects[0x1017].ParameterValue = "501";
+            var updated = CanOpenFile.Xdc.UpdateCompatibleString(text, edit);
+            CanOpenFile.Xdc.ReadString(updated).ObjectDictionary.Objects[0x1017].ParameterValue.Should().Be("501");
+        }
+        else
+        {
+            var edit = CanOpenFile.Xdd.ReadString(text);
+            edit.ObjectDictionary.Objects[0x1017].DefaultValue = "501";
+            var updated = CanOpenFile.Xdd.UpdateCompatibleString(text, edit);
+            CanOpenFile.Xdd.ReadString(updated).ObjectDictionary.Objects[0x1017].DefaultValue.Should().Be("501");
+        }
+
         diagnostics.Should().Contain(d => d.Code == ParseDiagnosticCodes.XddLegacyAttribute);
         diagnostics.Should().Contain(d => d.Code == ParseDiagnosticCodes.XddObjFlagsOddHexLength);
         XNamespace ns = "http://www.canopenfd.org/xml/1.0";

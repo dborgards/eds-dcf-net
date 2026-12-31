@@ -174,4 +174,15 @@ public sealed class XddCanOpenOperations : FormatCanOpenOperations<ElectronicDat
     public string UpdateString(string originalText, ElectronicDataSheet xdd, CanOpenWriteOptions? options)
         => UpdateXmlText(this, originalText, xdd, options, nameof(xdd), XddReader.ReadString,
             static (message, inner) => new XddWriteException(message, inner!));
+
+    /// <summary>
+    /// Applies targeted edits to a CANopen FD XDD while retaining existing legacy names,
+    /// dummy declarations and untouched source text. The result can still be non-conformant.
+    /// </summary>
+    /// <param name="originalText">The unmodified XML.</param>
+    /// <param name="xdd">The edited model read from that XML.</param>
+    /// <exception cref="XddWriteException">The document is not FD or the edit cannot be verified.</exception>
+    public string UpdateCompatibleString(string originalText, ElectronicDataSheet xdd)
+        => UpdateXmlText(this, originalText, xdd, null, nameof(xdd), XddReader.ReadString,
+            static (message, inner) => new XddWriteException(message, inner!), compatibleFd: true);
 }

@@ -13,6 +13,44 @@ public class CanOpenFdLegacyTests
     private static readonly XNamespace Ns = "http://www.canopenfd.org/xml/1.0";
 
     [Fact]
+    public void CompatibleEdit_RejectsClassicXml()
+    {
+        var input = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sample_device.xdd"));
+        var model = CanOpenFile.Xdd.ReadString(input);
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(input, model));
+    }
+
+    [Fact]
+    public void CompatibleEdit_RetainsExistingLegacyFieldsOnly()
+    {
+        var input = Description.Replace("1234ABCD_Probe.xdd", "Old device.xdd")
+            .Replace("baseClock=", "clockVal=")
+            .Replace("</ApplicationLayers>", "<!--keep--><dummyUsage><dummy entry='Dummy0001=1'/></dummyUsage></ApplicationLayers>");
+        var eds = CanOpenFile.Xdd.ReadString(input);
+        CanOpenFile.Xdd.UpdateCompatibleString(input, eds).Should().Be(input);
+        eds.ObjectDictionary.Objects[0x1017].DefaultValue = "500";
+        var edited = CanOpenFile.Xdd.UpdateCompatibleString(input, eds);
+        edited.Replace("defaultValue=\"500\"", "defaultValue=\"0\"").Should().Be(input);
+        CanOpenFile.Xdd.ReadString(edited).ObjectDictionary.Objects[0x1017].DefaultValue.Should().Be("500");
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateString(input, eds));
+        eds.ObjectDictionary.DummyUsage[1] = false;
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(input, eds));
+        eds.FileInfo.FileName = "another bad name";
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(input, eds));
+    }
+
+    [Fact]
+    public void CompatibleEdit_UpdatesOnlyRequestedConfiguredValue()
+    {
+        var input = Probe.Replace("Probe.xdc", "Old device.xdc").Replace("networkID=", "netNumber=")
+            .Replace("actualValue=\"250\"", "actualValue='250' ext:extra='keep' xmlns:ext='urn:test'");
+        var model = CanOpenFile.Xdc.ReadString(input);
+        model.ObjectDictionary.Objects[0x1017].ParameterValue = "501";
+        CanOpenFile.Xdc.UpdateCompatibleString(input, model).Should().Be(input.Replace("actualValue='250'", "actualValue='501'"));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.UpdateString(input, model));
+    }
+
+    [Fact]
     public void Read_CurrentNamesRemainValidInStrictModeAndVendorExtensionsAreIgnored()
     {
         var input = Probe.Replace("networkName=", "xmlns:v=\"urn:test\" v:netName=\"ignore\" networkName=");

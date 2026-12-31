@@ -481,7 +481,8 @@ public class FormatCanOpenOperations<TModel>
         CanOpenWriteOptions? options,
         string modelParameterName,
         XmlReadWithDocument<T> read,
-        Func<string, Exception?, WriteException> createWriteException)
+        Func<string, Exception?, WriteException> createWriteException,
+        bool compatibleFd = false)
         where T : class, Models.ICanOpenFileModel
     {
         ThrowIfNull(originalText, nameof(originalText));
@@ -498,10 +499,28 @@ public class FormatCanOpenOperations<TModel>
 
         // A writer projection can hide an edit even when the canonical texts are equal.
         // Reuse the already parsed source in that case and the verification read otherwise.
+        string Project(T value)
+        {
+            if (!compatibleFd)
+                return format.WriteToString(value);
+            if (value.DeviceInfo.Fd == null)
+                throw createWriteException("Compatible edits require CANopen FD XML.", null);
+            try
+            {
+                var node = (value as Models.DeviceConfigurationFile)?.DeviceCommissioning;
+                return Writers.XddWriter.WriteContext("Document", () =>
+                    Writers.XddWriter.SerializeDocument(Writers.CanOpenFdWriter.Build(value, node, original)));
+            }
+            catch (Exceptions.XddWriteException ex)
+            {
+                throw createWriteException(ex.Message, ex);
+            }
+        }
+
         var actual = original;
         var result = Writers.XmlTextUpdater.UpdateAndVerify(
-            originalText, format.WriteToString(original), format.WriteToString(target), options?.NewLine ?? Environment.NewLine,
-            updated => format.WriteToString(actual = format.ReadString(updated)), createWriteException, document);
+            originalText, Project(original), Project(target), options?.NewLine ?? Environment.NewLine,
+            updated => Project(actual = format.ReadString(updated)), createWriteException, document);
         Writers.XmlUpdateRules.Verify(original, model, actual, createWriteException);
         return result;
     }

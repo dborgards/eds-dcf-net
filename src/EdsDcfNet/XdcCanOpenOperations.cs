@@ -172,4 +172,15 @@ public sealed class XdcCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     public string UpdateString(string originalText, DeviceConfigurationFile xdc, CanOpenWriteOptions? options)
         => UpdateXmlText(this, originalText, xdc, options, nameof(xdc), XdcReader.ReadString,
             static (message, inner) => new XdcWriteException(message, inner!));
+
+    /// <summary>
+    /// Applies targeted edits to a CANopen FD XDC while retaining existing legacy names,
+    /// dummy declarations and untouched source text. The result can still be non-conformant.
+    /// </summary>
+    /// <param name="originalText">The unmodified XML.</param>
+    /// <param name="xdc">The edited model read from that XML.</param>
+    /// <exception cref="XdcWriteException">The document is not FD or the edit cannot be verified.</exception>
+    public string UpdateCompatibleString(string originalText, DeviceConfigurationFile xdc)
+        => UpdateXmlText(this, originalText, xdc, null, nameof(xdc), XdcReader.ReadString,
+            static (message, inner) => new XdcWriteException(message, inner!), compatibleFd: true);
 }

@@ -12,7 +12,8 @@ using static EdsDcfNet.Parsers.CanOpenFdReader;
 /// <summary>Projects the edited model onto a private copy of its FD document, preserving extensions.</summary>
 internal static class CanOpenFdWriter
 {
-    internal static XDocument Build(ElectronicDataSheet model, DeviceCommissioning? node)
+    internal static XDocument Build(ICanOpenFileModel model, DeviceCommissioning? node,
+        ICanOpenFileModel? editSource = null)
     {
         var info = model.DeviceInfo;
         var fd = info.Fd!;
@@ -23,7 +24,10 @@ internal static class CanOpenFdWriter
         var pattern = node == null
             ? @"\A(?:[A-Za-z0-9][A-Za-z0-9-]*_)?" + Code(info.VendorNumber, "X8") + @"(?:_[A-Za-z0-9-]*[A-Za-z0-9])?\.xdd\z"
             : @"\A[A-Za-z0-9][A-Za-z0-9_-]*\.xdc\z";
-        if (!Regex.IsMatch(model.FileInfo.FileName ?? "", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        // An edit can retain an existing non-standard name, never introduce one.
+        if ((editSource == null || model.FileInfo.FileName != editSource.FileInfo.FileName
+            || info.VendorNumber != editSource.DeviceInfo.VendorNumber)
+            && !Regex.IsMatch(model.FileInfo.FileName ?? "", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             throw new XddWriteException("Invalid CANopen FD fileName. XDD names require the eight-digit vendor ID.");
 
         var doc = fd.Source == null ? Create() : new XDocument(fd.Source);
@@ -76,7 +80,7 @@ internal static class CanOpenFdWriter
 
         var app = Child(network, "ApplicationLayers");
         Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null);
-        Channels(app, model.ObjectDictionary, fd);
+        Channels(app, model.ObjectDictionary, fd, editSource);
         var rates = Child(Child(Child(network, "TransportLayers"), "PhysicalLayer"), "Bitrates");
         var supported = Detach(rates, "supportedBitrates");
         foreach (var rate in fd.Bitrates)
@@ -190,13 +194,15 @@ internal static class CanOpenFdWriter
         return element;
     }
 
-    private static void Channels(XElement app, ObjectDictionary dictionary, CanOpenFdProfile fd)
+    private static void Channels(XElement app, ObjectDictionary dictionary, CanOpenFdProfile fd, ICanOpenFileModel? editSource)
     {
         var usage = Child(app, "dummyUsage");
         var dummies = Detach(usage, "dummy");
         foreach (var (index, enabled) in dictionary.DummyUsage)
         {
-            if (index is < 2 or > 7)
+            var retained = index == 1 && editSource != null &&
+                editSource.ObjectDictionary.DummyUsage.TryGetValue(index, out var original) && original == enabled;
+            if (!retained && index is < 2 or > 7)
                 throw new XddWriteException("CANopen FD dummyUsage supports only Dummy0002 through Dummy0007.");
             var prefix = "Dummy" + Code(index, "X4") + "=";
             var dummy = Take(dummies, "dummy", e => Attr(e, "entry").StartsWith(prefix, StringComparison.Ordinal));
