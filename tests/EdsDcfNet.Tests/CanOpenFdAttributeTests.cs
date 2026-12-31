@@ -82,6 +82,29 @@ public class CanOpenFdAttributeTests
         CanOpenFile.Validate(eds).Count(i => i.Code == FdAttribute).Should().Be(3);
     }
 
+    [Fact]
+    public void DomainStructure_UsesUnsigned32AttributesIndependentlyOfPayload()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var domain = model.ObjectDictionary.Objects[0x2002] = new()
+        {
+            Index = 0x2002, ParameterName = "Payload", ObjectType = CanOpenObjectType.Domain,
+            DataType = CanOpenDataType.Domain, FdAccess = new(UsdoAccess.ReadWrite, null, Modification: false)
+        };
+        var structure = domain.SubObjects[0xFF] = new()
+        {
+            SubIndex = 0xFF, ParameterName = "Structure", DataType = CanOpenDataType.Unsigned32,
+            DefaultValue = "7", FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: false)
+        };
+        CanOpenFile.Validate(model).Should().BeEmpty();
+        var xml = CanOpenFile.Xdc.WriteToString(model, new() { ValidateBeforeWrite = true });
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(xml)).Should().BeEmpty();
+
+        structure.FdAccess = structure.FdAccess! with { Pdo = null };
+        CanOpenFile.Validate(model).Should().ContainSingle(i =>
+            i.Code == FdAttribute && i.Path == "0x2002:FF" && i.Message.Contains("accessPDO"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("lowLimit")]
