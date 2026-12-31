@@ -36,10 +36,12 @@ internal static class DeviceInfoCompatibility
         Different("Protocol", before.Protocol.ToString(), after.Protocol.ToString(), CompatibilityRules.FeatureLost);
         var previous = before.Fd?.Bitrates ?? new();
         var current = after.Fd?.Bitrates ?? new();
-        foreach (var rate in previous.Where(r => !Has(current, r)))
-            Add(CompatibilityRules.FeatureLost, "FdBitrate_" + rate.Index, Describe(rate), "");
-        foreach (var rate in current.Where(r => !Has(previous, r)))
-            Add(CompatibilityRules.FeatureGained, "FdBitrate_" + rate.Index, "", Describe(rate));
+        foreach (var rate in previous)
+            if (!Has(current, rate))
+                Add(CompatibilityRules.FeatureLost, "FdBitrate_" + rate.Index, Describe(rate), "");
+        foreach (var rate in current)
+            if (!Has(previous, rate))
+                Add(CompatibilityRules.FeatureGained, "FdBitrate_" + rate.Index, "", Describe(rate));
 
         static bool Has(List<CanOpenFdBitrate> list, CanOpenFdBitrate rate)
             => list.Exists(r => r.BaseClock == rate.BaseClock && string.Equals(r.Index, rate.Index, StringComparison.OrdinalIgnoreCase));
