@@ -47,6 +47,8 @@ public static class ObjectDictionaryExtensions
     /// <returns><c>true</c> if the sub-object was found and the value was set; <c>false</c> if the object or sub-object does not exist.</returns>
     public static bool SetParameterValue(this ObjectDictionary objDict, ushort index, byte subIndex, string value)
     {
+        if (IsFdScalar(objDict, index, subIndex))
+            return objDict.SetParameterValue(index, value);
         var subObj = objDict.GetSubObject(index, subIndex);
         if (subObj != null)
         {
@@ -63,7 +65,8 @@ public static class ObjectDictionaryExtensions
     public static string? GetParameterValue(this ObjectDictionary objDict, ushort index)
     {
         var obj = objDict.GetObject(index);
-        return obj?.ParameterValue ?? obj?.DefaultValue;
+        return obj?.FdAccess != null ? FdValue.Resolve(obj.ParameterValue, obj.DefaultValue, obj.DataType)
+            : obj?.ParameterValue ?? obj?.DefaultValue;
     }
 
     /// <summary>
@@ -71,8 +74,11 @@ public static class ObjectDictionaryExtensions
     /// </summary>
     public static string? GetParameterValue(this ObjectDictionary objDict, ushort index, byte subIndex)
     {
+        if (IsFdScalar(objDict, index, subIndex))
+            return objDict.GetParameterValue(index);
         var subObj = objDict.GetSubObject(index, subIndex);
-        return subObj?.ParameterValue ?? subObj?.DefaultValue;
+        return subObj?.FdAccess != null ? FdValue.Resolve(subObj.ParameterValue, subObj.DefaultValue, subObj.DataType)
+            : subObj?.ParameterValue ?? subObj?.DefaultValue;
     }
 
     /// <summary>
@@ -92,13 +98,15 @@ public static class ObjectDictionaryExtensions
     /// <returns>The typed value, or <see langword="null"/> if the object/sub-object or value does not exist.</returns>
     public static object? GetParameterValueAsObject(this ObjectDictionary objDict, ushort index, byte? subIndex = null, byte? nodeId = null)
     {
-        if (subIndex.HasValue)
+        if (subIndex.HasValue && !IsFdScalar(objDict, index, subIndex.Value))
         {
             return GetSubObjectParameterValueAsObject(objDict, index, subIndex.Value, nodeId);
         }
 
         var obj = objDict.GetObject(index);
-        var value = ResolveParameterOrDefaultValue(obj?.ParameterValue, obj?.DefaultValue, obj?.DataType);
+        var value = obj?.FdAccess != null
+            ? FdValue.Resolve(obj.ParameterValue, obj.DefaultValue, obj.DataType)
+            : ResolveParameterOrDefaultValue(obj?.ParameterValue, obj?.DefaultValue, obj?.DataType);
         if (value is null)
         {
             return null;
@@ -111,13 +119,19 @@ public static class ObjectDictionaryExtensions
             throw new InvalidOperationException("Object 0x" + index.ToString("X4", CultureInfo.InvariantCulture) + " does not define a CANopen data type.");
         }
 
-        return CanOpenValueConverter.Parse(value, obj.DataType.Value, nodeId);
+        return obj.FdAccess != null ? FdValue.Parse(value, obj.DataType.Value) : CanOpenValueConverter.Parse(value, obj.DataType.Value, nodeId);
     }
+
+    private static bool IsFdScalar(ObjectDictionary dictionary, ushort index, byte subIndex)
+        => subIndex == 0 && dictionary.GetObject(index) is
+            { ObjectType: CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType, FdAccess: not null };
 
     private static object? GetSubObjectParameterValueAsObject(ObjectDictionary objDict, ushort index, byte subIndex, byte? nodeId)
     {
         var subObj = objDict.GetSubObject(index, subIndex);
-        var value = ResolveParameterOrDefaultValue(subObj?.ParameterValue, subObj?.DefaultValue, subObj?.DataType);
+        var value = subObj?.FdAccess != null
+            ? FdValue.Resolve(subObj.ParameterValue, subObj.DefaultValue, subObj.DataType)
+            : ResolveParameterOrDefaultValue(subObj?.ParameterValue, subObj?.DefaultValue, subObj?.DataType);
         if (value is null)
         {
             return null;
@@ -132,7 +146,7 @@ public static class ObjectDictionaryExtensions
                 "Sub-object 0x" + index.ToString("X4", CultureInfo.InvariantCulture) + ":" + subIndex.ToString("X2", CultureInfo.InvariantCulture) + " does not define a CANopen data type.");
         }
 
-        return CanOpenValueConverter.Parse(value, subObj.DataType, nodeId);
+        return subObj.FdAccess != null ? FdValue.Parse(value, subObj.DataType) : CanOpenValueConverter.Parse(value, subObj.DataType, nodeId);
     }
 
     /// <summary>
@@ -175,7 +189,7 @@ public static class ObjectDictionaryExtensions
             throw new InvalidOperationException("Object 0x" + index.ToString("X4", CultureInfo.InvariantCulture) + " does not define a CANopen data type.");
         }
 
-        obj.ParameterValue = CanOpenValueConverter.Format(value, obj.DataType.Value);
+        obj.ParameterValue = obj.FdAccess != null ? FdValue.Format(value, obj.DataType.Value) : CanOpenValueConverter.Format(value, obj.DataType.Value);
         return true;
     }
 
@@ -186,6 +200,8 @@ public static class ObjectDictionaryExtensions
     public static bool SetParameterValue(this ObjectDictionary objDict, ushort index, byte subIndex, object value)
     {
         EnsureNotNull(value, nameof(value));
+        if (IsFdScalar(objDict, index, subIndex))
+            return objDict.SetParameterValue(index, value);
 
         var subObj = objDict.GetSubObject(index, subIndex);
         if (subObj == null)
@@ -202,7 +218,7 @@ public static class ObjectDictionaryExtensions
                 "Sub-object 0x" + index.ToString("X4", CultureInfo.InvariantCulture) + ":" + subIndex.ToString("X2", CultureInfo.InvariantCulture) + " does not define a CANopen data type.");
         }
 
-        subObj.ParameterValue = CanOpenValueConverter.Format(value, subObj.DataType);
+        subObj.ParameterValue = subObj.FdAccess != null ? FdValue.Format(value, subObj.DataType) : CanOpenValueConverter.Format(value, subObj.DataType);
         return true;
     }
 
