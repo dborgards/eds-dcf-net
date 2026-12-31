@@ -480,3 +480,22 @@ catch (FileNotFoundException ex)
 - [Working with CPJ Files](working-with-cpj-files.md)
 - [API Reference](api-reference.md)
 - [Error Handling](error-handling.md)
+
+## CANopen FD XML
+
+The FD reader selects the CiA 1311-1 namespace and the two qualified profile types.
+For a new device, set `DeviceInfo.Fd`, its bitrate combinations, the file creation
+date and a file name such as `1234ABCD_Probe.xdd` for vendor 0x1234ABCD.
+Use UTF-8 for byte output. Set `DeviceCommissioning.FdBitrateIndex` for a configured
+node. Code `21` selects the base combination 500/2000 kbit/s. A profile can override it.
+
+Full writes retain the original profile as a template. Use `UpdateString` for targeted
+changes that should also retain formatting. Switching protocols in an update or
+writing a configured value to an FD XDD raises a write exception.
+
+For local schema checks use a separate licensed copy of the five Annex A schemas
+with `xmllint --nonet --noout --schema "$CIA1311_DIR/CANopenFD_Base.xsd" file.xdc`.
+The informative Annex B example differs in identity element order, uses
+`clockVal` in place of `baseClock`, and includes odd-width hex values.
+The tests use synthetic data. The schemas and specifications are excluded from
+the repository pending verification of redistribution rights.

@@ -353,13 +353,19 @@ internal sealed class XmlTextUpdater
         {
             case "ISO15745Profile":
                 var body = element.Elements().FirstOrDefault(e => e.Name.LocalName == "ProfileBody");
+                if (body?.Name.Namespace == CanOpenFdReader.Ns)
+                    return CanOpenFdReader.IsType(body, CanOpenFdReader.Device) ? CanOpenFdReader.Device : CanOpenFdReader.Network;
                 return body is null ? string.Empty : XddParsingPrimitives.ProfileBodyType(body);
+            case "CANopenFDDataObject":
             case "CANopenObject":
                 return XddParsingPrimitives.ParseHexIndex((string?)element.Attribute("index") ?? "0")
                     .ToString("X", CultureInfo.InvariantCulture);
+            case "CANopenFDDataElement":
             case "CANopenSubObject":
                 return XddParsingPrimitives.ParseHexSubIndex((string?)element.Attribute("subIndex") ?? "0")
                     .ToString("X", CultureInfo.InvariantCulture);
+            case "supportedBitrates":
+                return (string?)element.Attribute("bitratesIndex") + "/" + (string?)element.Attribute("baseClock");
             case "supportedBaudRate":
                 // The reader trims both numeric rates and auto-baudRate and
                 // compares them case-insensitively. Keep unknown tokens distinct.

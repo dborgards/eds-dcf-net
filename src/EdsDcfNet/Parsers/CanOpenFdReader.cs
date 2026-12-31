@@ -23,7 +23,7 @@ internal static class CanOpenFdReader
         return bodies[0];
     }
 
-    private static bool IsType(XElement body, string name)
+    internal static bool IsType(XElement body, string name)
     {
         var type = ((string?)body.Attribute(XddNames.Xsi + "type"))?.Trim() ?? "";
         var i = type.IndexOf(':');
