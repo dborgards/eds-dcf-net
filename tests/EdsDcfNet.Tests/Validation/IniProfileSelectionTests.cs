@@ -75,6 +75,34 @@ public sealed class IniProfileSelectionTests
         Check(text).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("0x00010191", "PRF004.profile-unsupported", "1000sub1")]
+    [InlineData("0x00020192", "PRF004.profile-unsupported", "1000sub1")]
+    [InlineData("0", "PRF004.device-type-unreadable", "1000")]
+    [InlineData("invalid", "PRF004.device-type-unreadable", "1000")]
+    public void ValidateString_FdListWithoutRuleSet_NamesTheUncheckedProfile(string type, string cause, string section)
+    {
+        var text = "[1000]\nObjectType=8\nSubNumber=2\n" + Scalar("1000sub0", 5, "ro", "1", 0)
+            + Scalar("1000sub1", 7, "ro", type, 0) + Array("6000", 6, "ro");
+
+        var issue = Check(text).Should().ContainSingle().Which;
+
+        (issue.Cause, issue.Section).Should().Be((cause, section));
+        CanOpenDeviceProfiles.DescribeString(text, CanOpenIniFormat.Eds).IsComplete.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ValidateString_FdListConfiguredInDcf_ReportsTheConfiguredProfile()
+    {
+        var text = "[1000]\nObjectType=8\nSubNumber=2\n" + Scalar("1000sub0", 5, "ro", "1", 0)
+            + Scalar("1000sub1", 7, "ro", "0x00010191", 0) + "[1000Value]\n1=0x00010192\n";
+
+        var issue = Check(text, CanOpenIniFormat.Dcf).Should().ContainSingle().Which;
+
+        (issue.Section, issue.Key).Should().Be(("1000Value", "1"));
+        issue.Message.Should().Contain("Profile 402");
+    }
+
     [Fact]
     public void ValidateString_MatchingOverride_IsNotAConflict()
     {
