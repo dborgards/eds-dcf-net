@@ -208,14 +208,16 @@ internal static class CanOpenFdValidator
             foreach (var key in obj.SubObjects.Keys)
                 if (key == 4 || key != 0xFF && key > (receive ? 5 : 6))
                     Add(index, key, FdPdoParameter, "Reserved communication entry for this PDO direction.");
-            IEnumerable<uint> Values(byte key)
+            List<uint> Values(byte key)
             {
+                var values = new List<uint>(2);
                 var current = Entry(obj, key);
                 if (current.HasValue)
-                    yield return current.Value;
+                    values.Add(current.Value);
                 if (node != null && obj.SubObjects.TryGetValue(key, out var sub)
                     && CanOpenFdPdoLayout.Number(sub.DefaultValue) is { } initial && initial != current)
-                    yield return initial;
+                    values.Add(initial);
+                return values;
             }
 
             foreach (var cob in Values(1))

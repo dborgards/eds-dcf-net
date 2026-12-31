@@ -8,6 +8,99 @@ using static EdsDcfNet.Validation.ValidationIssueCodes;
 public class CanOpenFdValidationTests
 {
     [Fact]
+    public void MissingDataTypes_FailEvenForAnOtherwiseValidValue()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1017].DataType = null;
+        objects[0x1042] = new() { ObjectType = 7, ParameterValue = "32" };
+        var issues = CanOpenFile.Validate(device);
+        issues.Should().Contain(i => i.Code == FdType && i.Path == "0x1017");
+        issues.Should().Contain(i => i.Code == FdValue && i.Path == "0x1042");
+    }
+
+    [Fact]
+    public void MissingDeviceInfo_StillReportsFileMetadataErrorsForBothFormats()
+    {
+        foreach (var model in new object[] { new ElectronicDataSheet { DeviceInfo = null! }, new DeviceConfigurationFile { DeviceInfo = null! } })
+        {
+            var issues = new List<ValidationIssue>();
+            XmlWriteRules.Apply(model, issues);
+            issues.Should().Contain(i => i.Path == "FileInfo.FileName");
+        }
+    }
+
+    [Fact]
+    public void Commissioning_RequiresAdvertisedRatesOnlyForConfiguredNodes()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.DeviceCommissioning.FdBitrateIndex = 99;
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdBitrate &&
+            i.Path == "DeviceCommissioning.FdBitrateIndex");
+        device.DeviceCommissioning = new();
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        CanOpenFile.Xdd.WriteToString(eds, new() { ValidateBeforeWrite = true }).Should().Contain("CANopenFDObjectList");
+    }
+
+    [Theory]
+    [InlineData(0x9FFF, 0xA000, 1, false)]
+    [InlineData(0xAFFF, 0xB000, 1, false)]
+    [InlineData(0xA001, 0xA000, 1, false)]
+    [InlineData(0xA000, 0xA000, 2, false)]
+    [InlineData(0xA000, 0xAFFF, 4096, true)]
+    public void ChannelCapacity_IsLimitedByInclusiveRange(ushort start, ushort end, uint count, bool valid)
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        eds.DeviceInfo.Fd!.Channels.Add(new(5, start, end, count, 0, null, new(null, ProcessDataAccess.Both)));
+        CanOpenFile.Validate(eds).Any(i => i.Code == FdChannel).Should().Be(!valid);
+    }
+
+    [Fact]
+    public void RequiredRecords_RejectInvalidObjectCodeAndMissingCount()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1001].ObjectType = CanOpenObjectType.Array;
+        objects[0x1018].SubObjects.Remove(0);
+        objects[0x1800].SubObjects.Remove(1);
+        var issues = CanOpenFile.Validate(device);
+        issues.Should().Contain(i => i.Code == FdType && i.Path == "0x1001");
+        issues.Should().Contain(i => i.Code == FdType && i.Path == "0x1018:00");
+        issues.Should().Contain(i => i.Code == FdPdoParameter && i.Path == "0x1800:01");
+    }
+
+    [Fact]
+    public void ReservedIntervals_LeaveNeighboringIndicesUsable()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = device.ObjectDictionary.Objects;
+        ushort[] reserved = [0, 1, 0x260, 0xFFF, 0x1004, 0x100B, 0x101A, 0x101F, 0x1021, 0x1022, 0x102A, 0x102F, 0x1033, 0x103F];
+        ushort[] available = [2, 0x25F, 0x1002, 0x1005, 0x100A, 0x1010, 0x1019, 0x1020, 0x1023, 0x1029, 0x1040];
+        foreach (var index in reserved.Concat(available))
+            objects[index] = new() { Index = index, ObjectType = 7, DataType = 5 };
+        CanOpenFile.Validate(device).Where(i => i.Code == FdReserved).Select(i => i.Path)
+            .Should().BeEquivalentTo(reserved.Select(index => $"0x{index:X4}"));
+    }
+
+    [Theory]
+    [InlineData(7, 6, "32", "64", true)]
+    [InlineData(7, 6, "65", "32", false)]
+    [InlineData(7, 6, "32", "31", false)]
+    [InlineData(7, 6, "32", "65", false)]
+    [InlineData(7, 5, "32", "32", false)]
+    [InlineData(8, 6, "32", "32", false)]
+    public void PayloadObject_RequiresCorrectTypeAndBothValuesInRange(byte code, ushort type, string initial, string actual, bool valid)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.ObjectDictionary.Objects[0x1042] = new()
+        {
+            ObjectType = code, DataType = type, DefaultValue = initial, ParameterValue = actual
+        };
+        CanOpenFile.Validate(device).Any(i => i.Path == "0x1042" && i.Code == FdValue).Should().Be(!valid);
+    }
+
+    [Fact]
     public async Task ValidDevice_AcceptsFdValuesOnReadAndValidatedWrite()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
