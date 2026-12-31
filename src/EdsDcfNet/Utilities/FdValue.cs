@@ -6,8 +6,15 @@ using System.Text;
 /// <summary>CiA 1311-1 Annex C. File references are data, never input paths.</summary>
 internal static class FdValue
 {
-    internal static object Parse(string text, ushort type)
+    internal static object? Parse(string text, ushort type)
     {
+        if (text.Length == 0)
+            return type switch
+            {
+                CanOpenDataType.UnicodeString or CanOpenDataType.VisibleString => string.Empty,
+                CanOpenDataType.OctetString or CanOpenDataType.Domain => Array.Empty<byte>(),
+                _ => null
+            };
         if (type is CanOpenDataType.Domain or CanOpenDataType.OctetString or CanOpenDataType.UnicodeString)
         {
             if (type != CanOpenDataType.UnicodeString && text.StartsWith("file:", StringComparison.OrdinalIgnoreCase))

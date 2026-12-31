@@ -33,6 +33,14 @@ internal static class CanOpenFdWriter
         XddProfileBuilder.AddFileInfoAttributes(metadata, model.FileInfo);
         if (metadata.Attribute("fileCreationDate") == null)
             throw new XddWriteException("CANopen FD requires a file creation date.");
+        foreach (var name in new[] { "fileCreationTime", "fileModificationDate", "fileModificationTime", "fileModifiedBy" })
+        {
+            if (metadata.Attribute(name) == null)
+            {
+                device.SetAttributeValue(name, null);
+                network.SetAttributeValue(name, null);
+            }
+        }
         foreach (var a in metadata.Attributes())
         {
             device.SetAttributeValue(a.Name, a.Value);
@@ -54,13 +62,15 @@ internal static class CanOpenFdWriter
         Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null);
         Channels(app, model.ObjectDictionary, fd);
         var rates = Child(Child(Child(network, "TransportLayers"), "PhysicalLayer"), "Bitrates");
-        rates.Elements(Ns + "supportedBitrates").Remove();
+        var supported = Detach(rates, "supportedBitrates");
         foreach (var rate in fd.Bitrates)
         {
             if (rate.Index.Length != 2 || !HexDigits.IsHexDigitsOnly(rate.Index))
                 throw new XddWriteException("Expected a two-digit bitratesIndex.");
-            var element = new XElement(Ns + "supportedBitrates", new XAttribute("bitratesIndex", rate.Index),
-                new XAttribute("baseClock", rate.BaseClock));
+            var element = Take(supported, "supportedBitrates", e => Hex(e, "bitratesIndex", 2) ==
+                byte.Parse(rate.Index, NumberStyles.HexNumber, CultureInfo.InvariantCulture) && Number(e, "baseClock", 255) == rate.BaseClock);
+            element.SetAttributeValue("bitratesIndex", rate.Index);
+            element.SetAttributeValue("baseClock", rate.BaseClock);
             element.SetAttributeValue("bitratesIndexInfo", rate.Info);
             rates.Add(element);
         }
@@ -150,22 +160,51 @@ internal static class CanOpenFdWriter
         };
     }
 
+    private static List<XElement> Detach(XElement parent, string name)
+    {
+        var items = parent.Elements(Ns + name).ToList();
+        items.Remove();
+        return items;
+    }
+
+    private static XElement Take(List<XElement> items, string name, Predicate<XElement> match)
+    {
+        var element = items.Find(match);
+        if (element == null)
+            return new XElement(Ns + name);
+        items.Remove(element);
+        return element;
+    }
+
     private static void Channels(XElement app, ObjectDictionary dictionary, CanOpenFdProfile fd)
     {
-        app.Elements(Ns + "dummyUsage").Remove();
-        app.Elements(Ns + "networkVariableChannels").Remove();
+        var usage = Child(app, "dummyUsage");
+        var dummies = Detach(usage, "dummy");
         foreach (var (index, enabled) in dictionary.DummyUsage)
-            Child(app, "dummyUsage").Add(new XElement(Ns + "dummy",
-                new XAttribute("entry", "Dummy" + Code(index, "X4") + (enabled ? "=1" : "=0"))));
+        {
+            var prefix = "Dummy" + Code(index, "X4") + "=";
+            var dummy = Take(dummies, "dummy", e => Attr(e, "entry").StartsWith(prefix, StringComparison.Ordinal));
+            dummy.SetAttributeValue("entry", prefix + (enabled ? "1" : "0"));
+            usage.Add(dummy);
+        }
+        if (dictionary.DummyUsage.Count == 0 && !usage.HasElements && !usage.HasAttributes)
+            usage.Remove();
+        var container = Child(app, "networkVariableChannels");
+        var channels = Detach(container, "networkVariableChannel");
         foreach (var c in fd.Channels)
         {
-            var e = new XElement(Ns + "networkVariableChannel", new XAttribute("dataType", Code(c.DataType)),
-                new XAttribute("startIndex", Code(c.StartIndex, "X4")), new XAttribute("endIndex", Code(c.EndIndex, "X4")),
-                new XAttribute("maxNumber", c.MaxNumber), new XAttribute("addressOffset", Code(c.AddressOffset, "X8")));
+            var e = Take(channels, "networkVariableChannel", x => Hex(x, "startIndex", 4) == c.StartIndex);
+            e.SetAttributeValue("dataType", Code(c.DataType));
+            e.SetAttributeValue("startIndex", Code(c.StartIndex, "X4"));
+            e.SetAttributeValue("endIndex", Code(c.EndIndex, "X4"));
+            e.SetAttributeValue("maxNumber", c.MaxNumber);
+            e.SetAttributeValue("addressOffset", Code(c.AddressOffset, "X8"));
             e.SetAttributeValue("byteAlignment", c.ByteAlignment);
             Permissions(e, c.Access);
-            Child(app, "networkVariableChannels").Add(e);
+            container.Add(e);
         }
+        if (fd.Channels.Count == 0 && !container.HasElements && !container.HasAttributes)
+            container.Remove();
     }
 
     private static void Management(XElement m, DeviceInfo info, DeviceCommissioning? c)
@@ -227,6 +266,7 @@ internal static class CanOpenFdWriter
         // Insert an optional field at its schema position when editing a previously sparse profile.
         var order = parent.Name.LocalName switch
         {
+            "ApplicationLayers" => new[] { "CANopenFDObjectList", "dummyUsage", "networkVariableChannels" },
             "DeviceIdentity" => new[] { "vendorID", "vendorInfo", "productCode", "revisionNumber", "deviceName", "deviceType", "versionInfo", "buildDate" },
             "NetworkManagement" => new[] { "CANopenFDGeneralProperties", "CANopenFDMasterFeatures", "deviceCommissioning" },
             _ => Array.Empty<string>()

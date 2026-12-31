@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Models;
 
+using System.Globalization;
 using System.Xml.Linq;
 
 /// <summary>A network variable channel in the FD process image.</summary>
@@ -50,6 +51,13 @@ public sealed record CanOpenFdAccess(
 /// <summary>A supported arbitration and data rate combination. Index preserves the XML hexBinary digits.</summary>
 public sealed record CanOpenFdBitrate(string Index, byte BaseClock, string? Info = null)
 {
+    // Numeric CiA labels retain their decimal spelling (21 is 21). A vendor code
+    // containing A–F has no decimal spelling and is compared by byte value.
+    internal static bool Matches(string index, byte selected)
+        => (byte.TryParse(index, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            || byte.TryParse(index, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value))
+            && value == selected;
+
     /// <summary>CiA 1301 base assignment in kbit/s. A device profile may override this assignment.</summary>
     public (int Nominal, int Data)? BaseRates => Index switch
     {
@@ -85,8 +93,8 @@ public sealed class CanOpenFdProfile
     internal CanOpenFdProfile Clone()
     {
         var copy = (CanOpenFdProfile)MemberwiseClone();
-        copy.Channels = new(Channels);
-        copy.Bitrates = new(Bitrates);
+        copy.Channels = Channels.ConvertAll(c => c with { Access = c.Access with { } });
+        copy.Bitrates = Bitrates.ConvertAll(b => b with { });
         copy.Capabilities = Capabilities.ToArray();
         return copy;
     }

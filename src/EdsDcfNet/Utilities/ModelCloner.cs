@@ -94,7 +94,7 @@ internal static class ModelCloner
         var clone = new CanOpenObject
         {
             Index = source.Index,
-            FdAccess = source.FdAccess,
+            FdAccess = source.FdAccess is { } access ? access with { } : null,
             ParameterName = source.ParameterName,
             ObjectType = source.ObjectType,
             DataType = source.DataType,
@@ -141,7 +141,7 @@ internal static class ModelCloner
         var clone = new CanOpenSubObject
         {
             SubIndex = source.SubIndex,
-            FdAccess = source.FdAccess,
+            FdAccess = source.FdAccess is { } access ? access with { } : null,
             ParameterName = source.ParameterName,
             ObjectType = source.ObjectType,
             DataType = source.DataType,

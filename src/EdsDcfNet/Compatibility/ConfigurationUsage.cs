@@ -167,7 +167,7 @@ internal sealed class ConfigurationUsage
         const string dummy = "Dummy";
         var attribute = finding.Attribute!;
         if (attribute.StartsWith("FdBitrate_", StringComparison.Ordinal) && _node.FdBitrateIndex is { } selected)
-            return attribute == "FdBitrate_" + selected.ToString("D2", CultureInfo.InvariantCulture)
+            return CanOpenFdBitrate.Matches(attribute["FdBitrate_".Length..], selected)
                 ? finding.Rule : CompatibilityRules.NotUsedByNode;
         if (attribute.StartsWith(bitRate, StringComparison.Ordinal))
         {
