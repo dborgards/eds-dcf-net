@@ -12,6 +12,9 @@ using static EdsDcfNet.Parsers.CanOpenFdReader;
 /// <summary>Projects the edited model onto a private copy of its FD document, preserving extensions.</summary>
 internal static class CanOpenFdWriter
 {
+    internal static readonly string[] IdentityOrder =
+        { "vendorID", "vendorInfo", "productCode", "revisionNumber", "deviceName", "deviceType", "versionInfo", "buildDate" };
+
     internal static XDocument Build(ICanOpenFileModel model, DeviceCommissioning? node,
         ICanOpenFileModel? editSource = null)
     {
@@ -293,7 +296,7 @@ internal static class CanOpenFdWriter
         {
             "ProfileBody" => new[] { "ApplicationLayers", "TransportLayers", "NetworkManagement" },
             "ApplicationLayers" => new[] { "CANopenFDObjectList", "dummyUsage", "networkVariableChannels" },
-            "DeviceIdentity" => new[] { "vendorID", "vendorInfo", "productCode", "revisionNumber", "deviceName", "deviceType", "versionInfo", "buildDate" },
+            "DeviceIdentity" => IdentityOrder,
             "NetworkManagement" => new[] { "CANopenFDGeneralProperties", "CANopenFDMasterFeatures", "deviceCommissioning" },
             _ => Array.Empty<string>()
         };

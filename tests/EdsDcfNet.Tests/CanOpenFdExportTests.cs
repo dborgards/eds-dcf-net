@@ -1,0 +1,62 @@
+namespace EdsDcfNet.Tests;
+
+using System.Xml.Linq;
+using EdsDcfNet.Diagnostics;
+using EdsDcfNet.Exceptions;
+using static CanOpenFdReaderTests;
+
+public class CanOpenFdExportTests
+{
+    private static string Legacy => Description.Replace("1234ABCD_Probe.xdd", "Old file.xdd")
+        .Replace("baseClock=", "clockVal=")
+        .Replace("<deviceName>Counter</deviceName>", """
+            <productCode>0x00000001</productCode>
+            <vendorInfo><label lang="de">Beispiel</label><label lang="en">Example</label></vendorInfo>
+            <deviceName><label lang="en">Counter</label><label lang="de">Zähler</label></deviceName>
+            """)
+        .Replace("</ApplicationLayers>", "<dummyUsage><dummy entry='Dummy0001=1'/><dummy entry='Dummy0002=0'/></dummyUsage></ApplicationLayers>");
+
+    [Fact]
+    public void Description_ReportsReductionsPreservesTranslationsAndSortsIdentity()
+    {
+        const string file = "1234ABCD_Device.xdd";
+        var export = CanOpenFile.Xdd.ExportCanonicalString(Legacy, file);
+        export.Losses.Select(d => d.Kind).Should().Equal(WriteDiagnosticKind.Reduced, WriteDiagnosticKind.Omitted);
+        export.ImportDiagnostics.Should().NotBeEmpty();
+        var doc = XDocument.Parse(export.Xml);
+        var ns = doc.Root!.Name.Namespace;
+        var identity = doc.Descendants(ns + "DeviceIdentity").Single();
+        identity.Elements().Select(e => e.Name.LocalName).Should().Equal("vendorID", "vendorInfo", "productCode", "deviceName");
+        identity.Descendants(ns + "label").Select(e => e.Value).Should().Equal("Beispiel", "Example");
+        doc.Descendants(ns + "ProfileBody").Attributes("fileName").Select(a => a.Value).Should().Equal(file, file);
+        var copy = CanOpenFile.Xdd.ReadString(export.Xml, new() { StrictParsing = true });
+        copy.DeviceInfo.ProductName.Should().Be("Counter");
+        copy.ObjectDictionary.DummyUsage.Should().ContainSingle().And.ContainKey(2);
+        var again = CanOpenFile.Xdd.ExportCanonicalString(export.Xml, file);
+        again.Losses.Should().BeEmpty();
+        again.Xml.Should().Be(export.Xml);
+    }
+
+    [Fact]
+    public void Configuration_OmitsOnlyKnownLegacyAttributes()
+    {
+        var input = Probe.Replace("actualBitrates=", "xmlns:v='urn:vendor' v:clockValActual='keep' clockValActual='80' bitratesIndexActualInfo='note' bitratesIndexActual=");
+        var export = CanOpenFile.Xdc.ExportCanonicalString(input, "New.xdc");
+        export.Losses.Select(d => d.Path).Should().Equal("deviceCommissioning/clockValActual", "deviceCommissioning/bitratesIndexActualInfo");
+        export.Xml.Should().Contain("v:clockValActual").And.NotContain("bitratesIndexActual");
+        CanOpenFile.Xdc.ReadString(export.Xml, new() { StrictParsing = true }).DeviceCommissioning.FdBitrateIndex.Should().Be(21);
+    }
+
+    [Fact]
+    public void Export_RejectsAmbiguousReductionsAndInvalidTargets()
+    {
+        const string file = "1234ABCD_Device.xdd";
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.ExportCanonicalString(Legacy.Replace("<deviceName>", "<deviceName>mixed"), file));
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.ExportCanonicalString(Legacy.Replace("<dummy entry='Dummy0001", "<dummy extra='keep' entry='Dummy0001"), file));
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.ExportCanonicalString(Legacy, "wrong.xdd"));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.ExportCanonicalString(Probe, "invalid name.xdc"));
+        Assert.Throws<ArgumentNullException>(() => CanOpenFile.Xdc.ExportCanonicalString(Probe, null!));
+        var classic = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sample_device.xdd"));
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.ExportCanonicalString(classic, file));
+    }
+}

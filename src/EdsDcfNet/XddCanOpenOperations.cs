@@ -176,6 +176,17 @@ public sealed class XddCanOpenOperations : FormatCanOpenOperations<ElectronicDat
             static (message, inner) => new XddWriteException(message, inner!));
 
     /// <summary>
+    /// Imports a CANopen FD XDD and emits normalized XML with an explicit embedded file name.
+    /// Inspect the returned losses before saving. This does not resolve node-relative values
+    /// or validate the communication profile.
+    /// </summary>
+    /// <param name="originalText">Source FD XML, including supported legacy conventions.</param>
+    /// <param name="fileName">A conforming XDD file name without a directory.</param>
+    public CanOpenFdExport ExportCanonicalString(string originalText, string fileName)
+        => CanOpenFdExportWriter.Export(ReadStringWithDiagnostics(originalText), fileName,
+            model => WriteToString(model), static message => new XddWriteException(message));
+
+    /// <summary>
     /// Applies targeted edits to a CANopen FD XDD while retaining existing legacy names,
     /// dummy declarations and untouched source text. The result can still be non-conformant.
     /// </summary>

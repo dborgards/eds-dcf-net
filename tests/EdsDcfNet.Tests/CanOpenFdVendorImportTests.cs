@@ -47,6 +47,20 @@ public class CanOpenFdVendorImportTests
         }
 
         var text = File.ReadAllText(file);
+        var export = model is DeviceConfigurationFile
+            ? CanOpenFile.Xdc.ExportCanonicalString(text, "Device.xdc")
+            : CanOpenFile.Xdd.ExportCanonicalString(text, $"{model.DeviceInfo.VendorNumber:X8}_Device.xdd");
+        export.ImportDiagnostics.Should().NotBeEmpty();
+        export.Xml.Should().NotContain("clockValActual=").And.NotContain("Dummy0001=");
+        var directory = Environment.GetEnvironmentVariable("CIA1311_DIR");
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            var schemas = Infrastructure.XmlSchemaFixture.Compile(directory, "CANopenFD_Base.xsd");
+            using var reader = new StringReader(export.Xml);
+            Infrastructure.XmlSchemaFixture.Validate(schemas, settings => System.Xml.XmlReader.Create(reader, settings))
+                .Should().BeEmpty();
+        }
+
         if (model is DeviceConfigurationFile)
         {
             var edit = CanOpenFile.Xdc.ReadString(text);
