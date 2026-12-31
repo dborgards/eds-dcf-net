@@ -489,6 +489,19 @@ date and a file name such as `1234ABCD_Probe.xdd` for vendor 0x1234ABCD.
 Use UTF-8 for byte output. Set `DeviceCommissioning.FdBitrateIndex` for a configured
 node. Code `21` selects the base combination 500/2000 kbit/s. A profile can override it.
 
+To commission an FD XDD, read the description directly into the XDC model.
+The XML reader accepts an uncommissioned description. The INI conversion
+`CanOpenFile.Eds.ConvertToDcf` cannot represent the FD bitrate selection.
+
+```csharp
+var node = CanOpenFile.Xdc.ReadFile("1234ABCD_Probe.xdd");
+node.FileInfo.FileName = "Probe.xdc";
+node.DeviceCommissioning.NodeId = 7;
+node.DeviceCommissioning.FdBitrateIndex = 21;
+node.DeviceCommissioning.NetNumber = 1;
+CanOpenFile.Xdc.WriteFile(node, node.FileInfo.FileName);
+```
+
 Full writes retain the original profile as a template. Use `UpdateString` for targeted
 changes that should also retain formatting. Switching protocols in an update or
 writing a configured value to an FD XDD raises a write exception.
