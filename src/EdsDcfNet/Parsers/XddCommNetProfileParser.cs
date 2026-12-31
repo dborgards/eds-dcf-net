@@ -28,6 +28,12 @@ internal static class XddCommNetProfileParser
 
         if (appLayers != null)
         {
+            // A classic body type can still wrap an FD dictionary. Treating the
+            // list as an extension would silently return an empty dictionary.
+            if (appLayers.Elements().Any(e => e.Name.LocalName == "CANopenFDObjectList"
+                && e.Name.NamespaceName is "" or FdNamespace or Writers.XddNames.NamespaceUri))
+                throw new EdsParseException(UnsupportedFd);
+
             // Object dictionary
             var objList = appLayers.Elements()
                 .FirstOrDefault(e => e.Name.LocalName == "CANopenObjectList");

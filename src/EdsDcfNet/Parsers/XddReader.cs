@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Xml.Linq;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
+using EdsDcfNet.Writers;
 
 /// <summary>
 /// Reader for CiA 311 XDD (XML Device Description) files.
@@ -143,7 +144,7 @@ public class XddReader : IFileReader<ElectronicDataSheet>
     internal static ElectronicDataSheet ReadString(string content, long maxInputSize, out XDocument document)
     {
         document = SecureXmlParser.ParseDocument(content, "XDD", "Failed to parse XDD XML content.", maxInputSize);
-        return ParseDocument(document, includeActualValues: false);
+        return ParseDocument(document, includeActualValues: false).Model;
     }
 
     /// <summary>
@@ -151,12 +152,14 @@ public class XddReader : IFileReader<ElectronicDataSheet>
     /// </summary>
     /// <param name="doc">The XDocument to parse</param>
     /// <param name="includeActualValues">If true, actualValue attributes are mapped to ParameterValue</param>
-    /// <returns>Parsed ElectronicDataSheet object</returns>
-    internal static ElectronicDataSheet ParseDocument(XDocument doc, bool includeActualValues)
+    /// <returns>The model and the same network body for XDC commissioning.</returns>
+    internal static (ElectronicDataSheet Model, XElement NetworkBody) ParseDocument(XDocument doc, bool includeActualValues)
     {
         var root = doc.Root;
         if (root == null)
             throw new EdsParseException("XDD document has no root element.");
+        if (root.Name.NamespaceName == XddParsingPrimitives.FdNamespace)
+            throw new EdsParseException(XddParsingPrimitives.UnsupportedFd);
 
         var profiles = root.Elements()
             .Where(e => e.Name.LocalName == "ISO15745Profile")
@@ -169,8 +172,8 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         {
             foreach (var profileBody in profile.Elements().Where(e => e.Name.LocalName == "ProfileBody"))
             {
-                var xsiType = GetXsiType(profileBody);
-                if (xsiType.Contains("ProfileBody_Device_CANopen", StringComparison.OrdinalIgnoreCase))
+                var xsiType = XddParsingPrimitives.ProfileBodyType(profileBody);
+                if (xsiType == XddNames.DeviceProfileBodyType)
                 {
                     if (deviceProfileBody != null)
                     {
@@ -192,7 +195,7 @@ public class XddReader : IFileReader<ElectronicDataSheet>
 
                     deviceProfileBody = profileBody;
                 }
-                else if (xsiType.Contains("ProfileBody_CommunicationNetwork_CANopen", StringComparison.OrdinalIgnoreCase))
+                else if (xsiType == XddNames.NetworkProfileBodyType)
                 {
                     if (commNetProfileBody != null)
                     {
@@ -243,15 +246,6 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         // Everything the model does not represent is kept for the XDD/XDC writers.
         eds.XddPreserved = XddPreservedContentReader.Read(doc, deviceProfileBody, commNetProfileBody, eds, includeActualValues);
 
-        return eds;
+        return (eds, commNetProfileBody);
     }
-
-    // Kept for XdcReader compatibility.
-    internal static DeviceCommissioning? ParseDeviceCommissioning(XElement networkMgmt)
-        => XddCommNetProfileParser.ParseDeviceCommissioning(networkMgmt);
-
-    // Kept for XdcReader compatibility.
-    internal static string GetXsiType(XElement element)
-        => XddParsingPrimitives.GetXsiType(element);
-
 }

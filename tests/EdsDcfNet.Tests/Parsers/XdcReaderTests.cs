@@ -590,38 +590,21 @@ public class XdcReaderTests
     }
 
     [Fact]
-    public void ParseDeviceCommissioning_DocumentWithoutRoot_ReturnsNull()
+    public void ReadString_DocumentWithoutRoot_RejectsInputBeforeCommissioning()
     {
-        var method = typeof(XdcReader).GetMethod(
-            "ParseDeviceCommissioning",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-        method.Should().NotBeNull();
+        var read = () => _reader.ReadString("<!-- no root -->");
 
-        var result = method!.Invoke(null, new object[] { new System.Xml.Linq.XDocument() });
-
-        result.Should().BeNull();
+        read.Should().Throw<EdsParseException>();
     }
 
     [Fact]
-    public void ParseDeviceCommissioning_NoCommNetProfileBody_ReturnsNull()
+    public void ReadString_OnlyVendorNetworkProfile_RejectsInputBeforeCommissioning()
     {
-        var method = typeof(XdcReader).GetMethod(
-            "ParseDeviceCommissioning",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-        method.Should().NotBeNull();
+        var xml = MinimalXdc.Replace("ProfileBody_CommunicationNetwork_CANopen",
+            "ProfileBody_CommunicationNetwork_CANopenVendor");
+        var read = () => _reader.ReadString(xml);
 
-        var doc = System.Xml.Linq.XDocument.Parse(@"<?xml version=""1.0"" encoding=""utf-8""?>
-<ISO15745ProfileContainer xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instance"">
-  <ISO15745Profile>
-    <ProfileBody xsi:type=""ProfileBody_Device_CANopen"" fileName=""t.xdc"" fileVersion=""1"">
-      <DeviceIdentity><vendorName>V</vendorName></DeviceIdentity>
-    </ProfileBody>
-  </ISO15745Profile>
-</ISO15745ProfileContainer>");
-
-        var result = method!.Invoke(null, new object[] { doc });
-
-        result.Should().BeNull();
+        read.Should().Throw<EdsParseException>().WithMessage("*CommunicationNetwork ProfileBody*");
     }
 
     [Fact]

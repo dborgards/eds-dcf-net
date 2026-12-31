@@ -151,7 +151,7 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
     private static DeviceConfigurationFile ParseXdcDocument(XDocument doc)
     {
         // Parse using the XDD reader with actual values enabled
-        var eds = XddReader.ParseDocument(doc, includeActualValues: true);
+        var (eds, networkBody) = XddReader.ParseDocument(doc, includeActualValues: true);
 
         var dcf = new DeviceConfigurationFile
         {
@@ -173,43 +173,10 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
 
         dcf.AdditionalSectionOrder.CopyFrom(eds.AdditionalSectionOrder);
 
-        // Parse deviceCommissioning from XDC NetworkManagement
-        dcf.DeviceCommissioning = ParseDeviceCommissioning(doc) ?? new DeviceCommissioning();
+        var networkMgmt = networkBody.Elements().FirstOrDefault(e => e.Name.LocalName == "NetworkManagement");
+        if (networkMgmt != null)
+            dcf.DeviceCommissioning = XddCommNetProfileParser.ParseDeviceCommissioning(networkMgmt) ?? new DeviceCommissioning();
 
         return dcf;
     }
-
-    private static DeviceCommissioning? ParseDeviceCommissioning(XDocument doc)
-    {
-        var root = doc.Root;
-        if (root == null)
-            return null;
-
-        // Last-wins: match XddReader.ParseDocument CommNet ProfileBody selection so
-        // commissioning comes from the same body as the object dictionary in lenient mode.
-        XElement? commNetProfileBody = null;
-
-        foreach (var profile in root.Elements().Where(e => e.Name.LocalName == "ISO15745Profile"))
-        {
-            foreach (var profileBody in profile.Elements().Where(e => e.Name.LocalName == "ProfileBody"))
-            {
-                var xsiType = XddReader.GetXsiType(profileBody);
-                if (!xsiType.Contains("ProfileBody_CommunicationNetwork_CANopen", StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                commNetProfileBody = profileBody;
-            }
-        }
-
-        if (commNetProfileBody == null)
-            return null;
-
-        var networkMgmt = commNetProfileBody.Elements()
-            .FirstOrDefault(e => e.Name.LocalName == "NetworkManagement");
-        if (networkMgmt == null)
-            return null;
-
-        return XddReader.ParseDeviceCommissioning(networkMgmt);
-    }
-
 }
