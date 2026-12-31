@@ -271,7 +271,10 @@ public class XmlUpdateStringTests
         Action unreadable = () => XmlTextUpdater.UpdateAndVerify(before, before, after, "\n",
             _ => throw new EdsParseException(), (message, inner) => new XdcWriteException(message, inner!));
 
-        mismatch.Should().Throw<XddWriteException>();
+        Action compatible = () => XmlTextUpdater.UpdateAndVerify(before, before, after, "\n",
+            _ => before, (message, inner) => new XddWriteException(message, inner!), compatibleFd: true);
+        compatible.Should().Throw<XddWriteException>().Which.Message.Should().Contain("compatible").And.NotContain("WriteToString");
+        mismatch.Should().Throw<XddWriteException>().Which.Message.Should().Contain("WriteToString");
         unreadable.Should().Throw<XdcWriteException>().WithInnerException<EdsParseException>();
     }
 }

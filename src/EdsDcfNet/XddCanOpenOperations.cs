@@ -177,7 +177,8 @@ public sealed class XddCanOpenOperations : FormatCanOpenOperations<ElectronicDat
 
     /// <summary>
     /// Applies targeted edits to a CANopen FD XDD while retaining existing legacy names,
-    /// dummy declarations and untouched source text. The result can still be non-conformant.
+    /// dummy declarations, absent creation dates, 256-entry objects and untouched source text.
+    /// The result can still be non-conformant.
     /// </summary>
     /// <param name="originalText">The unmodified XML.</param>
     /// <param name="xdd">The edited model read from that XML.</param>

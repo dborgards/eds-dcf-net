@@ -20,8 +20,10 @@ internal static class CanOpenFdLegacy
             || rate.Name != Ns + "supportedBitrates" || rate.Attribute("baseClock") is not { } clock)
             return node;
         var copy = new XElement(rate);
-        copy.Attribute("baseClock")!.Remove();
-        copy.SetAttributeValue("clockVal", clock.Value);
+        // Keep the original attribute slot so re-reading the inserted fragment
+        // reproduces the writer projection even when bitratesIndexInfo follows.
+        copy.ReplaceAttributes(rate.Attributes().Select(a =>
+            a == clock ? new XAttribute("clockVal", a.Value) : new XAttribute(a)).ToArray());
         return copy;
     }
 

@@ -12,6 +12,66 @@ public class CanOpenFdLegacyTests
     private static readonly CanOpenFileOptions Strict = new() { StrictParsing = true };
     private static readonly XNamespace Ns = "http://www.canopenfd.org/xml/1.0";
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void BitrateWithInfo_PreservesClockSlotOnInsertionAndReplacement(bool compatible, bool add)
+    {
+        var input = Description.Replace("baseClock=\"40\"", "clockVal=\"40\" bitratesIndexInfo=\"x\"");
+        var model = CanOpenFile.Xdd.ReadString(input);
+        var rates = model.DeviceInfo.Fd!.Bitrates;
+        if (add)
+            rates.Add(new("33", 40, "5M"));
+        else
+            rates[0] = rates[0] with { BaseClock = 80 };
+
+        var result = compatible ? CanOpenFile.Xdd.UpdateCompatibleString(input, model) : CanOpenFile.Xdd.UpdateString(input, model);
+        result.Should().Contain(add ? "clockVal=\"40\" bitratesIndexInfo=\"5M\"" : "clockVal=\"80\" bitratesIndexInfo=\"x\"");
+        CanOpenFile.Xdd.ReadString(result).DeviceInfo.Fd!.Bitrates.Should().Equal(rates);
+    }
+
+    [Fact]
+    public void CompatibleEdit_MayRetainButNotRemoveCreationDate()
+    {
+        var input = Probe.Replace(" fileCreationDate=\"2026-12-31\"", "");
+        var node = CanOpenFile.Xdc.ReadString(input);
+        CanOpenFile.Xdc.UpdateCompatibleString(input, node).Should().Be(input);
+        node.ObjectDictionary.Objects[0x1017].ParameterValue = "501";
+        CanOpenFile.Xdc.UpdateCompatibleString(input, node).Should().Be(input.Replace("actualValue=\"250\"", "actualValue=\"501\""));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(node));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.UpdateString(input, node));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.UpdateCompatibleString(Probe, node));
+    }
+
+    [Fact]
+    public void CompatibleEdit_OnlyRetainsExistingFullSubindexRange()
+    {
+        var doc = XDocument.Parse(Description);
+        var array = doc.Descendants(Ns + "CANopenFDDataObject").First();
+        var template = array.Elements().Last();
+        for (int i = 2; i <= byte.MaxValue; i++)
+        {
+            var entry = new XElement(template);
+            entry.SetAttributeValue("subIndex", $"{i:X2}");
+            array.Add(entry);
+        }
+        var input = doc.ToString();
+        var eds = CanOpenFile.Xdd.ReadString(input);
+        CanOpenFile.Xdd.UpdateCompatibleString(input, eds).Should().Be(input);
+        eds.ObjectDictionary.Objects[0x1017].DefaultValue = "501";
+        var edited = CanOpenFile.Xdd.UpdateCompatibleString(input, eds);
+        edited.Replace("defaultValue=\"501\"", "defaultValue=\"0\"").Should().Be(input);
+        var copy = CanOpenFile.Xdd.ReadString(edited);
+        copy.ObjectDictionary.Objects[0x1000].SubObjects.Should().HaveCount(256);
+        copy.ObjectDictionary.Objects[0x1017].DefaultValue.Should().Be("501");
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.WriteToString(eds));
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(Description, eds));
+        array.Remove();
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(doc.ToString(), eds));
+    }
+
     [Fact]
     public void ClockAlias_IsScopedToNewQualifiedRatesInALegacyBitratesContainer()
     {
