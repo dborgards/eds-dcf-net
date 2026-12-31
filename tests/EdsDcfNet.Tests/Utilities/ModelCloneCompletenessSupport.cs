@@ -75,7 +75,9 @@ internal static class ModelCloneSampleBuilder
         if (type.IsPrimitive)
             return GetNonDefaultPrimitive(type, seed++);
 
-        var instance = Activator.CreateInstance(type)
+        var instance = type == typeof(CanOpenFdAccess)
+            ? new CanOpenFdAccess(null, null)
+            : Activator.CreateInstance(type)
             ?? throw new InvalidOperationException($"Could not create an instance of {type.FullName}.");
 
         Populate(instance, ref seed, depth);
