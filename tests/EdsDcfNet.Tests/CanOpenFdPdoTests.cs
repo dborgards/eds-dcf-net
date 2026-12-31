@@ -1,0 +1,71 @@
+namespace EdsDcfNet.Tests;
+
+using System.Globalization;
+using EdsDcfNet.Models;
+using EdsDcfNet.PdoTesting;
+using static CanOpenFdReaderTests;
+
+public class CanOpenFdPdoTests
+{
+    private static string Cases => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.pdotests.json"));
+
+    [Fact]
+    public void Frame_UsesAllMappedBytesAndIgnoresPadding()
+    {
+        Assert.Throws<FormatException>(() => CanOpenPdoTests.Parse(Cases));
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var description = CanOpenFile.Xdd.ReadString(Description);
+        var layout = CanOpenFdPdoLayout.Read(device.ObjectDictionary, 0x1A00, true);
+        layout.Entries.Select(x => x.StartBit).Should().Equal(0, 64);
+        layout.FrameBytes.Should().Be(12);
+        foreach (var padding in new[] { "AA 55", "00 FF" })
+        {
+            var tests = CanOpenPdoTests.Parse(Cases.Replace("AA 55", padding), CanOpenProtocol.CanOpenFd);
+            CanOpenPdoTests.Run(device, tests).Single().Passed.Should().BeTrue();
+            CanOpenPdoTests.Run(description, tests).Single().Passed.Should().BeTrue();
+        }
+        var shortFrame = CanOpenPdoTests.Parse(Cases.Replace(" 34 12 AA 55", ""), CanOpenProtocol.CanOpenFd);
+        CanOpenPdoTests.Run(device, shortFrame).Single().Passed.Should().BeFalse();
+        Assert.Throws<FormatException>(() => CanOpenPdoTests.Parse(Cases.Replace(" AA 55", ""), CanOpenProtocol.CanOpenFd));
+        device.ObjectDictionary.Objects[0x1A00].SubObjects[0].ParameterValue = "0";
+        CanOpenFdPdoLayout.Read(device.ObjectDictionary, 0x1A00, true).Entries.Should().BeEmpty();
+        CanOpenFdPdoLayout.Read(device.ObjectDictionary, 0x1A00, false).Entries.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData(64, 8, 64, true)]
+    [InlineData(8, 64, 64, true)]
+    [InlineData(65, 8, 64, false)]
+    [InlineData(9, 64, 64, false)]
+    [InlineData(1, 7, 64, false)]
+    [InlineData(5, 64, 32, false)]
+    public void MappingLimits(int count, int bits, int limit, bool valid)
+    {
+        var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        od.Objects[0x1042] = new() { DataType = 6, DefaultValue = limit.ToString(CultureInfo.InvariantCulture) };
+        var entries = od.Objects[0x1A00].SubObjects;
+        entries[0].DefaultValue = count.ToString(CultureInfo.InvariantCulture);
+        for (byte i = 1; i <= count; i++)
+            entries[i] = new() { DefaultValue = bits == 7 ? "0x10010007" : bits == 8 || i == 9 ? "0x10010008" : "0x20000040" };
+        var layout = CanOpenFdPdoLayout.Read(od, 0x1A00, false);
+        (layout.Problem == null).Should().Be(valid);
+        if (valid)
+            layout.FrameBytes.Should().Be(64);
+    }
+
+    [Fact]
+    public void Dummies_RequireReceiveDirectionAndFixedWidths()
+    {
+        var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        var mapping = od.Objects[0x1600] = od.Objects[0x1A00];
+        mapping.SubObjects[0].DefaultValue = "1";
+        mapping.SubObjects[1].DefaultValue = "0x00050008";
+        CanOpenFdPdoLayout.Read(od, 0x1600, false).Problem.Should().BeNull();
+        CanOpenFdPdoLayout.Read(od, 0x1A00, false).Problem.Should().NotBeNull();
+        mapping.SubObjects[1].DefaultValue = "0x00080020";
+        CanOpenFdPdoLayout.Read(od, 0x1600, false).Problem.Should().NotBeNull();
+        mapping.SubObjects[1].DefaultValue = "0x20000040";
+        od.Objects[0x2000].DataType = CanOpenDataType.Domain;
+        CanOpenFdPdoLayout.Read(od, 0x1A00, false).Problem.Should().NotBeNull();
+    }
+}

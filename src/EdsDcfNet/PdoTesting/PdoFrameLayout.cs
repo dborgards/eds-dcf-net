@@ -9,6 +9,20 @@ using EdsDcfNet.Utilities;
 /// <summary>Reads the places of the mapped objects in the frame of a PDO.</summary>
 internal static class PdoFrameLayout
 {
+    internal static IReadOnlyList<PdoSignal>? ForFrame(ObjectDictionary objects, PdoTestCase test,
+        bool configured, byte? nodeId, CanOpenProtocol protocol)
+    {
+        if (protocol == CanOpenProtocol.CanOpenCc)
+            return test.Frame.Count <= 8 ? Read(objects, test.MappingIndex, configured, nodeId) : null;
+
+        var layout = CanOpenFdPdoLayout.Read(objects, test.MappingIndex, configured);
+        if (layout.Problem != null || layout.FrameBytes == 0 || test.Frame.Count < layout.FrameBytes
+            || !CanOpenFdPdoLayout.IsFrameLength(test.Frame.Count))
+            return null;
+        return layout.Entries.Select(e => new PdoSignal(e.MappingSubIndex, e.Index, e.SubIndex,
+            e.StartBit, e.BitLength, e.DataType)).ToList();
+    }
+
     private const int MaxFrameBits = 64;
     private const int MaxEntries = 64;
     private const int FirstObjectIndex = 0x1000;
