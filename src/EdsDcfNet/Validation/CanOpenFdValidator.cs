@@ -85,20 +85,26 @@ internal static class CanOpenFdValidator
             }
             if (index == 0x1000)
             {
-                LogicalDevices(obj, false);
-                if (node != null && obj.SubObjects.Values.Any(s => s.ParameterValue != null && s.DefaultValue != null))
-                    LogicalDevices(obj, true);
-                if (options.CheckFdProfiles || options.FdProfileOverride.HasValue)
+                var profiles = options.CheckFdProfiles || options.FdProfileOverride.HasValue;
+                var relative = options.FdCompatibility && (obj.SubObjects.Values.Any(s => Relative(s.DefaultValue))
+                    || profiles && objects.Values.Any(o => Relative(o.DefaultValue)));
+                var checkDefaults = node != null && obj.SubObjects.Values.Any(s => s.ParameterValue != null && s.DefaultValue != null);
+                var reported = new HashSet<(ushort Index, byte? Sub, string Message)>();
+                for (var id = firstId; id <= (relative ? lastId : firstId); id++)
                 {
-                    var reported = new HashSet<(ushort Index, byte? Sub, string Message)>();
+                    LogicalDevices(obj, false, id, reported);
+                    if (checkDefaults)
+                        LogicalDevices(obj, true, id, reported);
+                    if (!profiles)
+                        continue;
                     foreach (var (slot, entry) in obj.SubObjects)
                     {
                         if (slot is < 1 or > 8)
                             continue;
-                        Profile(slot, Entry(obj, slot), false, reported);
+                        Profile(slot, LogicalValue(entry.DefaultValue, entry.ParameterValue, id), false, id, reported);
                         // Capability objects can be overridden even when the device type is unchanged.
                         if (node != null)
-                            Profile(slot, CanOpenFdPdoLayout.Number(entry.DefaultValue), true, reported);
+                            Profile(slot, LogicalValue(entry.DefaultValue, null, id), true, id, reported);
                     }
                 }
             }
@@ -216,34 +222,50 @@ internal static class CanOpenFdValidator
         uint? Entry(CanOpenObject obj, byte key) => obj.SubObjects.TryGetValue(key, out var s)
             ? Value(s.DefaultValue, s.ParameterValue) : null;
 
-        void LogicalDevices(CanOpenObject obj, bool defaults)
+        static bool Relative(string? value) => value != null && Utilities.FdValue.NodeIdOffset(value).HasValue;
+
+        uint? LogicalValue(string? initial, string? actual, byte id)
         {
-            uint? Slot(byte key) => defaults && obj.SubObjects.TryGetValue(key, out var item)
-                ? CanOpenFdPdoLayout.Number(item.DefaultValue) : Entry(obj, key);
+            if (options.FdCompatibility && (node == null || string.IsNullOrWhiteSpace(actual))
+                && initial != null && Utilities.FdValue.NodeIdOffset(initial) is { } offset)
+                return offset + id;
+            return Value(initial, actual);
+        }
+
+        void LogicalDevices(CanOpenObject obj, bool defaults, byte id,
+            HashSet<(ushort Index, byte? Sub, string Message)> reported)
+        {
+            uint? Slot(byte key) => obj.SubObjects.TryGetValue(key, out var item)
+                ? LogicalValue(item.DefaultValue, defaults ? null : item.ParameterValue, id) : null;
+            void Report(byte key, string message)
+            {
+                if (reported.Add((0x1000, key, message)))
+                    Add(0x1000, key, FdLogicalDevice, message);
+            }
             var count = Slot(0);
             if ((!defaults || count.HasValue) && (count is not (>= 1 and <= 8) || !obj.SubObjects.ContainsKey(1)))
-                Add(0x1000, 0, FdLogicalDevice, "Declare 1 to 8 logical devices including slot 1.");
+                Report(0, "Declare 1 to 8 logical devices including slot 1.");
             var implemented = 0;
             var known = true;
             foreach (var key in obj.SubObjects.Keys.Where(k => k is not (0 or 0xFF)))
             {
                 if (key > 8)
-                    Add(0x1000, key, FdLogicalDevice, "Only slots 1 to 8 are available.");
+                    Report(key, "Only slots 1 to 8 are available.");
                 if (Slot(key) is not { } word)
                 {
                     known = false;
                     continue;
                 }
                 if ((word & 0xF000) != 0 || (word & 0xFFF) < 2 && !(key == 1 ? word == 0 : word == 1))
-                    Add(0x1000, key, FdLogicalDevice, "Invalid special device type or reserved function bits.");
+                    Report(key, "Invalid special device type or reserved function bits.");
                 if (word != 1)
                     implemented++;
             }
             if (known && count is >= 1 and <= 8 && implemented != count)
-                Add(0x1000, 0, FdLogicalDevice, "Count implemented logical devices only, excluding gaps.");
+                Report(0, "Count implemented logical devices only, excluding gaps.");
         }
 
-        void Profile(byte slot, uint? declaration, bool defaults,
+        void Profile(byte slot, uint? declaration, bool defaults, byte id,
             HashSet<(ushort Index, byte? Sub, string Message)> reported)
         {
             if (declaration is not { } word || word == 1)
@@ -298,7 +320,7 @@ internal static class CanOpenFdValidator
 
             bool Has(int index) => objects.ContainsKey((ushort)(index + offset));
             uint? Read(int index) => objects.TryGetValue((ushort)(index + offset), out var item)
-                ? Value(item.DefaultValue, defaults ? null : item.ParameterValue) : null;
+                ? LogicalValue(item.DefaultValue, defaults ? null : item.ParameterValue, id) : null;
 
             void Report(ushort index, byte? sub, string code, string message, ValidationSeverity severity = ValidationSeverity.Error)
             {

@@ -84,6 +84,40 @@ public class CanOpenFdCompatibilityTests
         CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter);
     }
 
+    [Fact]
+    public void LogicalDeviceChecks_ResolveBothFactoryAndConfiguredDeclarations()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var slot = model.ObjectDictionary.Objects[0x1000].SubObjects[1];
+        slot.DefaultValue = "$NODEID+0x1000";
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdLogicalDevice && i.Path == "0x1000:01");
+        slot.ParameterValue = "0";
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdLogicalDevice);
+        var profiles = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        slot.DefaultValue = "$NODEID+0x1018F";
+        CanOpenFile.Validate(model, profiles).Should().Contain(i => i.Code == FdProfile && i.Path == "0x6004");
+        slot.ParameterValue = null;
+        slot.DefaultValue = null;
+        CanOpenFile.Validate(model, profiles).Should().NotContain(i => i.Code == FdProfile);
+    }
+
+    [Fact]
+    public void Description_ChecksLogicalCountsForAllIdsAndReportsEachProblemOnce()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var slots = eds.ObjectDictionary.Objects[0x1000].SubObjects;
+        slots[1].DefaultValue = "$NODEID+0x0FFF";
+        slots[2] = new() { DataType = 7, DefaultValue = "$NODEID+0x0" };
+        var issues = CanOpenFile.Validate(eds, Compatible);
+        issues.Should().ContainSingle(i => i.Code == FdLogicalDevice && i.Path == "0x1000:00");
+        issues.Should().ContainSingle(i => i.Code == FdLogicalDevice && i.Path == "0x1000:01");
+        slots[1].DefaultValue = "0x00010196";
+        slots.Remove(2);
+        eds.ObjectDictionary.Objects[0x650E] = new() { DataType = 7, DefaultValue = "$NODEID+0x0" };
+        var profiles = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        CanOpenFile.Validate(eds, profiles).Should().Contain(i => i.Code == FdProfile && i.Path == "0x600C");
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData(null, " ")]
