@@ -560,7 +560,11 @@ attribute names and identity order and sets the name on both profile bodies.
 Inspect `ImportDiagnostics` for reader repairs and `Losses` for reductions
 before saving. These include flattening device name labels, removing a
 reserved Dummy0001 declaration and dropping the old commissioning hints
-`clockValActual` and `bitratesIndexActualInfo`. Mixed device name content
+`clockValActual` and `bitratesIndexActualInfo`. When an unset commissioning
+element would be omitted, `Losses` lists `deviceCommissioning` for the whole
+element, including any vendor attributes and children. Device name comments
+survive label reduction. Comments from an empty dummy list move to its parent.
+Mixed device name content
 and additional content on Dummy0001 block export.
 
 ```csharp
