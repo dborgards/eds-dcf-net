@@ -114,6 +114,9 @@ public sealed class EdsCanOpenOperations : FormatCanOpenOperations<ElectronicDat
                 nodeId,
                 "CANopen Node-ID must be in range " + CanOpenNodeId.RangeDescription + ".");
 
+        if (eds.DeviceInfo.Fd != null)
+            throw new InvalidOperationException("CANopen FD cannot be represented in a CiA 306 DCF.");
+
         var dcf = new DeviceConfigurationFile
         {
             FileInfo = new EdsFileInfo

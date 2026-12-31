@@ -383,6 +383,9 @@ public class DcfWriter : IniWriterBase
 
     private static string GenerateDcfContent(DeviceConfigurationFile dcf)
     {
+        if (dcf.DeviceInfo?.Fd != null)
+            throw new DcfWriteException("CANopen FD cannot be represented in a CiA 306 DCF.");
+
         var sb = new StringBuilder();
         WriteGeneratedSections(sb, dcf);
 

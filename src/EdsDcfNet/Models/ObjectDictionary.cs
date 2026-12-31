@@ -40,6 +40,9 @@ public class ObjectDictionary
 /// </summary>
 public class CanOpenObject
 {
+    /// <summary>CiA 1311-1 element permissions and metadata, independent of classic access.</summary>
+    public CanOpenFdAccess? FdAccess { get; set; }
+
     /// <summary>
     /// Object index in hexadecimal.
     /// </summary>
@@ -330,6 +333,9 @@ public class CanOpenObject
 /// </summary>
 public class CanOpenSubObject
 {
+    /// <summary>CiA 1311-1 element permissions and metadata, independent of classic access.</summary>
+    public CanOpenFdAccess? FdAccess { get; set; }
+
     /// <summary>
     /// Sub-index in hexadecimal.
     /// </summary>

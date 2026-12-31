@@ -15,6 +15,7 @@ internal static class ModelCloner
     {
         var clone = new DeviceInfo
         {
+            Fd = source.Fd?.Clone(),
             VendorName = source.VendorName,
             VendorNumber = source.VendorNumber,
             ProductName = source.ProductName,
@@ -93,6 +94,7 @@ internal static class ModelCloner
         var clone = new CanOpenObject
         {
             Index = source.Index,
+            FdAccess = source.FdAccess is { } access ? access with { } : null,
             ParameterName = source.ParameterName,
             ObjectType = source.ObjectType,
             DataType = source.DataType,
@@ -139,6 +141,7 @@ internal static class ModelCloner
         var clone = new CanOpenSubObject
         {
             SubIndex = source.SubIndex,
+            FdAccess = source.FdAccess is { } access ? access with { } : null,
             ParameterName = source.ParameterName,
             ObjectType = source.ObjectType,
             DataType = source.DataType,
