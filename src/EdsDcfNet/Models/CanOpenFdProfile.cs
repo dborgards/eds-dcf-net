@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Models;
 
+using System.Globalization;
 using System.Xml.Linq;
 
 /// <summary>A network variable channel in the FD process image.</summary>
@@ -47,6 +48,27 @@ public sealed record CanOpenFdAccess(
     UsdoAccess? Usdo, ProcessDataAccess? Pdo, ProcessDataAccess? Srdo = null,
     bool? Modification = null, string? Unit = null, string? ElementName = null);
 
+/// <summary>A supported arbitration and data rate combination. Index preserves the XML hexBinary digits.</summary>
+public sealed record CanOpenFdBitrate(string Index, byte BaseClock, string? Info = null)
+{
+    // Numeric CiA labels retain their decimal spelling (21 is 21). A vendor code
+    // containing A–F has no decimal spelling and is compared by byte value.
+    internal static bool Matches(string index, byte selected)
+        => (byte.TryParse(index, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            || byte.TryParse(index, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value))
+            && value == selected;
+
+    /// <summary>CiA 1301 base assignment in kbit/s. A device profile may override this assignment.</summary>
+    public (int Nominal, int Data)? BaseRates => Index switch
+    {
+        "21" => (500, 2000),
+        "22" => (500, 4000),
+        "30" => (250, 1000),
+        "31" => (250, 2000),
+        _ => null
+    };
+}
+
 /// <summary>Device properties specific to CANopen FD.</summary>
 public sealed class CanOpenFdProfile
 {
@@ -59,6 +81,9 @@ public sealed class CanOpenFdProfile
     /// <summary>Textual capabilities in document order, including translations.</summary>
     public IReadOnlyList<string> Capabilities { get; internal set; } = Array.Empty<string>();
 
+    /// <summary>Advertised bitrate indices and associated clock frequencies.</summary>
+    public List<CanOpenFdBitrate> Bitrates { get; private set; } = new();
+
     /// <summary>Network variable definitions, in declaration order.</summary>
     public List<CanOpenFdChannel> Channels { get; private set; } = new();
 
@@ -69,6 +94,7 @@ public sealed class CanOpenFdProfile
     {
         var copy = (CanOpenFdProfile)MemberwiseClone();
         copy.Channels = Channels.ConvertAll(c => c with { Access = c.Access with { } });
+        copy.Bitrates = Bitrates.ConvertAll(b => b with { });
         copy.Capabilities = Capabilities.ToArray();
         return copy;
     }

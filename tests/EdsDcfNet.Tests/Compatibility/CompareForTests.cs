@@ -86,6 +86,22 @@ public class CompareForTests
             Node());
     }
 
+    [Theory]
+    [InlineData("1", ProcessDataAccess.Transmit, "CMP035")]
+    [InlineData("1", ProcessDataAccess.Receive, "CMP032")]
+    [InlineData("2", ProcessDataAccess.Receive, "CMP035")]
+    [InlineData("2", ProcessDataAccess.Transmit, "CMP032")]
+    public void CanOpenFd_CompareFor_RatesOnlyTheActiveSrdoDirection(string direction, ProcessDataAccess remaining, string rule)
+    {
+        ElectronicDataSheet Revision(ProcessDataAccess pdo, ProcessDataAccess srdo) =>
+            Device(Var(change: v => v.FdAccess = new(UsdoAccess.None, pdo, srdo)),
+                Record(0x1301, "2", direction), Record(0x1381, "1", "0x20000010"));
+
+        var before = Revision(ProcessDataAccess.Both, ProcessDataAccess.Both);
+        Rate(before, Revision(ProcessDataAccess.None, ProcessDataAccess.Both), Node()).Should().Equal("CMP035");
+        Rate(before, Revision(ProcessDataAccess.Both, remaining), Node()).Should().Equal(rule);
+    }
+
     [Fact]
     public void CompareFor_NullModel_Throws()
     {

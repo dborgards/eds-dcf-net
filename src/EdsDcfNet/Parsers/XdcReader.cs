@@ -174,7 +174,9 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
         dcf.AdditionalSectionOrder.CopyFrom(eds.AdditionalSectionOrder);
 
         var networkMgmt = networkBody.Elements().FirstOrDefault(e => e.Name.LocalName == "NetworkManagement");
-        if (networkMgmt != null && eds.DeviceInfo.Fd == null)
+        if (eds.DeviceInfo.Fd != null)
+            dcf.DeviceCommissioning = CanOpenFdReader.Commissioning(networkBody);
+        else if (networkMgmt != null)
             dcf.DeviceCommissioning = XddCommNetProfileParser.ParseDeviceCommissioning(networkMgmt) ?? new DeviceCommissioning();
 
         return dcf;

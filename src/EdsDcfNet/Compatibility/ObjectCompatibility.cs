@@ -101,11 +101,10 @@ internal sealed class ObjectCompatibility
         }
 
         // The type, access and values of an object with sub-objects are those of the sub-objects.
-        if (before.SubObjects.Count == 0 && after.SubObjects.Count == 0)
+        if ((before.SubObjects.Count == 0 || before.FdAccess != null) && (after.SubObjects.Count == 0 || after.FdAccess != null))
         {
             CompareAccess(Entry.Of(before), Entry.Of(after));
             CompareValues(Entry.Of(before), Entry.Of(after), RuleForValue);
-            return;
         }
 
         var mapping = IsMapping(_index) ? MappingUses(before, after) : null;
@@ -147,6 +146,36 @@ internal sealed class ObjectCompatibility
     private void CompareAccess(Entry before, Entry after)
     {
         Different(CompatibilityRules.DataTypeChanged, "DataType", DataTypeName(before.DataType), DataTypeName(after.DataType));
+
+        if (before.Fd is { } first && after.Fd is { } second)
+        {
+            var read = first.Usdo is UsdoAccess.ReadOnly or UsdoAccess.ReadWrite;
+            var write = CanWrite(before.Access, first);
+            var lostRead = read && second.Usdo is not (UsdoAccess.ReadOnly or UsdoAccess.ReadWrite);
+            var lostWrite = write && !CanWrite(after.Access, second);
+            var from = first.Usdo?.ToString() ?? "";
+            var to = second.Usdo?.ToString() ?? "";
+            if (lostRead)
+                Add(CompatibilityRules.ReadLost, "accessUSDO", from, to);
+            if (lostWrite)
+                Add(CompatibilityRules.WriteLost, "accessUSDO", from, to);
+            if (!lostRead && !lostWrite && first.Usdo != second.Usdo)
+                Add(second.Usdo is null or UsdoAccess.None ? CompatibilityRules.NoEffect : CompatibilityRules.AccessExtended,
+                    "accessUSDO", from, to);
+
+            Direction(first.Pdo, second.Pdo, "PDOMapping");
+            Direction(first.Srdo, second.Srdo, "SRDOMapping");
+            return;
+        }
+
+        void Direction(ProcessDataAccess? firstAccess, ProcessDataAccess? secondAccess, string name)
+        {
+            var oldMask = firstAccess.GetValueOrDefault();
+            var newMask = secondAccess.GetValueOrDefault();
+            if (oldMask != newMask)
+                Add((oldMask & ~newMask) != 0 ? CompatibilityRules.MappingLost : CompatibilityRules.MappingGained,
+                    name, oldMask.ToString(), newMask.ToString());
+        }
 
         var readLost = CanRead(before.Access) && !CanRead(after.Access);
         var writeLost = CanWrite(before.Access) && !CanWrite(after.Access);
@@ -322,7 +351,7 @@ internal sealed class ObjectCompatibility
             .Select(nodeId => new MappingUse(this, before, after, (byte)nodeId, (byte)nodeId)).ToArray();
 
         bool HasFormula(CanOpenObject parameter) => parameter.SubObjects.Values.Any(entry =>
-            NodeIdFormula.IsFormula(EffectiveOf(entry.ParameterValue, entry.DefaultValue)));
+            NodeIdFormula.IsFormula(EffectiveOf(entry)));
     }
 
     private CompatibilityRule RuleForMapping(MappingUse[] mappings, string before, ushort? beforeType,
@@ -383,8 +412,9 @@ internal sealed class ObjectCompatibility
         return longer && _index >= 0x1A00 ? CompatibilityRules.PdoGrown : CompatibilityRules.PdoLayoutChanged;
     }
 
-    private string EffectiveOf(string? parameterValue, string? defaultValue)
-        => _configured && !string.IsNullOrWhiteSpace(parameterValue) ? parameterValue!.Trim() : Clean(defaultValue);
+    private string EffectiveOf(CanOpenSubObject entry)
+        => CleanNumber(_configured && !string.IsNullOrWhiteSpace(entry.ParameterValue)
+            ? entry.ParameterValue : entry.DefaultValue, entry.DataType, entry.FdAccess);
 
     // The mapping parameters of RPDOs, TPDOs and SRDOs.
     private static bool IsMapping(ushort index)
@@ -404,11 +434,13 @@ internal sealed class ObjectCompatibility
 
     private static bool CanRead(AccessType access) => access != AccessType.WriteOnly;
 
-    internal static bool CanWrite(AccessType access) => access is not (AccessType.ReadOnly or AccessType.Constant);
+    internal static bool CanWrite(AccessType access, CanOpenFdAccess? fd = null)
+        => fd != null ? fd.Usdo is UsdoAccess.ReadWrite or UsdoAccess.WriteOnly : access is not (AccessType.ReadOnly or AccessType.Constant);
 
     // rwr is written by SDO and read by TPDO, rww the other way round (CiA 306).
-    internal static (bool Receive, bool Transmit) Directions(PdoMappingMode mapping, AccessType access)
-        => (
+    internal static (bool Receive, bool Transmit) Directions(PdoMappingMode mapping, AccessType access, CanOpenFdAccess? fd = null)
+        => fd != null ? (fd.Pdo.GetValueOrDefault().HasFlag(ProcessDataAccess.Receive),
+            fd.Pdo.GetValueOrDefault().HasFlag(ProcessDataAccess.Transmit)) : (
             mapping is not (PdoMappingMode.No or PdoMappingMode.Tpdo)
                 && access is AccessType.ReadWrite or AccessType.WriteOnly or AccessType.ReadWriteOutput,
             mapping is not (PdoMappingMode.No or PdoMappingMode.Rpdo)
@@ -484,6 +516,8 @@ internal sealed class ObjectCompatibility
 
         public AccessType Access { get; private init; }
 
+        public CanOpenFdAccess? Fd { get; private init; }
+
         public PdoMappingMode Mapping { get; private init; }
 
         public string DefaultValue { get; private init; } = string.Empty;
@@ -510,11 +544,12 @@ internal sealed class ObjectCompatibility
             ObjectType = entry.ObjectType,
             DataType = entry.DataType,
             Access = entry.AccessType,
+            Fd = entry.FdAccess,
             Mapping = entry.PdoMappingMode,
-            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
-            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),
-            LowLimit = Clean(entry.LowLimit),
-            HighLimit = Clean(entry.HighLimit),
+            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType, entry.FdAccess),
+            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType, entry.FdAccess),
+            LowLimit = CleanNumber(entry.LowLimit, entry.DataType, entry.FdAccess),
+            HighLimit = CleanNumber(entry.HighLimit, entry.DataType, entry.FdAccess),
             ObjFlags = entry.ObjFlags,
             SrdoMapping = entry.SrdoMapping,
             InvertedSrad = Clean(entry.InvertedSrad),
@@ -530,11 +565,12 @@ internal sealed class ObjectCompatibility
             ObjectType = entry.ObjectType,
             DataType = entry.DataType,
             Access = entry.AccessType,
+            Fd = entry.FdAccess,
             Mapping = entry.PdoMappingMode,
-            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
-            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),
-            LowLimit = Clean(entry.LowLimit),
-            HighLimit = Clean(entry.HighLimit),
+            DefaultValue = CleanValue(entry.DefaultValue, entry.DataType, entry.FdAccess),
+            ParameterValue = CleanValue(entry.ParameterValue, entry.DataType, entry.FdAccess),
+            LowLimit = CleanNumber(entry.LowLimit, entry.DataType, entry.FdAccess),
+            HighLimit = CleanNumber(entry.HighLimit, entry.DataType, entry.FdAccess),
             ObjFlags = entry.ObjFlags,
             SrdoMapping = entry.SrdoMapping,
             InvertedSrad = Clean(entry.InvertedSrad),
@@ -544,8 +580,18 @@ internal sealed class ObjectCompatibility
     private static string Clean(string? text) => text?.Trim() ?? string.Empty;
 
     // Spaces around a string belong to it.
-    internal static string CleanValue(string? text, ushort? dataType)
-        => dataType is CanOpenDataType.VisibleString or CanOpenDataType.UnicodeString ? text ?? string.Empty : Clean(text);
+    internal static string CleanValue(string? text, ushort? dataType, CanOpenFdAccess? fd)
+        => dataType is CanOpenDataType.VisibleString or CanOpenDataType.UnicodeString
+            ? text ?? string.Empty : CleanNumber(text, dataType, fd);
+
+    // FD integers use decimal even with leading zeros. Preserve hexadecimal, formulas and non-numeric text.
+    internal static string CleanNumber(string? text, ushort? dataType, CanOpenFdAccess? fd)
+    {
+        if (fd != null && dataType is { } type && (CanOpenDataType.IsSigned(type) || CanOpenDataType.IsUnsigned(type))
+            && decimal.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            return value.ToString(CultureInfo.InvariantCulture);
+        return Clean(text);
+    }
 
     /// <summary>Which entries of a mapping parameter are in use.</summary>
     private sealed class MappingUse
@@ -573,7 +619,7 @@ internal sealed class ObjectCompatibility
             uint Count(CanOpenObject parameter, byte nodeId)
                 => parameter.SubObjects.TryGetValue(0, out var count) && ComparedNumber.ReadUnsigned(ValueOf(count), nodeId) is { } number ? number : byte.MaxValue;
 
-            string ValueOf(CanOpenSubObject entry) => owner.EffectiveOf(entry.ParameterValue, entry.DefaultValue);
+            string ValueOf(CanOpenSubObject entry) => owner.EffectiveOf(entry);
         }
 
         public byte NodeBefore { get; }

@@ -33,6 +33,22 @@ internal static class DeviceInfoCompatibility
 
     public static void Compare(DeviceInfo before, DeviceInfo after, List<CompatibilityFinding> findings)
     {
+        Different("Protocol", before.Protocol.ToString(), after.Protocol.ToString(), CompatibilityRules.FeatureLost);
+        var previous = before.Fd?.Bitrates ?? new();
+        var current = after.Fd?.Bitrates ?? new();
+        foreach (var rate in previous)
+            if (!Has(current, rate))
+                Add(CompatibilityRules.FeatureLost, "FdBitrate_" + rate.Index, Describe(rate), "");
+        foreach (var rate in current)
+            if (!Has(previous, rate))
+                Add(CompatibilityRules.FeatureGained, "FdBitrate_" + rate.Index, "", Describe(rate));
+
+        static bool Has(List<CanOpenFdBitrate> list, CanOpenFdBitrate rate)
+            => list.Exists(r => r.BaseClock == rate.BaseClock && string.Equals(r.Index, rate.Index, StringComparison.OrdinalIgnoreCase));
+
+        static string Describe(CanOpenFdBitrate rate)
+            => rate.Index + "@" + rate.BaseClock.ToString(CultureInfo.InvariantCulture) + " " + rate.Info;
+
         Text("VendorName", before.VendorName, after.VendorName);
         Text("ProductName", before.ProductName, after.ProductName);
         Text("OrderCode", before.OrderCode, after.OrderCode);

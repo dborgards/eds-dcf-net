@@ -94,6 +94,16 @@ internal static class CanOpenFdReader
                 c.Attribute("byteAlignment") == null ? null : (byte)Number(c, "byteAlignment", 255), Access(c)));
         }
 
+        var rates = network.Element(Ns + "TransportLayers")?.Element(Ns + "PhysicalLayer")?.Element(Ns + "Bitrates");
+        if (rates != null)
+        {
+            foreach (var rate in rates.Elements(Ns + "supportedBitrates"))
+            {
+                var code = Hex(rate, "bitratesIndex", 2).ToString("X2", CultureInfo.InvariantCulture);
+                fd.Bitrates.Add(new(code, (byte)Number(rate, "baseClock", 255), (string?)rate.Attribute("bitratesIndexInfo")));
+            }
+        }
+
         var management = network.Element(Ns + "NetworkManagement");
         if (management?.Element(Ns + "CANopenFDGeneralProperties") is { } general)
         {
@@ -116,6 +126,24 @@ internal static class CanOpenFdReader
         if (!configured && management?.Element(Ns + "deviceCommissioning") != null)
             throw Error(management, "deviceCommissioning requires XDC");
         return (model, network);
+    }
+
+    internal static DeviceCommissioning Commissioning(XElement network)
+    {
+        var c = network.Element(Ns + "NetworkManagement")?.Element(Ns + "deviceCommissioning");
+        if (c == null)
+            return new();
+        return new()
+        {
+            NodeId = (byte)Number(c, "nodeID", 255),
+            NodeName = (string?)c.Attribute("nodeName") ?? "",
+            NodeRefd = (string?)c.Attribute("nodeRefd"),
+            NetNumber = Number(c, "networkID", 255),
+            NetworkName = (string?)c.Attribute("networkName") ?? "",
+            NetRefd = (string?)c.Attribute("networkRefd"),
+            CANopenManager = Flag(c, "master"),
+            FdBitrateIndex = c.Attribute("actualBitrates") == null ? null : (byte)Number(c, "actualBitrates", 255)
+        };
     }
 
     private static CanOpenObject ReadObject(XElement e, ushort index, bool configured)
