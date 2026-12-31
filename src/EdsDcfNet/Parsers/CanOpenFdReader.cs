@@ -48,9 +48,16 @@ internal static class CanOpenFdReader
         var fd = new CanOpenFdProfile
         {
             Source = doc,
+            DeviceClass = (string?)device.Attribute("deviceClass"),
+            SupportedLanguages = (string?)device.Attribute("supportedLanguages"),
+            DeviceType = (string?)identity.Element(Ns + "deviceType"),
+            VersionInfo = (string?)identity.Element(Ns + "versionInfo"),
+            BuildDate = (string?)identity.Element(Ns + "buildDate"),
             Capabilities = device.Elements(Ns + "DeviceFunction").Elements(Ns + "capabilities")
                 .Elements(Ns + "label").Select(x => x.Value).ToArray()
         };
+        if (fd.InvalidMetadata() is { } field)
+            throw Error(device, "invalid " + field);
         var info = new DeviceInfo
         {
             Fd = fd,
@@ -132,6 +139,7 @@ internal static class CanOpenFdReader
         }
         if (management?.Element(Ns + "CANopenFDMasterFeatures") is { } master)
         {
+            fd.MasterCapable = Flag(master, "masterCapable");
             info.SimpleBootUpMaster = Flag(master, "masterStartUpCapable");
             info.FlyingMaster = Flag(master, "flyingMaster");
             info.ConfigurationManager = Flag(master, "configurationManager");

@@ -18,6 +18,7 @@ internal static class DeviceInfoCompatibility
         ("BaudRate_800", d => d.SupportedBaudRates.BaudRate800),
         ("BaudRate_1000", d => d.SupportedBaudRates.BaudRate1000),
         ("AutoBaudRate", d => d.SupportedBaudRates.AutoBaudRate),
+        ("FdMasterCapable", d => d.Fd?.MasterCapable == true),
         ("SimpleBootUpMaster", d => d.SimpleBootUpMaster),
         ("SimpleBootUpSlave", d => d.SimpleBootUpSlave),
         ("GroupMessaging", d => d.GroupMessaging),
@@ -63,6 +64,13 @@ internal static class DeviceInfoCompatibility
             {
                 Add(had ? CompatibilityRules.FeatureLost : CompatibilityRules.FeatureGained, name, had ? "1" : "0", had ? "0" : "1");
             }
+        }
+
+        if (before.Fd != null && after.Fd != null)
+        {
+            var oldSessions = before.Fd.MaxParallelSessionsUsdo;
+            var newSessions = after.Fd.MaxParallelSessionsUsdo;
+            Number("MaxParallelSessionsUSDO", oldSessions, newSessions, LessIsLost(oldSessions, newSessions));
         }
 
         Number("NrOfRXPDO", before.NrOfRxPdo, after.NrOfRxPdo, LessIsLost(before.NrOfRxPdo, after.NrOfRxPdo));

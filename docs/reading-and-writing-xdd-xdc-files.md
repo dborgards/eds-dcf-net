@@ -502,6 +502,17 @@ node.DeviceCommissioning.NetNumber = 1;
 CanOpenFile.Xdc.WriteFile(node, node.FileInfo.FileName);
 ```
 
+Read and edit FD-specific metadata on `DeviceInfo.Fd`. `DeviceClass` accepts
+`compact`, `modular` or `configurable`. `SupportedLanguages` holds the XML
+token list, for example `"en de-DE"`. The identity fields `DeviceType`,
+`VersionInfo` and `BuildDate` are optional strings. Use an XML date such
+as `"2024-02-29+03:00"` to retain the time zone. Set an optional field to
+`null` to remove it. An empty version string keeps the element present.
+
+`DeviceInfo.Fd.MasterCapable` and `DeviceInfo.SimpleBootUpMaster` represent
+the independent `masterCapable` and `masterStartUpCapable` flags. The
+compatibility comparison also reports changes to `MaxParallelSessionsUsdo`.
+
 Full writes retain the original profile as a template. Use `UpdateString` for targeted
 changes that should also retain formatting. Switching protocols in an update or
 writing a configured value to an FD XDD raises a write exception.

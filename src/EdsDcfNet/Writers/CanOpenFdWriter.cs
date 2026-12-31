@@ -56,6 +56,10 @@ internal static class CanOpenFdWriter
             network.SetAttributeValue(name, value);
         }
 
+        if (fd.InvalidMetadata() is { } field)
+            throw new XddWriteException("Invalid CANopen FD " + field + ".");
+        device.SetAttributeValue("deviceClass", fd.DeviceClass);
+        device.SetAttributeValue("supportedLanguages", fd.SupportedLanguages);
         var identity = Child(device, "DeviceIdentity");
         IdentityNumber(identity, "vendorID", info.VendorNumber);
         if (info.VendorName.Length != 0 || identity.Element(Ns + "vendorInfo")?.Element(Ns + "label") != null)
@@ -64,6 +68,9 @@ internal static class CanOpenFdWriter
         IdentityNumber(identity, "revisionNumber", info.RevisionNumber);
         if (info.ProductName.Length != 0 || identity.Element(Ns + "deviceName") != null)
             Child(identity, "deviceName").Value = info.ProductName;
+        OptionalIdentity(identity, "deviceType", fd.DeviceType);
+        OptionalIdentity(identity, "versionInfo", fd.VersionInfo);
+        OptionalIdentity(identity, "buildDate", fd.BuildDate);
         if (fd.Source == null)
             Label(Child(Child(device, "DeviceFunction"), "capabilities"), info.ProductName);
 
@@ -229,10 +236,11 @@ internal static class CanOpenFdWriter
         Optional(g, "startUpSlave", info.SimpleBootUpSlave);
         Optional(g, "groupMessaging", info.GroupMessaging);
         Optional(g, "layerSettingServiceSlave", info.LssSupported);
-        if (info.SimpleBootUpMaster || info.FlyingMaster || info.ConfigurationManager || info.LayerSettingServiceMaster
+        if (info.Fd.MasterCapable || info.SimpleBootUpMaster || info.FlyingMaster || info.ConfigurationManager || info.LayerSettingServiceMaster
             || m.Element(Ns + "CANopenFDMasterFeatures") != null)
         {
             var master = Child(m, "CANopenFDMasterFeatures");
+            Optional(master, "masterCapable", info.Fd.MasterCapable);
             Optional(master, "masterStartUpCapable", info.SimpleBootUpMaster);
             Optional(master, "flyingMaster", info.FlyingMaster);
             Optional(master, "configurationManager", info.ConfigurationManager);
@@ -290,6 +298,14 @@ internal static class CanOpenFdWriter
         else
             parent.Add(child);
         return child;
+    }
+
+    private static void OptionalIdentity(XElement identity, string name, string? text)
+    {
+        if (text == null)
+            identity.Element(Ns + name)?.Remove();
+        else if (identity.Element(Ns + name)?.Value != text)
+            Child(identity, name).Value = text;
     }
 
     private static void IdentityNumber(XElement identity, string name, uint number)

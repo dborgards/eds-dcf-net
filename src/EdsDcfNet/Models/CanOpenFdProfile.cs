@@ -1,7 +1,9 @@
 namespace EdsDcfNet.Models;
 
 using System.Globalization;
+using System.Xml;
 using System.Xml.Linq;
+using System.Xml.Schema;
 
 /// <summary>A network variable channel in the FD process image.</summary>
 public sealed record CanOpenFdChannel(ushort DataType, ushort StartIndex, ushort EndIndex,
@@ -79,6 +81,24 @@ public sealed class CanOpenFdProfile
     /// <summary>CiA 1311-1 XML format version.</summary>
     public string FormatVersion { get; } = "1.0";
 
+    /// <summary>Optional device class (compact, modular or configurable).</summary>
+    public string? DeviceClass { get; set; }
+
+    /// <summary>Optional XML list of language tokens, in declaration order.</summary>
+    public string? SupportedLanguages { get; set; }
+
+    /// <summary>Optional device type text from DeviceIdentity.</summary>
+    public string? DeviceType { get; set; }
+
+    /// <summary>Optional manufacturer version text, independent of the file version.</summary>
+    public string? VersionInfo { get; set; }
+
+    /// <summary>Optional XML date, preserving the original time zone suffix.</summary>
+    public string? BuildDate { get; set; }
+
+    /// <summary>Whether the device can act as a master, independently of master startup support.</summary>
+    public bool MasterCapable { get; set; }
+
     /// <summary>Maximum simultaneous USDO sessions.</summary>
     public ushort MaxParallelSessionsUsdo { get; set; }
 
@@ -93,6 +113,31 @@ public sealed class CanOpenFdProfile
 
     // Immutable input template for preserving unmodelled profile content.
     internal XDocument? Source { get; set; }
+
+    internal string? InvalidMetadata()
+    {
+        if (DeviceClass?.Trim() is not (null or "compact" or "modular" or "configurable"))
+            return "deviceClass";
+        if (SupportedLanguages != null && !Valid(SupportedLanguages, "NMTOKENS"))
+            return "supportedLanguages";
+        if (BuildDate != null && !Valid(BuildDate, "date"))
+            return "buildDate";
+        return null;
+
+        static bool Valid(string text, string type)
+        {
+            var schemaType = XmlSchemaType.GetBuiltInSimpleType(new XmlQualifiedName(type, XmlSchema.Namespace));
+            try
+            {
+                schemaType!.Datatype!.ParseValue(text, new NameTable(), null);
+                return true;
+            }
+            catch (XmlSchemaException)
+            {
+                return false;
+            }
+        }
+    }
 
     internal CanOpenFdProfile Clone()
     {
