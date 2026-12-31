@@ -539,6 +539,48 @@ public sealed class IniCia410ProfileTests
         });
     }
 
+    [Theory]
+    [InlineData(false, 2, 0, "1A00", 2, "0x60100010", "0x60200010")]
+    [InlineData(true, 4, 0, "1A01", 2, "0x61100020", "0x61200020")]
+    [InlineData(false, 2, 1, "1A00", 3, "0x65110010", "0x60100010", "0x60200010")]
+    [InlineData(false, 1, 1, "1A00", 3, "0x65110010", "0x60100010", "0x60200010")] // additional lateral entry
+    public void ValidateString_ActiveMappingEntryMissing_ReportsItsSubIndex(
+        bool fd, int type, int selection, string record, int sub, params string[] words)
+    {
+        var entries = fd ? Fd(type, selection) : Inclinometer(type, selection);
+        Map(entries, record, words);
+        Check(Text(entries)).Should().BeEmpty();
+        entries.Remove(record + "sub" + sub.ToString(CultureInfo.InvariantCulture));
+        var issue = Check(Text(entries)).Should().ContainSingle().Which;
+        (issue.Cause, issue.Section).Should().Be(("PRF001.sub-index-missing", record));
+        issue.Message.Should().Contain("sub-index " + sub.ToString(CultureInfo.InvariantCulture));
+
+        // An entry beyond the count is not active.
+        Set(entries, record + "sub0", "DefaultValue", (sub - 1).ToString(CultureInfo.InvariantCulture));
+        Check(Text(entries)).Should().NotContain(i => i.Code == "PRF001");
+    }
+
+    [Fact]
+    public void ValidateString_ActiveSrdoEntryMissing_ReportsItsSubIndex()
+    {
+        var entries = Safe(1);
+        Map(entries, "1381", "0x62100108", "0x62110108", "0x62100208", "0x62110208");
+        Check(Text(entries)).Should().BeEmpty();
+        entries.Remove("1381sub4");
+        var issue = Check(Text(entries)).Should().ContainSingle().Which;
+        (issue.Cause, issue.Section).Should().Be(("PRF001.sub-index-missing", "1381"));
+        Set(entries, "1000", "DefaultValue", Type(1, srdo: 7));
+        Check(Text(entries)).Should().BeEmpty(); // manufacturer-specific SRDO mapping
+    }
+
+    [Fact]
+    public void ValidateString_CompactMapping_SuppliesItsEntries()
+    {
+        var entries = Inclinometer(1);
+        entries["1A00"] = "[1A00]\nObjectType=9\nCompactSubObj=1\nDataType=7\nAccessType=rw\nPDOMapping=0\nDefaultValue=0x60100010\n";
+        Check(Text(entries)).Should().BeEmpty();
+    }
+
     [Fact]
     public void ValidateString_MappingWithoutCount_DoesNotCompareWords()
     {
