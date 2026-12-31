@@ -63,17 +63,23 @@ public static class CanOpenPdoTests
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">The content is invalid.</exception>
     /// <exception cref="IOException">The file cannot be read; I/O exceptions such as <see cref="FileNotFoundException"/> are not caught.</exception>
-    public static IReadOnlyList<PdoTestCase> LoadFile(string path)
+    public static IReadOnlyList<PdoTestCase> LoadFile(string path) => LoadFile(path, CanOpenProtocol.CanOpenCc);
+
+    /// <summary>Reads a JSON test file with the frame lengths of the selected protocol.</summary>
+    public static IReadOnlyList<PdoTestCase> LoadFile(string path, CanOpenProtocol protocol)
     {
         ThrowIfNull(path, nameof(path));
-        return Parse(File.ReadAllText(path, new UTF8Encoding(false)));
+        return Parse(File.ReadAllText(path, new UTF8Encoding(false)), protocol);
     }
 
     /// <summary>Reads test cases from JSON text.</summary>
     /// <param name="json">The JSON text.</param>
     /// <exception cref="ArgumentNullException"><paramref name="json"/> is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">The text is not valid JSON or does not hold test cases.</exception>
-    public static IReadOnlyList<PdoTestCase> Parse(string json)
+    public static IReadOnlyList<PdoTestCase> Parse(string json) => Parse(json, CanOpenProtocol.CanOpenCc);
+
+    /// <summary>Parses test cases with protocol-specific physical frame lengths.</summary>
+    public static IReadOnlyList<PdoTestCase> Parse(string json, CanOpenProtocol protocol)
     {
         ThrowIfNull(json, nameof(json));
 
@@ -83,7 +89,7 @@ public static class CanOpenPdoTests
         if (version.Text != Version)
             throw new FormatException("'pdoTests' is " + version.Text + ", only version " + Version + " is supported.");
 
-        return ReadArray(root[1], "tests").Select(ReadTest).ToList();
+        return ReadArray(root[1], "tests").Select(t => ReadTest(t, protocol)).ToList();
     }
 
     /// <summary>Reads the frame of each test case as an EDS or XDD describes it, with the default mapping.</summary>
@@ -95,7 +101,7 @@ public static class CanOpenPdoTests
     {
         ThrowIfNull(device, nameof(device));
         ThrowIfNull(tests, nameof(tests));
-        return tests.Select(t => Run(t, PdoFrameLayout.Read(device.ObjectDictionary, t.MappingIndex, false, null))).ToList();
+        return tests.Select(t => Run(t, PdoFrameLayout.ForFrame(device.ObjectDictionary, t, false, null, device.DeviceInfo.Protocol, out var fd)) with { FdLayout = fd }).ToList();
     }
 
     /// <summary>Reads the frame of each test case as a DCF or XDC describes it, with the configured mapping.</summary>
@@ -109,7 +115,7 @@ public static class CanOpenPdoTests
         ThrowIfNull(tests, nameof(tests));
         var commissioning = device.DeviceCommissioning;
         byte? nodeId = !commissioning.IsNodeIdAssumed && CanOpenNodeId.IsInRange(commissioning.NodeId) ? commissioning.NodeId : null;
-        return tests.Select(t => Run(t, PdoFrameLayout.Read(device.ObjectDictionary, t.MappingIndex, true, nodeId))).ToList();
+        return tests.Select(t => Run(t, PdoFrameLayout.ForFrame(device.ObjectDictionary, t, true, nodeId, device.DeviceInfo.Protocol, out var fd)) with { FdLayout = fd }).ToList();
     }
 
     private static PdoTestResult Run(PdoTestCase test, IReadOnlyList<PdoSignal>? layout)
@@ -130,10 +136,13 @@ public static class CanOpenPdoTests
                 left.Remove(signal);
         }
 
-        return new PdoTestResult(test, false, deviations);
+        return new PdoTestResult(test, false, deviations)
+        {
+            IsFrameTooShort = layout.Any(s => s.IsFd && s.StartBit + s.BitLength > test.Frame.Count * 8)
+        };
     }
 
-    private static PdoTestCase ReadTest(object? json)
+    private static PdoTestCase ReadTest(object? json, CanOpenProtocol protocol)
     {
         var properties = ReadObject(json, "A test case", "name", "pdo", "frame", "expected");
         var name = ReadString(properties[0], "name");
@@ -151,7 +160,7 @@ public static class CanOpenPdoTests
             name,
             text.StartsWith("R", StringComparison.OrdinalIgnoreCase) ? PdoDirection.Receive : PdoDirection.Transmit,
             number,
-            ReadFrame(ReadString(properties[2], "frame")),
+            ReadFrame(ReadString(properties[2], "frame"), protocol),
             expected);
     }
 
@@ -170,17 +179,19 @@ public static class CanOpenPdoTests
     }
 
     // "01 02 0A", "0x01, 0x02" or "01020A".
-    private static List<byte> ReadFrame(string text)
+    private static List<byte> ReadFrame(string text, CanOpenProtocol protocol)
     {
         var parts = text.Split(ByteSeparators, StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? p.Substring(2) : p)
             .ToList();
-        if (parts.Count == 1 && parts[0].Length % 2 == 0)
+        if (parts.Count == 1 && parts[0].Length != 0 && parts[0].Length % 2 == 0)
             parts = Enumerable.Range(0, parts[0].Length / 2).Select(i => parts[0].Substring(2 * i, 2)).ToList();
 
-        if (parts.Count == 0 || parts.Exists(p => p.Length > 2 || !HexDigits.IsHexDigitsOnly(p)))
+        if ((parts.Count == 0 && protocol != CanOpenProtocol.CanOpenFd) || parts.Exists(p => p.Length is 0 or > 2 || !HexDigits.IsHexDigitsOnly(p)))
             throw new FormatException("'" + text + "' is no frame, such as '01 02 0A'.");
-        if (parts.Count > MaxFrameLength)
+        if (protocol == CanOpenProtocol.CanOpenFd && !CanOpenFdPdoLayout.IsFrameLength(parts.Count))
+            throw new FormatException("CAN FD frames require 0–8, 12, 16, 20, 24, 32, 48 or 64 bytes.");
+        if (protocol != CanOpenProtocol.CanOpenFd && parts.Count > MaxFrameLength)
             throw new FormatException("The frame '" + text + "' has more than 8 bytes.");
 
         return parts.ConvertAll(p => byte.Parse(p, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));

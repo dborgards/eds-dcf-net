@@ -28,7 +28,7 @@ public sealed record PdoExpectation(ushort Index, byte SubIndex, string Value)
 /// <param name="Name">What the test case is called.</param>
 /// <param name="Direction">Whether the device receives or sends the PDO.</param>
 /// <param name="Number">Number of the PDO, 1 to 512.</param>
-/// <param name="Frame">The data bytes, up to eight.</param>
+/// <param name="Frame">The data bytes, up to eight for CC and up to 64 for FD.</param>
 /// <param name="Expected">The values. An object that is mapped twice is listed twice, in the order of the mapping.</param>
 public sealed record PdoTestCase(
     string Name,
@@ -67,6 +67,18 @@ public sealed record PdoDeviation(PdoExpectation Expected, byte? MappingSubIndex
 /// <param name="Deviations">The values that are not the expected ones.</param>
 public sealed record PdoTestResult(PdoTestCase Case, bool IsPdoMissing, IReadOnlyList<PdoDeviation> Deviations)
 {
+    /// <summary>Layout and any mapping problem for FD tests. Null for classic frames.</summary>
+    public CanOpenFdPdoLayout? FdLayout { get; init; }
+
+    /// <summary>The byte count cannot be encoded by a CAN FD data length code.</summary>
+    public bool IsFrameLengthInvalid => FdLayout != null && !CanOpenFdPdoLayout.IsFrameLength(Case.Frame.Count);
+
+    /// <summary>The physical FD frame exceeds the device payload limit at 1042h.</summary>
+    public bool IsFrameTooLong => FdLayout != null && Case.Frame.Count > FdLayout.MaximumFrameBytes;
+
+    /// <summary>The supplied FD frame ends before the complete mapping.</summary>
+    public bool IsFrameTooShort { get; internal init; }
+
     /// <summary>Whether every value came out as expected. A test case that expects nothing does not pass.</summary>
-    public bool Passed => !IsPdoMissing && Case.Expected.Count > 0 && Deviations.Count == 0;
+    public bool Passed => !IsPdoMissing && !IsFrameTooShort && !IsFrameTooLong && !IsFrameLengthInvalid && Case.Expected.Count > 0 && Deviations.Count == 0;
 }

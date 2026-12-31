@@ -1,0 +1,14 @@
+{
+  "pdoTests": 1,
+  "tests": [
+    {
+      "name": "Read status beyond bit 63 and ignore two padding bytes",
+      "pdo": "TPDO1",
+      "frame": "2A 00 00 00 00 00 00 00 34 12 AA 55",
+      "expected": [
+        { "object": "0x2000:00", "value": "42" },
+        { "object": "0x2001:00", "value": "4660" }
+      ]
+    }
+  ]
+}
