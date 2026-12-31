@@ -103,7 +103,8 @@ internal sealed class Cia401Communication(ProfileCheckContext context)
                     CheckMember(mapping, 7, generated: true);
                     templateChecked = true;
                 }
-                if (sub <= count)
+                // CheckSub reports a missing entry with the cause of this profile.
+                if (sub <= count && factory.HasEntry(sub))
                 {
                     var channel = (uint)(layout.FirstChannel + sub - 1);
                     factory.CheckWord(sub, ((uint)target << 16) | (channel << 8) | layout.Width, "CiA 401");

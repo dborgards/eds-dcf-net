@@ -91,8 +91,8 @@ the offending `DefaultValue` and gives the expected mapping word at `1A00h:02h`.
 
 The profile pass reads the factory count from sub-index 0 and checks only active slots
 with explicit factory defaults. A compact template supplies generated members and the
-count unless an explicit section overrides it. An omitted default gives no evidence for
-that entry. The factory device type supplies the mapping flags when present. DCF
+count unless an explicit section overrides it. An active slot without a section or
+template is reported as `PRF001`. An omitted default gives no evidence for that entry. The factory device type supplies the mapping flags when present. DCF
 `ParameterValue` and `[xxxxValue]` lists never replace the mapping defaults in this pass.
 The generic PDO rules still evaluate the configured mapping independently.
 

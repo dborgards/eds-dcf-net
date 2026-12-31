@@ -49,7 +49,8 @@ internal static class Cia406PdoMappings
             if (!generic || type is < 1 or > 11)
                 continue;
             mapping.CheckFixedCount(1, "CiA 406");
-            if (!(mapping.Count > 0)) continue;
+            // The member check above reports a missing entry for every encoder type.
+            if (!(mapping.Count > 0) || !mapping.HasEntry(1)) continue;
             var shift = (uint)offset << 16;
             // CiA 406 v4.1.0 uses :00h for 6008h. Parts C and F print :01h.
             if (ordinal == 2 && mapping.Word(1) == 0x60080140u + shift) continue;

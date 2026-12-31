@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Tests;
 
+using System.Globalization;
 using AwesomeAssertions;
 using EdsDcfNet.Validation;
 using Xunit;
@@ -220,6 +221,25 @@ public sealed class IniCia402ProfileTests
         Check(Drive() + Mapping(index, first)).Should().ContainSingle().Which.Section.Should().Be(index + "sub0");
         Check(text.Replace("0x00020192", "0x00420192").Replace(second, "0x20000110")).Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData("1602", 1, "0x60400010", "0x607A0020")]
+    [InlineData("1602", 2, "0x60400010", "0x607A0020")]
+    [InlineData("1A00", 1, "0x60410010")]
+    public void GenericMappings_ReportMissingActiveEntries(string index, int missing, params string[] words)
+    {
+        var name = index + "sub" + missing.ToString(CultureInfo.InvariantCulture);
+        var text = Drive() + Mapping(index, words);
+        Check(text).Should().BeEmpty();
+        var issue = Check(text.Replace("[" + name + "]", "[Removed" + name + "]")).Should().ContainSingle().Which;
+        (issue.Cause, issue.Section).Should().Be(("PRF001.sub-index-missing", index));
+        issue.Message.Should().Contain("sub-index " + missing.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void GenericMappings_CompactRecord_SuppliesItsEntry()
+        => Check(Drive() + "[1A00]\nObjectType=9\nCompactSubObj=1\nDataType=7\nAccessType=rw\nDefaultValue=0x60410010\n")
+            .Should().BeEmpty();
 
     [Fact]
     public void GenericFirstPdos_AcknowledgeImplicitDeclarationsAndMissingMappings()
