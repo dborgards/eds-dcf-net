@@ -217,7 +217,8 @@ public static class CanOpenModelValidator
         if (options.RequireMandatoryEntries)
         {
             ValidateMandatoryEntries(dcf.FileInfo, dcf.DeviceInfo, dcf.ObjectDictionary, issues, cancellationToken);
-            if (commissioningOmitted || dcf.DeviceCommissioning.IsNodeIdAssumed || dcf.DeviceCommissioning.Baudrate == 0)
+            if (commissioningOmitted || dcf.DeviceCommissioning.IsNodeIdAssumed
+                || dcf.DeviceCommissioning.IsBaudrateAssumed || dcf.DeviceCommissioning.Baudrate == 0)
             {
                 issues.Add(new ValidationIssue(
                     "DeviceCommissioning",
