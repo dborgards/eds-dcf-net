@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Tests;
 
 using System.Xml;
+using System.Xml.Linq;
 using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
@@ -10,6 +11,11 @@ using static CanOpenFdReaderTests;
 
 public class CanOpenFdVendorRoundTripTests
 {
+    private const string DeviceName = "DeviceIdentity/deviceName";
+    private const string Dummy = "dummyUsage/Dummy0001";
+    private const string Clock = "deviceCommissioning/clockValActual";
+    private const string RateInfo = "deviceCommissioning/bitratesIndexActualInfo";
+
     [Theory]
     [MemberData(nameof(CanOpenFdVendorImportTests.Samples), MemberType = typeof(CanOpenFdVendorImportTests))]
     public void OriginalAndEdit_RoundTrip(string name, int objects, int entries)
@@ -18,15 +24,54 @@ public class CanOpenFdVendorRoundTripTests
         Assert.SkipWhen(string.IsNullOrWhiteSpace(root), "Set EDS_DCF_FD_SAMPLES to the legacy FD sample directory.");
         var file = Path.Combine(root!, name);
         var original = File.ReadAllText(file);
-        Verify(original, name.EndsWith(".xdc", StringComparison.Ordinal), objects, entries);
+        var configured = name.EndsWith(".xdc", StringComparison.Ordinal);
+        string[] losses = name switch
+        {
+            "NXP-SDK/CANopenFDNXPSDK_Mgr.xdd" => [DeviceName, Dummy],
+            _ when configured => [DeviceName, Clock, RateInfo],
+            _ => [DeviceName]
+        };
+        Verify(original, configured, losses, objects, entries);
         File.ReadAllText(file).Should().Be(original);
     }
 
-    [Fact]
-    public void SyntheticLegacyEdits_RunWithoutExternalFiles()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SyntheticLegacyEdits_RunWithoutExternalFiles(bool configured)
     {
-        Verify(Probe.Replace("Probe.xdc", "Old file.xdc").Replace("baseClock=", "clockVal="), true);
-        Verify(Description.Replace("1234ABCD_Probe.xdd", "Old file.xdd").Replace("baseClock=", "clockVal="), false);
+        var input = configured ? Probe.Replace("Probe.xdc", "Old file.xdc")
+            : Description.Replace("1234ABCD_Probe.xdd", "Old file.xdd");
+        input = input.Replace("baseClock=", "bitratesIndexInfo=\"5M\" clockVal=")
+            .Replace("CANopenFDGeneralProperties", "CANopenFDGeneralFeatures")
+            .Replace("</ApplicationLayers>", "<dummyUsage><!--note--><dummy entry='Dummy0001=1'/></dummyUsage></ApplicationLayers>")
+            .Replace("<deviceName>Counter</deviceName>", """
+                <productCode>0x00000001</productCode>
+                <vendorInfo><label lang="en">Example</label></vendorInfo>
+                <deviceName><label lang="en">Counter</label><label lang="de">Zähler</label></deviceName>
+                """);
+        if (configured)
+            input = input.Replace("networkName=", "netName=").Replace("networkID=", "netNumber=")
+                .Replace("actualBitrates=", "clockValActual='40' bitratesIndexActualInfo='note' bitratesIndexActual=");
+        Verify(input, configured, configured ? [DeviceName, Dummy, Clock, RateInfo] : [DeviceName, Dummy]);
+    }
+
+    [Fact]
+    public void UnsetCommissioning_RequiresExplicitLossWhenElementDisappears()
+    {
+        var doc = XDocument.Parse(Probe.Replace("baseClock=", "clockVal="));
+        var ns = doc.Root!.Name.Namespace;
+        doc.Descendants(ns + "deviceCommissioning").Single().ReplaceWith(XElement.Parse($"""
+            <deviceCommissioning xmlns="{ns}" nodeID="0" nodeName="" networkID="0" networkName=""
+                master="false" xmlns:v="urn:vendor" v:note="keep"><v:extra/></deviceCommissioning>
+            """));
+        Verify(doc.ToString(), true, ["deviceCommissioning"]);
+    }
+
+    private static bool HasCommissioning(string xml)
+    {
+        XNamespace ns = "http://www.canopenfd.org/xml/1.0";
+        return XDocument.Parse(xml).Descendants(ns + "NetworkManagement").Elements(ns + "deviceCommissioning").Any();
     }
 
     private static IEnumerable<(string? Code, string Path)> Errors(ICanOpenFileModel model)
@@ -38,7 +83,7 @@ public class CanOpenFdVendorRoundTripTests
         return findings.Where(i => i.Severity == ValidationSeverity.Error).Select(i => (i.Code, i.Path));
     }
 
-    private static void Verify(string original, bool configured, int? objects = null, int? entries = null)
+    private static void Verify(string original, bool configured, string[] expectedLosses, int? objects = null, int? entries = null)
     {
         var directory = Environment.GetEnvironmentVariable("CIA1311_DIR");
         var schema = string.IsNullOrWhiteSpace(directory) ? null : CanOpenFdSchema.Load(directory!);
@@ -84,6 +129,11 @@ public class CanOpenFdVendorRoundTripTests
         {
             var export = Export(text);
             export.ImportDiagnostics.Should().NotBeEmpty();
+            export.Losses.Select(loss => loss.Path).Should().BeEquivalentTo(expectedLosses);
+            // A missing element and an explicitly unset one produce the same model.
+            var omitted = expectedLosses.Contains("deviceCommissioning");
+            HasCommissioning(text).Should().Be(configured);
+            HasCommissioning(export.Xml).Should().Be(configured && !omitted);
             export.Xml.Should().NotContain("clockValActual=").And.NotContain("Dummy0001=");
             if (schemas != null)
             {
