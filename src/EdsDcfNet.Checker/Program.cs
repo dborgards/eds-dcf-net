@@ -428,17 +428,21 @@ public static class Program
         T WithDiagnostics<T>(CanOpenReadResult<T> input) where T : class
         {
             foreach (var diagnostic in input.Diagnostics)
-            {
-                Severity? severity = diagnostic.Severity == ParseSeverity.Error ? Severity.Error : Severity.Warning;
-                if (overrides.TryGetValue(diagnostic.Code, out var level)
-                    || overrides.TryGetValue("LIB001", out level))
-                    severity = level;
-                if (severity.HasValue)
-                    results.Add(new(severity.Value, diagnostic.Code, file, diagnostic.Line, diagnostic.Path, null,
-                        diagnostic.RawValue, diagnostic.Message));
-            }
+                if (XmlReaderFinding(file, diagnostic, overrides) is { } finding)
+                    results.Add(finding);
             return input.Model;
         }
+    }
+
+    internal static Finding? XmlReaderFinding(string file, ParseDiagnostic diagnostic,
+        IReadOnlyDictionary<string, Severity?> overrides)
+    {
+        var code = string.IsNullOrEmpty(diagnostic.Code) ? "LIB001" : diagnostic.Code;
+        if (!overrides.TryGetValue(code, out var severity))
+            severity = diagnostic.Severity == ParseSeverity.Error ? Severity.Error : Severity.Warning;
+        return severity.HasValue
+            ? new(severity.Value, code, file, diagnostic.Line, diagnostic.Path, null, diagnostic.RawValue, diagnostic.Message)
+            : null;
     }
 
     private static bool IsEds(string file) => file.EndsWith(".eds", StringComparison.OrdinalIgnoreCase);

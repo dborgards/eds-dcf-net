@@ -173,6 +173,18 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
+    public void XmlReaderFinding_OnlyUncodedDiagnosticsUseLib001()
+    {
+        var diagnostic = new Diagnostics.ParseDiagnostic(Diagnostics.ParseSeverity.Error, "", "/example", "Invalid value");
+        var overrides = new Dictionary<string, Validation.IniValidationSeverity?>();
+        var finding = Program.XmlReaderFinding("example.xdd", diagnostic, overrides);
+        finding!.Code.Should().Be("LIB001");
+        finding.Severity.Should().Be(Validation.IniValidationSeverity.Error);
+        overrides["LIB001"] = null;
+        Program.XmlReaderFinding("example.xdd", diagnostic, overrides).Should().BeNull();
+    }
+
+    [Fact]
     public void CanOpenFd_ValidationComparisonAndFrames()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
@@ -190,11 +202,13 @@ public sealed class ProgramTests : IDisposable
         var version = Write("version.xdc", xml.Replace("fileVersion=\"1\"", "fileVersion=\"vendor\""));
         Run(version).Stdout.Should().Contain("XDD_FILE_VERSION_NOT_NUMERIC");
         Run("--warnings-as-errors", version).ExitCode.Should().Be(1);
-        Run("--severity", "LIB001=none", "--warnings-as-errors", version).ExitCode.Should().Be(0);
+        Run("--severity", "LIB001=none", "--warnings-as-errors", version).ExitCode.Should().Be(1);
+        Run("--severity", "LIB001=error", version).ExitCode.Should().Be(0);
+        Run("--severity", "XDD_FILE_VERSION_NOT_NUMERIC=error", version).ExitCode.Should().Be(1);
         Run("--severity", "xdd_file_version_not_numeric=none", "--warnings-as-errors", version).ExitCode.Should().Be(0);
         Program.CheckFile(version, new Validation.CanOpenIniValidationOptions
         {
-            SeverityOverrides = new Dictionary<string, Validation.IniValidationSeverity?> { ["lib001"] = null }
+            SeverityOverrides = new Dictionary<string, Validation.IniValidationSeverity?> { ["xdd_file_version_not_numeric"] = null }
         }).Should().BeEmpty();
         Run("pdo-test", xdd, "--tests", Path.ChangeExtension(path, ".pdotests.json")).ExitCode.Should().Be(0);
         Run("compatibility", "--baseline", xdd, "--candidate", xdd, "--configuration", path).ExitCode.Should().Be(0);
