@@ -1,0 +1,64 @@
+namespace EdsDcfNet.Tests;
+
+using System.Xml.Linq;
+using EdsDcfNet.Exceptions;
+using EdsDcfNet.Extensions;
+using EdsDcfNet.Models;
+using EdsDcfNet.Utilities;
+
+public class CanOpenFdReaderTests
+{
+    internal static string Probe => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc"));
+
+    internal static string Description
+    {
+        get
+        {
+            var doc = XDocument.Parse(Probe);
+            doc.Descendants().Where(x => x.Name.LocalName == "deviceCommissioning").Remove();
+            doc.Descendants().Attributes("actualValue").Remove();
+            return doc.ToString().Replace("Probe.xdc", "1234ABCD_Probe.xdd");
+        }
+    }
+
+    [Fact]
+    public void Read_SeparatesScalarAndRecordData()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        eds.DeviceInfo.VendorNumber.Should().Be(0x1234ABCD);
+        eds.DeviceInfo.Fd!.Capabilities.Should().Contain("Counter and status");
+        eds.ObjectDictionary.Objects.Should().HaveCount(10);
+        eds.ObjectDictionary.Objects[0x1017].ParameterValue.Should().BeNull();
+        var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        od.Objects.Should().HaveCount(10);
+        od.Objects[0x1017].SubObjects.Should().BeEmpty();
+        od.GetParameterValue<ushort>(0x1017, 0).Should().Be(250);
+        od.SetParameterValue(0x1017, 0, "500").Should().BeTrue();
+        od.GetParameterValue(0x1017).Should().Be("500");
+        od.Objects[0x1017].DefaultValue.Should().Be("0");
+        od.GetParameterValue<byte>(0x1000, 0).Should().Be(1);
+        od.Objects[0x2001].FdAccess!.Usdo.Should().Be(UsdoAccess.None);
+        od.Objects[0x2001].FdAccess!.Pdo.Should().Be(ProcessDataAccess.Transmit);
+    }
+
+    [Theory]
+    [InlineData("index=\"2001\"", "index=\"2000\"", "duplicate index")]
+    [InlineData("subIndex=\"01\"", "subIndex=\"00\"", "duplicate")]
+    [InlineData("actualValue=\"250\"", "actualValue=\"65536\"", "actualValue")]
+    [InlineData("accessPDO=\"t\"", "accessPDO=\"tx\"", "accessPDO")]
+    public void MalformedInput_IdentifiesXmlLocation(string token, string replacement, string problem)
+        => Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(Probe.Replace(token, replacement)))
+            .Message.Should().Contain("CANopenFDDataObject[").And.Contain(problem);
+
+    [Fact]
+    public void Values_DoNotResolveUrisOrInterpretLeadingZeroAsOctal()
+    {
+        FdValue.Parse("file:///nonexistent/path", 15).Should().Be("file:///nonexistent/path");
+        FdValue.Parse("00AF", 10).Should().BeEquivalentTo(new byte[] { 0, 175 });
+        FdValue.Parse("004100FC", 11).Should().Be("Aü");
+        FdValue.Parse("010", 5).Should().Be((byte)10);
+        Assert.Throws<FormatException>(() => FdValue.Parse("AA", 11));
+        var empty = CanOpenFile.Xdc.ReadString(Probe.Replace("actualValue=\"250\"", "actualValue=\"\""));
+        empty.ObjectDictionary.Objects[0x1017].ParameterValue.Should().BeEmpty();
+    }
+}

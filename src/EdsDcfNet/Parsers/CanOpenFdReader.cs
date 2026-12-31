@@ -1,0 +1,254 @@
+namespace EdsDcfNet.Parsers;
+
+using System.Globalization;
+using System.Xml.Linq;
+using EdsDcfNet.Exceptions;
+using EdsDcfNet.Models;
+using EdsDcfNet.Utilities;
+using EdsDcfNet.Writers;
+
+/// <summary>CiA 1311-1. Only qualified FD elements participate in the device model.</summary>
+internal static class CanOpenFdReader
+{
+    internal static readonly XNamespace Ns = XddParsingPrimitives.FdNamespace;
+    internal const string Device = "ProfileBody_Device_CANopenFD";
+    internal const string Network = "ProfileBody_CommunicationNetwork_CANopenFD";
+
+    internal static XElement Body(XDocument doc, string name)
+    {
+        var bodies = doc.Root!.Elements(Ns + "ISO15745Profile").Elements(Ns + "ProfileBody")
+            .Where(body => IsType(body, name)).Take(2).ToList();
+        if (bodies.Count != 1)
+            throw new EdsParseException("CANopen FD document is not supported without exactly one " + name + ".");
+        return bodies[0];
+    }
+
+    private static bool IsType(XElement body, string name)
+    {
+        var type = ((string?)body.Attribute(XddNames.Xsi + "type"))?.Trim() ?? "";
+        var i = type.IndexOf(':');
+        var ns = i > 0 ? body.GetNamespaceOfPrefix(type[..i]) : body.GetDefaultNamespace();
+        return i != 0 && ns == Ns && type[(i + 1)..] == name;
+    }
+
+    internal static (ElectronicDataSheet, XElement) Parse(XDocument doc, bool configured)
+    {
+        if (doc.Root!.Name != Ns + "ISO15745ProfileContainer")
+            throw Error(doc.Root, "expected ISO15745ProfileContainer");
+        var device = Body(doc, Device);
+        var network = Body(doc, Network);
+        foreach (var body in new[] { device, network })
+            if ((string?)body.Attribute("formatVersion") is not (null or "1.0"))
+                throw Error(body, "unsupported formatVersion");
+
+        var identity = Required(device, "DeviceIdentity");
+        var fd = new CanOpenFdProfile
+        {
+            Source = doc,
+            Capabilities = device.Elements(Ns + "DeviceFunction").Elements(Ns + "capabilities")
+                .Elements(Ns + "label").Select(x => x.Value).ToArray()
+        };
+        var info = new DeviceInfo
+        {
+            Fd = fd,
+            VendorNumber = IdentityNumber(identity, "vendorID"),
+            ProductNumber = IdentityNumber(identity, "productCode"),
+            RevisionNumber = IdentityNumber(identity, "revisionNumber"),
+            ProductName = (string?)identity.Element(Ns + "deviceName") ?? "",
+            VendorName = (string?)identity.Element(Ns + "vendorInfo")?.Element(Ns + "label") ?? ""
+        };
+        var model = new ElectronicDataSheet { DeviceInfo = info, FileInfo = XddDeviceProfileParser.ParseFileInfo(device) };
+        var layers = Required(network, "ApplicationLayers");
+        var dictionary = model.ObjectDictionary;
+        foreach (var element in Required(layers, "CANopenFDObjectList").Elements(Ns + "CANopenFDDataObject"))
+        {
+            var index = (ushort)Hex(element, "index", 4);
+            if (dictionary.Objects.ContainsKey(index))
+                throw Error(element, "duplicate index");
+
+            var obj = ReadObject(element, index, configured);
+            dictionary.Objects.Add(index, obj);
+            var category = index switch
+            {
+                0x1000 or 0x1001 or 0x1017 or 0x1018 or 0x1030 or 0x1032 => dictionary.MandatoryObjects,
+                >= 0x2000 and <= 0x5FFF => dictionary.ManufacturerObjects,
+                _ => dictionary.OptionalObjects
+            };
+            category.Add(index);
+        }
+        if (dictionary.Objects.Count == 0)
+            throw Error(layers, "empty CANopenFDObjectList");
+
+        foreach (var d in layers.Elements(Ns + "dummyUsage").Elements(Ns + "dummy"))
+        {
+            var token = Attr(d, "entry");
+            if (token.Length != 11 || !token.StartsWith("Dummy000", StringComparison.Ordinal)
+                || token[8] is < '2' or > '7' || token[9] != '=' || token[10] is not ('0' or '1'))
+                throw Error(d, "invalid dummy entry");
+            dictionary.DummyUsage[(ushort)(token[8] - '0')] = token[10] == '1';
+        }
+        foreach (var c in layers.Elements(Ns + "networkVariableChannels").Elements(Ns + "networkVariableChannel"))
+        {
+            fd.Channels.Add(new((ushort)Hex(c, "dataType", 4), (ushort)Hex(c, "startIndex", 4),
+                (ushort)Hex(c, "endIndex", 4), Number(c, "maxNumber", uint.MaxValue), Hex(c, "addressOffset", 8),
+                c.Attribute("byteAlignment") == null ? null : (byte)Number(c, "byteAlignment", 255), Access(c)));
+        }
+
+        var management = network.Element(Ns + "NetworkManagement");
+        if (management?.Element(Ns + "CANopenFDGeneralProperties") is { } general)
+        {
+            info.Granularity = (byte)Number(general, "granularity", 255);
+            info.NrOfRxPdo = (ushort)Number(general, "nrOfRxPDO", 65535, true);
+            info.NrOfTxPdo = (ushort)Number(general, "nrOfTxPDO", 65535, true);
+            info.DynamicChannelsSupported = (byte)Number(general, "networkVariableChannelNumber", 255, true);
+            fd.MaxParallelSessionsUsdo = (ushort)Number(general, "maxParallelSessionsUSDO", 65535, true);
+            info.SimpleBootUpSlave = Flag(general, "startUpSlave");
+            info.GroupMessaging = Flag(general, "groupMessaging");
+            info.LssSupported = Flag(general, "layerSettingServiceSlave");
+        }
+        if (management?.Element(Ns + "CANopenFDMasterFeatures") is { } master)
+        {
+            info.SimpleBootUpMaster = Flag(master, "masterStartUpCapable");
+            info.FlyingMaster = Flag(master, "flyingMaster");
+            info.ConfigurationManager = Flag(master, "configurationManager");
+            info.LayerSettingServiceMaster = Flag(master, "layerSettingServiceMaster");
+        }
+        if (!configured && management?.Element(Ns + "deviceCommissioning") != null)
+            throw Error(management, "deviceCommissioning requires XDC");
+        return (model, network);
+    }
+
+    private static CanOpenObject ReadObject(XElement e, ushort index, bool configured)
+    {
+        var obj = new CanOpenObject
+        {
+            Index = index, ParameterName = Attr(e, "name"), ObjectType = (byte)Number(e, "objectType", 255),
+            DataType = (ushort)Hex(e, "dataType", 4)
+        };
+        foreach (var item in e.Elements(Ns + "CANopenFDDataElement"))
+        {
+            var sub = (byte)Hex(item, "subIndex", 2);
+            var type = (ushort)Hex(item, "dataType", 4);
+            var access = Access(item);
+            if (!configured && (item.Attribute("actualValue") ?? item.Attribute("denotation") ?? item.Attribute("paramRefd")) != null)
+                throw Error(item, "configuration attributes require XDC");
+
+            var value = new CanOpenSubObject
+            {
+                SubIndex = sub, ParameterName = Attr(item, "name"), DataType = type, FdAccess = access,
+                DefaultValue = Value(item, "defaultValue", type), ParameterValue = Value(item, "actualValue", type),
+                LowLimit = Value(item, "lowLimit", type), HighLimit = Value(item, "highLimit", type),
+                Denotation = (string?)item.Attribute("denotation"), ParamRefd = (string?)item.Attribute("paramRefd"),
+                ObjFlags = item.Attribute("objFlags") == null ? 0 : Hex(item, "objFlags", 8),
+                PdoMappingMode = access.Pdo switch
+                {
+                    ProcessDataAccess.Transmit => PdoMappingMode.Tpdo,
+                    ProcessDataAccess.Receive => PdoMappingMode.Rpdo,
+                    ProcessDataAccess.Both => PdoMappingMode.Optional,
+                    _ => PdoMappingMode.No
+                }
+            };
+            if (obj.SubObjects.ContainsKey(sub))
+                throw Error(item, "duplicate subIndex");
+            obj.SubObjects.Add(sub, value);
+        }
+        if (obj.SubObjects.Count is 0 or > 255)
+            throw Error(e, "expected 1 to 255 data elements");
+        if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType)
+        {
+            if (obj.SubObjects.Count != 1 || !obj.SubObjects.TryGetValue(0, out var scalar) || obj.DataType != scalar.DataType)
+                throw Error(e, "scalar requires subIndex 00 with matching dataType");
+            obj.SubObjects.Clear();
+            obj.FdAccess = scalar.FdAccess;
+            obj.PdoMappingMode = scalar.PdoMappingMode;
+            obj.ParameterValue = scalar.ParameterValue;
+            obj.DefaultValue = scalar.DefaultValue;
+            obj.LowLimit = scalar.LowLimit;
+            obj.HighLimit = scalar.HighLimit;
+            obj.ObjFlags = scalar.ObjFlags;
+            obj.Denotation = scalar.Denotation;
+            obj.ParamRefd = scalar.ParamRefd;
+        }
+        else
+            obj.SubNumber = obj.DescribedSubIndexCount();
+        return obj;
+    }
+
+    private static CanOpenFdAccess Access(XElement e)
+    {
+        var usdo = (string?)e.Attribute("accessUSDO") switch
+        {
+            "ro" => UsdoAccess.ReadOnly, "wo" => UsdoAccess.WriteOnly, "rw" => UsdoAccess.ReadWrite,
+            "no" => UsdoAccess.None, null => (UsdoAccess?)null, _ => throw Error(e, "invalid accessUSDO")
+        };
+        var pdo = (string?)e.Attribute("accessPDO") switch
+        {
+            "t" => ProcessDataAccess.Transmit, "r" => ProcessDataAccess.Receive, "tr" => ProcessDataAccess.Both,
+            "no" => ProcessDataAccess.None, null => (ProcessDataAccess?)null, _ => throw Error(e, "invalid accessPDO")
+        };
+        var srdo = (string?)e.Attribute("accessSRDO") switch
+        {
+            "tx" => ProcessDataAccess.Transmit, "rx" => ProcessDataAccess.Receive, "trx" => ProcessDataAccess.Both,
+            "no" => ProcessDataAccess.None, null => (ProcessDataAccess?)null, _ => throw Error(e, "invalid accessSRDO")
+        };
+        return new(usdo, pdo, srdo, e.Attribute("modification") == null ? null : Flag(e, "modification"),
+            (string?)e.Attribute("unit"), (string?)e.Attribute("name"));
+    }
+
+    private static string? Value(XElement element, string name, ushort type)
+    {
+        var value = (string?)element.Attribute(name);
+        if (value is { Length: > 0 })
+        {
+            try { FdValue.Parse(value, type); }
+            catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
+            {
+                throw Error(element, "invalid " + name);
+            }
+        }
+        return value;
+    }
+
+    private static uint IdentityNumber(XElement e, string name)
+    {
+        if (e.Element(Ns + name) is not { } entry)
+            return 0;
+        var text = entry.Value.Trim();
+        var hex = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+        return uint.TryParse(hex ? text[2..] : text, hex ? NumberStyles.HexNumber : NumberStyles.Integer,
+            CultureInfo.InvariantCulture, out var n) ? n : throw Error(entry, "invalid identity value");
+    }
+
+    internal static XElement Required(XElement e, string name)
+    {
+        var children = e.Elements(Ns + name).Take(2).ToList();
+        return children.Count == 1 ? children[0] : throw Error(e, "expected exactly one " + name);
+    }
+
+    internal static string Attr(XElement e, string name)
+        => (string?)e.Attribute(name) ?? throw Error(e, "missing " + name);
+
+    internal static uint Hex(XElement e, string name, int digits)
+    {
+        var s = Attr(e, name).Trim();
+        return s.Length <= digits && s.Length % 2 == 0 && uint.TryParse(s, NumberStyles.AllowHexSpecifier,
+            CultureInfo.InvariantCulture, out var value) ? value : throw Error(e, "invalid " + name);
+    }
+
+    internal static uint Number(XElement e, string name, uint max, bool optional = false)
+        => optional && e.Attribute(name) == null ? 0 :
+            uint.TryParse(Attr(e, name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n <= max
+                ? n : throw Error(e, "invalid " + name);
+
+    internal static bool Flag(XElement e, string name) => ((string?)e.Attribute(name))?.Trim() switch
+    {
+        "true" or "1" => true, "false" or "0" or null => false, _ => throw Error(e, "invalid " + name)
+    };
+
+    internal static EdsParseException Error(XElement e, string problem)
+    {
+        var path = string.Join("/", e.AncestorsAndSelf().Reverse().Select(a => a.Name.LocalName +
+            ((a.Attribute("index") ?? a.Attribute("subIndex")) is { } key ? "[" + key.Value + "]" : "")));
+        return new EdsParseException("CANopen FD " + path + ": " + problem);
+    }
+}
