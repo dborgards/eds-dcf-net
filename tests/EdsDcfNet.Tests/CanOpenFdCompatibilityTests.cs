@@ -124,6 +124,43 @@ public class CanOpenFdCompatibilityTests
     }
 
     [Fact]
+    public void VariableProfiles_ReportOncePerSlotAndStillCheckSupportedIds()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var slots = eds.ObjectDictionary.Objects[0x1000].SubObjects;
+        slots[0].DefaultValue = "2";
+        slots[1].DefaultValue = "$NODEID+0x10000";
+        slots[2] = new() { DataType = 7, DefaultValue = "$NODEID+0x10195" };
+        var options = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        var issues = CanOpenFile.Validate(eds, options);
+        issues.Where(i => i.Code == FdProfileUnsupported).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x1000:01", "0x1000:02");
+        issues.Should().Contain(i => i.Code == FdLogicalDevice && i.Path == "0x1000:01");
+        issues.Should().Contain(i => i.Code == FdProfile && i.Message.Contains("410-F"));
+
+        var forced = new CanOpenValidationOptions { FdCompatibility = true, FdProfileOverride = 402 };
+        CanOpenFile.Validate(eds, forced).Where(i => i.Code == FdProfileUnsupported)
+            .Should().HaveCount(2).And.OnlyContain(i => i.Message.Contains("CiA 402"));
+    }
+
+    [Fact]
+    public void VariableFactoryProfile_KeepsTheConfiguredProfileNumber()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        model.DeviceCommissioning.NodeId = 0;
+        var slot = model.ObjectDictionary.Objects[0x1000].SubObjects[1];
+        slot.DefaultValue = "$NODEID+0x10000";
+        slot.ParameterValue = "402";
+        var options = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        var warnings = CanOpenFile.Validate(model, options).Where(i => i.Code == FdProfileUnsupported).ToList();
+        warnings.Should().HaveCount(2);
+        warnings.Should().ContainSingle(i => i.Message.Contains("CiA 402"));
+        warnings.Should().ContainSingle(i => i.Message.Contains("Factory default"));
+        slot.ParameterValue = null;
+        CanOpenFile.Validate(model, options).Should().ContainSingle(i => i.Code == FdProfileUnsupported);
+    }
+
+    [Fact]
     public void UnassignedNode_PrefersConfiguredProfileIssuesAcrossAllPossibleIds()
     {
         var model = CanOpenFile.Xdc.ReadString(Probe);
