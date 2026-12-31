@@ -320,9 +320,9 @@ The documents disagree in places. The checker accepts both readings there:
 - 410-C Table 24 gives transmission type 254 for TPDO 1. §6.4.1 and **CiA 410 v1.3.0** transmit it
   synchronously. The factory default may be 1 or 254.
 - 410-F maps the 32-bit defaults into TPDO 1 (Table 9) or TPDO 2 (§6.3.1 and Table 20). One of
-  them has to be present; `1A01h` takes precedence when both are.
+  them has to be present. The mapping that carries `6110h` is checked, `1A01h` first.
 - For one-axis devices the special mappings may state the count of 410-C Tables 27 and 28 or omit
-  the lateral entry as in Tables 20 and 22.
+  the lateral entry as in Tables 20 and 22. An additional entry has to be the lateral slope.
 - v1.3.0 leaves the PDO mapping of `6110h`, `6120h`, `6121h`, `6123h` and `6124h` open and allows a
   manufacturer-specific SYNC start value. Classic files may use either. For FD, 410-F applies.
 - 410-B lists `6110h`, `6121h` and `63FEh` as ARRAY but defines a value at sub-index 0 only. The

@@ -15,19 +15,17 @@ internal static class Cia410PdoMappings
         var checks = new ProfileObjectChecks(context, Name);
         var multiple = fd ? context.Document.Get("1000sub2") is not null : source.Name != "1000";
         FactoryPdoMapping.CheckDisabled(context, slot, multiple, exempt: 4, profile: Name);
-        for (var ordinal = 0; ordinal < 4; ordinal++)
+        for (var ordinal = 0; ordinal < 2; ordinal++)
         {
             var index = 0x1800 + slot + ordinal;
             if (context.Document.Get(Hex(index)) is not { } communication)
                 continue;
-            if (ordinal >= 2)
-            {
-                context.Add("PRF002.reserved-index", communication, null, Name + " reserves TPDO 3 and TPDO 4.");
-                continue;
-            }
             context.CheckListing(index, communication);
-            CheckCommunication(context, checks, communication, ordinal, offset == 0);
+            CheckCommunication(context, checks, communication, ordinal, offset == 0, fd);
         }
+        for (var index = 0x1802 + slot; index <= 0x1803 + slot; index++)
+            if ((context.Document.Get(Hex(index)) ?? context.Document.Get(Hex(index + 0x200))) is { } reserved)
+                context.Add("PRF002.reserved-index", reserved, null, Name + " reserves TPDO 3 and TPDO 4.");
 
         CheckTpdoMapping(context, checks, offset, slot, source, factory, fd);
 
@@ -37,14 +35,14 @@ internal static class Cia410PdoMappings
     }
 
     private static void CheckCommunication(ProfileCheckContext context, ProfileObjectChecks checks, RawSection record,
-        int ordinal, bool firstDevice)
+        int ordinal, bool firstDevice, bool fd)
     {
         // Clause 6.4.1 of 410-C transmits predefined TPDOs synchronously, as v1.3.0 does with type 1.
         // Table 24 prints FEh for TPDO 1. Accept both there.
         PdoCommunicationChecks.Check(context, checks, record, 0x180u + ((uint)ordinal << 8), firstDevice, Name, Causes,
             new(5, "ro|rw|const", false, ordinal == 0 ? null : "1", false),
-            // v1.3.0 also allows a constant, manufacturer-specific SYNC start value.
-            new(5, "ro|rw|const", Srdo: false));
+            // v1.3.0 also allows a constant, manufacturer-specific SYNC start value. FD only has 410-F.
+            fd ? new(5, "rw", false, "0", false) : new(5, "ro|rw|const", Srdo: false));
         if (ordinal == 0 && context.Document.Get(record.Name + "sub2") is { } type
             && Number(type.GetValue("DefaultValue")) is { } transmission && transmission is not (1 or 254))
             context.Add("PRF002.default-value", type, "DefaultValue", Name + " expects DefaultValue=1 or 254.");
@@ -65,7 +63,7 @@ internal static class Cia410PdoMappings
 
         // Table 9 of 410-F maps the 32-bit defaults into TPDO 1, clause 6.3.1 and Table 20 into TPDO 2.
         var ambiguous = fd && wide && selection == 0;
-        var useFirst = ambiguous ? !Has(0x1801) && !Has(0x1A01) && (Has(0x1800) || Has(0x1A00)) : !wide || selection != 0;
+        var useFirst = ambiguous ? UsesFirstTpdo() : !wide || selection != 0;
         var ordinal = useFirst ? 0 : 1;
         var index = 0x1800 + slot + ordinal;
         RequireRecords(context, source, index, slot, ambiguous);
@@ -86,13 +84,26 @@ internal static class Cia410PdoMappings
         if (type is 2 or 4) words.Add(((slope + 0x10) << 16) | bits);
 
         // Tables 27 and 28 of 410-C print the two-axes count for the special mappings, while
-        // Tables 20 and 22 leave the lateral axis out for C1 and C3. Accept both counts.
-        if (!(selection != 0 && type is 1 or 3 && mapping.Count == words.Count + 1))
-            mapping.CheckFixedCount(words.Count, Name);
+        // Tables 20 and 22 leave the lateral axis out for C1 and C3. Accept both counts. The
+        // additional entry can only be the lateral slope.
+        if (selection != 0 && type is 1 or 3 && mapping.Count == words.Count + 1)
+            words.Add(((slope + 0x10) << 16) | bits);
+        mapping.CheckFixedCount(words.Count, Name);
         for (var i = 0; i < words.Count && i < mapping.Count; i++)
             mapping.CheckWord(i + 1, words[i] + ((uint)offset << 16), Name);
 
         bool Has(int record) => context.Document.Get(Hex(record + slot)) is not null;
+
+        // The mapping that carries the 32-bit slope decides. Without one, a TPDO 2 mapping is expected
+        // unless the file only describes TPDO 1.
+        bool UsesFirstTpdo()
+        {
+            var expected = 0x61100020u + ((uint)offset << 16);
+            if (FactoryPdoMapping.Find(context, 0x1A01 + slot)?.Word(1) == expected)
+                return false;
+            return FactoryPdoMapping.Find(context, 0x1A00 + slot)?.Word(1) == expected
+                || !Has(0x1A01) && (Has(0x1A00) || !Has(0x1801) && Has(0x1800));
+        }
     }
 
     private static void RequireRecords(ProfileCheckContext context, RawSection source, int index, int slot, bool ambiguous)
