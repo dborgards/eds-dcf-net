@@ -13,6 +13,25 @@ public sealed class DeviceToolsTests : IDisposable
     public void Dispose() => _files.Dispose();
 
     [Fact]
+    public void CanOpenFd_ReceiveMappingNamesRecordEntriesAndDummyPadding()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var xml = File.ReadAllText(path)
+            .Replace("index=\"1800\"", "index=\"1400\"")
+            .Replace("index=\"1A00\"", "index=\"1600\"")
+            .Replace("0x20000040", "0x00050008")
+            .Replace("0x20010010", "0x20010110")
+            .Replace("name=\"Status\" objectType=\"7\"", "name=\"Status\" objectType=\"9\"")
+            .Replace("subIndex=\"00\" name=\"Flags\"", "subIndex=\"01\" name=\"Flags\"")
+            .Replace("accessPDO=\"t\"", "accessPDO=\"r\"");
+        var mapping = DeviceTools.ExplainPdoMapping(_files.Write("receive.xdc", xml), "rx").Pdos.Single();
+        mapping.Notes.Should().BeEmpty();
+        mapping.Entries.Select(e => e.Name).Should().Equal("dummy", "Flags");
+        mapping.Entries.Select(e => e.Raw).Should().Equal("0x00050008", "0x20010110");
+        mapping.Entries.Select(e => e.BitOffset).Should().Equal(0, 8);
+    }
+
+    [Fact]
     public void CanOpenFd_UsesProcessPermissionsAndOffsetsBeyondTheFirst64Bits()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");

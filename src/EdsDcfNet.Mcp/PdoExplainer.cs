@@ -114,7 +114,8 @@ internal static class PdoExplainer
                 od.Objects.TryGetValue(e.Index, out var target);
                 var targetName = target?.SubObjects.TryGetValue(e.SubIndex, out var sub) == true
                     ? sub.ParameterName : target?.ParameterName ?? "dummy";
-                entries.Add(new(Value(mapping, e.MappingSubIndex) ?? "", Hex.Address(e.Index, e.SubIndex),
+                // The layout emits entries only after reading a valid numeric mapping value.
+                entries.Add(new(Value(mapping, e.MappingSubIndex)!, Hex.Address(e.Index, e.SubIndex),
                     targetName, CanOpenDataType.GetName(e.DataType), e.StartBit, e.BitLength));
                 bits += e.BitLength;
             }

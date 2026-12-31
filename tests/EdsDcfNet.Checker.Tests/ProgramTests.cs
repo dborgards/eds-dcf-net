@@ -186,6 +186,7 @@ public sealed class ProgramTests : IDisposable
         }
         var xdd = Write("1234ABCD_Probe.xdd", document.ToString().Replace("Probe.xdc", "1234ABCD_Probe.xdd"));
         Run(xdd, path).ExitCode.Should().Be(0);
+        Run("--format", "sarif", xdd).Stdout.Should().Contain("FD_PDO_PARAMETER");
         var version = Write("version.xdc", xml.Replace("fileVersion=\"1\"", "fileVersion=\"vendor\""));
         Run(version).Stdout.Should().Contain("XDD_FILE_VERSION_NOT_NUMERIC");
         Run("--warnings-as-errors", version).ExitCode.Should().Be(1);
@@ -201,6 +202,8 @@ public sealed class ProgramTests : IDisposable
         pdo.ExitCode.Should().Be(0);
         pdo.Stdout.Should().Contain("0x2000:00 at bit 0").And.Contain("0x2001:00 at bit 64");
         var cases = File.ReadAllText(Path.ChangeExtension(path, ".pdotests.json"));
+        var disabled = Write("disabled.xdc", xml.Replace("name=\"Entries\" dataType=\"05\"", "name=\"Entries\" dataType=\"05\" actualValue=\"0\""));
+        Run("pdo-test", disabled, "--tests", Path.ChangeExtension(path, ".pdotests.json")).Stdout.Should().Contain("Mapping disabled.");
         var shortCase = Write("short.json", cases.Replace(" 34 12 AA 55", ""));
         var failure = Run("pdo-test", path, "--tests", shortCase);
         failure.ExitCode.Should().Be(1);
