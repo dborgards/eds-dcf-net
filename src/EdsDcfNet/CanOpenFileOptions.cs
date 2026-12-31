@@ -12,10 +12,10 @@ using EdsDcfNet.Parsers;
 /// operation classes (for example <see cref="EdsCanOpenOperations"/>) that accept
 /// this type. This type intentionally holds only cross-format read concerns;
 /// format-specific options are introduced as derived per-format option types
-/// (unsealing this type on demand) — see the "Options extension pattern" section
+/// as in <see cref="CanOpenFdReadOptions"/>. See the "Options extension pattern" section
 /// in the README.
 /// </remarks>
-public sealed class CanOpenFileOptions
+public class CanOpenFileOptions
 {
     /// <summary>
     /// Gets the default options (10 MiB input limit).

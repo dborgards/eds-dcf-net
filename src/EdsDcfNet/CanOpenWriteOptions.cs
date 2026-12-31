@@ -9,11 +9,11 @@ using System.Text;
 /// </summary>
 /// <remarks>
 /// This type intentionally holds only cross-format write concerns. Format-specific
-/// options are introduced as derived per-format option types (unsealing this type
-/// on demand) rather than as additional properties here — see the
+/// options are introduced as derived types such as
+/// <see cref="CanOpenFdWriteOptions"/>. See the
 /// "Options extension pattern" section in the README.
 /// </remarks>
-public sealed class CanOpenWriteOptions
+public class CanOpenWriteOptions
 {
     /// <summary>
     /// Gets a default options instance with validation disabled.

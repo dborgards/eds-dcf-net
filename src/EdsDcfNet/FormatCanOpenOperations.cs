@@ -414,6 +414,7 @@ public class FormatCanOpenOperations<TModel>
     {
         _ensureValidForWrite(model, options);
         // Only the line ending applies to a string: the encoding is a byte-output concern.
+        using (Parsers.FileEncodingScope.EnterWriteValidation(options))
         using (Parsers.FileEncodingScope.EnterWriteNewLine(CanOpenWriteOptions.ResolveNewLine(options)))
             return _writeToString(model);
     }
@@ -522,6 +523,21 @@ public class FormatCanOpenOperations<TModel>
             originalText, Project(original), Project(target), options?.NewLine ?? Environment.NewLine,
             updated => Project(actual = format.ReadString(updated)), createWriteException, document);
         Writers.XmlUpdateRules.Verify(original, model, actual, createWriteException);
+        // Verify the actual text, even for no-op updates. A writer projection may
+        // supply defaults for fields missing from the original XML.
+        if ((options?.ValidateBeforeWrite == true && model.DeviceInfo.Fd != null)
+            || options is CanOpenFdWriteOptions { Schema: not null })
+        {
+            try
+            {
+                Validation.CanOpenFdStructure.CheckOutput(
+                    Parsers.SecureXmlParser.ParseDocument(result, "XDD/XDC", "Invalid updated XML."), options);
+            }
+            catch (EdsParseException ex)
+            {
+                throw createWriteException(ex.Message, ex);
+            }
+        }
         return result;
     }
 
@@ -541,12 +557,14 @@ public class FormatCanOpenOperations<TModel>
     private sealed class ReadScopes : IDisposable
     {
         private readonly IDisposable _encoding;
+        private readonly IDisposable _schema;
         private readonly IDisposable _strict;
         private readonly IDisposable _domainDataType;
 
         internal ReadScopes(CanOpenFileOptions? options)
         {
             _encoding = Parsers.FileEncodingScope.EnterRead(CanOpenFileOptions.ResolveEncoding(options));
+            _schema = Parsers.FileEncodingScope.EnterReadSchema(options);
             _strict = Parsers.StrictParsingScope.Enter(CanOpenFileOptions.ResolveStrictParsing(options));
             _domainDataType = Parsers.DomainDataTypeDefaultScope.Enter(
                 CanOpenFileOptions.ResolveApplyDomainDataTypeDefault(options));
@@ -556,6 +574,7 @@ public class FormatCanOpenOperations<TModel>
         {
             _domainDataType.Dispose();
             _strict.Dispose();
+            _schema.Dispose();
             _encoding.Dispose();
         }
     }
@@ -563,17 +582,20 @@ public class FormatCanOpenOperations<TModel>
     private sealed class WriteScope : IDisposable
     {
         private readonly IDisposable _encoding;
+        private readonly IDisposable _validation;
         private readonly IDisposable _newLine;
 
         internal WriteScope(CanOpenWriteOptions? options)
         {
             _encoding = Parsers.FileEncodingScope.EnterWrite(CanOpenWriteOptions.ResolveEncoding(options));
+            _validation = Parsers.FileEncodingScope.EnterWriteValidation(options);
             _newLine = Parsers.FileEncodingScope.EnterWriteNewLine(CanOpenWriteOptions.ResolveNewLine(options));
         }
 
         public void Dispose()
         {
             _newLine.Dispose();
+            _validation.Dispose();
             _encoding.Dispose();
         }
     }
