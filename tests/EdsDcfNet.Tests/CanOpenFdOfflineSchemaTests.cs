@@ -73,6 +73,7 @@ public sealed class CanOpenFdOfflineSchemaTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => schema.Validate(null!));
         Assert.Throws<EdsParseException>(() => schema.Validate("<!DOCTYPE a><a/>"));
         Assert.Throws<EdsParseException>(() => schema.Validate("<other/>"));
+        Assert.Throws<EdsParseException>(() => schema.Check(new System.Xml.Linq.XDocument()));
         var xml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sample_device.xdd"));
         var model = CanOpenFile.Xdd.ReadString(xml);
         Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.WriteToString(model, new CanOpenFdWriteOptions { Schema = schema }));
