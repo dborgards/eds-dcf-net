@@ -148,10 +148,11 @@ internal static class CanOpenFdReader
 
     private static CanOpenObject ReadObject(XElement e, ushort index, bool configured)
     {
+        var dataType = (ushort)Hex(e, "dataType", 4);
         var obj = new CanOpenObject
         {
             Index = index, ParameterName = Attr(e, "name"), ObjectType = (byte)Number(e, "objectType", 255),
-            DataType = (ushort)Hex(e, "dataType", 4)
+            DataType = dataType
         };
         foreach (var item in e.Elements(Ns + "CANopenFDDataElement"))
         {
@@ -186,7 +187,7 @@ internal static class CanOpenFdReader
         if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType)
         {
             if (obj.SubObjects.Keys.Any(key => key is not (0 or 0xFF))
-                || !obj.SubObjects.TryGetValue(0, out var scalar) || obj.DataType != scalar.DataType)
+                || !obj.SubObjects.TryGetValue(0, out var scalar) || dataType != scalar.DataType)
                 throw Error(e, "scalar requires subIndex 00 with matching dataType");
             obj.SubObjects.Remove(0);
             obj.FdAccess = scalar.FdAccess;
