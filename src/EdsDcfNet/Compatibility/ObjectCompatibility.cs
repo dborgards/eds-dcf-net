@@ -438,8 +438,8 @@ internal sealed class ObjectCompatibility
 
     // rwr is written by SDO and read by TPDO, rww the other way round (CiA 306).
     internal static (bool Receive, bool Transmit) Directions(PdoMappingMode mapping, AccessType access, CanOpenFdAccess? fd = null)
-        => fd != null ? (fd.Pdo is ProcessDataAccess.Receive or ProcessDataAccess.Both,
-            fd.Pdo is ProcessDataAccess.Transmit or ProcessDataAccess.Both) : (
+        => fd != null ? (fd.Pdo.GetValueOrDefault().HasFlag(ProcessDataAccess.Receive),
+            fd.Pdo.GetValueOrDefault().HasFlag(ProcessDataAccess.Transmit)) : (
             mapping is not (PdoMappingMode.No or PdoMappingMode.Tpdo)
                 && access is AccessType.ReadWrite or AccessType.WriteOnly or AccessType.ReadWriteOutput,
             mapping is not (PdoMappingMode.No or PdoMappingMode.Rpdo)
