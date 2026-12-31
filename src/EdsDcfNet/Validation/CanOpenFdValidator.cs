@@ -30,8 +30,10 @@ internal static class CanOpenFdValidator
             {
                 if (!item.SubObjects.TryGetValue(0, out var count) || count.DataType != 5)
                     Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
+                if (index == 0x1018 && !item.SubObjects.ContainsKey(1))
+                    Add(index, 1, FdMandatory, "Missing identity vendor ID.");
                 foreach (var (key, entry) in item.SubObjects)
-                    if (key != 0 && (code == 8 || key == 1) && entry.DataType != 7)
+                    if (key != 0 && (code == 8 || key <= 4) && entry.DataType != 7)
                         Add(index, key, FdType, "Expected an UNSIGNED32 entry.");
             }
         }
@@ -54,7 +56,9 @@ internal static class CanOpenFdValidator
         foreach (var (index, obj) in objects)
         {
             token.ThrowIfCancellationRequested();
-            if (index is 0 or 1 or >= 0x0260 and <= 0x0FFF or 0x1003 or 0x100C or 0x100D or >= 0xC000)
+            if (index is 0 or 1 or >= 0x0260 and <= 0x0FFF or >= 0x1003 and <= 0x1004
+                or >= 0x100B and <= 0x100F or >= 0x101A and <= 0x101F or 0x1021 or 0x1022
+                or >= 0x102A and <= 0x102F or >= 0x1033 and <= 0x103F or >= 0x1FA0 and <= 0x1FFF or >= 0xC000)
                 Add(index, null, FdReserved, "Reserved CANopen FD object index.");
             CheckValue(index, null, obj.DataType, obj.FdAccess, obj.DefaultValue, obj.ParameterValue, obj.LowLimit, obj.HighLimit);
             foreach (var (key, sub) in obj.SubObjects)
@@ -79,6 +83,9 @@ internal static class CanOpenFdValidator
                 return;
             var numeric = CanOpenDataType.IsSigned(type.Value) || CanOpenDataType.IsUnsigned(type.Value)
                 || type is CanOpenDataType.Real32 or CanOpenDataType.Real64;
+            // CiA 1310-1 6.4.2 restricts lowLimit and highLimit to numeric types.
+            if (!numeric && (low != null || high != null))
+                Add(index, key, ValidationIssueCodes.FdValue, "Only numeric FD data elements support limits.");
             var minimum = Bound(low);
             var maximum = Bound(high);
             if (minimum != null && maximum != null && minimum.CompareTo(maximum) > 0)
@@ -210,12 +217,15 @@ internal static class CanOpenFdValidator
             foreach (var key in obj.SubObjects.Keys)
                 if (key == 4 || key > (receive ? 5 : 6))
                     Add(index, key, FdPdoParameter, "Reserved communication entry for this PDO direction.");
-            if (Entry(obj, 1) is { } cob && (cob & 0x20000000) == 0)
+            if (Entry(obj, 1) is { } cob)
             {
-                var id = cob & 0x7FF;
-                if ((cob & 0x1FFFF800) != 0 || id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
-                    or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701)
-                    Add(index, 1, FdPdoParameter, "Restricted or malformed 11-bit CAN-ID.");
+                // In Table 213 bit 30 is ignored for RPDOs. Table 223 requires zero for TPDOs.
+                var extended = (cob & 0x20000000) != 0;
+                var id = cob & 0x1FFFFFFF;
+                if ((!receive && (cob & 0x40000000) != 0) || (!extended && id > 0x7FF)
+                    || id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
+                    or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF)
+                    Add(index, 1, FdPdoParameter, "Restricted CAN-ID or malformed PDO COB-ID.");
             }
             if (Entry(obj, 2) is >= 0xF1 and <= 0xFD)
                 Add(index, 2, FdPdoParameter, "PDO transmission types F1h–FDh are reserved.");

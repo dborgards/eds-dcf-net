@@ -58,6 +58,8 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
             {
                 if (transmit || sub != 0 || index is not (>= 2 and <= 7 or 0x10 or >= 0x12 and <= 0x16 or >= 0x18 and <= 0x1B))
                     return Invalid(i, "Invalid RPDO dummy or dummy used in a TPDO.");
+                if (objects.DummyUsage.TryGetValue(index, out var enabled) && !enabled)
+                    return Invalid(i, "The device disables this RPDO dummy type in dummyUsage.");
                 type = index;
             }
             else
