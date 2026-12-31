@@ -74,7 +74,6 @@ internal static class Cia410PdoMappings
         context.CheckListing(index + 0x200, record);
         context.CheckNumber(record, "ObjectType", 9);
         checks.Member(record, 0, new(5, "ro|rw|const", Srdo: false), true);
-        checks.Member(record, 1, new(7, "ro|rw|const", Srdo: false), true);
 
         var bits = wide ? 32u : 16u;
         var slope = wide ? 0x6110u : 0x6010u;
@@ -89,8 +88,12 @@ internal static class Cia410PdoMappings
         if (selection != 0 && type is 1 or 3 && mapping.Count == words.Count + 1)
             words.Add(((slope + 0x10) << 16) | bits);
         mapping.CheckFixedCount(words.Count, Name);
-        for (var i = 0; i < words.Count && i < mapping.Count; i++)
-            mapping.CheckWord(i + 1, words[i] + ((uint)offset << 16), Name);
+        // Every active entry has to exist. The first one is mandatory even without a readable count.
+        var active = (int)Math.Min(mapping.Count ?? 0, (uint)words.Count);
+        for (var sub = 1; sub <= Math.Max(active, 1); sub++)
+            checks.Member(record, sub, new(7, "ro|rw|const", Srdo: false), true);
+        for (var sub = 1; sub <= active; sub++)
+            mapping.CheckWord(sub, words[sub - 1] + ((uint)offset << 16), Name);
 
         bool Has(int record) => context.Document.Get(Hex(record + slot)) is not null;
 
@@ -143,6 +146,7 @@ internal static class Cia410PdoMappings
 
         var type = factory & 255;
         if (Cia410Requirements.SrdoSelection(factory) != 6 || type is < 1 or > 4
+            || context.Document.Get("1381") is not { } record
             || FactoryPdoMapping.Find(context, 0x1381) is not { Count: { } count } mapping)
             return;
         var bytes = type >= 3 ? 4 : 2;
@@ -152,6 +156,7 @@ internal static class Cia410PdoMappings
         // Plain and inverted bytes alternate, first for the longitudinal and then for the lateral axis.
         for (var i = 0; i < length && i < count; i++)
         {
+            checks.Member(record, i + 1, new(7, "ro|rw|const", Srdo: false), true);
             var target = sequence + i / (2 * bytes) * 0x10 + i % 2;
             mapping.CheckWord(i + 1, (uint)((target << 16) | ((i / 2 % bytes + 1) << 8) | 8), Name);
         }
