@@ -14,6 +14,10 @@ public class CanOpenFdBitrateTests
         var after = CanOpenFile.Xdd.ReadString(Description);
         var node = CanOpenFile.Xdc.ReadString(Probe);
         var objects = after.ObjectDictionary.Objects;
+        // The optional structure entry must not hide a scalar's value or access.
+        foreach (var dictionary in new[] { before.ObjectDictionary, after.ObjectDictionary, node.ObjectDictionary })
+            foreach (ushort index in new ushort[] { 0x1017, 0x2001 })
+                dictionary.Objects[index].SubObjects[0xFF] = new() { SubIndex = 0xFF, DataType = 7 };
         objects[0x1017].HighLimit = "100";
         CanOpenCompatibility.CompareFor(before, after, node).Should().Contain(f =>
             f.Index == 0x1017 && f.Rule == CompatibilityRules.ConfiguredValueNotAllowed);

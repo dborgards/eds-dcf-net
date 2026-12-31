@@ -28,6 +28,8 @@ public sealed class DeviceToolsTests : IDisposable
             "accessPDO=\"t\" accessSRDO=\"no\"/><CANopenFDDataElement subIndex=\"FF\" name=\"Structure\" dataType=\"07\" modification=\"false\" accessUSDO=\"ro\" accessPDO=\"no\"/>"));
         DeviceTools.GetObject(structured, "0x2001:00").Access.Should().Contain("PDO Transmit");
         DeviceTools.GetObject(structured, "0x2001:FF").Name.Should().Be("Structure");
+        DeviceFile.Load(structured).ValidateModel().Should().BeEmpty();
+        DeviceTools.ExplainPdoMapping(structured).Pdos.Single().TotalBits.Should().Be(80);
         var bad = _files.Write("invalid.xdc", xml.Replace("0x20010010", "0x20010007"));
         DeviceTools.ExplainPdoMapping(bad).Pdos.Single().Notes.Should().ContainSingle();
         var disabled = _files.Write("disabled.xdc", xml.Replace("name=\"Entries\" dataType=\"05\"", "name=\"Entries\" dataType=\"05\" actualValue=\"0\""));
