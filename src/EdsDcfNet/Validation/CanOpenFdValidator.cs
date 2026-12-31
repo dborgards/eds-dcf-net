@@ -40,7 +40,7 @@ internal static class CanOpenFdValidator
             issues.Add(new("DeviceInfo.Fd.Bitrates", "Declare at least one FD bitrate combination.", FdBitrate));
         if (node?.FdBitrateIndex is { } selected)
         {
-            if (!fd.Bitrates.Any(r => r.Index == selected.ToString("D2", CultureInfo.InvariantCulture)))
+            if (!fd.Bitrates.Any(r => CanOpenFdBitrate.Matches(r.Index, selected)))
                 issues.Add(new("DeviceCommissioning.FdBitrateIndex", "Selected actualBitrates is not advertised.", FdBitrate));
         }
         else if (node != null && !DeviceCommissioningSemantics.IsOmitted(node))
