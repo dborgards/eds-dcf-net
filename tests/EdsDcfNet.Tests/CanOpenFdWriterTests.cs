@@ -3,10 +3,58 @@ namespace EdsDcfNet.Tests;
 using System.Text;
 using System.Xml.Linq;
 using EdsDcfNet.Exceptions;
+using EdsDcfNet.Models;
 using static CanOpenFdReaderTests;
 
 public class CanOpenFdWriterTests
 {
+    [Fact]
+    public void EditedDictionaryAndFeatures_AreProjectedOntoTemplate()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var od = device.ObjectDictionary;
+        od.Objects.Remove(0x2001);
+        od.Objects[0x1032].SubObjects.Remove(1);
+        od.Objects[0x2000].FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.Both, ProcessDataAccess.Receive);
+        od.Objects[0x2000].ObjFlags = 3;
+        od.Objects[0x1001].FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.Receive, ProcessDataAccess.Both);
+        od.DummyUsage[5] = true;
+        device.DeviceInfo.VendorName = "Test";
+        device.DeviceInfo.FlyingMaster = true;
+        device.DeviceCommissioning = new();
+        var xml = CanOpenFile.Xdc.WriteToString(device);
+        xml.Should().NotContain("deviceCommissioning");
+        var copy = CanOpenFile.Xdc.ReadString(xml);
+        copy.DeviceInfo.FlyingMaster.Should().BeTrue();
+        copy.DeviceInfo.VendorName.Should().Be("Test");
+        copy.ObjectDictionary.Objects.Should().NotContainKey(0x2001);
+        copy.ObjectDictionary.Objects[0x1032].SubObjects.Should().ContainSingle();
+        copy.ObjectDictionary.Objects[0x2000].ObjFlags.Should().Be(3);
+        copy.ObjectDictionary.DummyUsage[5] = false;
+        CanOpenFile.Xdc.UpdateString(xml, copy).Should().Contain("Dummy0005=0");
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(xml.Replace("lang=\"en\"", "")));
+    }
+
+    [Fact]
+    public void Writer_RejectsLossyAndMalformedOutput()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateString(Description, new ElectronicDataSheet()));
+        eds.ObjectDictionary.Objects[0x1017].ParameterValue = "7";
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.WriteToString(eds));
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.DeviceCommissioning.FdBitrateIndex = null;
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(device));
+        device.DeviceInfo.Fd!.Bitrates[0] = new("A", 40);
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(device));
+        device.ObjectDictionary.Objects[0x1017].SubObjects[1] = new();
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(device));
+        device.ObjectDictionary.Objects[0x1000].SubObjects.Clear();
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(device));
+        device.FileInfo.CreationDate = "";
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(device));
+    }
+
     [Fact]
     public void FullAndTargetedWrites_PreserveVendorContentAndUnrelatedValues()
     {
