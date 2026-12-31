@@ -1,11 +1,43 @@
 namespace EdsDcfNet.Tests;
 
 using EdsDcfNet.Compatibility;
+using EdsDcfNet.Models;
 using EdsDcfNet.Utilities;
 using static CanOpenFdReaderTests;
 
 public class CanOpenFdBitrateTests
 {
+    [Fact]
+    public void Compare_DetectsIndependentAccessLossAndConfiguredLimits()
+    {
+        var before = CanOpenFile.Xdd.ReadString(Description);
+        var after = CanOpenFile.Xdd.ReadString(Description);
+        var node = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = after.ObjectDictionary.Objects;
+        objects[0x1017].HighLimit = "100";
+        CanOpenCompatibility.CompareFor(before, after, node).Should().Contain(f =>
+            f.Index == 0x1017 && f.Rule == CompatibilityRules.ConfiguredValueNotAllowed);
+        objects[0x1017].FdAccess = new(UsdoAccess.None, ProcessDataAccess.None);
+        objects[0x2001].FdAccess = new(UsdoAccess.None, ProcessDataAccess.None);
+        var changes = CanOpenCompatibility.Compare(before, after);
+        changes.Should().Contain(f => f.Index == 0x1017 && f.Rule == CompatibilityRules.ReadLost);
+        changes.Should().Contain(f => f.Index == 0x1017 && f.Rule == CompatibilityRules.WriteLost);
+        changes.Should().Contain(f => f.Index == 0x2001 && f.Rule == CompatibilityRules.MappingLost);
+        CanOpenCompatibility.CompareFor(before, after, node).Should().Contain(f =>
+            f.Index == 0x2001 && f.Rule == CompatibilityRules.FrameBroken);
+        CanOpenCompatibility.Compare(after, before).Should().Contain(f => f.Rule == CompatibilityRules.AccessExtended);
+    }
+
+    [Fact]
+    public void NumericLabelWinsOverAnAliasedVendorIndex()
+    {
+        var before = CanOpenFile.Xdd.ReadString(Description.Replace("bitratesIndex=\"21\"", "bitratesIndex=\"1E\""));
+        var after = CanOpenFile.Xdd.ReadString(Description);
+        var node = CanOpenFile.Xdc.ReadString(Probe.Replace("actualBitrates=\"21\"", "actualBitrates=\"30\""));
+        CanOpenCompatibility.CompareFor(before, after, node).Single(f => f.Attribute == "FdBitrate_1E")
+            .Rule.Should().Be(CompatibilityRules.NotUsedByNode);
+    }
+
     [Fact]
     public void Read_SeparatesPairClockAndSelection()
     {

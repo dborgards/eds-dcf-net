@@ -6,9 +6,15 @@ using System.Text;
 /// <summary>CiA 1311-1 Annex C. File references are data, never input paths.</summary>
 internal static class FdValue
 {
+    internal static bool IsNumeric(ushort type) => CanOpenDataType.IsSigned(type) || CanOpenDataType.IsUnsigned(type)
+        || type is CanOpenDataType.Real32 or CanOpenDataType.Real64;
+
+    internal static string? Resolve(string? actual, string? initial, ushort? type)
+        => type is { } t && IsNumeric(t) && string.IsNullOrWhiteSpace(actual) ? initial : actual ?? initial;
+
     internal static object? Parse(string text, ushort type)
     {
-        if (text.Length == 0)
+        if (text.Length == 0 || (IsNumeric(type) && string.IsNullOrWhiteSpace(text)))
             return type switch
             {
                 CanOpenDataType.UnicodeString or CanOpenDataType.VisibleString => string.Empty,

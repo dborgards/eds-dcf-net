@@ -65,7 +65,8 @@ public static class ObjectDictionaryExtensions
     public static string? GetParameterValue(this ObjectDictionary objDict, ushort index)
     {
         var obj = objDict.GetObject(index);
-        return obj?.ParameterValue ?? obj?.DefaultValue;
+        return obj?.FdAccess != null ? FdValue.Resolve(obj.ParameterValue, obj.DefaultValue, obj.DataType)
+            : obj?.ParameterValue ?? obj?.DefaultValue;
     }
 
     /// <summary>
@@ -76,7 +77,8 @@ public static class ObjectDictionaryExtensions
         if (IsFdScalar(objDict, index, subIndex))
             return objDict.GetParameterValue(index);
         var subObj = objDict.GetSubObject(index, subIndex);
-        return subObj?.ParameterValue ?? subObj?.DefaultValue;
+        return subObj?.FdAccess != null ? FdValue.Resolve(subObj.ParameterValue, subObj.DefaultValue, subObj.DataType)
+            : subObj?.ParameterValue ?? subObj?.DefaultValue;
     }
 
     /// <summary>
@@ -103,7 +105,7 @@ public static class ObjectDictionaryExtensions
 
         var obj = objDict.GetObject(index);
         var value = obj?.FdAccess != null
-            ? obj.ParameterValue ?? obj.DefaultValue
+            ? FdValue.Resolve(obj.ParameterValue, obj.DefaultValue, obj.DataType)
             : ResolveParameterOrDefaultValue(obj?.ParameterValue, obj?.DefaultValue, obj?.DataType);
         if (value is null)
         {
@@ -128,7 +130,7 @@ public static class ObjectDictionaryExtensions
     {
         var subObj = objDict.GetSubObject(index, subIndex);
         var value = subObj?.FdAccess != null
-            ? subObj.ParameterValue ?? subObj.DefaultValue
+            ? FdValue.Resolve(subObj.ParameterValue, subObj.DefaultValue, subObj.DataType)
             : ResolveParameterOrDefaultValue(subObj?.ParameterValue, subObj?.DefaultValue, subObj?.DataType);
         if (value is null)
         {
