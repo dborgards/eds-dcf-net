@@ -2,6 +2,7 @@ namespace EdsDcfNet.Tests.Integration;
 
 using EdsDcfNet;
 using EdsDcfNet.Diagnostics;
+using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
 using EdsDcfNet.Validation;
 
@@ -103,6 +104,21 @@ public class AssumedNodeIdTests
         dcf.DeviceCommissioning.NodeName = "Valve";
 
         CanOpenFile.Dcf.UpdateString(text, dcf).Should().Be(text.Replace("NodeName=Pump", "NodeName=Valve"));
+    }
+
+    [Theory]
+    [InlineData(None)]
+    [InlineData("NodeID=")]
+    [InlineData("NodeID=none")]
+    public void UpdateString_NodeId0SetForAnAssumedOne_IsRejected(string line)
+    {
+        var text = Dcf(line);
+        var dcf = CanOpenFile.Dcf.ReadString(text);
+        dcf.DeviceCommissioning.NodeId = 0;
+
+        var act = () => CanOpenFile.Dcf.UpdateString(text, dcf);
+
+        act.Should().Throw<DcfWriteException>().WithMessage("*NodeId 0*");
     }
 
     [Theory]
