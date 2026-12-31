@@ -77,8 +77,10 @@ internal static class CanOpenFdStructure
 
     internal static void CheckOutput(XDocument doc, CanOpenWriteOptions? options)
     {
-        if (options?.ValidateBeforeWrite == true && doc.Root?.Name.Namespace == Ns)
-            Check(doc);
+        // An explicitly supplied schema also rejects a non-FD root. Otherwise
+        // callers only route FD models through this check.
         (options as CanOpenFdWriteOptions)?.Schema?.Check(doc);
+        if (options?.ValidateBeforeWrite == true)
+            Check(doc);
     }
 }

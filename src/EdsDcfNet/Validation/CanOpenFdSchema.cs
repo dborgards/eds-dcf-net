@@ -26,7 +26,9 @@ public sealed class CanOpenFdSchema
                 DtdProcessing = DtdProcessing.Prohibit,
                 XmlResolver = null
             });
-            var schema = XmlSchema.Read(reader, Fail) ?? throw new XmlSchemaException("Missing schema in " + file);
+            // Read only returns null when the callback handles a schema error.
+            // Fail throws for every diagnostic, including warnings.
+            var schema = XmlSchema.Read(reader, Fail)!;
             if (schema.TargetNamespace != CanOpenFdReader.Ns.NamespaceName)
                 throw new XmlSchemaException("Unexpected CANopen FD target namespace in " + file);
             foreach (XmlSchemaExternal reference in schema.Includes)

@@ -11,6 +11,19 @@ public class CanOpenFdSchemaTests
 {
     private static string Thermal => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "00ABC123_Thermal.xdd"));
 
+    [Fact]
+    public void StrictRead_AllowsAbsentNetworkManagementAndUsesBuiltInChecksWithoutSchema()
+    {
+        var doc = XDocument.Parse(Description);
+        doc.Descendants(doc.Root!.Name.Namespace + "NetworkManagement").Remove();
+        var input = doc.ToString();
+        var eds = CanOpenFile.Xdd.ReadString(input, new CanOpenFdReadOptions { StrictParsing = true });
+        eds.DeviceInfo.Fd.Should().NotBeNull();
+        var original = CanOpenFile.Xdd.ReadString(Description);
+        var write = new CanOpenFdWriteOptions { ValidateBeforeWrite = true };
+        CanOpenFile.Xdd.WriteToString(original, write).Should().Contain("ProfileHeader");
+    }
+
     [Theory]
     [InlineData("ProfileHeader")]
     [InlineData("ProfileTechnology")]
