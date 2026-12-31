@@ -277,6 +277,9 @@ public sealed class IniCia406ProfileTests
         Add(entries, "1381sub0", 5, "ro", "8", 0);
         Add(entries, "1381sub1", 7, "rw", "0x61200108", 0);
         Add(entries, "1381sub2", 7, "rw", "0x61210108", 0);
+        Check(Text(entries)).Should().HaveCount(6).And.OnlyContain(i => i.Cause == "PRF001.sub-index-missing" && i.Section == "1381");
+        for (var sub = 3; sub <= 8; sub++)
+            Add(entries, "1381sub" + sub, 7, "rw", "0x612" + (sub + 1) % 2 + "0" + (sub + 1) / 2 + "08", 0);
         Check(Text(entries)).Should().BeEmpty();
         Set(entries, "1381sub2", "DefaultValue", "0x61200208");
         Check(Text(entries)).Should().ContainSingle(i => i.Section == "1381sub2" && i.Code == "PRF002");

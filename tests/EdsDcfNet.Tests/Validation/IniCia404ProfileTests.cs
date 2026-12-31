@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Tests;
 
+using System.Globalization;
 using AwesomeAssertions;
 using EdsDcfNet.Validation;
 using Xunit;
@@ -270,13 +271,40 @@ public sealed class IniCia404ProfileTests
         Check(text.Replace("DefaultValue=1000", "DefaultValue=0")).Should().ContainSingle(i => i.Section == "1800sub5");
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ValidateString_ActiveMappingEntryMissing_ReportsItsSubIndex(int missing)
+    {
+        var words = new[] { "0x91300120", "0x61500108" };
+        var record = "[1A00]\nObjectType=9\n" + Scalar("1A00sub0", 5, "ro", "2", 0);
+        for (var sub = 1; sub <= 2; sub++)
+            if (sub != missing)
+                record += Scalar("1A00sub" + sub.ToString(CultureInfo.InvariantCulture), 7, "rw", words[sub - 1], 0);
+
+        var issue = Check(Device("0x00020194", record)).Should().ContainSingle().Which;
+
+        (issue.Cause, issue.Section).Should().Be(("PRF001.sub-index-missing", "1A00"));
+        issue.Message.Should().Contain("sub-index " + missing.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void ValidateString_EntryForAnotherBankMissing_IsStillReported()
+    {
+        // The target 9130h could belong to another device, but the entry itself has to exist.
+        var text = Device("0xFFFF0194", Scalar("67FF", 7, "ro", "0x00020194", 0), Scalar("6FFF", 7, "ro", "0x00020194", 0),
+            "[1A40]\nObjectType=9\n" + Scalar("1A40sub0", 5, "ro", "2", 0) + Scalar("1A40sub2", 7, "rw", "0x69500108", 0));
+        Check(text).Should().ContainSingle(i => i.Section == "1A40").Which.Message.Should().Contain("sub-index 1");
+    }
+
     [Fact]
     public void ValidateString_LogicalAlarmAndTpdo_UseOnlyLocalObjectsAndShiftedTargets()
     {
         var text = Device("0xFFFF0194", Scalar("67FF", 7, "ro", "0x00020194", 0),
             Scalar("6FFF", 7, "ro", "0x00200194", 0), Compact("6D00", "8", "rw"), Compact("6D0A", "8", "rw"),
             Array("6E00", 5, "ro"), "[1A42]\nObjectType=9\n" + Scalar("1A42sub0", 5, "rw", "3", 0)
-            + Scalar("1A42sub1", 7, "rw", "0x6E000108", 0));
+            + Scalar("1A42sub1", 7, "rw", "0x6E000108", 0) + Scalar("1A42sub2", 7, "rw", "0x6E010108", 0)
+            + Scalar("1A42sub3", 7, "rw", "0x6E030108", 0));
         Check(text).Should().BeEmpty();
         Check(text.Replace("0x6E000108", "0x66000108")).Should().ContainSingle(i => i.Section == "1A42sub1");
         Check(text.Replace("DefaultValue=3", "DefaultValue=0")).Should().ContainSingle(i => i.Section == "1A42sub0");

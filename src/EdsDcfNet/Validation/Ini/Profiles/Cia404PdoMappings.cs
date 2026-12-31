@@ -44,6 +44,8 @@ internal static class Cia404PdoMappings
             {
                 if (!multiple || words[sub - 1] >> 16 < 0x6800)
                     mapping.CheckWord(sub, words[sub - 1] + ((uint)offset << 16), "CiA 404");
+                else
+                    mapping.RequireEntry(sub, "CiA 404");
             }
 
             void CheckDefault(int sub, uint expected)

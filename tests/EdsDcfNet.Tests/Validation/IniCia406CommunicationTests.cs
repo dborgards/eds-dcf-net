@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Tests;
 
+using System.Globalization;
 using AwesomeAssertions;
 using EdsDcfNet.Validation;
 using Xunit;
@@ -88,6 +89,10 @@ public sealed class IniCia406CommunicationTests
         if (type == "0x300B0196") Add(entries, "6008", 27, "ro", null, 1);
         Mapping(entries, "1381", word);
         Set(entries, "1381sub0", "DefaultValue", count);
+        var first = Convert.ToUInt32(word, 16);
+        for (var sub = 2; sub <= int.Parse(count, CultureInfo.InvariantCulture); sub++)
+            Add(entries, "1381sub" + sub.ToString("X", CultureInfo.InvariantCulture), 7, "rw",
+                "0x" + (first + (sub % 2 == 0 ? 0x10000u : 0u) + ((uint)(sub - 1) / 2 << 8)).ToString("X8", CultureInfo.InvariantCulture), 0);
         Check(Text(entries)).Should().BeEmpty();
         Set(entries, "1381sub1", "DefaultValue", "0x61240108");
         Check(Text(entries)).Should().ContainSingle().Which.Section.Should().Be("1381sub1");
@@ -109,6 +114,18 @@ public sealed class IniCia406CommunicationTests
         Add(entries, "1801sub1", 7, "rw", cobId, 0);
         Add(entries, "1801sub2", 5, "rw", "1", 0);
         Check(Text(entries)).Select(i => i.Section).Should().BeEquivalentTo(invalid);
+    }
+
+    [Theory]
+    [InlineData("0x00010196")]
+    [InlineData("0x000C0196")] // a reserved type has no target, but the entry is still required
+    public void ValidateString_ActiveTpdoEntryMissing_IsReportedOnce(string type)
+    {
+        var entries = Rotary(type);
+        Mapping(entries, "1A00", "0x60040020");
+        entries.Remove("1A00sub1");
+        Check(Text(entries)).Where(i => i.Code != "PRF003").Should().ContainSingle()
+            .Which.Cause.Should().Be("PRF001.sub-index-missing");
     }
 
     [Fact]
