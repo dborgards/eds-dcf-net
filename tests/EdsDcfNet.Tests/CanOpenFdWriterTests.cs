@@ -56,6 +56,41 @@ public class CanOpenFdWriterTests
     }
 
     [Fact]
+    public void Inserts_AreVerifiedAfterFragmentNamespaceAndIndentationChanges()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.DeviceInfo.ProductNumber = 37;
+        device.DeviceInfo.Fd!.Bitrates.Add(new("FE", 40));
+        var od = device.ObjectDictionary;
+        od.DummyUsage[2] = true;
+        od.Objects[0x2002] = new() { Index = 0x2002, ParameterName = "Added", DataType = 5, FdAccess = new(UsdoAccess.ReadOnly, null) };
+        od.Objects[0x1018].SubObjects[2] = new() { SubIndex = 2, ParameterName = "Product", DataType = 7 };
+        var xml = CanOpenFile.Xdc.UpdateString(Probe, device);
+        xml.Should().Contain("<!-- Synthetic parser fixture.");
+        var copy = CanOpenFile.Xdc.ReadString(xml);
+        copy.DeviceInfo.ProductNumber.Should().Be(37);
+        copy.DeviceInfo.Fd!.Bitrates.Should().HaveCount(5);
+        copy.ObjectDictionary.DummyUsage[2].Should().BeTrue();
+        copy.ObjectDictionary.Objects[0x1018].SubObjects.Should().ContainKey(2);
+        copy.ObjectDictionary.Objects.Should().ContainKey(0x2002);
+    }
+
+    [Fact]
+    public void StructureAndCommissioning_RoundTripWithoutConvertingToIni()
+    {
+        var device = CanOpenFile.Xdc.ReadString(WithStructure);
+        var saved = CanOpenFile.Xdc.ReadString(CanOpenFile.Xdc.WriteToString(device));
+        saved.ObjectDictionary.Objects[0x1017].SubObjects[255].DefaultValue.Should().Be("17");
+        device.ObjectDictionary.DummyUsage[16] = true;
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(device));
+
+        var configured = CanOpenFile.Xdc.ReadString(Description);
+        configured.FileInfo.FileName = "Probe.xdc";
+        configured.DeviceCommissioning = new() { NodeId = 7, FdBitrateIndex = 21, NetNumber = 1 };
+        CanOpenFile.Xdc.ReadString(CanOpenFile.Xdc.WriteToString(configured)).DeviceCommissioning.NodeId.Should().Be(7);
+    }
+
+    [Fact]
     public void FullAndTargetedWrites_PreserveVendorContentAndUnrelatedValues()
     {
         var input = Probe.Replace("name=\"Status\"", "name=\"Status\" xmlns:v=\"urn:test\" v:tag=\"ä\"");

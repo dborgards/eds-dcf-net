@@ -101,11 +101,10 @@ internal sealed class ObjectCompatibility
         }
 
         // The type, access and values of an object with sub-objects are those of the sub-objects.
-        if (before.SubObjects.Count == 0 && after.SubObjects.Count == 0)
+        if ((before.SubObjects.Count == 0 || before.FdAccess != null) && (after.SubObjects.Count == 0 || after.FdAccess != null))
         {
             CompareAccess(Entry.Of(before), Entry.Of(after));
             CompareValues(Entry.Of(before), Entry.Of(after), RuleForValue);
-            return;
         }
 
         var mapping = IsMapping(_index) ? MappingUses(before, after) : null;
@@ -147,6 +146,36 @@ internal sealed class ObjectCompatibility
     private void CompareAccess(Entry before, Entry after)
     {
         Different(CompatibilityRules.DataTypeChanged, "DataType", DataTypeName(before.DataType), DataTypeName(after.DataType));
+
+        if (before.Fd is { } first && after.Fd is { } second)
+        {
+            var read = first.Usdo is UsdoAccess.ReadOnly or UsdoAccess.ReadWrite;
+            var write = CanWrite(before.Access, first);
+            var lostRead = read && second.Usdo is not (UsdoAccess.ReadOnly or UsdoAccess.ReadWrite);
+            var lostWrite = write && !CanWrite(after.Access, second);
+            var from = first.Usdo?.ToString() ?? "";
+            var to = second.Usdo?.ToString() ?? "";
+            if (lostRead)
+                Add(CompatibilityRules.ReadLost, "accessUSDO", from, to);
+            if (lostWrite)
+                Add(CompatibilityRules.WriteLost, "accessUSDO", from, to);
+            if (!lostRead && !lostWrite && first.Usdo != second.Usdo)
+                Add(second.Usdo is null or UsdoAccess.None ? CompatibilityRules.NoEffect : CompatibilityRules.AccessExtended,
+                    "accessUSDO", from, to);
+
+            Direction(first.Pdo, second.Pdo, "PDOMapping");
+            Direction(first.Srdo, second.Srdo, "SRDOMapping");
+            return;
+        }
+
+        void Direction(ProcessDataAccess? firstAccess, ProcessDataAccess? secondAccess, string name)
+        {
+            var oldMask = firstAccess.GetValueOrDefault();
+            var newMask = secondAccess.GetValueOrDefault();
+            if (oldMask != newMask)
+                Add((oldMask & ~newMask) != 0 ? CompatibilityRules.MappingLost : CompatibilityRules.MappingGained,
+                    name, oldMask.ToString(), newMask.ToString());
+        }
 
         var readLost = CanRead(before.Access) && !CanRead(after.Access);
         var writeLost = CanWrite(before.Access) && !CanWrite(after.Access);
@@ -404,11 +433,13 @@ internal sealed class ObjectCompatibility
 
     private static bool CanRead(AccessType access) => access != AccessType.WriteOnly;
 
-    internal static bool CanWrite(AccessType access) => access is not (AccessType.ReadOnly or AccessType.Constant);
+    internal static bool CanWrite(AccessType access, CanOpenFdAccess? fd = null)
+        => fd != null ? fd.Usdo is UsdoAccess.ReadWrite or UsdoAccess.WriteOnly : access is not (AccessType.ReadOnly or AccessType.Constant);
 
     // rwr is written by SDO and read by TPDO, rww the other way round (CiA 306).
-    internal static (bool Receive, bool Transmit) Directions(PdoMappingMode mapping, AccessType access)
-        => (
+    internal static (bool Receive, bool Transmit) Directions(PdoMappingMode mapping, AccessType access, CanOpenFdAccess? fd = null)
+        => fd != null ? (fd.Pdo is ProcessDataAccess.Receive or ProcessDataAccess.Both,
+            fd.Pdo is ProcessDataAccess.Transmit or ProcessDataAccess.Both) : (
             mapping is not (PdoMappingMode.No or PdoMappingMode.Tpdo)
                 && access is AccessType.ReadWrite or AccessType.WriteOnly or AccessType.ReadWriteOutput,
             mapping is not (PdoMappingMode.No or PdoMappingMode.Rpdo)
@@ -484,6 +515,8 @@ internal sealed class ObjectCompatibility
 
         public AccessType Access { get; private init; }
 
+        public CanOpenFdAccess? Fd { get; private init; }
+
         public PdoMappingMode Mapping { get; private init; }
 
         public string DefaultValue { get; private init; } = string.Empty;
@@ -510,6 +543,7 @@ internal sealed class ObjectCompatibility
             ObjectType = entry.ObjectType,
             DataType = entry.DataType,
             Access = entry.AccessType,
+            Fd = entry.FdAccess,
             Mapping = entry.PdoMappingMode,
             DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
             ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),
@@ -530,6 +564,7 @@ internal sealed class ObjectCompatibility
             ObjectType = entry.ObjectType,
             DataType = entry.DataType,
             Access = entry.AccessType,
+            Fd = entry.FdAccess,
             Mapping = entry.PdoMappingMode,
             DefaultValue = CleanValue(entry.DefaultValue, entry.DataType),
             ParameterValue = CleanValue(entry.ParameterValue, entry.DataType),

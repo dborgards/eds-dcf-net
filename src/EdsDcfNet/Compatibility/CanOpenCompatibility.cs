@@ -73,7 +73,7 @@ public static class CanOpenCompatibility
         var node = NotNull(configuration).DeviceCommissioning;
         var before = Configured(NotNull(baseline));
         var after = Configured(NotNull(candidate));
-        var usage = new ConfigurationUsage(before.ObjectDictionary, after.ObjectDictionary, node, cancellationToken);
+        var usage = new ConfigurationUsage(before.ObjectDictionary, after.ObjectDictionary, node, before.DeviceInfo.Fd, cancellationToken);
         var findings = Compare(before, after, true, NodeIdsOf(node, node), cancellationToken, usage);
         return findings.ConvertAll(usage.Rate);
 
