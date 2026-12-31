@@ -140,7 +140,7 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         return ReadString(content, maxInputSize, out _);
     }
 
-    /// <summary>Also returns the XML tree. The model does not refer to it.</summary>
+    /// <summary>Also returns the parsed tree used for text updates. FD models retain it as their XML template.</summary>
     internal static ElectronicDataSheet ReadString(string content, long maxInputSize, out XDocument document)
     {
         document = SecureXmlParser.ParseDocument(content, "XDD", "Failed to parse XDD XML content.", maxInputSize);

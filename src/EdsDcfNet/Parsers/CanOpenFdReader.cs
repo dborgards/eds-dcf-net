@@ -37,6 +37,9 @@ internal static class CanOpenFdReader
             throw Error(doc.Root, "expected ISO15745ProfileContainer");
         var device = Body(doc, Device);
         var network = Body(doc, Network);
+        var legacy = CanOpenFdLegacy.HasLegacyNetwork(network);
+        if (legacy)
+            CanOpenFdLegacy.NormalizeNetwork(network);
         foreach (var body in new[] { device, network })
             if ((string?)body.Attribute("formatVersion") is not (null or "1.0"))
                 throw Error(body, "unsupported formatVersion");
@@ -58,13 +61,16 @@ internal static class CanOpenFdReader
         };
         if (fd.InvalidMetadata() is { } field)
             throw Error(device, "invalid " + field);
+        var deviceName = identity.Element(Ns + "deviceName");
+        if (deviceName?.Element(Ns + "label") is { } label)
+            CanOpenFdLegacy.Warn(deviceName, "label", deviceName.Value, label.Value, "Using the first device name label.");
         var info = new DeviceInfo
         {
             Fd = fd,
             VendorNumber = IdentityNumber(identity, "vendorID"),
             ProductNumber = IdentityNumber(identity, "productCode"),
             RevisionNumber = IdentityNumber(identity, "revisionNumber"),
-            ProductName = (string?)identity.Element(Ns + "deviceName") ?? "",
+            ProductName = (string?)deviceName?.Element(Ns + "label") ?? (string?)deviceName ?? "",
             VendorName = (string?)identity.Element(Ns + "vendorInfo")?.Element(Ns + "label") ?? ""
         };
         var model = new ElectronicDataSheet { DeviceInfo = info, FileInfo = XddDeviceProfileParser.ParseFileInfo(device) };
@@ -79,7 +85,7 @@ internal static class CanOpenFdReader
             if (dictionary.Objects.ContainsKey(index))
                 throw Error(element, "duplicate index");
 
-            var obj = ReadObject(element, index, configured);
+            var obj = ReadObject(element, index, configured, legacy);
             dictionary.Objects.Add(index, obj);
             var category = index switch
             {
@@ -95,7 +101,9 @@ internal static class CanOpenFdReader
         foreach (var d in layers.Elements(Ns + "dummyUsage").Elements(Ns + "dummy"))
         {
             var token = Attr(d, "entry");
-            if (token.Length != 11 || !token.StartsWith("Dummy000", StringComparison.Ordinal)
+            if (legacy && token is ("Dummy0001=0" or "Dummy0001=1"))
+                CanOpenFdLegacy.Warn(d, "entry", token, token, "Retained reserved dummy type 0001 for inspection.");
+            else if (token.Length != 11 || !token.StartsWith("Dummy000", StringComparison.Ordinal)
                 || token[8] is < '2' or > '7' || token[9] != '=' || token[10] is not ('0' or '1'))
                 throw Error(d, "invalid dummy entry");
             var key = (ushort)(token[8] - '0');
@@ -168,7 +176,7 @@ internal static class CanOpenFdReader
         };
     }
 
-    private static CanOpenObject ReadObject(XElement e, ushort index, bool configured)
+    private static CanOpenObject ReadObject(XElement e, ushort index, bool configured, bool legacy)
     {
         var dataType = (ushort)Hex(e, "dataType", 4);
         var obj = new CanOpenObject
@@ -206,6 +214,8 @@ internal static class CanOpenFdReader
         // Some descriptions include all 256 addresses. The XSD write limit is 255.
         if (obj.SubObjects.Count == 0)
             throw Error(e, "expected at least one data element");
+        if (legacy)
+            CanOpenFdLegacy.RecoverComposite(e, obj);
         if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType)
         {
             if (obj.SubObjects.Keys.Any(key => key is not (0 or 0xFF))
@@ -251,6 +261,11 @@ internal static class CanOpenFdReader
     private static string? Value(XElement element, string name, ushort type)
     {
         var value = (string?)element.Attribute(name);
+        if (name == "defaultValue" && type == CanOpenDataType.Unsigned32 && value != null && FdValue.IsNodeIdDefault(value))
+        {
+            CanOpenFdLegacy.Warn(element, name, value, value, "Preserved a node-relative default.");
+            return value;
+        }
         if (value is { Length: > 0 } && !(FdValue.IsNumeric(type) && string.IsNullOrWhiteSpace(value)))
         {
             try { FdValue.Parse(value, type); }
@@ -294,8 +309,15 @@ internal static class CanOpenFdReader
     internal static uint Hex(XElement e, string name, int digits)
     {
         var s = Attr(e, name).Trim();
-        return s.Length <= digits && s.Length % 2 == 0 && uint.TryParse(s, NumberStyles.AllowHexSpecifier,
-            CultureInfo.InvariantCulture, out var value) ? value : throw Error(e, "invalid " + name);
+        if (s.Length > digits || !uint.TryParse(s, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value))
+            throw Error(e, "invalid " + name);
+        if (s.Length % 2 != 0)
+        {
+            if (name != "objFlags")
+                throw Error(e, "invalid " + name);
+            CanOpenFdLegacy.Warn(e, name, s, "0" + s, code: Diagnostics.ParseDiagnosticCodes.XddObjFlagsOddHexLength);
+        }
+        return value;
     }
 
     internal static uint Number(XElement e, string name, uint max, bool optional = false)
@@ -309,9 +331,9 @@ internal static class CanOpenFdReader
     };
 
     internal static EdsParseException Error(XElement e, string problem)
-    {
-        var path = string.Join("/", e.AncestorsAndSelf().Reverse().Select(a => a.Name.LocalName +
+        => new("CANopen FD " + Location(e) + ": " + problem);
+
+    internal static string Location(XElement e)
+        => string.Join("/", e.AncestorsAndSelf().Reverse().Select(a => a.Name.LocalName +
             ((a.Attribute("index") ?? a.Attribute("subIndex")) is { } key ? "[" + key.Value + "]" : "")));
-        return new EdsParseException("CANopen FD " + path + ": " + problem);
-    }
 }

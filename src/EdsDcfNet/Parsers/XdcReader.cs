@@ -141,7 +141,7 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
         return ReadString(content, maxInputSize, out _);
     }
 
-    /// <summary>Also returns the XML tree. The model does not refer to it.</summary>
+    /// <summary>Also returns the parsed tree used for text updates. FD models retain it as their XML template.</summary>
     internal static DeviceConfigurationFile ReadString(string content, long maxInputSize, out XDocument document)
     {
         document = SecureXmlParser.ParseDocument(content, "XDC", "Failed to parse XDC XML content.", maxInputSize);
