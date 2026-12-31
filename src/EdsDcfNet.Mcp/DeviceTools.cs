@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Mcp;
 
 using System.ComponentModel;
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Models;
 using EdsDcfNet.Validation;
 using ModelContextProtocol;
@@ -16,7 +17,7 @@ public static class DeviceTools
     [Description(
         "Validates a CANopen device file and lists every problem with rule code, message and, for EDS/DCF, " +
         "the source line, section and key. EDS/DCF use the edsdcf-check rule engine (raw INI pass plus " +
-        "reader and model validation); XDD/XDC use the EdsDcfNet model validator. " +
+        "reader and model validation); XDD/XDC include XML reader diagnostics and model validation. " +
         "Use explain_rule for the meaning of a code.")]
     public static ValidationReport ValidateFile(
         [Description("Path to a .eds, .dcf, .xdd or .xdc file.")] string path,
@@ -62,11 +63,14 @@ public static class DeviceTools
         {
             try
             {
-                findings = DeviceFile.Load(full).ValidateModel(new()
+                var diagnostics = new List<ParseDiagnostic>();
+                var device = DeviceFile.Load(full, diagnostics);
+                findings = diagnostics.Select(ToFinding).ToList();
+                findings.AddRange(device.ValidateModel(new()
                 {
                     CheckFdProfiles = profiles,
                     FdProfileOverride = (ushort?)profile
-                }).Select(ToFinding).ToList();
+                }).Select(ToFinding));
             }
             catch (McpException ex) when (ex.InnerException is { } inner and not (IOException or UnauthorizedAccessException))
             {
@@ -74,7 +78,7 @@ public static class DeviceTools
                 findings = [ToFinding(new ValidationIssue("File", inner.Message, "LIB002"))];
             }
 
-            note = "XDD/XDC files are checked with the EdsDcfNet model validator; findings carry no line numbers.";
+            note = "XDD/XDC findings include XML reader diagnostics and checks from the EdsDcfNet model validator.";
         }
 
         findings = findings
@@ -295,6 +299,20 @@ public static class DeviceTools
         issue.Key,
         issue.Value,
         RuleTitle(issue.Code));
+
+    internal static FindingInfo ToFinding(ParseDiagnostic diagnostic)
+    {
+        var code = string.IsNullOrEmpty(diagnostic.Code) ? "LIB001" : diagnostic.Code;
+        return new(
+            diagnostic.Severity == ParseSeverity.Error ? "error" : "warning",
+            code,
+            diagnostic.Message,
+            diagnostic.Line,
+            diagnostic.Path,
+            null,
+            diagnostic.RawValue,
+            RuleTitle(code));
+    }
 
     // Model issues without a code get LIB003, as in edsdcf-check.
     internal static FindingInfo ToFinding(ValidationIssue issue)

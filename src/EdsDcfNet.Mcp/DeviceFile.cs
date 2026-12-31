@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Mcp;
 
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
 using EdsDcfNet.Validation;
@@ -77,7 +78,9 @@ public sealed record DeviceFile(
     }
 
     /// <summary>Reads a device file. Reader errors are reported as <see cref="McpException"/>.</summary>
-    public static DeviceFile Load(string path)
+    public static DeviceFile Load(string path) => Load(path, null);
+
+    internal static DeviceFile Load(string path, List<ParseDiagnostic>? xmlDiagnostics)
     {
         var full = ResolveExisting(path);
         var format = DetectFormat(full);
@@ -87,16 +90,22 @@ public sealed record DeviceFile(
             {
                 case DeviceFileFormat.Eds:
                 case DeviceFileFormat.Xdd:
-                    var eds = format == DeviceFileFormat.Eds ? CanOpenFile.Eds.ReadFile(full) : CanOpenFile.Xdd.ReadFile(full);
+                    var eds = format == DeviceFileFormat.Eds ? CanOpenFile.Eds.ReadFile(full) : ReadXml(CanOpenFile.Xdd.ReadFileWithDiagnostics(full));
                     return new DeviceFile(full, format, eds.DeviceInfo, eds.ObjectDictionary, null, eds);
                 default:
-                    var dcf = format == DeviceFileFormat.Dcf ? CanOpenFile.Dcf.ReadFile(full) : CanOpenFile.Xdc.ReadFile(full);
+                    var dcf = format == DeviceFileFormat.Dcf ? CanOpenFile.Dcf.ReadFile(full) : ReadXml(CanOpenFile.Xdc.ReadFileWithDiagnostics(full));
                     return new DeviceFile(full, format, dcf.DeviceInfo, dcf.ObjectDictionary, dcf.DeviceCommissioning, dcf);
             }
         }
         catch (Exception ex) when (ex is EdsParseException or FormatException or IOException or UnauthorizedAccessException or InvalidOperationException or System.Xml.XmlException)
         {
             throw new McpException("Cannot read '" + full + "': " + ex.Message, ex);
+        }
+
+        T ReadXml<T>(CanOpenReadResult<T> result)
+        {
+            xmlDiagnostics?.AddRange(result.Diagnostics);
+            return result.Model;
         }
     }
 }

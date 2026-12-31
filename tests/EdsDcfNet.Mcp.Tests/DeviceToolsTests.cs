@@ -151,6 +151,42 @@ public sealed class DeviceToolsTests : IDisposable
     }
 
     [Fact]
+    public void ToFinding_ReaderErrorWithoutCodeUsesLib001()
+    {
+        var finding = DeviceTools.ToFinding(new Diagnostics.ParseDiagnostic(
+            Diagnostics.ParseSeverity.Error, "", "/example", "Invalid value", 4, "bad"));
+        finding.Code.Should().Be("LIB001");
+        finding.Severity.Should().Be("error");
+        finding.Section.Should().Be("/example");
+        finding.Value.Should().Be("bad");
+        finding.Line.Should().Be(4);
+    }
+
+    [Fact]
+    public void ValidateFile_ReportsXmlReaderWarningsAlongsideModelIssues()
+    {
+        var xml = File.ReadAllText(TestFiles.Fixture("sample_device.xdd"))
+            .Replace("accessType=\"ro\" defaultValue=\"0x00000191\"", "accessType=\"zz\" defaultValue=\"0x00000191\"")
+            .Replace("<vendorName>Example Automation Inc.</vendorName>", "<vendorName>" + new string('V', 300) + "</vendorName>");
+        var report = DeviceTools.ValidateFile(_files.Write("warning.xdd", xml));
+        report.Note.Should().Contain("reader");
+        var warning = report.Findings.Should().ContainSingle(f => f.Code == "XDD_UNKNOWN_ACCESS_TYPE").Which;
+        warning.Severity.Should().Be("warning");
+        warning.Rule.Should().NotBeNullOrEmpty();
+        report.Findings.Should().Contain(f => f.Section == "DeviceInfo.VendorName" && f.Severity == "error");
+    }
+
+    [Fact]
+    public void ValidateFile_ReportsFdVersionRepair()
+    {
+        var xml = File.ReadAllText(TestFiles.Fixture("CanOpenFd/Probe.xdc"))
+            .Replace("fileVersion=\"1\"", "fileVersion=\"1.2\"");
+        var report = DeviceTools.ValidateFile(_files.Write("version.xdc", xml));
+        report.Valid.Should().BeTrue();
+        report.Findings.Should().Contain(f => f.Code == "XDD_FILE_VERSION_MAJOR_MINOR" && f.Severity == "warning");
+    }
+
+    [Fact]
     public void ValidateFile_XddWithModelIssue_ReportsIt()
     {
         var xml = File.ReadAllText(TestFiles.Fixture("sample_device.xdd"));
