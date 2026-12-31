@@ -177,6 +177,17 @@ public sealed class DeviceToolsTests : IDisposable
     }
 
     [Fact]
+    public void ValidateFile_MissingPermissionReportsTheXmlRule()
+    {
+        var xml = File.ReadAllText(TestFiles.Fixture("CanOpenFd/Probe.xdc")).Replace("accessUSDO=\"no\"", "");
+        var report = DeviceTools.ValidateFile(_files.Write("missing.xdc", xml));
+        report.Valid.Should().BeFalse();
+        var finding = report.Findings.Should().ContainSingle(f => f.Code == "FD_ATTRIBUTE" && f.Section == "0x2001").Which;
+        finding.Rule.Should().NotBeNullOrEmpty();
+        finding.Message.Should().Contain("accessUSDO");
+    }
+
+    [Fact]
     public void ValidateFile_ReportsFdVersionRepair()
     {
         var xml = File.ReadAllText(TestFiles.Fixture("CanOpenFd/Probe.xdc"))

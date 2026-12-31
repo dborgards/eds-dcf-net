@@ -38,6 +38,8 @@ internal static class CanOpenFdValidator
             }
         }
 
+        if (fd.InvalidMetadata() is { } field)
+            issues.Add(new("DeviceInfo.Fd." + char.ToUpperInvariant(field[0]) + field[1..], "Invalid XML " + field + " value.", FdAttribute));
         if (fd.Bitrates.Count == 0)
             issues.Add(new("DeviceInfo.Fd.Bitrates", "Declare at least one FD bitrate combination.", FdBitrate));
         if (node != null && (node.FdBitrateIndex != null || !DeviceCommissioningSemantics.IsOmitted(node))
@@ -66,9 +68,18 @@ internal static class CanOpenFdValidator
                 or >= 0x102A and <= 0x102F or >= 0x1033 and <= 0x103F or >= 0x1043 and <= 0x13FF
                 or >= 0x1C00 and <= 0x1F7F or >= 0x1F81 and <= 0x1FFF or >= 0xC000)
                 Add(index, null, FdReserved, "Reserved CANopen FD object index.");
+            if (obj.DataType == null)
+                Add(index, null, FdAttribute, "Missing CANopenFDDataObject dataType.");
+            if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.DefType or CanOpenObjectType.Domain)
+                CheckAttributes(index, null, obj.ObjectType, obj.FdAccess, obj.ObjFlags, obj.DefaultValue, obj.ParameterValue,
+                    obj.LowLimit ?? obj.HighLimit, obj.Denotation ?? obj.ParamRefd);
             CheckValue(index, null, obj.DataType, obj.FdAccess, obj.DefaultValue, obj.ParameterValue, obj.LowLimit, obj.HighLimit);
             foreach (var (key, sub) in obj.SubObjects)
+            {
+                CheckAttributes(index, key, obj.ObjectType, sub.FdAccess, sub.ObjFlags, sub.DefaultValue, sub.ParameterValue,
+                    sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);
+            }
             if (index == 0x1000)
             {
                 LogicalDevices(obj, false);
@@ -98,6 +109,28 @@ internal static class CanOpenFdValidator
 
         token.ThrowIfCancellationRequested();
         return issues.AsReadOnly();
+
+        // CiA 1311-1 Tables 15 and 16 impose conditions beyond the XML schema.
+        void CheckAttributes(ushort index, byte? key, byte objectType, CanOpenFdAccess? access,
+            uint flags, string? initial, string? actual, string? limit, string? reference)
+        {
+            if (access?.Modification == null)
+                Add(index, key, FdAttribute, "Missing modification attribute.");
+            if (access?.Usdo == null)
+                Add(index, key, FdAttribute, "Missing accessUSDO attribute.");
+            if ((flags & ~7u) != 0)
+                Add(index, key, FdAttribute, "Reserved objFlags bits 3 to 31 must be zero.");
+
+            if (node == null && (actual != null || reference != null))
+                Add(index, key, FdAttribute, "Only XDC permits actualValue, denotation and paramRefd.");
+            if (objectType == CanOpenObjectType.Domain)
+            {
+                if (access?.Pdo != null || access?.Unit != null || initial != null || actual != null || limit != null)
+                    Add(index, key, FdAttribute, "DOMAIN objects cannot declare accessPDO, unit, limits, defaultValue or actualValue.");
+            }
+            else if (access?.Pdo == null)
+                Add(index, key, FdAttribute, "Missing accessPDO attribute.");
+        }
 
         void CheckValue(ushort index, byte? key, ushort? type, CanOpenFdAccess? access, string? initial, string? actual, string? low, string? high)
         {

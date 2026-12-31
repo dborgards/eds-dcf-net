@@ -273,6 +273,7 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FD_TYPE | error | Incorrect FD object or element type |
 | FD_LOGICAL_DEVICE | error | Invalid logical device count, slot or function bits |
 | FD_RESERVED | error | Reserved FD object index or data type |
+| FD_ATTRIBUTE | error | Missing or invalid FD XML attribute |
 | FD_VALUE | error | Invalid FD element value |
 | FD_PDO_PAIR | error | Missing or malformed PDO record pair |
 | FD_PDO_PARAMETER | error | Invalid PDO communication parameter |

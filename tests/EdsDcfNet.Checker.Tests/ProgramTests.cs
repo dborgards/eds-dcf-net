@@ -185,6 +185,17 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
+    public void CanOpenFd_MissingPermissionReportsTheXmlRule()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var input = Write("missing.xdc", File.ReadAllText(path).Replace("accessUSDO=\"no\"", ""));
+        var result = Run(input);
+        result.ExitCode.Should().Be(1);
+        result.Stdout.Should().Contain("FD_ATTRIBUTE").And.Contain("accessUSDO");
+        Run("--severity", "FD_ATTRIBUTE=none", input).ExitCode.Should().Be(0);
+    }
+
+    [Fact]
     public void CanOpenFd_ValidationComparisonAndFrames()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
