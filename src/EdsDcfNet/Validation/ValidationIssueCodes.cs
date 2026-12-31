@@ -8,6 +8,12 @@ public static class ValidationIssueCodes
     /// <summary>Missing mandatory FD object.</summary>
     public const string FdMandatory = "FD_MANDATORY";
 
+    /// <summary>Invalid FD logical device profile.</summary>
+    public const string FdProfile = "FD_PROFILE";
+
+    /// <summary>Logical device profile without an implemented FD checker.</summary>
+    public const string FdProfileUnsupported = "FD_PROFILE_UNSUPPORTED";
+
     /// <summary>Unexpected object code or data type.</summary>
     public const string FdType = "FD_TYPE";
 

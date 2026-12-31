@@ -139,14 +139,18 @@ public static class PdoTestCommand
     // Null when a file cannot be read, which is then said on stderr.
     private static IReadOnlyList<PdoTestResult>? Read(string device, string tests, bool quiet)
     {
-        var reading = tests;
+        var reading = device;
         try
         {
-            var cases = CanOpenPdoTests.LoadFile(tests);
-            reading = device;
-            return Path.GetExtension(device).ToLowerInvariant() is ".dcf" or ".xdc"
-                ? CanOpenPdoTests.Run(CompatibilityCommand.ReadConfiguration(device, quiet), cases)
-                : CanOpenPdoTests.Run(CompatibilityCommand.ReadDescription(device, quiet), cases);
+            if (Path.GetExtension(device).ToLowerInvariant() is ".dcf" or ".xdc")
+            {
+                var node = CompatibilityCommand.ReadConfiguration(device, quiet);
+                reading = tests;
+                return CanOpenPdoTests.Run(node, CanOpenPdoTests.LoadFile(tests, node.DeviceInfo.Protocol));
+            }
+            var description = CompatibilityCommand.ReadDescription(device, quiet);
+            reading = tests;
+            return CanOpenPdoTests.Run(description, CanOpenPdoTests.LoadFile(tests, description.DeviceInfo.Protocol));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or EdsParseException)
         {

@@ -13,6 +13,19 @@ public sealed class DeviceToolsTests : IDisposable
     public void Dispose() => _files.Dispose();
 
     [Fact]
+    public void CanOpenFd_UsesProcessPermissionsAndOffsetsBeyondTheFirst64Bits()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        DeviceTools.ValidateFile(path).Valid.Should().BeTrue();
+        DeviceTools.ValidateFile(path, profile: 406).Findings.Should().Contain(f => f.Code == "FD_PROFILE");
+        DeviceTools.ValidateFile(path, profile: 402).Findings.Should().Contain(f => f.Code == "FD_PROFILE_UNSUPPORTED");
+        var pdo = DeviceTools.ExplainPdoMapping(path, "tx").Pdos.Single();
+        pdo.TotalBits.Should().Be(80);
+        pdo.Entries.Select(e => e.BitOffset).Should().Equal(0, 64);
+        pdo.Notes.Should().BeEmpty();
+    }
+
+    [Fact]
     public void ValidateFile_CleanEds_IsValid()
     {
         var report = DeviceTools.ValidateFile(_files.Write("clean.eds", TestFiles.CleanEds));

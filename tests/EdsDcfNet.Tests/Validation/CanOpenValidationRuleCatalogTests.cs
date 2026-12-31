@@ -40,7 +40,10 @@ public class CanOpenValidationRuleCatalogTests
         var catalog = CanOpenValidationRuleCatalog.All;
         catalog.SelectMany(rule => rule.Causes).Should().BeEquivalentTo(causes);
         var emitted = causes.Select(c => c.Substring(0, 6)).Concat(bare).Concat(IniReaderCodes().Values).ToHashSet(StringComparer.Ordinal);
-        catalog.Select(r => r.Id).Should().BeEquivalentTo(emitted);
+        var fdCodes = typeof(ValidationIssueCodes).GetFields()
+            .Where(f => f.IsLiteral && f.Name.StartsWith("Fd", StringComparison.Ordinal))
+            .Select(f => (string)f.GetRawConstantValue()!);
+        catalog.Select(r => r.Id).Should().BeEquivalentTo(emitted.Concat(fdCodes));
     }
 
     [Fact]
@@ -108,6 +111,9 @@ public class CanOpenValidationRuleCatalogTests
                 .Select(code => code.Value))
             .ToHashSet(StringComparer.Ordinal);
 
+        foreach (var field in typeof(ValidationIssueCodes).GetFields().Where(f => f.IsLiteral && f.Name.StartsWith("Fd", StringComparison.Ordinal)))
+            if (sources.Any(text => text.Contains("i.Code == " + field.Name, StringComparison.Ordinal)))
+                asserted.Add((string)field.GetRawConstantValue()!);
         CanOpenValidationRuleCatalog.All.Select(r => r.Id).Should().BeSubsetOf(asserted);
     }
 

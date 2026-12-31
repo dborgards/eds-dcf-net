@@ -95,6 +95,32 @@ public class CanOpenFdValidationTests
     }
 
     [Fact]
+    public void InvalidConfiguration_ReportsBitrateChannelAndProfile()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.DeviceCommissioning.FdBitrateIndex = 99;
+        device.DeviceInfo.Fd!.Channels.Add(new(7, 0xB000, 0xB001, 2, 0, null, new(null, null)));
+        var issues = CanOpenFile.Validate(device, new() { FdProfileOverride = 402 });
+        issues.Should().Contain(i => i.Code == FdBitrate);
+        issues.Should().Contain(i => i.Code == FdChannel);
+        issues.Should().Contain(i => i.Code == FdProfileUnsupported);
+    }
+
+    [Fact]
+    public void ProfileRules_RespectLogicalDeviceOffsetsAndGaps()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
+        slots[0].ParameterValue = "2";
+        slots[2] = new() { DataType = 7, DefaultValue = "1" };
+        slots[3] = new() { DataType = 7, DefaultValue = "0x00010196" };
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        var issues = CanOpenFile.Validate(device, new() { CheckFdProfiles = true });
+        issues.Should().Contain(i => i.Code == FdProfile && i.Path == "0x7004");
+        issues.Should().NotContain(i => i.Path == "0x6004" || i.Path == "0x6804");
+    }
+
+    [Fact]
     public void MappingAndDirectionAreCheckedTogether()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);

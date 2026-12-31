@@ -101,7 +101,7 @@ public static class CanOpenPdoTests
     {
         ThrowIfNull(device, nameof(device));
         ThrowIfNull(tests, nameof(tests));
-        return tests.Select(t => Run(t, PdoFrameLayout.ForFrame(device.ObjectDictionary, t, false, null, device.DeviceInfo.Protocol))).ToList();
+        return tests.Select(t => Run(t, PdoFrameLayout.ForFrame(device.ObjectDictionary, t, false, null, device.DeviceInfo.Protocol, out var fd)) with { FdLayout = fd }).ToList();
     }
 
     /// <summary>Reads the frame of each test case as a DCF or XDC describes it, with the configured mapping.</summary>
@@ -115,7 +115,7 @@ public static class CanOpenPdoTests
         ThrowIfNull(tests, nameof(tests));
         var commissioning = device.DeviceCommissioning;
         byte? nodeId = !commissioning.IsNodeIdAssumed && CanOpenNodeId.IsInRange(commissioning.NodeId) ? commissioning.NodeId : null;
-        return tests.Select(t => Run(t, PdoFrameLayout.ForFrame(device.ObjectDictionary, t, true, nodeId, device.DeviceInfo.Protocol))).ToList();
+        return tests.Select(t => Run(t, PdoFrameLayout.ForFrame(device.ObjectDictionary, t, true, nodeId, device.DeviceInfo.Protocol, out var fd)) with { FdLayout = fd }).ToList();
     }
 
     private static PdoTestResult Run(PdoTestCase test, IReadOnlyList<PdoSignal>? layout)

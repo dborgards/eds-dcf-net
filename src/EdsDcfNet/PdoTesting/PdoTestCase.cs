@@ -67,6 +67,9 @@ public sealed record PdoDeviation(PdoExpectation Expected, byte? MappingSubIndex
 /// <param name="Deviations">The values that are not the expected ones.</param>
 public sealed record PdoTestResult(PdoTestCase Case, bool IsPdoMissing, IReadOnlyList<PdoDeviation> Deviations)
 {
+    /// <summary>Layout and any mapping problem for FD tests. Null for classic frames.</summary>
+    public CanOpenFdPdoLayout? FdLayout { get; init; }
+
     /// <summary>Whether every value came out as expected. A test case that expects nothing does not pass.</summary>
     public bool Passed => !IsPdoMissing && Case.Expected.Count > 0 && Deviations.Count == 0;
 }

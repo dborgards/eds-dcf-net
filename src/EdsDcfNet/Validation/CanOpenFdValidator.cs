@@ -16,7 +16,7 @@ internal static class CanOpenFdValidator
     };
 
     internal static ReadOnlyCollection<ValidationIssue> Validate(ObjectDictionary dictionary, CanOpenFdProfile fd,
-        DeviceCommissioning? node, CancellationToken token)
+        DeviceCommissioning? node, CanOpenValidationOptions options, CancellationToken token)
     {
         var issues = new List<ValidationIssue>();
         var objects = dictionary.Objects;
@@ -117,10 +117,49 @@ internal static class CanOpenFdValidator
                 if ((word & 0xF000) != 0 || (word & 0xFFF) < 2 && !(key == 1 ? word == 0 : word == 1))
                     Add(0x1000, key, FdLogicalDevice, "Invalid special device type or reserved function bits.");
                 if (word != 1)
+                {
                     implemented++;
+                    if ((options.CheckFdProfiles || options.FdProfileOverride.HasValue) && key <= 8)
+                        Profile(key, word);
+                }
             }
             if (known && count is >= 1 and <= 8 && implemented != count)
                 Add(0x1000, 0, FdLogicalDevice, "Count implemented logical devices only, excluding gaps.");
+        }
+
+        void Profile(byte slot, uint word)
+        {
+            var profile = options.FdProfileOverride ?? (word & 0xFFF);
+            if (profile == 0)
+                return;
+            if (profile != 406)
+            {
+                issues.Add(new("0x1000:" + slot.ToString("X2", CultureInfo.InvariantCulture),
+                    FormattableString.Invariant($"CiA {profile} has no FD XML profile checks."), FdProfileUnsupported, ValidationSeverity.Warning));
+                return;
+            }
+
+            var offset = (slot - 1) * 0x800;
+            var flags = word >> 16;
+            var type = flags & 255;
+            var caps = Read(0x650E);
+            if (!Cia406Requirements.ValidDeviceType(flags, true))
+                Add(0x1000, slot, FdProfile, "Invalid CiA 406-F device type or reserved capability bits.");
+            if (caps is { } value && ((value & 32) != 0 || type == 11 && (value & 8) == 0))
+                Add((ushort)(0x650E + offset), null, FdProfile, "Inconsistent CiA 406-F encoder capabilities.");
+            foreach (var required in Cia406Requirements.RequiredObjects(type, caps, true, Has, Read))
+            {
+                var address = (ushort)(required + offset);
+                if (!objects.TryGetValue(address, out var item))
+                    Add(address, null, FdProfile, "Missing required CiA 406-F encoder object.");
+                else if (Cia406Profile.Scalar(required, type is >= 6 and <= 10, item.DataType, true) is { } spec
+                    && item.DataType != spec.Type)
+                    Add(address, null, FdProfile, "Unexpected CiA 406-F encoder data type.");
+            }
+
+            bool Has(int index) => objects.ContainsKey((ushort)(index + offset));
+            uint? Read(int index) => objects.TryGetValue((ushort)(index + offset), out var item)
+                ? Value(item.DefaultValue, item.ParameterValue) : null;
         }
 
         void Pdo(ushort index, CanOpenObject obj)

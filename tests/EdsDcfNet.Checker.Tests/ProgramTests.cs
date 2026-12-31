@@ -65,12 +65,12 @@ public sealed class ProgramTests : IDisposable
     [Fact]
     public void Main_OnlyUnsupportedFiles_ReturnsTwo()
     {
-        var xdd = Write("device.xdd", "<xml/>");
+        var unsupported = Write("device.txt", "<xml/>");
 
-        var (exitCode, _, stderr) = Run(xdd);
+        var (exitCode, _, stderr) = Run(unsupported);
 
         exitCode.Should().Be(2);
-        stderr.Should().Contain("Skipping '" + xdd + "'").And.Contain("No .eds or .dcf files were checked.");
+        stderr.Should().Contain("Skipping '" + unsupported + "'").And.Contain("No supported device files were checked.");
     }
 
     [Fact]
@@ -170,6 +170,36 @@ public sealed class ProgramTests : IDisposable
 
         findings.Should().Contain(f => f.Code == "DCF002");
         findings.Should().NotContain(f => f.Code.Contains('_'));
+    }
+
+    [Fact]
+    public void CanOpenFd_ValidationComparisonAndFrames()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var xml = File.ReadAllText(path);
+        var document = System.Xml.Linq.XDocument.Parse(xml);
+        foreach (var e in document.Descendants().ToList())
+        {
+            if (e.Name.LocalName == "deviceCommissioning")
+                e.Remove();
+            e.Attribute("actualValue")?.Remove();
+        }
+        var xdd = Write("1234ABCD_Probe.xdd", document.ToString().Replace("Probe.xdc", "1234ABCD_Probe.xdd"));
+        Run(xdd, path).ExitCode.Should().Be(0);
+        Run("compatibility", "--baseline", xdd, "--candidate", xdd, "--configuration", path).ExitCode.Should().Be(0);
+        var pdo = Run("pdo-test", path);
+        pdo.ExitCode.Should().Be(0);
+        pdo.Stdout.Should().Contain("0x2000:00 at bit 0").And.Contain("0x2001:00 at bit 64");
+        var invalid = Write("invalid.xdc", xml.Replace("0x187", "0x101"));
+        var result = Run("--json", invalid);
+        result.ExitCode.Should().Be(1);
+        result.Stdout.Should().Contain("FD_PDO_PARAMETER");
+        Run("--format", "sarif", invalid).Stdout.Should().Contain("FD_PDO_PARAMETER");
+        Run("--severity", "FD_PDO_PARAMETER=none", invalid).ExitCode.Should().Be(0);
+        Run("--profile", "406", path).ExitCode.Should().Be(1);
+        Run("--profile", "402", path).Stdout.Should().Contain("FD_PROFILE_UNSUPPORTED");
+        Run(Write("broken.xdd", "<xml")).ExitCode.Should().Be(1);
+        Run("pdo-test", path, "--tests", Write("bad.json", "{}")).ExitCode.Should().Be(2);
     }
 
     private string Write(string name, string content)

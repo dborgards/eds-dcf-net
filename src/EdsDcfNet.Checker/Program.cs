@@ -20,7 +20,7 @@ public static class Program
 {
     private const string Usage =
         """
-        edsdcf-check - validate CiA 306 EDS/DCF files
+        edsdcf-check - validate CiA 306 EDS/DCF files and XDD/XDC profiles
 
         Usage:
           edsdcf-check [options] <file|directory>...
@@ -32,7 +32,7 @@ public static class Program
           edsdcf-check pdo-test <file> [--tests <file>] [options]
                                        (see edsdcf-check pdo-test --help)
 
-        Directories are searched recursively for *.eds and *.dcf files.
+        Directories are searched recursively for *.eds, *.dcf, *.xdd and *.xdc files.
 
         Options:
           --format <text|json|sarif>   Report format (default text).
@@ -43,7 +43,7 @@ public static class Program
           --list-rules                 Print every rule with its default severity.
           -q, --quiet                  Only report errors (hide warnings).
           --warnings-as-errors         Exit with code 1 when warnings are found.
-          --no-library                 Skip the EdsDcfNet reader/model validation pass.
+          --no-library                 Skip the reader/model validation pass for INI files.
           --profiles                   Check supported device profiles (CiA 401, 402, 404, 406 and 408).
           --profile <number>           Override profile number (1..65535); enables --profiles.
           --eds <file>                 Check every DCF against this EDS.
@@ -53,7 +53,7 @@ public static class Program
 
         Exit codes: 0 = valid, 1 = errors found, 2 = usage or I/O problem.
         An unreadable file or directory is reported and skipped; the rest is still checked.
-        Exit code 2 is also used when every given file is skipped (not .eds/.dcf).
+        Exit code 2 is also used when every given file is skipped (unsupported extension).
         """;
 
     public static int Main(string[] args)
@@ -227,10 +227,10 @@ public static class Program
         var skipped = 0;
         foreach (var file in files)
         {
-            if (!IsEds(file) && !IsDcf(file))
+            if (!IsEds(file) && !IsDcf(file) && !IsXml(file))
             {
                 skipped++;
-                Console.Error.WriteLine("Skipping '" + file + "': only .eds and .dcf files are supported (XML formats are out of scope).");
+                Console.Error.WriteLine("Skipping '" + file + "': expected .eds, .dcf, .xdd or .xdc.");
                 continue;
             }
 
@@ -262,7 +262,7 @@ public static class Program
         // simply contain no EDS/DCF files are unchanged (zero files checked, exit 0).
         if (results.Count == 0 && skipped > 0 && unreadable == 0)
         {
-            Console.Error.WriteLine("No .eds or .dcf files were checked.");
+            Console.Error.WriteLine("No supported device files were checked.");
             return 2;
         }
 
@@ -311,7 +311,7 @@ public static class Program
         {
             foreach (var f in enumeration)
             {
-                if (IsEds(f) || IsDcf(f))
+                if (IsEds(f) || IsDcf(f) || IsXml(f))
                 {
                     found.Add(f);
                 }
@@ -383,10 +383,42 @@ public static class Program
         });
 
     public static List<Finding> CheckFile(string file, CanOpenIniValidationOptions options) =>
-        CanOpenIniValidator.ValidateFile(
+        IsXml(file) ? CheckXml(file, options) : CanOpenIniValidator.ValidateFile(
             file,
             IsDcf(file) ? CanOpenIniFormat.Dcf : CanOpenIniFormat.Eds,
             options).ToList();
+
+    private static bool IsXml(string file) => Path.GetExtension(file).ToLowerInvariant() is ".xdd" or ".xdc";
+
+    private static List<Finding> CheckXml(string file, CanOpenIniValidationOptions options)
+    {
+        var validation = new CanOpenValidationOptions
+        {
+            CheckFdProfiles = options.IncludeProfileValidation,
+            FdProfileOverride = options.ProfileNumberOverride
+        };
+        try
+        {
+            var issues = file.EndsWith(".xdc", StringComparison.OrdinalIgnoreCase)
+                ? CanOpenFile.Validate(CanOpenFile.Xdc.ReadFile(file), validation)
+                : CanOpenFile.Validate(CanOpenFile.Xdd.ReadFile(file), validation);
+            var results = new List<Finding>();
+            foreach (var issue in issues)
+            {
+                var code = issue.Code ?? "LIB003";
+                Severity? level = issue.Severity == ValidationSeverity.Error ? Severity.Error : Severity.Warning;
+                if (options.SeverityOverrides.TryGetValue(code, out var configured))
+                    level = configured;
+                if (level != null)
+                    results.Add(new(level.Value, code, file, null, issue.Path, null, null, issue.Message));
+            }
+            return results;
+        }
+        catch (Exceptions.EdsParseException ex)
+        {
+            return [new(Severity.Error, "LIB002", file, null, null, null, null, ex.Message)];
+        }
+    }
 
     private static bool IsEds(string file) => file.EndsWith(".eds", StringComparison.OrdinalIgnoreCase);
 

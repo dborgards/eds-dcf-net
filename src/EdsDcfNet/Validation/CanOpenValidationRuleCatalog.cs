@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using EdsDcfNet.Diagnostics;
 
 /// <summary>
-/// Lists every rule <see cref="CanOpenIniValidator"/> can report, with its default severity,
+/// Lists INI rules and CANopen FD model diagnostics, with its default severity,
 /// a short title and the CiA reference it follows.
 /// </summary>
 /// <remarks>
@@ -107,6 +107,18 @@ public static class CanOpenValidationRuleCatalog
         Rule("REF008", Warning, "The EDS describes another revision of the device", null),
         Rule("REF009", Error, "Baudrate is not supported according to the EDS", null),
 
+        Rule(ValidationIssueCodes.FdMandatory, Error, "Missing mandatory FD object", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdType, Error, "Incorrect FD object or element type", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdLogicalDevice, Error, "Invalid logical device count, slot or function bits", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdReserved, Error, "Reserved FD object index or data type", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdValue, Error, "Invalid FD element value", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdPdoPair, Error, "Missing or malformed PDO record pair", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdPdoParameter, Error, "Invalid PDO communication parameter", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdMapping, Error, "Invalid mapping, payload size or PDO permission", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdBitrate, Error, "Missing or unsupported FD bitrate selection", "CiA 1311-1"),
+        Rule(ValidationIssueCodes.FdChannel, Error, "Invalid network variable channel", "CiA 1311-1"),
+        Rule(ValidationIssueCodes.FdProfile, Error, "Invalid CiA 406-F device profile", "CiA 406-F"),
+        Rule(ValidationIssueCodes.FdProfileUnsupported, Warning, "No FD checks for the declared profile", "CiA 1301"),
         Rule("LIB001", Warning, "Reader diagnostic without a code", null),
         Rule("LIB002", Error, "The EdsDcfNet reader aborted", null),
         Rule("LIB003", Error, "Model validation issue without a code", null),

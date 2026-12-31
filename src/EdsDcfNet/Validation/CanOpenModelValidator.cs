@@ -185,7 +185,7 @@ public static class CanOpenModelValidator
         // CancellationToken.None.
         var issues = new List<ValidationIssue>();
         if (eds.DeviceInfo.Fd is { } fd)
-            return CanOpenFdValidator.Validate(eds.ObjectDictionary, fd, null, cancellationToken);
+            return CanOpenFdValidator.Validate(eds.ObjectDictionary, fd, null, options, cancellationToken);
         ValidateDeviceInfo(eds.DeviceInfo, issues);
         var nodeIds = ObjectValueValidator.ResolveNodeIds(null);
         ValidateObjectDictionary(eds.ObjectDictionary, options, nodeIds, issues, cancellationToken);
@@ -210,7 +210,7 @@ public static class CanOpenModelValidator
     {
         var issues = new List<ValidationIssue>();
         if (dcf.DeviceInfo.Fd is { } fd)
-            return CanOpenFdValidator.Validate(dcf.ObjectDictionary, fd, dcf.DeviceCommissioning, cancellationToken);
+            return CanOpenFdValidator.Validate(dcf.ObjectDictionary, fd, dcf.DeviceCommissioning, options, cancellationToken);
         ValidateDeviceInfo(dcf.DeviceInfo, issues);
         var commissioningOmitted = DeviceCommissioningSemantics.IsOmitted(dcf.DeviceCommissioning);
         var nodeIds = ObjectValueValidator.ResolveNodeIds(

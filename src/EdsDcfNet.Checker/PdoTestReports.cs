@@ -40,7 +40,15 @@ public static class PdoTestReports
         foreach (var result in listed)
         {
             writer.WriteLine("  " + (result.Passed ? "passed " : "failed ") + result.Case.PdoName + " " + result.Case.Name);
-            if (result.IsPdoMissing)
+            if (result.FdLayout is { } layout)
+            {
+                foreach (var e in layout.Entries)
+                    writer.WriteLine(FormattableString.Invariant($"    0x{e.Index:X4}:{e.SubIndex:X2} at bit {e.StartBit}, {e.BitLength} bits"));
+                if (result.IsPdoMissing)
+                    writer.WriteLine("    " + (layout.Problem ?? (layout.FrameBytes == 0 ? "Mapping disabled."
+                        : FormattableString.Invariant($"Frame too short. Expected at least {layout.FrameBytes} bytes."))));
+            }
+            else if (result.IsPdoMissing)
             {
                 writer.WriteLine("    " + PdoMissing);
             }
@@ -79,6 +87,7 @@ public static class PdoTestReports
                 frame = FrameOf(r.Case),
                 passed = r.Passed,
                 pdoMissing = r.IsPdoMissing,
+                fdLayout = r.FdLayout,
                 deviations = r.Deviations.Select(d => new
                 {
                     code = Rules[RuleIndex(d)].Id,

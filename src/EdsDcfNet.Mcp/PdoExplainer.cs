@@ -3,6 +3,7 @@ namespace EdsDcfNet.Mcp;
 using System.Globalization;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
+using EdsDcfNet.PdoTesting;
 using EdsDcfNet.Utilities;
 
 /// <summary>
@@ -14,7 +15,7 @@ internal static class PdoExplainer
     private const int MaxPdos = 512;
     private const int MaxFrameBits = 64;
 
-    public static IEnumerable<PdoInfo> Explain(ObjectDictionary od, bool transmit, byte? nodeId)
+    public static IEnumerable<PdoInfo> Explain(ObjectDictionary od, bool transmit, byte? nodeId, bool fd = false, bool configured = false)
     {
         var communicationBase = transmit ? 0x1800 : 0x1400;
         var mappingBase = transmit ? 0x1A00 : 0x1600;
@@ -29,12 +30,12 @@ internal static class PdoExplainer
                 continue;
             }
 
-            yield return Describe(od, prefix + (n + 1).ToString(CultureInfo.InvariantCulture), transmit, communication, mapping, nodeId);
+            yield return Describe(od, prefix + (n + 1).ToString(CultureInfo.InvariantCulture), transmit, communication, mapping, nodeId, fd, configured);
         }
     }
 
     private static PdoInfo Describe(
-        ObjectDictionary od, string name, bool transmit, CanOpenObject? communication, CanOpenObject? mapping, byte? nodeId)
+        ObjectDictionary od, string name, bool transmit, CanOpenObject? communication, CanOpenObject? mapping, byte? nodeId, bool fd, bool configured)
     {
         var notes = new List<string>();
         string? cobIdText = null, canId = null, transmission = null, inhibit = null, timer = null;
@@ -100,6 +101,23 @@ internal static class PdoExplainer
         if (mapping is null)
         {
             notes.Add("No mapping parameter object.");
+        }
+        else if (fd)
+        {
+            var layout = CanOpenFdPdoLayout.Read(od, mapping.Index, configured);
+            if (layout.Problem != null)
+                notes.Add(layout.Problem);
+            else if (layout.FrameBytes == 0)
+                notes.Add("Mapping disabled.");
+            foreach (var e in layout.Entries)
+            {
+                od.Objects.TryGetValue(e.Index, out var target);
+                var targetName = target?.SubObjects.TryGetValue(e.SubIndex, out var sub) == true
+                    ? sub.ParameterName : target?.ParameterName ?? "dummy";
+                entries.Add(new(Value(mapping, e.MappingSubIndex) ?? "", Hex.Address(e.Index, e.SubIndex),
+                    targetName, CanOpenDataType.GetName(e.DataType), e.StartBit, e.BitLength));
+                bits += e.BitLength;
+            }
         }
         else
         {
