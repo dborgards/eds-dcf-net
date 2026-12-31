@@ -53,21 +53,28 @@ internal sealed class Cia450ProfileChecker(ProfileCheckContext context)
 
         context.CheckNumber(section, "ObjectType", expected.ObjectType);
         var count = _checks.Member(section, 0, new(5, "ro|const"), true);
+        // Without an explicit sub-index 0, CompactSubObj is the highest sub-index of the generated array.
+        var compact = Number(section.GetValue("CompactSubObj")) ?? 0;
         if (count is not null)
-            _checks.Values(count, n => n < (ulong)expected.Minimum || n > (ulong)expected.Maximum
-                ? new("PRF003.highest-sub-index", "highest sub-index must be in " + Hex(expected.Minimum) + "h.." + Hex(expected.Maximum) + "h.") : null);
+            _checks.Values(count, CheckCount);
+        else if (compact > 0 && CheckCount(compact) is { } finding)
+            context.Add(finding.Cause, section, "CompactSubObj", "CiA 450 " + finding.Message);
         for (var sub = 1; sub <= expected.Members.Count; sub++)
         {
             var (entry, mandatory) = expected.Members[sub - 1];
             var member = _checks.Member(section, sub, entry, mandatory);
-            if (member is null)
+            if (member is null && sub > compact)
                 continue;
             var number = sub;
-            _checks.MemberValues(section, (byte)sub, member, value => Cia450Profile.Problem(index, number, value, rotodynamic));
+            // A generated member takes its default from the template and its configured value from the value list.
+            _checks.MemberValues(section, (byte)sub, member ?? section, value => Cia450Profile.Problem(index, number, value, rotodynamic));
         }
         for (var sub = expected.Maximum + 1; sub <= 0xFE; sub++)
             if (context.Document.Get(section.Name + "sub" + Hex(sub)) is { } excess)
                 context.Add("PRF003.sub-index-excess", excess, null, "CiA 450 sub-index exceeds " + Hex(expected.Maximum) + "h.");
+
+        ProfileProblem? CheckCount(ulong n) => n < (ulong)expected.Minimum || n > (ulong)expected.Maximum
+            ? new("PRF003.highest-sub-index", "highest sub-index must be in " + Hex(expected.Minimum) + "h.." + Hex(expected.Maximum) + "h.") : null;
     }
 
     // Table 56: a physical unit is mandatory when the process data that uses it is implemented.

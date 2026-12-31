@@ -304,7 +304,37 @@ public sealed class IniCia450ProfileTests
         entries["6000"] = "[6000]\nObjectType=8\nCompactSubObj=18\nDataType=7\nAccessType=ro\nPDOMapping=0\n";
         Check(Text(entries)).Should().BeEmpty();
         Set(entries, "6000", "CompactSubObj", "17");
-        Check(Text(entries)).Should().ContainSingle().Which.Cause.Should().Be("PRF001.sub-index-missing");
+        Check(Text(entries)).Select(i => i.Cause).Should().BeEquivalentTo("PRF003.highest-sub-index", "PRF001.sub-index-missing");
+        Set(entries, "6000", "CompactSubObj", "19");
+        var issue = Check(Text(entries)).Should().ContainSingle().Which;
+        (issue.Cause, issue.Section, issue.Key, issue.Value).Should().Be(("PRF003.highest-sub-index", "6000", "CompactSubObj", "19"));
+        // An explicit count replaces the generated one.
+        Add(entries, "6000sub0", 5, "const", "18", 0);
+        Check(Text(entries)).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("1=7", true)]
+    [InlineData("1=8", false)]
+    [InlineData("2=2", true)]
+    [InlineData("2=3", false)]
+    public void ValidateString_CompactArrayInDcf_ChecksConfiguredValuesPerMember(string line, bool valid)
+    {
+        var entries = Pump(Generic);
+        Drop(entries, "6005");
+        entries["6005"] = "[6005]\nObjectType=8\nCompactSubObj=2\nDataType=5\nAccessType=rw\nPDOMapping=1\nDefaultValue=0\n";
+        Check(Text(entries), CanOpenIniFormat.Dcf).Should().BeEmpty();
+        Check(Text(entries) + "\n[6005Value]\n" + line, CanOpenIniFormat.Dcf).Select(i => (i.Cause, i.Section, i.Key)).Should()
+            .Equal(valid ? [] : new[] { ((string?)"PRF003.cia450-reserved-value", (string?)"6005Value", (string?)line[..1]) });
+    }
+
+    [Fact]
+    public void ValidateString_CompactArrayWithUndeclaredMember_IgnoresItsValue()
+    {
+        var entries = Pump(Generic);
+        Drop(entries, "6005");
+        entries["6005"] = "[6005]\nObjectType=8\nCompactSubObj=1\nDataType=5\nAccessType=rw\nPDOMapping=1\nDefaultValue=0\n";
+        Check(Text(entries) + "\n[6005Value]\n2=3", CanOpenIniFormat.Dcf).Should().BeEmpty();
     }
 
     [Fact]
