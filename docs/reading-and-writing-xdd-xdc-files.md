@@ -594,6 +594,13 @@ nonnumeric entries are treated as absent. Populated limits still fail, as do
 forbidden attributes on a DOMAIN payload. Validation leaves the XML values
 and the behavior of `CanOpenWriteOptions.Validated` unchanged.
 
+Compatibility mode also evaluates recognized UNSIGNED32 `$NODEID+0x…`
+defaults against their limits. An XDC uses its valid node ID. For XDDs and
+unassigned nodes, the checks cover IDs 1 through 127. PDO communication
+COB-IDs are checked even when an actual value overrides a factory default.
+Bit 30 must be clear for TPDOs. RPDOs ignore that bit. Formulas in limits
+and actual values remain invalid.
+
 `CanOpenFile.Validate` checks the six mandatory communication objects, logical
 device slots, reserved types and indices, configured bitrate, PDO record pairs,
 11-bit identifiers, transmission types and fixed-width mapping permissions.

@@ -20,6 +20,9 @@ internal static class CanOpenFdValidator
     {
         var issues = new List<ValidationIssue>();
         var objects = dictionary.Objects;
+        var assignedId = node?.NodeId ?? 0;
+        var (firstId, lastId) = CanOpenNodeId.IsInRange(assignedId)
+            ? (assignedId, assignedId) : (CanOpenNodeId.MinValue, CanOpenNodeId.MaxValue);
         foreach (var (index, code, type) in Required)
         {
             if (!objects.TryGetValue(index, out var item))
@@ -82,20 +85,42 @@ internal static class CanOpenFdValidator
             }
             if (index == 0x1000)
             {
-                LogicalDevices(obj, false);
-                if (node != null && obj.SubObjects.Values.Any(s => s.ParameterValue != null && s.DefaultValue != null))
-                    LogicalDevices(obj, true);
-                if (options.CheckFdProfiles || options.FdProfileOverride.HasValue)
+                var profiles = options.CheckFdProfiles || options.FdProfileOverride.HasValue;
+                var relative = options.FdCompatibility && (obj.SubObjects.Values.Any(s => Relative(s.DefaultValue))
+                    || profiles && objects.Values.Any(o => Relative(o.DefaultValue)));
+                var checkDefaults = node != null && obj.SubObjects.Values.Any(s => s.ParameterValue != null && s.DefaultValue != null);
+                var reported = new HashSet<(ushort Index, byte? Sub, string Message)>();
+                var endId = relative ? lastId : firstId;
+                for (var id = firstId; id <= endId; id++)
                 {
-                    var reported = new HashSet<(ushort Index, byte? Sub, string Message)>();
+                    LogicalDevices(obj, false, id, reported);
+                    if (checkDefaults)
+                        LogicalDevices(obj, true, id, reported);
+                }
+
+                if (profiles)
+                {
+                    // Deduplication must prefer a configured finding at any possible node ID
+                    // over the same finding from an earlier factory default.
+                    CheckProfiles(false);
+                    if (node != null)
+                        CheckProfiles(true);
+                }
+
+                void CheckProfiles(bool defaults)
+                {
                     foreach (var (slot, entry) in obj.SubObjects)
                     {
                         if (slot is < 1 or > 8)
                             continue;
-                        Profile(slot, Entry(obj, slot), false, reported);
-                        // Capability objects can be overridden even when the device type is unchanged.
-                        if (node != null)
-                            Profile(slot, CanOpenFdPdoLayout.Number(entry.DefaultValue), true, reported);
+                        var actual = defaults || node == null ? null : entry.ParameterValue;
+                        var variableProfile = firstId != endId && !options.FdProfileOverride.HasValue &&
+                            Relative(Utilities.FdValue.Resolve(actual, entry.DefaultValue, CanOpenDataType.Unsigned32));
+                        for (var id = firstId; id <= endId; id++)
+                        {
+                            var declaration = LogicalValue(entry.DefaultValue, actual, id);
+                            Profile(slot, declaration, defaults, id, variableProfile, reported);
+                        }
                     }
                 }
             }
@@ -167,6 +192,29 @@ internal static class CanOpenFdValidator
                 }
             }
 
+            if (options.FdCompatibility && type == CanOpenDataType.Unsigned32 && initial != null
+                && Utilities.FdValue.NodeIdOffset(initial) is { } offset)
+            {
+                // Addition is monotonic. The shared parser bounds the offset for every legal ID.
+                if (minimum?.CompareTo(offset + firstId) > 0 || maximum?.CompareTo(offset + lastId) < 0)
+                    Add(index, key, ValidationIssueCodes.FdValue, "Node-relative default outside the declared FD limits.");
+
+                // Restricted identifiers are discontinuous. Check every possible ID for a template,
+                // even when an actualValue overrides the factory default.
+                if (key == 1 && index is >= 0x1400 and <= 0x15FF or >= 0x1800 and <= 0x19FF)
+                {
+                    for (var id = firstId; id <= lastId; id++)
+                    {
+                        if (!InvalidCob(offset + id, index < 0x1800))
+                            continue;
+                        Add(index, key, FdPdoParameter, FormattableString.Invariant(
+                            $"Invalid default PDO COB-ID for node-ID {id}."));
+                        break;
+                    }
+                }
+                initial = null;
+            }
+
             foreach (var text in new[] { initial, actual })
             {
                 if (text is not { Length: > 0 } || numeric && string.IsNullOrWhiteSpace(text))
@@ -190,34 +238,50 @@ internal static class CanOpenFdValidator
         uint? Entry(CanOpenObject obj, byte key) => obj.SubObjects.TryGetValue(key, out var s)
             ? Value(s.DefaultValue, s.ParameterValue) : null;
 
-        void LogicalDevices(CanOpenObject obj, bool defaults)
+        static bool Relative(string? value) => value != null && Utilities.FdValue.NodeIdOffset(value).HasValue;
+
+        uint? LogicalValue(string? initial, string? actual, byte id)
         {
-            uint? Slot(byte key) => defaults && obj.SubObjects.TryGetValue(key, out var item)
-                ? CanOpenFdPdoLayout.Number(item.DefaultValue) : Entry(obj, key);
+            if (options.FdCompatibility && (node == null || string.IsNullOrWhiteSpace(actual))
+                && initial != null && Utilities.FdValue.NodeIdOffset(initial) is { } offset)
+                return offset + id;
+            return Value(initial, actual);
+        }
+
+        void LogicalDevices(CanOpenObject obj, bool defaults, byte id,
+            HashSet<(ushort Index, byte? Sub, string Message)> reported)
+        {
+            uint? Slot(byte key) => obj.SubObjects.TryGetValue(key, out var item)
+                ? LogicalValue(item.DefaultValue, defaults ? null : item.ParameterValue, id) : null;
+            void Report(byte key, string message)
+            {
+                if (reported.Add((0x1000, key, message)))
+                    Add(0x1000, key, FdLogicalDevice, message);
+            }
             var count = Slot(0);
             if ((!defaults || count.HasValue) && (count is not (>= 1 and <= 8) || !obj.SubObjects.ContainsKey(1)))
-                Add(0x1000, 0, FdLogicalDevice, "Declare 1 to 8 logical devices including slot 1.");
+                Report(0, "Declare 1 to 8 logical devices including slot 1.");
             var implemented = 0;
             var known = true;
             foreach (var key in obj.SubObjects.Keys.Where(k => k is not (0 or 0xFF)))
             {
                 if (key > 8)
-                    Add(0x1000, key, FdLogicalDevice, "Only slots 1 to 8 are available.");
+                    Report(key, "Only slots 1 to 8 are available.");
                 if (Slot(key) is not { } word)
                 {
                     known = false;
                     continue;
                 }
                 if ((word & 0xF000) != 0 || (word & 0xFFF) < 2 && !(key == 1 ? word == 0 : word == 1))
-                    Add(0x1000, key, FdLogicalDevice, "Invalid special device type or reserved function bits.");
+                    Report(key, "Invalid special device type or reserved function bits.");
                 if (word != 1)
                     implemented++;
             }
             if (known && count is >= 1 and <= 8 && implemented != count)
-                Add(0x1000, 0, FdLogicalDevice, "Count implemented logical devices only, excluding gaps.");
+                Report(0, "Count implemented logical devices only, excluding gaps.");
         }
 
-        void Profile(byte slot, uint? declaration, bool defaults,
+        void Profile(byte slot, uint? declaration, bool defaults, byte id, bool variableProfile,
             HashSet<(ushort Index, byte? Sub, string Message)> reported)
         {
             if (declaration is not { } word || word == 1)
@@ -227,8 +291,11 @@ internal static class CanOpenFdValidator
                 return;
             if (profile is not (406 or 410))
             {
-                Report(0x1000, slot, FdProfileUnsupported,
-                    FormattableString.Invariant($"CiA {profile} has no FD XML profile checks."), ValidationSeverity.Warning);
+                // Use a stable message per slot while still checking supported profiles at later IDs.
+                var message = variableProfile
+                    ? "The node-relative device type selects unsupported FD XML profiles for some node IDs."
+                    : FormattableString.Invariant($"CiA {profile} has no FD XML profile checks.");
+                Report(0x1000, slot, FdProfileUnsupported, message, ValidationSeverity.Warning);
                 return;
             }
 
@@ -272,7 +339,7 @@ internal static class CanOpenFdValidator
 
             bool Has(int index) => objects.ContainsKey((ushort)(index + offset));
             uint? Read(int index) => objects.TryGetValue((ushort)(index + offset), out var item)
-                ? Value(item.DefaultValue, defaults ? null : item.ParameterValue) : null;
+                ? LogicalValue(item.DefaultValue, defaults ? null : item.ParameterValue, id) : null;
 
             void Report(ushort index, byte? sub, string code, string message, ValidationSeverity severity = ValidationSeverity.Error)
             {
@@ -334,21 +401,24 @@ internal static class CanOpenFdValidator
             }
 
             foreach (var cob in Values(1))
-            {
-                // In Table 213 bit 30 is ignored for RPDOs. Table 223 requires zero for TPDOs.
-                var extended = (cob & 0x20000000) != 0;
-                var id = cob & 0x1FFFFFFF;
-                var restricted = id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
-                    or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
-                // A disabled PDO uses no identifier, but the frame format still has to be valid.
-                if ((!receive && (cob & 0x40000000) != 0) || (!extended && id > 0x7FF)
-                    || (cob & 0x80000000) == 0 && restricted)
+                if (InvalidCob(cob, receive))
                     Add(index, 1, FdPdoParameter, "Restricted CAN-ID or malformed PDO COB-ID.");
-            }
             if (Values(2).Any(t => t is >= 0xF1 and <= 0xFD or > 0xFF))
                 Add(index, 2, FdPdoParameter, "Expected an 8-bit PDO transmission type outside the reserved range F1h–FDh.");
             if (!receive && Values(6).Any(t => t > 240))
                 Add(index, 6, FdPdoParameter, "TPDO SYNC start must be 0 to 240.");
+        }
+
+        static bool InvalidCob(uint cob, bool receive)
+        {
+            // CiA 1301 Tables 213 and 223 ignore bit 30 for RPDOs and require zero for TPDOs.
+            var extended = (cob & 0x20000000) != 0;
+            var id = cob & 0x1FFFFFFF;
+            var restricted = id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
+                or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
+            // A disabled PDO uses no identifier, but the frame format still has to be valid.
+            return (!receive && (cob & 0x40000000) != 0) || (!extended && id > 0x7FF)
+                || (cob & 0x80000000) == 0 && restricted;
         }
 
         void Add(ushort index, byte? sub, string code, string message, ValidationSeverity severity = ValidationSeverity.Error)

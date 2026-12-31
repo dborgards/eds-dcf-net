@@ -9,6 +9,187 @@ public class CanOpenFdCompatibilityTests
 {
     private static readonly CanOpenValidationOptions Compatible = new() { FdCompatibility = true };
 
+    [Fact]
+    public void NodeRelativeDefaults_RespectConfiguredIdAndKeepActualValuesIndependent()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var cob = model.ObjectDictionary.Objects[0x1800].SubObjects[1];
+        cob.DefaultValue = "$NODEID+0x180";
+        cob.LowLimit = "391";
+        cob.HighLimit = "391";
+        CanOpenFile.Validate(model, Compatible).Should().BeEmpty();
+        CanOpenFile.Validate(model).Should().ContainSingle(i => i.Code == FdValue);
+        model.DeviceCommissioning.NodeId = 8;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdValue);
+        model.DeviceCommissioning.NodeId = 7;
+        cob.ParameterValue = cob.DefaultValue;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdValue);
+        cob.ParameterValue = "0x101";
+        CanOpenFile.Validate(model, Compatible).Should().Contain(i => i.Code == FdPdoParameter);
+        cob.DefaultValue.Should().Be("$NODEID+0x180");
+    }
+
+    [Theory]
+    [InlineData("$NODEID+0xFFFFFF80", "0xFFFFFF81", "0xFFFFFFFF", false)]
+    [InlineData("$NODEID+0x180", "386", null, true)]
+    [InlineData("$NODEID+0x180", null, "510", true)]
+    [InlineData("$NODEID+0xFFFFFF81", null, null, true)]
+    [InlineData("$NODEID+0xGG", null, null, true)]
+    [InlineData("$NODEID+0x180", "$NODEID+0x180", null, true)]
+    public void Description_ChecksBothEndsAndRejectsMalformedFormulas(string value, string? low, string? high, bool invalid)
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        eds.ObjectDictionary.Objects[0x2002] = new() { DataType = 7, DefaultValue = value, LowLimit = low, HighLimit = high };
+        CanOpenFile.Validate(eds, Compatible).Any(i => i.Code == FdValue).Should().Be(invalid);
+    }
+
+    [Theory]
+    [InlineData(0x1400, "$NODEID+0x40000200", false)]
+    [InlineData(0x15FF, "$NODEID+0x40000200", false)]
+    [InlineData(0x1800, "$NODEID+0x40000180", true)]
+    [InlineData(0x19FF, "$NODEID+0xC0000180", true)]
+    [InlineData(0x1800, "$NODEID+0x180", false)]
+    [InlineData(0x1800, "$NODEID+0x681", true)]
+    [InlineData(0x1800, "$NODEID+0x580", true)]
+    [InlineData(0x1800, "$NODEID+0x5FF", true)]
+    [InlineData(0x1800, "$NODEID+0x700", true)]
+    [InlineData(0x1800, "$NODEID+0x800", true)]
+    [InlineData(0x1800, "$NODEID+0x20000800", false)]
+    [InlineData(0x1600, "$NODEID+0x40000200", false)]
+    [InlineData(0x1A00, "$NODEID+0x40000180", false)]
+    public void Description_ValidatesCobIdsOnlyInCommunicationRecords(ushort index, string formula, bool invalid)
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var objects = eds.ObjectDictionary.Objects;
+        var record = objects[index] = objects[0x1800];
+        if (index != 0x1800)
+            objects.Remove(0x1800);
+        record.SubObjects[1].DefaultValue = formula;
+        record.SubObjects[3] = new() { DataType = 7, DefaultValue = "$NODEID+0x40000180" };
+        var issues = CanOpenFile.Validate(eds, Compatible);
+        issues.Count(i => i.Code == FdPdoParameter).Should().Be(invalid ? 1 : 0);
+        issues.Should().NotContain(i => i.Code == FdValue);
+    }
+
+    [Fact]
+    public void Configuration_ChecksTheFactoryCobIdEvenWithAnOverride()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var cob = model.ObjectDictionary.Objects[0x1800].SubObjects[1];
+        cob.DefaultValue = "$NODEID+0x680";
+        CanOpenFile.Validate(model, Compatible).Should().BeEmpty();
+        model.DeviceCommissioning.NodeId = 96;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter);
+        model.DeviceCommissioning.NodeId = 0;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter);
+    }
+
+    [Fact]
+    public void VariableProfiles_ReportOncePerSlotAndStillCheckSupportedIds()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var slots = eds.ObjectDictionary.Objects[0x1000].SubObjects;
+        slots[0].DefaultValue = "2";
+        slots[1].DefaultValue = "$NODEID+0x10000";
+        slots[2] = new() { DataType = 7, DefaultValue = "$NODEID+0x10195" };
+        var options = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        var issues = CanOpenFile.Validate(eds, options);
+        issues.Where(i => i.Code == FdProfileUnsupported).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x1000:01", "0x1000:02");
+        issues.Should().Contain(i => i.Code == FdLogicalDevice && i.Path == "0x1000:01");
+        issues.Should().Contain(i => i.Code == FdProfile && i.Message.Contains("410-F"));
+
+        var forced = new CanOpenValidationOptions { FdCompatibility = true, FdProfileOverride = 402 };
+        CanOpenFile.Validate(eds, forced).Where(i => i.Code == FdProfileUnsupported)
+            .Should().HaveCount(2).And.OnlyContain(i => i.Message.Contains("CiA 402"));
+    }
+
+    [Fact]
+    public void Description_GroupsProfilesUsingOnlyDefaultsEvenWithStrayConfiguredValues()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var slot = eds.ObjectDictionary.Objects[0x1000].SubObjects[1];
+        var options = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        slot.DefaultValue = "$NODEID+0x10000";
+        slot.ParameterValue = "402";
+        var issues = CanOpenFile.Validate(eds, options);
+        issues.Should().ContainSingle(i => i.Code == FdProfileUnsupported);
+        issues.Should().Contain(i => i.Code == FdAttribute && i.Path == "0x1000:01");
+
+        slot.DefaultValue = "402";
+        slot.ParameterValue = "$NODEID+0x10000";
+        eds.ObjectDictionary.Objects[0x650E] = new() { DataType = 7, DefaultValue = "$NODEID+0x0" };
+        CanOpenFile.Validate(eds, options).Should().ContainSingle(i =>
+            i.Code == FdProfileUnsupported && i.Message.Contains("CiA 402"));
+    }
+
+    [Fact]
+    public void VariableFactoryProfile_KeepsTheConfiguredProfileNumber()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        model.DeviceCommissioning.NodeId = 0;
+        var slot = model.ObjectDictionary.Objects[0x1000].SubObjects[1];
+        slot.DefaultValue = "$NODEID+0x10000";
+        slot.ParameterValue = "402";
+        var options = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        var warnings = CanOpenFile.Validate(model, options).Where(i => i.Code == FdProfileUnsupported).ToList();
+        warnings.Should().HaveCount(2);
+        warnings.Should().ContainSingle(i => i.Message.Contains("CiA 402"));
+        warnings.Should().ContainSingle(i => i.Message.Contains("Factory default"));
+        slot.ParameterValue = null;
+        CanOpenFile.Validate(model, options).Should().ContainSingle(i => i.Code == FdProfileUnsupported);
+    }
+
+    [Fact]
+    public void UnassignedNode_PrefersConfiguredProfileIssuesAcrossAllPossibleIds()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        model.DeviceCommissioning.NodeId = 0;
+        var objects = model.ObjectDictionary.Objects;
+        // The encoder type changes from 10 to 11 at ID 2. At ID 1 only the factory
+        // capability is inconsistent. Type 11 also requires the configured high-resolution bit.
+        objects[0x1000].SubObjects[1].DefaultValue = "$NODEID+0xAFFFE";
+        objects[0x650E] = new() { DataType = 6, DefaultValue = "33", ParameterValue = "1" };
+        var options = new CanOpenValidationOptions { FdCompatibility = true, FdProfileOverride = 406 };
+        var issues = CanOpenFile.Validate(model, options);
+        var issue = issues.Should().ContainSingle(i => i.Path == "0x650E" && i.Message.Contains("Inconsistent")).Which;
+        issue.Message.Should().NotContain("Factory");
+    }
+
+    [Fact]
+    public void LogicalDeviceChecks_ResolveBothFactoryAndConfiguredDeclarations()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var slot = model.ObjectDictionary.Objects[0x1000].SubObjects[1];
+        slot.DefaultValue = "$NODEID+0x1000";
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdLogicalDevice && i.Path == "0x1000:01");
+        slot.ParameterValue = "0";
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdLogicalDevice);
+        var profiles = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        slot.DefaultValue = "$NODEID+0x1018F";
+        CanOpenFile.Validate(model, profiles).Should().Contain(i => i.Code == FdProfile && i.Path == "0x6004");
+        slot.ParameterValue = null;
+        slot.DefaultValue = null;
+        CanOpenFile.Validate(model, profiles).Should().NotContain(i => i.Code == FdProfile);
+    }
+
+    [Fact]
+    public void Description_ChecksLogicalCountsForAllIdsAndReportsEachProblemOnce()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var slots = eds.ObjectDictionary.Objects[0x1000].SubObjects;
+        slots[1].DefaultValue = "$NODEID+0x0FFF";
+        slots[2] = new() { DataType = 7, DefaultValue = "$NODEID+0x0" };
+        var issues = CanOpenFile.Validate(eds, Compatible);
+        issues.Should().ContainSingle(i => i.Code == FdLogicalDevice && i.Path == "0x1000:00");
+        issues.Should().ContainSingle(i => i.Code == FdLogicalDevice && i.Path == "0x1000:01");
+        slots[1].DefaultValue = "0x00010196";
+        slots.Remove(2);
+        eds.ObjectDictionary.Objects[0x650E] = new() { DataType = 7, DefaultValue = "$NODEID+0x0" };
+        var profiles = new CanOpenValidationOptions { FdCompatibility = true, CheckFdProfiles = true };
+        CanOpenFile.Validate(eds, profiles).Should().Contain(i => i.Code == FdProfile && i.Path == "0x600C");
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData(null, " ")]
