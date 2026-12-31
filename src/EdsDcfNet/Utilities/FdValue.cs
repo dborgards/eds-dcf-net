@@ -56,6 +56,9 @@ internal static class FdValue
     {
         if (type == CanOpenDataType.UnicodeString && value is string s)
             return string.Concat(s.Select(c => ((ushort)c).ToString("X4", CultureInfo.InvariantCulture)));
+        if (type is CanOpenDataType.OctetString or CanOpenDataType.Domain && value is string reference
+            && reference.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            return reference;
         if (type is CanOpenDataType.OctetString or CanOpenDataType.Domain && value is byte[] data)
             {
 #if NETSTANDARD2_0
