@@ -111,15 +111,16 @@ internal sealed class ProfileChecker
         var leading = profileOverride;
         if (leading is null)
         {
-            if (_context.Document.Get("1000sub1") is not { } first)
+            if (_context.Document.Get("1000sub1") is not { } member)
                 return false;
-            var (section, key) = _context.EffectiveMember(configured, 1, first);
+            var (section, key) = _context.EffectiveMember(configured, 1, member);
             leading = (ushort?)(Number(section.GetValue(key)) & 0xFFF);
             if (leading is not (406 or 410))
                 return false;
         }
 
-        var name = FdName(leading.Value);
+        var first = leading.Value;
+        var name = FdName(first);
         var checks = new ProfileObjectChecks(_context, name);
         checks.Value(count, new(5, "ro|const", Srdo: false));
         var countKey = _context.ValueKey(count);
@@ -144,15 +145,18 @@ internal sealed class ProfileChecker
             var (owner, valueKey) = _context.EffectiveMember(configured, (byte)sub, member);
             var value = Number(owner.GetValue(valueKey));
             var profile = profileOverride ?? (ushort?)(value & 0xFFF);
-            sameProfile &= value is not null && profile == leading;
             if (value is not { } type || profile is not (406 or 410))
             {
+                sameProfile = false;
                 _context.Add("PRF004.fd-encoder-unresolved", owner, valueKey, "Unable to check this CANopen FD logical device as an encoder or inclinometer.");
                 continue;
             }
 
             var offset = (sub - 1) * 0x800;
-            if (profile == 406)
+            var selected = profile.Value;
+            if (selected != first)
+                sameProfile = false;
+            if (selected == 406)
             {
                 if ((type & 0xFFFF) != 406)
                     _context.Add("PRF003.fd-encoder-declaration", owner, valueKey, "CiA 406-F requires profile 406 with specific function zero.");
@@ -165,7 +169,7 @@ internal sealed class ProfileChecker
                 _cia410.Check(type >> 16, offset, member, fdDeclaration: (owner, valueKey));
             }
         }
-        if (sameProfile) CheckNode(leading.Value);
+        if (sameProfile) CheckNode(first);
         return true;
     }
 

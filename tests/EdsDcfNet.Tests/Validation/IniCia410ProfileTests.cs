@@ -216,6 +216,17 @@ public sealed class IniCia410ProfileTests
     }
 
     [Theory]
+    [InlineData(1, 1, "0x65110010", "0x60100010", "0x61200020")]
+    [InlineData(3, 2, "0x61100020", "0x60200010")]
+    public void ValidateString_ExtraEntryOfSpecialMapping_MustBeTheLateralSlope(int type, int selection, params string[] words)
+    {
+        var entries = Inclinometer(type, selection);
+        Map(entries, "1A00", words);
+        var issue = Check(Text(entries)).Should().ContainSingle().Which;
+        (issue.Cause, issue.Section).Should().Be(("PRF002.mapping-word", "1A00sub" + words.Length.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    [Theory]
     [InlineData(1, 7)] // manufacturer-specific
     [InlineData(3, 1)] // special mapping 1 only describes C1 and C2
     [InlineData(1, 2)] // special mapping 2 only describes C3 and C4
@@ -265,6 +276,37 @@ public sealed class IniCia410ProfileTests
         Check(Text(entries) + count).Should().ContainSingle().Which.Section.Should().Be(mapping + "sub1");
     }
 
+    [Fact]
+    public void ValidateString_FdWideDefaultInTpdo1_ToleratesAnUnrelatedTpdo2()
+    {
+        const string count = "\n[DeviceInfo]\nNrOfTXPDO=2\n";
+        var entries = Fd(4);
+        Tpdo(entries, "1800", "1");
+        Map(entries, "1A00", "0x61100020", "0x61200020");
+        Tpdo(entries, "1801", "1");
+        Check(Text(entries) + count).Should().BeEmpty();
+        Map(entries, "1A01", "0x65110010");
+        Check(Text(entries) + count).Should().BeEmpty();
+
+        // Without the slopes in either TPDO, the second one is expected to carry them.
+        Map(entries, "1A00", "0x65110010");
+        Check(Text(entries)).Should().OnlyContain(i => i.Section!.StartsWith("1A01", StringComparison.Ordinal)).And.NotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("rw", "0", true)]
+    [InlineData("rw", "7", false)]
+    [InlineData("const", "0", false)]
+    public void ValidateString_FdSyncStartValue_FollowsPartF(string access, string value, bool valid)
+    {
+        foreach (var (entries, expected) in new[] { (Inclinometer(1), true), (Fd(1), valid) })
+        {
+            Tpdo(entries, "1800", "1");
+            Add(entries, "1800sub6", 5, access, value, 0);
+            Check(Text(entries)).Select(i => i.Section).Should().Equal(expected ? [] : new[] { "1800sub6" });
+        }
+    }
+
     [Theory]
     [InlineData("1800", "1")]
     [InlineData("1800", "254")]
@@ -310,6 +352,11 @@ public sealed class IniCia410ProfileTests
             ("PRF002.reserved-index", "1802"), ("PRF002.reserved-index", "1803"),
             ("PRF002.pdo-enabled", "1404sub1"), ("PRF002.pdo-enabled", "1804sub1"), ("PRF002.pdo-enabled", "19FFsub1"),
         });
+
+        // A mapping record alone also describes the reserved PDO.
+        entries = fd ? Fd(1) : Inclinometer(1);
+        Map(entries, "1A03", "0x60100010");
+        Check(Text(entries)).Should().ContainSingle().Which.Section.Should().Be("1A03");
     }
 
     [Theory]
@@ -455,6 +502,71 @@ public sealed class IniCia410ProfileTests
             .Should().ContainSingle().Which.Cause.Should().Be("PRF003.cia410-error-behaviour");
         Set(entries, "1029sub1", "DefaultValue", "0");
         Check(Text(entries)).Should().ContainSingle().Which.Section.Should().Be("1029sub1");
+    }
+
+    [Fact]
+    public void ValidateString_UndefinedObjectInProfileRange_IsLeftAlone()
+    {
+        var entries = Inclinometer(1);
+        Add(entries, "6400", 7, "rw", "1", 1);
+        Check(Text(entries).Replace("=0x6400", "=")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ValidateString_FdOffset_CannotBeMapped()
+    {
+        var entries = Fd(4);
+        Add(entries, "6123", 4, "rw", "0", 1);
+        Check(Text(entries)).Should().ContainSingle().Which.Cause.Should().Be("PRF002.pdo-mapping");
+    }
+
+    [Fact]
+    public void ValidateString_SafetyRecordWithoutCountOrClass_ChecksWhatIsThere()
+    {
+        var entries = Inclinometer(1);
+        entries["6200"] = "[6200]\nObjectType=9\nSubNumber=1\n";
+        Add(entries, "6200sub5", 6, "rw", "0", 0);
+        Check(Text(entries)).Select(i => (i.Cause, i.Section)).Should().BeEquivalentTo(new[]
+        {
+            ("PRF001.sub-index-missing", "6200"), ("PRF001.sub-index-missing", "6200"), ("PRF002.data-type", "6200sub5"),
+        });
+
+        // A reserved class names no member, but the declared one still has a type.
+        Set(entries, "1000", "DefaultValue", Type(5));
+        Check(Text(entries)).Select(i => (i.Cause, i.Section)).Should().BeEquivalentTo(new[]
+        {
+            ("PRF003.cia410-device-type", "1000"), ("PRF001.sub-index-missing", "6200"), ("PRF002.data-type", "6200sub5"),
+        });
+    }
+
+    [Fact]
+    public void ValidateString_MappingWithoutCount_DoesNotCompareWords()
+    {
+        var entries = Inclinometer(1, selection: 1);
+        Map(entries, "1A00", "0x60000010");
+        Set(entries, "1A00sub0", "DefaultValue", null);
+        Check(Text(entries)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ValidateString_FdOverride_ChecksEveryReadableDeviceAsInclinometer()
+    {
+        var entries = Fd(1);
+        entries["1000"] = "[1000]\nObjectType=8\nSubNumber=4\n";
+        Set(entries, "1000sub0", "DefaultValue", "3");
+        Set(entries, "1000sub1", "DefaultValue", "0x00010191");
+        Add(entries, "1000sub2", 7, "ro", "invalid", 0);
+        Add(entries, "1000sub3", 7, "ro", Type(1), 0);
+
+        var issues = CanOpenIniValidator.ValidateString(Text(entries), CanOpenIniFormat.Eds, null,
+                new CanOpenIniValidationOptions { ProfileNumberOverride = 410 })
+            .Where(i => i.Code.StartsWith("PRF", StringComparison.Ordinal)).ToArray();
+
+        issues.Where(i => i.Code != "PRF001").Select(i => (i.Cause, i.Section)).Should().BeEquivalentTo(new[]
+        {
+            ("PRF003.fd-inclinometer-declaration", "1000sub1"), ("PRF004.fd-encoder-unresolved", "1000sub2"),
+        });
+        issues.Where(i => i.Code == "PRF001").Select(i => i.Message.Split(' ')[3]).Should().BeEquivalentTo("7000h", "7010h", "7011h");
     }
 
     [Fact]

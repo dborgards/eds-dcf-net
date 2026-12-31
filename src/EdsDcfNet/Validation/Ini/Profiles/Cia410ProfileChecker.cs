@@ -40,6 +40,8 @@ internal sealed class Cia410ProfileChecker(ProfileCheckContext context)
 
     private void CheckObject(int index, int offset, RawSection section, uint? type, bool fd)
     {
+        if (!Cia410Profile.IsKnown(index))
+            return;
         if (fd && Cia410Profile.IsSafety(index))
         {
             context.Add("PRF002.cia410-fd-safety-object", section, null, "CiA 410-F does not support CANopen Safety objects.");
@@ -56,10 +58,10 @@ internal sealed class Cia410ProfileChecker(ProfileCheckContext context)
             var (minimum, maximum) = Cia410Profile.Bounds(index);
             _checks.Array(section, channel, maximum, minimum, first: index == 0x63FF ? channel with { Default = "0" } : null);
         }
-        else if (index == 0x6200)
-            CheckSafetyParameters(section, type);
         else
-            return;
+        {
+            CheckSafetyParameters(section, type);
+        }
         context.CheckListing(index + offset, section);
     }
 
