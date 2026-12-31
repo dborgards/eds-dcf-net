@@ -9,10 +9,10 @@
 
 XDD/XDC files use a well-defined XML schema and may contain an additional `ApplicationProcess` element that describes device parameters independently of the communication layer (CiA 311 §6.4.5).
 
-CANopen FD (CiA 1311-1) uses the same file extensions. Both readers and
-`UpdateString` reject recognised CANopen FD documents with `EdsParseException`,
-even when `StrictParsing` is off. This prevents a classic CANopen write from
-discarding FD configuration data.
+[CANopen FD XML](#canopen-fd-xml) (CiA 1311-1) uses the same file extensions.
+The readers identify the protocol from the XML profiles. Full writes and
+targeted updates preserve the FD variant. Conversion to classic INI formats
+would discard FD configuration data and is rejected.
 
 ---
 
