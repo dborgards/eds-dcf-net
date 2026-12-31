@@ -281,7 +281,8 @@ public sealed class DcfCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
             nameof(dcf),
             Writers.IniNameAliases.Dcf,
             static (message, inner) => new DcfWriteException(message, inner!),
-            static original => CanOpenNodeId.IsInRange(original.DeviceCommissioning.NodeId)
+            // Only a number the text states is accepted: an empty NodeID is read as 0, but the text has no 0.
+            static original => original.DeviceCommissioning.IsNodeIdAssumed || CanOpenNodeId.IsInRange(original.DeviceCommissioning.NodeId)
                 ? null
                 : Writers.OutOfRangeNodeIdScope.Enter(original.DeviceCommissioning.NodeId));
     }
