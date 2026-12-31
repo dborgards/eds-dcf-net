@@ -127,6 +127,25 @@ public class CanOpenFdWriterTests
     }
 
     [Fact]
+    public void IndependentNetworkMetadata_ChangesOnlyWithTheSharedField()
+    {
+        var doc = XDocument.Parse(Probe);
+        var network = doc.Descendants().Last(e => e.Name.LocalName == "ProfileBody");
+        network.SetAttributeValue("fileCreator", "Network");
+        network.SetAttributeValue("fileModifiedBy", "Tool");
+        var source = doc.ToString();
+        var model = CanOpenFile.Xdc.ReadString(source);
+        model.DeviceInfo.ProductNumber = 37;
+        foreach (var xml in new[] { CanOpenFile.Xdc.WriteToString(model), CanOpenFile.Xdc.UpdateString(source, model) })
+            xml.Should().Contain("fileCreator=\"Network\"").And.Contain("fileModifiedBy=\"Tool\"");
+
+        model.FileInfo.CreatedBy = "Replacement";
+        var edited = XDocument.Parse(CanOpenFile.Xdc.UpdateString(source, model));
+        edited.Descendants().Where(e => e.Name.LocalName == "ProfileBody")
+            .Should().OnlyContain(e => (string?)e.Attribute("fileCreator") == "Replacement");
+    }
+
+    [Fact]
     public void RetainedChildren_KeepExtensionsWhenMetadataIsCleared()
     {
         var xml = Probe.Replace("fileCreator=", "fileModifiedBy=\"Test\" fileCreator=")
