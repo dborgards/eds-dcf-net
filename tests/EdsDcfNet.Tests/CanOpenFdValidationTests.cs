@@ -22,6 +22,41 @@ public class CanOpenFdValidationTests
         CanOpenFile.Validate(eds, options).Should().ContainSingle(i => i.Path == "0x6004");
     }
 
+    [Theory]
+    [InlineData("0x0001019A", 3, 0x6000, 0x6010, 0x6011)]
+    [InlineData("0x0002019A", 3, 0x6000, 0x6010, 0x6011, 0x6020, 0x6021)]
+    [InlineData("0x0003019A", 4, 0x6000, 0x6110, 0x6111)]
+    [InlineData("0x0204019A", 4, 0x6000, 0x6110, 0x6111, 0x6120, 0x6121)]
+    public void InclinometerProfile_ChecksClassObjectsAndTypes(string type, int slope, params int[] required)
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var objects = eds.ObjectDictionary.Objects;
+        objects[0x1000].SubObjects[1].DefaultValue = type;
+        var options = new CanOpenValidationOptions { CheckFdProfiles = true };
+        CanOpenFile.Validate(eds, options).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().BeEquivalentTo(required.Select(index => "0x" + index.ToString("X4")));
+
+        foreach (var index in required)
+            objects[(ushort)index] = new() { ObjectType = 7, DataType = (ushort)(index == 0x6000 ? 6 : (index & 1) == 0 ? slope : 5) };
+        CanOpenFile.Validate(eds, options).Should().NotContain(i => i.Code == FdProfile || i.Code == FdProfileUnsupported);
+        objects[(ushort)required[1]].DataType = 2;
+        CanOpenFile.Validate(eds, options).Should().ContainSingle(i => i.Code == FdProfile)
+            .Which.Message.Should().Contain("data type");
+    }
+
+    [Theory]
+    [InlineData("0x0000019A")]
+    [InlineData("0x0005019A")]
+    [InlineData("0x3001019A")] // CANopen Safety is not part of CiA 410-F
+    [InlineData("0x0301019A")]
+    public void InclinometerProfile_RejectsReservedDeviceTypes(string type)
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        eds.ObjectDictionary.Objects[0x1000].SubObjects[1].DefaultValue = type;
+        CanOpenFile.Validate(eds, new CanOpenValidationOptions { CheckFdProfiles = true })
+            .Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1000:01");
+    }
+
     [Fact]
     public void FactoryProfile_UsesFactoryTypeAndCapabilitiesEvenWithConfiguredOverrides()
     {

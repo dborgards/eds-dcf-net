@@ -5,6 +5,8 @@ using static ProfileCheckContext;
 /// <summary>Encoder TPDO defaults (406-C §7.4 and 406-F §7.3) and CC SRDO mappings (§7.3).</summary>
 internal static class Cia406PdoMappings
 {
+    private static readonly TpdoCauses Causes = new("PRF003.cia406-tpdo-highest", "PRF002.cia406-cob-id", "PRF002.cia406-tpdo-reserved");
+
     internal static void Check(ProfileCheckContext context, int offset, RawSection source, uint factory, bool fd)
     {
         var slot = FactoryPdoMapping.PdoOffset(offset);
@@ -27,7 +29,8 @@ internal static class Cia406PdoMappings
             if (communication is not null)
             {
                 context.CheckListing(index, communication);
-                CheckCommunication(context, checks, communication, ordinal, offset == 0);
+                TpdoCommunicationChecks.Check(context, checks, communication, ordinal, offset == 0, "CiA 406", Causes,
+                    new(5, "ro|rw|const", false, ordinal == 0 ? "254" : "1", false), new(5, "rw", false, "0", false));
             }
             if (checkMissingTpdos)
             {
@@ -62,29 +65,6 @@ internal static class Cia406PdoMappings
             CheckSrdo(context, 0x1381, type == 10 ? 0x6128 : high ? 0x6122 : 0x6120, type == 10 ? 1 : high ? 16 : 8, type == 10 ? 32 : 8);
             CheckSrdo(context, 0x1382, type == 10 ? 0x6126 : 0x6124, type == 10 ? 1 : 4, type == 10 ? 16 : 8);
         }
-    }
-
-    private static void CheckCommunication(ProfileCheckContext context, ProfileObjectChecks checks, RawSection record,
-        int ordinal, bool firstDevice)
-    {
-        context.CheckNumber(record, "ObjectType", 9);
-        var count = checks.Member(record, 0, new(5, "ro|const", Srdo: false), true);
-        if (count is not null)
-            checks.Values(count, n => n is < 2 or > 6 ? new("PRF003.cia406-tpdo-highest", "TPDO highest sub-index must be in 2..6.") : null);
-        var id = checks.Member(record, 1, new(7, "ro|rw|const", Srdo: false), true);
-        if (firstDevice && id?.GetValue("DefaultValue") is { } raw && CobId(raw, out var formula) is { } cob)
-        {
-            var expected = 0x180u + ((uint)ordinal << 8);
-            var baseId = cob & ~0x40000000u;
-            if (formula ? baseId != expected : baseId <= expected || baseId > expected + 127)
-                context.Add("PRF002.cia406-cob-id", id, "DefaultValue", "CiA 406 expects COB-ID 0x" + Hex((int)expected) + " + node-ID.");
-        }
-        checks.Member(record, 2, new(5, "ro|rw|const", false, ordinal == 0 ? "254" : "1", false), true);
-        checks.Member(record, 3, new(6, "rw", false, "0", false), false);
-        if (context.Document.Get(record.Name + "sub4") is { } reserved)
-            context.Add("PRF002.cia406-tpdo-reserved", reserved, null, "CiA 406 reserves TPDO communication sub-index 4.");
-        checks.Member(record, 5, new(6, "rw", false, "0", false), false);
-        checks.Member(record, 6, new(5, "rw", false, "0", false), false);
     }
 
     private static void CheckSrdo(ProfileCheckContext context, int index, int target, int length, int bits)

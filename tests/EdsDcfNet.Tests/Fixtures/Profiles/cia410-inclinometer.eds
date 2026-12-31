@@ -1,0 +1,283 @@
+[FileInfo]
+FileName=cia410-inclinometer.eds
+FileVersion=1
+FileRevision=0
+EDSVersion=4.0
+Description=Synthetic CiA 410 class 2 two-axes inclinometer
+CreationTime=10:00AM
+CreationDate=01-01-2026
+CreatedBy=Me
+ModificationTime=10:00AM
+ModificationDate=01-01-2026
+ModifiedBy=Me
+
+[DeviceInfo]
+VendorName=Vendor
+VendorNumber=0x10
+ProductName=Product
+ProductNumber=0x20
+RevisionNumber=0x30
+OrderCode=OC
+BaudRate_10=0
+BaudRate_20=0
+BaudRate_50=0
+BaudRate_125=0
+BaudRate_250=1
+BaudRate_500=0
+BaudRate_800=0
+BaudRate_1000=0
+SimpleBootUpMaster=0
+SimpleBootUpSlave=1
+Granularity=8
+DynamicChannelsSupported=0
+GroupMessaging=0
+NrOfRXPDO=0
+NrOfTXPDO=1
+LSS_Supported=0
+
+[MandatoryObjects]
+SupportedObjects=3
+1=0x1000
+2=0x1001
+3=0x1018
+
+[1000]
+ParameterName=Device type
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x0002019A
+PDOMapping=0
+
+[1001]
+ParameterName=Error register
+ObjectType=0x7
+DataType=0x0005
+AccessType=ro
+DefaultValue=0
+PDOMapping=0
+
+[1018]
+ParameterName=Identity
+ObjectType=0x9
+SubNumber=5
+
+[1018sub0]
+ParameterName=Highest sub-index
+ObjectType=0x7
+DataType=0x0005
+AccessType=ro
+DefaultValue=4
+PDOMapping=0
+
+[1018sub1]
+ParameterName=Vendor-ID
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x10
+PDOMapping=0
+
+[1018sub2]
+ParameterName=Product code
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x20
+PDOMapping=0
+
+[1018sub3]
+ParameterName=Revision number
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x30
+PDOMapping=0
+
+[1018sub4]
+ParameterName=Serial number
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+PDOMapping=0
+
+[OptionalObjects]
+SupportedObjects=14
+1=0x1005
+2=0x1010
+3=0x1800
+4=0x1A00
+5=0x6000
+6=0x6010
+7=0x6011
+8=0x6012
+9=0x6013
+10=0x6020
+11=0x6021
+12=0x6022
+13=0x6023
+14=0x6511
+
+[1005]
+ParameterName=COB-ID SYNC message
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x80
+
+[1010]
+ParameterName=Store parameters
+ObjectType=8
+SubNumber=2
+
+[1010sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=ro
+PDOMapping=0
+DefaultValue=1
+
+[1010sub1]
+ParameterName=Save all parameters
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=1
+
+[1800]
+ParameterName=TPDO communication
+ObjectType=9
+SubNumber=3
+
+[1800sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=ro
+PDOMapping=0
+DefaultValue=2
+
+[1800sub1]
+ParameterName=COB-ID
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=$NODEID+0x180
+
+[1800sub2]
+ParameterName=Transmission type
+ObjectType=7
+DataType=5
+AccessType=rw
+PDOMapping=0
+DefaultValue=1
+
+[1A00]
+ParameterName=TPDO mapping
+ObjectType=9
+SubNumber=3
+
+[1A00sub0]
+ParameterName=Active entries
+ObjectType=7
+DataType=5
+AccessType=rw
+PDOMapping=0
+DefaultValue=2
+
+[1A00sub1]
+ParameterName=Mapped longitudinal slope
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x60100010
+
+[1A00sub2]
+ParameterName=Mapped lateral slope
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x60200010
+
+[6000]
+ParameterName=Resolution
+ObjectType=7
+DataType=6
+AccessType=rw
+PDOMapping=0
+DefaultValue=10
+
+[6010]
+ParameterName=Slope longitudinal
+ObjectType=7
+DataType=3
+AccessType=ro
+PDOMapping=1
+
+[6011]
+ParameterName=Slope longitudinal operating parameter
+ObjectType=7
+DataType=5
+AccessType=rw
+PDOMapping=0
+DefaultValue=0
+
+[6012]
+ParameterName=Slope longitudinal preset value
+ObjectType=7
+DataType=3
+AccessType=rw
+PDOMapping=0
+DefaultValue=0
+
+[6013]
+ParameterName=Slope longitudinal offset
+ObjectType=7
+DataType=3
+AccessType=rw
+PDOMapping=0
+DefaultValue=0
+
+[6020]
+ParameterName=Slope lateral
+ObjectType=7
+DataType=3
+AccessType=ro
+PDOMapping=1
+
+[6021]
+ParameterName=Slope lateral operating parameter
+ObjectType=7
+DataType=5
+AccessType=rw
+PDOMapping=0
+DefaultValue=0
+
+[6022]
+ParameterName=Slope lateral preset value
+ObjectType=7
+DataType=3
+AccessType=rw
+PDOMapping=0
+DefaultValue=0
+
+[6023]
+ParameterName=Slope lateral offset
+ObjectType=7
+DataType=3
+AccessType=rw
+PDOMapping=0
+DefaultValue=0
+
+[6511]
+ParameterName=Device temperature
+ObjectType=7
+DataType=3
+AccessType=ro
+PDOMapping=1

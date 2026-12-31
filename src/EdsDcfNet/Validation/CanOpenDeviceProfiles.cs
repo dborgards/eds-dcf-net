@@ -12,7 +12,7 @@ namespace EdsDcfNet.Validation;
 public static class CanOpenDeviceProfiles
 {
     /// <summary>Gets the numbers of the profiles that have a rule set, in ascending order.</summary>
-    public static IReadOnlyList<ushort> Supported { get; } = Array.AsReadOnly(new ushort[] { 401, 402, 404, 406, 408 });
+    public static IReadOnlyList<ushort> Supported { get; } = Array.AsReadOnly(new ushort[] { 401, 402, 404, 406, 408, 410 });
 
     /// <summary>Describes the profile objects of EDS or DCF source text.</summary>
     /// <param name="text">Complete INI source text.</param>

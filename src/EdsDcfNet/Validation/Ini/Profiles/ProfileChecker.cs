@@ -12,6 +12,7 @@ internal sealed class ProfileChecker
     private readonly Cia404ProfileChecker _cia404;
     private readonly Cia406ProfileChecker _cia406;
     private readonly Cia408ProfileChecker _cia408;
+    private readonly Cia410ProfileChecker _cia410;
 
     internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token,
         ProfileDescription? description = null)
@@ -22,6 +23,7 @@ internal sealed class ProfileChecker
         _cia404 = new(_context);
         _cia406 = new(_context);
         _cia408 = new(_context);
+        _cia410 = new(_context);
     }
 
     internal void Run(ushort? profileOverride)
@@ -30,7 +32,7 @@ internal sealed class ProfileChecker
         _context.ReadObjectLists();
         var root = _context.Document.Get("1000");
         var type = Number(_context.Value(root));
-        if (type is null && root is not null && CheckFdEncoders(root, profileOverride))
+        if (type is null && root is not null && CheckFdDevices(root, profileOverride))
             return;
         if (type is null && profileOverride is null && ReportFdCoverage(root))
             return;
@@ -99,31 +101,36 @@ internal sealed class ProfileChecker
         if (profile == 401) _cia401.CheckNode();
         if (profile == 404) _cia404.CheckNode();
         if (profile == 406) _cia406.CheckNode();
+        if (profile == 410) _cia410.CheckNode();
     }
 
-    // CiA 406-F Table 4 describes the logical devices directly in 1000h.
-    private bool CheckFdEncoders(RawSection root, ushort? profileOverride)
+    // Table 4 of CiA 406-F and of 410-F describes the logical devices directly in 1000h.
+    private bool CheckFdDevices(RawSection root, ushort? profileOverride)
     {
-        if (profileOverride is not (null or 406) || _context.Document.Get("1000sub0") is not { } count)
+        if (profileOverride is not (null or 406 or 410) || _context.Document.Get("1000sub0") is not { } count)
             return false;
         var configured = ConfiguredValues(_context, root);
-        if (profileOverride is null)
+        var leading = profileOverride;
+        if (leading is null)
         {
-            if (_context.Document.Get("1000sub1") is not { } first)
+            if (_context.Document.Get("1000sub1") is not { } member)
                 return false;
-            var (section, key) = _context.EffectiveMember(configured, 1, first);
-            if ((Number(section.GetValue(key)) & 0xFFF) != 406)
+            var (section, key) = _context.EffectiveMember(configured, 1, member);
+            leading = (ushort?)(Number(section.GetValue(key)) & 0xFFF);
+            if (leading is not (406 or 410))
                 return false;
         }
 
-        var checks = new ProfileObjectChecks(_context, "CiA 406-F");
+        var first = leading.Value;
+        var name = FdName(first);
+        var checks = new ProfileObjectChecks(_context, name);
         checks.Value(count, new(5, "ro|const", Srdo: false));
         var countKey = _context.ValueKey(count);
         // A DCF override controls the device list, but the declared factory count must also be valid.
         if (countKey == "ParameterValue" && count.Get("DefaultValue") is not null)
-            CheckFdDeviceCount(count, "DefaultValue");
-        var devices = CheckFdDeviceCount(count, countKey);
-        var onlyEncoders = true;
+            CheckFdDeviceCount(count, "DefaultValue", name);
+        var devices = CheckFdDeviceCount(count, countKey, name);
+        var sameProfile = true;
         for (var sub = 1; sub <= 8; sub++)
         {
             _context.Token.ThrowIfCancellationRequested();
@@ -138,25 +145,43 @@ internal sealed class ProfileChecker
                 _context.Add("PRF003.fd-description-excess", member, null, "Device description exceeds the number of logical devices.");
             checks.Value(member, new(7, "ro|const", Srdo: false));
             var (owner, valueKey) = _context.EffectiveMember(configured, (byte)sub, member);
-            if (Number(owner.GetValue(valueKey)) is not { } value || (value & 0xFFF) != 406 && profileOverride is null)
+            var value = Number(owner.GetValue(valueKey));
+            var profile = profileOverride ?? (ushort?)(value & 0xFFF);
+            if (value is not { } type || profile is not (406 or 410))
             {
-                onlyEncoders = false;
-                _context.Add("PRF004.fd-encoder-unresolved", owner, valueKey, "Unable to check this CANopen FD logical device as an encoder.");
+                sameProfile = false;
+                _context.Add("PRF004.fd-encoder-unresolved", owner, valueKey, "Unable to check this CANopen FD logical device as an encoder or inclinometer.");
                 continue;
             }
-            if ((value & 0xFFFF) != 406)
-                _context.Add("PRF003.fd-encoder-declaration", owner, valueKey, "CiA 406-F requires profile 406 with specific function zero.");
-            _cia406.Check(value >> 16, (sub - 1) * 0x800, member, fdDeclaration: (owner, valueKey));
+
+            var offset = (sub - 1) * 0x800;
+            var selected = profile.Value;
+            if (selected != first)
+                sameProfile = false;
+            if (selected == 406)
+            {
+                if ((type & 0xFFFF) != 406)
+                    _context.Add("PRF003.fd-encoder-declaration", owner, valueKey, "CiA 406-F requires profile 406 with specific function zero.");
+                _cia406.Check(type >> 16, offset, member, fdDeclaration: (owner, valueKey));
+            }
+            else
+            {
+                if ((type & 0xFFFF) != 410)
+                    _context.Add("PRF003.fd-inclinometer-declaration", owner, valueKey, "CiA 410-F requires profile 410 with specific function zero.");
+                _cia410.Check(type >> 16, offset, member, fdDeclaration: (owner, valueKey));
+            }
         }
-        if (onlyEncoders) _cia406.CheckNode();
+        if (sameProfile) CheckNode(first);
         return true;
     }
 
-    private uint? CheckFdDeviceCount(RawSection count, string key)
+    private static string FdName(ushort profile) => profile == 410 ? "CiA 410-F" : "CiA 406-F";
+
+    private uint? CheckFdDeviceCount(RawSection count, string key, string name)
     {
         var devices = Number(count.GetValue(key));
         if (devices is null or < 1 or > 8)
-            _context.Add("PRF003.fd-device-count", count, key, "CiA 406-F requires 1 to 8 logical devices.");
+            _context.Add("PRF003.fd-device-count", count, key, name + " requires 1 to 8 logical devices.");
         return devices;
     }
 
@@ -193,6 +218,7 @@ internal sealed class ProfileChecker
             case 404: _cia404.Check(functions, offset, source); break;
             case 406: _cia406.Check(functions, offset, source); break;
             case 408: _cia408.Check(functions, offset, source); break;
+            case 410: _cia410.Check(functions, offset, source); break;
             default:
                 _context.Add("PRF004.profile-unsupported", source, _context.ValueKey(source), string.Format(CultureInfo.InvariantCulture,
                     "Profile {0} has no implemented static rule set; it was not checked.", profile));
