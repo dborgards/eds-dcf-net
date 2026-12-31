@@ -69,6 +69,20 @@ public class CanOpenFdReaderTests
         od.GetParameterValue<ushort>(0x1017, 0).Should().Be(41);
     }
 
+    internal static string WithStructure => Probe.Replace("actualValue=\"250\"/>", """
+        actualValue="250"/>
+        <CANopenFDDataElement subIndex="FF" name="Structure" dataType="07" accessUSDO="ro" defaultValue="17"/>
+        """);
+
+    [Fact]
+    public void Scalar_StructureIsSeparateFromSubindexZero()
+    {
+        var od = CanOpenFile.Xdc.ReadString(WithStructure).ObjectDictionary;
+        od.GetParameterValue<ushort>(0x1017, 0).Should().Be(250);
+        od.GetParameterValue<uint>(0x1017, 0xFF).Should().Be(17);
+        od.Objects[0x1017].SubObjects.Should().ContainSingle();
+    }
+
     [Fact]
     public void Read_SeparatesScalarAndRecordData()
     {
@@ -123,7 +137,11 @@ public class CanOpenFdReaderTests
         Assert.Throws<FormatException>(() => FdValue.Parse("AA", 11));
         var empty = CanOpenFile.Xdc.ReadString(Probe.Replace("actualValue=\"250\"", "actualValue=\"\""));
         empty.ObjectDictionary.Objects[0x1017].ParameterValue.Should().BeEmpty();
-        empty.ObjectDictionary.GetParameterValueAsObject(0x1017, 0).Should().BeNull();
+        empty.ObjectDictionary.GetParameterValueAsObject(0x1017, 0).Should().Be((ushort)0);
+        empty.ObjectDictionary.Objects[0x1017].DefaultValue = "77";
+        empty.ObjectDictionary.GetParameterValue(0x1017, 0).Should().Be("77");
+        empty.ObjectDictionary.Objects[0x1000].SubObjects[0].ParameterValue = " ";
+        empty.ObjectDictionary.GetParameterValue<byte>(0x1000, 0).Should().Be(1);
         empty.ObjectDictionary.Objects[0x1017].DataType = CanOpenDataType.VisibleString;
         empty.ObjectDictionary.GetParameterValueAsObject(0x1017, 0).Should().Be(string.Empty);
     }

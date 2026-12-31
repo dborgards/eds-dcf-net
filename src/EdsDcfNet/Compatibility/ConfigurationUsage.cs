@@ -19,6 +19,7 @@ internal sealed class ConfigurationUsage
     private readonly ObjectDictionary _before;
     private readonly ObjectDictionary _after;
     private readonly DeviceCommissioning _node;
+    private readonly string? _selectedRate;
     private readonly byte? _nodeId;
 
     // The objects, sub-objects and dummies the frames carry.
@@ -34,11 +35,18 @@ internal sealed class ConfigurationUsage
     /// <param name="before">The objects in use, with the values of the configuration.</param>
     /// <param name="after">The objects that are to replace them, with the same values.</param>
     /// <param name="node">Says which node it is and its bit rate.</param>
+    /// <param name="profile">Advertised FD rates on the baseline, if applicable.</param>
     /// <param name="cancellationToken">Cancels frame-usage evaluation between possible nodes.</param>
     public ConfigurationUsage(ObjectDictionary before, ObjectDictionary after, DeviceCommissioning node,
-        CancellationToken cancellationToken)
+        CanOpenFdProfile? profile, CancellationToken cancellationToken)
     {
         (_before, _after, _node) = (before, after, node);
+        if (node.FdBitrateIndex is { } selected && profile != null)
+        {
+            var label = selected.ToString("D2", CultureInfo.InvariantCulture);
+            _selectedRate = profile.Bitrates.Find(r => r.Index == label)?.Index
+                ?? profile.Bitrates.Find(r => CanOpenFdBitrate.Matches(r.Index, selected))?.Index;
+        }
         _nodeId = CanOpenCompatibility.IsStated(node) ? node.NodeId : null;
         foreach (var index in before.Objects.Keys)
         {
@@ -79,13 +87,13 @@ internal sealed class ConfigurationUsage
             var entry = pair.Value;
             baseline.Objects.TryGetValue(pair.Key, out var known);
             configuration.Objects.TryGetValue(pair.Key, out var source);
-            var isWritable = known is not null && ObjectCompatibility.CanWrite(known.AccessType);
+            var isWritable = known is not null && ObjectCompatibility.CanWrite(known.AccessType, known.FdAccess);
             entry.ParameterValue = isWritable ? source?.ParameterValue : null;
             entry.DownloadFile = isWritable ? source?.DownloadFile : null;
             entry.UploadFile = null;
             foreach (var sub in entry.SubObjects)
             {
-                sub.Value.ParameterValue = known is not null && known.SubObjects.TryGetValue(sub.Key, out var knownSub) && ObjectCompatibility.CanWrite(knownSub.AccessType)
+                sub.Value.ParameterValue = known is not null && known.SubObjects.TryGetValue(sub.Key, out var knownSub) && ObjectCompatibility.CanWrite(knownSub.AccessType, knownSub.FdAccess)
                     && source is not null && source.SubObjects.TryGetValue(sub.Key, out var sourceSub)
                     ? sourceSub.ParameterValue
                     : null;
@@ -135,6 +143,8 @@ internal sealed class ConfigurationUsage
 
         if (rule == CompatibilityRules.ReadLost)
         {
+            if (finding.Attribute == "accessUSDO")
+                return Unused(index, rule);
             return (use & Frame.AnySent) != 0 ? CompatibilityRules.FrameBroken : Unused(index, rule);
         }
 
@@ -151,7 +161,7 @@ internal sealed class ConfigurationUsage
             return CompatibilityRules.ConfiguredValueLost;
         }
 
-        var breaksFrame = rule == CompatibilityRules.WriteLost
+        var breaksFrame = finding.Attribute == "accessUSDO" ? false : rule == CompatibilityRules.WriteLost
             ? (use & Frame.AnyReceived) != 0
             : use != Frame.None || IsNeededParameter(index, finding.SubIndex);
         return breaksFrame
@@ -166,8 +176,8 @@ internal sealed class ConfigurationUsage
         const string bitRate = "BaudRate_";
         const string dummy = "Dummy";
         var attribute = finding.Attribute!;
-        if (attribute.StartsWith("FdBitrate_", StringComparison.Ordinal) && _node.FdBitrateIndex is { } selected)
-            return CanOpenFdBitrate.Matches(attribute["FdBitrate_".Length..], selected)
+        if (attribute.StartsWith("FdBitrate_", StringComparison.Ordinal) && _selectedRate != null)
+            return string.Equals(attribute, "FdBitrate_" + _selectedRate, StringComparison.OrdinalIgnoreCase)
                 ? finding.Rule : CompatibilityRules.NotUsedByNode;
         if (attribute.StartsWith(bitRate, StringComparison.Ordinal))
         {
@@ -282,10 +292,10 @@ internal sealed class ConfigurationUsage
         }
 
         var entry = _after.Objects[finding.Index.GetValueOrDefault()];
-        var (mode, access, isForSafety) = finding.SubIndex is { } subIndex && entry.SubObjects[subIndex] is var sub
-            ? (sub.PdoMappingMode, sub.AccessType, sub.SrdoMapping)
-            : (entry.PdoMappingMode, entry.AccessType, entry.SrdoMapping);
-        var (receive, transmit) = ObjectCompatibility.Directions(mode, access);
+        var (mode, access, isForSafety, fd) = finding.SubIndex is { } subIndex && entry.SubObjects[subIndex] is var sub
+            ? (sub.PdoMappingMode, sub.AccessType, sub.SrdoMapping, sub.FdAccess)
+            : (entry.PdoMappingMode, entry.AccessType, entry.SrdoMapping, entry.FdAccess);
+        var (receive, transmit) = ObjectCompatibility.Directions(mode, access, fd);
         return (use.HasFlag(Frame.Received) && !receive)
             || (use.HasFlag(Frame.Sent) && !transmit)
             || (!isForSafety && ((use.HasFlag(Frame.SafetyReceived) && !receive) || (use.HasFlag(Frame.SafetySent) && !transmit)));

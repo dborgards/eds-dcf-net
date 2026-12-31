@@ -2,6 +2,7 @@ namespace EdsDcfNet.PdoTesting;
 
 using System.Globalization;
 using EdsDcfNet.Models;
+using EdsDcfNet.Utilities;
 
 /// <summary>A fixed-width CANopen FD mapping entry, in bits from the start of the frame.</summary>
 public sealed record CanOpenFdPdoEntry(byte MappingSubIndex, ushort Index, byte SubIndex, int StartBit, int BitLength, ushort DataType);
@@ -36,7 +37,7 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
         var bit = 0;
         var limit = 64u;
         if (objects.Objects.TryGetValue(0x1042, out var payload)
-            && ((configured ? payload.ParameterValue : null) ?? payload.DefaultValue) is { } text)
+            && FdValue.Resolve(configured ? payload.ParameterValue : null, payload.DefaultValue, CanOpenDataType.Unsigned16) is { } text)
         {
             var size = Number(text);
             if (size is not (>= 32 and <= 64))
@@ -69,7 +70,7 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
             {
                 if (!objects.Objects.TryGetValue(index, out var target))
                     return Invalid(i, "Missing mapping target.");
-                var scalar = sub == 0 && target.SubObjects.Count == 0;
+                var scalar = sub == 0 && target.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.DefType or CanOpenObjectType.Domain;
                 target.SubObjects.TryGetValue(sub, out var element);
                 type = scalar ? target.DataType : element?.DataType;
                 var access = scalar ? target.FdAccess : element?.FdAccess;
@@ -91,7 +92,7 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
         CanOpenFdPdoLayout Invalid(byte? sub, string message) => new(entries, 0, sub, message);
 
         uint? ReadEntry(byte key) => mapping.SubObjects.TryGetValue(key, out var s)
-            ? Number((configured ? s.ParameterValue : null) ?? s.DefaultValue) : null;
+            ? Number(FdValue.Resolve(configured ? s.ParameterValue : null, s.DefaultValue, CanOpenDataType.Unsigned32)) : null;
     }
 
     internal static uint? Number(string? text)

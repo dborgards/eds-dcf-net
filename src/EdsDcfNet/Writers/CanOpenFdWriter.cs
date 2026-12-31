@@ -27,6 +27,16 @@ internal static class CanOpenFdWriter
             throw new XddWriteException("Invalid CANopen FD fileName. XDD names require the eight-digit vendor ID.");
 
         var doc = fd.Source == null ? Create() : new XDocument(fd.Source);
+        // Canonical output must be independent of indentation and local xmlns
+        // declarations introduced when the text updater inserts a fragment.
+        foreach (var e in doc.Descendants().Where(x => x.Name.Namespace == Ns))
+        {
+            if (e.Parent?.GetDefaultNamespace() == Ns && e.Attribute("xmlns")?.Value == Ns.NamespaceName)
+                e.Attribute("xmlns")!.Remove();
+            if (e.HasElements && !e.AncestorsAndSelf().Any(x => (string?)x.Attribute(XNamespace.Xml + "space") == "preserve")
+                && !e.Nodes().OfType<XText>().Any(t => t is XCData || !string.IsNullOrWhiteSpace(t.Value)))
+                e.Nodes().OfType<XText>().Remove();
+        }
         var device = Body(doc, Device);
         var network = Body(doc, Network);
         var metadata = new XElement("metadata");
@@ -97,19 +107,17 @@ internal static class CanOpenFdWriter
             var elements = item.Elements(Ns + "CANopenFDDataElement").ToDictionary(e => (byte)Hex(e, "subIndex", 2));
             if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType)
             {
-                if (obj.SubObjects.Count != 0)
+                if (obj.SubObjects.Keys.Any(key => key != 0xFF))
                     throw new XddWriteException("An FD scalar must store its value on the object.");
                 Write(0, obj.FdAccess?.ElementName ?? obj.ParameterName, obj.DataType.Value, obj.FdAccess, obj.DefaultValue,
                     obj.ParameterValue, obj.LowLimit, obj.HighLimit, obj.ObjFlags, obj.Denotation, obj.ParamRefd);
             }
-            else
-            {
-                if (obj.SubObjects.Count is 0 or > 255)
-                    throw new XddWriteException("Expected 1 to 255 CANopen FD data elements.");
-                foreach (var (key, s) in obj.SubObjects)
-                    Write(key, s.ParameterName, s.DataType, s.FdAccess, s.DefaultValue, s.ParameterValue,
-                        s.LowLimit, s.HighLimit, s.ObjFlags, s.Denotation, s.ParamRefd);
-            }
+            else if (obj.SubObjects.Count is 0 or > 255)
+                throw new XddWriteException("Expected 1 to 255 CANopen FD data elements.");
+
+            foreach (var (key, s) in obj.SubObjects)
+                Write(key, s.ParameterName, s.DataType, s.FdAccess, s.DefaultValue, s.ParameterValue,
+                    s.LowLimit, s.HighLimit, s.ObjFlags, s.Denotation, s.ParamRefd);
             foreach (var stale in elements.Values)
                 stale.Remove();
 
@@ -182,6 +190,8 @@ internal static class CanOpenFdWriter
         var dummies = Detach(usage, "dummy");
         foreach (var (index, enabled) in dictionary.DummyUsage)
         {
+            if (index is < 2 or > 7)
+                throw new XddWriteException("CANopen FD dummyUsage supports only Dummy0002 through Dummy0007.");
             var prefix = "Dummy" + Code(index, "X4") + "=";
             var dummy = Take(dummies, "dummy", e => Attr(e, "entry").StartsWith(prefix, StringComparison.Ordinal));
             dummy.SetAttributeValue("entry", prefix + (enabled ? "1" : "0"));
