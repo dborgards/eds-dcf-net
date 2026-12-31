@@ -17,6 +17,39 @@ public class CanOpenFdExportTests
         .Replace("</ApplicationLayers>", "<dummyUsage><dummy entry='Dummy0001=1'/><dummy entry='Dummy0002=0'/></dummyUsage></ApplicationLayers>");
 
     [Fact]
+    public void Description_CanOmitOptionalNameAndManagement()
+    {
+        var doc = XDocument.Parse(Description);
+        var ns = doc.Root!.Name.Namespace;
+        doc.Descendants(ns + "deviceName").Remove();
+        doc.Descendants(ns + "NetworkManagement").Remove();
+        var result = CanOpenFile.Xdd.ExportCanonicalString(doc.ToString(), "1234ABCD_Device.xdd");
+        result.Losses.Should().BeEmpty();
+        CanOpenFile.Xdd.ReadString(result.Xml).DeviceInfo.ProductName.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Export_ReportsDisabledReservedDummyEvenWithPreservedWhitespace()
+    {
+        var input = Legacy.Replace("<dummyUsage>", "<dummyUsage xml:space='preserve'>")
+            .Replace("<dummy entry='Dummy0001=1'/>", "<dummy entry='Dummy0001=0'>  </dummy>");
+        var export = CanOpenFile.Xdd.ExportCanonicalString(input, "1234ABCD_Device.xdd");
+        export.Losses.Should().ContainSingle(d => d.Path == "dummyUsage/Dummy0001");
+        export.Xml.Should().NotContain("Dummy0001");
+    }
+
+    [Theory]
+    [InlineData("<dummy entry='Dummy0001=1'/>", "<dummy entry='Dummy0001=1'>text</dummy>")]
+    [InlineData("<dummy entry='Dummy0001=1'/>", "<dummy entry='Dummy0001=1'><extra/></dummy>")]
+    [InlineData("<deviceName>", "<deviceName><extra/>")]
+    [InlineData(">Counter</label>", "><extra/>Counter</label>")]
+    public void Export_RejectsUnrepresentableChildren(string before, string after)
+    {
+        Assert.Throws<XddWriteException>(() =>
+            CanOpenFile.Xdd.ExportCanonicalString(Legacy.Replace(before, after), "1234ABCD_Device.xdd"));
+    }
+
+    [Fact]
     public void Description_SortsKnownFieldsInPlaceAndAcceptsEmptyDummyWhitespace()
     {
         var input = Legacy.Replace("<vendorInfo>", "<v:extra xmlns:v='urn:vendor'/><vendorInfo>")
