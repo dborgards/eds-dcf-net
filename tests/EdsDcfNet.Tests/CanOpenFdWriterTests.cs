@@ -9,6 +9,23 @@ using static CanOpenFdReaderTests;
 public class CanOpenFdWriterTests
 {
     [Fact]
+    public void TargetedRemoval_KeepsExtensionsWithTheSameLocalNameAndId()
+    {
+        const string vendorObject = "<v:CANopenFDDataObject xmlns:v=\"urn:lab\" uniqueID=\"2001\"/>";
+        const string vendorElement = "<v:CANopenFDDataElement xmlns:v=\"urn:lab\" uniqueID=\"1\"/>";
+        var input = Probe.Replace("</CANopenFDObjectList>", vendorObject + "</CANopenFDObjectList>")
+            .Replace("defaultValue=\"0x1234ABCD\"/>", "defaultValue=\"0x1234ABCD\"/>" + vendorElement);
+        var device = CanOpenFile.Xdc.ReadString(input);
+        device.ObjectDictionary.Objects.Remove(0x2001);
+        device.ObjectDictionary.Objects[0x1018].SubObjects.Remove(1);
+        var output = CanOpenFile.Xdc.UpdateString(input, device);
+        output.Should().Contain(vendorObject).And.Contain(vendorElement);
+        var saved = CanOpenFile.Xdc.ReadString(output).ObjectDictionary;
+        saved.Objects.Should().NotContainKey(0x2001);
+        saved.Objects[0x1018].SubObjects.Should().NotContainKey(1);
+    }
+
+    [Fact]
     public void TargetedUpdate_DoesNotParseForeignObjectAndElementIndices()
     {
         const string vendorObject = "<v:CANopenFDDataObject xmlns:v=\"urn:lab\" index=\"vendor-id\"/>";
