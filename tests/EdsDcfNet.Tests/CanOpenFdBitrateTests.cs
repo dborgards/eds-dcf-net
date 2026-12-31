@@ -7,6 +7,59 @@ using static CanOpenFdReaderTests;
 
 public class CanOpenFdBitrateTests
 {
+    [Theory]
+    [InlineData("TransportLayers")]
+    [InlineData("PhysicalLayer")]
+    [InlineData("Bitrates")]
+    public void MissingTransportDetails_DoNotInventABitrate(string tag)
+    {
+        var xml = Probe.Replace("<" + tag + ">", "<Other>").Replace("</" + tag + ">", "</Other>")
+            .Replace("nodeName=\"Counter\"", "").Replace("networkName=\"Lab\"", "");
+        var node = CanOpenFile.Xdc.ReadString(xml);
+        node.DeviceInfo.Fd!.Bitrates.Should().BeEmpty();
+        node.DeviceCommissioning.NodeName.Should().BeEmpty();
+        node.DeviceCommissioning.NetworkName.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void UnknownSelection_AndChangedClockDoNotConcealLossOfCapability()
+    {
+        var before = CanOpenFile.Xdd.ReadString(Description);
+        var after = CanOpenFile.Xdd.ReadString(Description.Replace("baseClock=\"40\"", "baseClock=\"80\""));
+        var node = CanOpenFile.Xdc.ReadString(Probe);
+        node.DeviceCommissioning.FdBitrateIndex = 99;
+        var changes = CanOpenCompatibility.CompareFor(before, after, node);
+        changes.Should().Contain(f => f.Attribute == "FdBitrate_21" && f.Rule == CompatibilityRules.FeatureLost);
+        CanOpenFdBitrate.Matches("invalid", 0).Should().BeFalse();
+        before.DeviceInfo.Fd = null;
+        CanOpenCompatibility.CompareFor(before, after, node).Should().Contain(f => f.Attribute == "Protocol");
+    }
+
+    [Fact]
+    public void OptionalServiceRights_AreComparedOnScalarsWithStructure()
+    {
+        var before = CanOpenFile.Xdd.ReadString(Description);
+        var after = CanOpenFile.Xdd.ReadString(Description);
+        var node = CanOpenFile.Xdc.ReadString(Probe);
+        var old = before.ObjectDictionary.Objects[0x2001];
+        var current = after.ObjectDictionary.Objects[0x2001];
+        old.SubObjects[0xFF] = new() { DataType = 7, SubIndex = 0xFF };
+        current.SubObjects[0xFF] = new() { DataType = 7, SubIndex = 0xFF };
+        old.FdAccess = new(null, ProcessDataAccess.Both);
+        current.FdAccess = new(UsdoAccess.None, ProcessDataAccess.Receive);
+        var changes = CanOpenCompatibility.CompareFor(before, after, node);
+        changes.Should().Contain(f => f.Rule == CompatibilityRules.FrameBroken);
+        CanOpenCompatibility.Compare(after, before).Should().Contain(f =>
+            f.Attribute == "accessUSDO" && f.Rule == CompatibilityRules.NoEffect);
+        old.FdAccess = new(UsdoAccess.WriteOnly, ProcessDataAccess.Both);
+        current.FdAccess = new(null, null);
+        CanOpenCompatibility.CompareFor(before, after, node).Should().Contain(f =>
+            f.Attribute == "accessUSDO" && f.Rule != CompatibilityRules.FrameBroken);
+        current.FdAccess = null;
+        current.ObjectType = CanOpenObjectType.Record;
+        CanOpenCompatibility.Compare(before, after).Should().Contain(f => f.Rule == CompatibilityRules.ObjectTypeChanged);
+    }
+
     [Fact]
     public void Compare_DetectsIndependentAccessLossAndConfiguredLimits()
     {
