@@ -53,10 +53,13 @@ internal static class Cia450PdoMappings
             context.CheckListing(index + 0x200, record);
             context.CheckNumber(record, "ObjectType", 9);
             checks.Member(record, 0, new(5, "ro|rw|const", Srdo: false), true);
-            checks.Member(record, 1, new(7, "ro|rw|const", Srdo: false), true);
             mapping.CheckFixedCount(words.Length, Name);
-            for (var i = 0; i < words.Length && i < mapping.Count; i++)
-                mapping.CheckWord(i + 1, words[i] + ((uint)offset << 16), Name);
+            // Every active entry has to exist. The first one is mandatory even without a readable count.
+            var active = (int)Math.Min(mapping.Count ?? 0, (uint)words.Length);
+            for (var sub = 1; sub <= Math.Max(active, 1); sub++)
+                checks.Member(record, sub, new(7, "ro|rw|const", Srdo: false), true);
+            for (var sub = 1; sub <= active; sub++)
+                mapping.CheckWord(sub, words[sub - 1] + ((uint)offset << 16), Name);
         }
     }
 }

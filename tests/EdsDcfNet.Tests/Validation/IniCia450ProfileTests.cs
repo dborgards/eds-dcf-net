@@ -231,6 +231,37 @@ public sealed class IniCia450ProfileTests
         Check(Text(entries)).Should().BeEmpty(); // manufacturer-specific pump types leave the PDOs open
     }
 
+    [Theory]
+    [InlineData("4", "1A00sub2", true)]
+    [InlineData("4", "1A00sub4", true)]
+    [InlineData(null, "1A00sub1", true)]
+    [InlineData(null, "1A00sub2", false)] // without a count, no entry is known to be active
+    public void ValidateString_ActiveMappingEntryMissing_ReportsItsSubIndex(string? count, string member, bool reported)
+    {
+        var entries = Pump(Rotodynamic);
+        Map(entries, "1A00", "0x600E0310", "0x60300008", "0x63040108", "0x63B00008");
+        Set(entries, "1A00sub0", "DefaultValue", count);
+        Check(Text(entries)).Should().BeEmpty();
+        entries.Remove(member);
+        var issues = Check(Text(entries));
+        issues.Select(i => (i.Cause, i.Section)).Should()
+            .Equal(reported ? new[] { ((string?)"PRF001.sub-index-missing", (string?)"1A00") } : []);
+        if (reported)
+            issues[0].Message.Should().Contain("sub-index " + member[^1..]);
+    }
+
+    [Fact]
+    public void ValidateString_CompactUnits_SatisfyMeasurementsUpToTheirCount()
+    {
+        var entries = Pump(Rotodynamic);
+        Drop(entries, "6003");
+        entries["6003"] = "[6003]\nObjectType=8\nCompactSubObj=6\nDataType=7\nAccessType=rw\nPDOMapping=0\n";
+        Complete(entries, 0x632D);
+        Check(Text(entries)).Should().BeEmpty();
+        Complete(entries, 0x6339);
+        Check(Text(entries)).Should().ContainSingle().Which.Message.Should().Contain("sub-index 8 ");
+    }
+
     [Fact]
     public void ValidateString_DeclaredPdoCounts_RequireTheDefaultPdosOfTheType()
     {
