@@ -8,6 +8,52 @@ using static EdsDcfNet.Validation.ValidationIssueCodes;
 public class CanOpenFdValidationTests
 {
     [Fact]
+    public void DescriptionProfiles_SkipUnknownAndOutOfRangeSlots()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var slots = eds.ObjectDictionary.Objects[0x1000].SubObjects;
+        slots[1].DefaultValue = null;
+        slots[9] = new() { DataType = 7, DefaultValue = "0x00010196" };
+        var options = new CanOpenValidationOptions { CheckFdProfiles = true };
+        CanOpenFile.Validate(eds, options).Should().NotContain(i => i.Code == FdProfile);
+        slots[1].DefaultValue = "0x00010196";
+        CanOpenFile.Validate(eds, options).Should().ContainSingle(i => i.Path == "0x6004");
+    }
+
+    [Fact]
+    public void FactoryProfile_UsesFactoryTypeAndCapabilitiesEvenWithConfiguredOverrides()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = device.ObjectDictionary.Objects;
+        var slot = objects[0x1000].SubObjects[1];
+        slot.DefaultValue = "0x00000196";
+        slot.ParameterValue = "0x00010196";
+        foreach (var address in new ushort[] { 0x6000, 0x6500 })
+            objects[address] = new() { ObjectType = 7, DataType = 6 };
+        foreach (var address in new ushort[] { 0x6004, 0x6501, 0x6502 })
+            objects[address] = new() { ObjectType = 7, DataType = 7 };
+        var options = new CanOpenValidationOptions { CheckFdProfiles = true };
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        CanOpenFile.Validate(device, options).Should().ContainSingle(i =>
+            i.Path == "0x1000:01" && i.Code == FdProfile && i.Message.Contains("Factory"));
+
+        slot.DefaultValue = slot.ParameterValue;
+        slot.ParameterValue = null;
+        objects[0x650E] = new() { ObjectType = 7, DataType = 6, DefaultValue = "4", ParameterValue = "1" };
+        objects[0x6502].DefaultValue = "0";
+        objects[0x6502].ParameterValue = "1";
+        var issues = CanOpenFile.Validate(device, options);
+        issues.Should().Contain(i => i.Path == "0x650E" && i.Message.Contains("Factory"));
+        issues.Should().Contain(i => i.Path == "0x6510" && i.Message.Contains("Factory"));
+        objects[0x650E].DefaultValue = "1";
+        objects[0x6502].DefaultValue = "1";
+        CanOpenFile.Validate(device, options).Should().BeEmpty();
+
+        objects.Remove(0x6004);
+        CanOpenFile.Validate(device, options).Should().ContainSingle(i => i.Path == "0x6004");
+    }
+
+    [Fact]
     public void MissingDataTypes_FailEvenForAnOtherwiseValidValue()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
@@ -327,7 +373,7 @@ public class CanOpenFdValidationTests
         var issues = CanOpenFile.Validate(device, new() { FdProfileOverride = 402 });
         issues.Should().Contain(i => i.Code == FdBitrate);
         issues.Should().Contain(i => i.Code == FdChannel);
-        issues.Should().Contain(i => i.Code == FdProfileUnsupported);
+        issues.Should().ContainSingle(i => i.Code == FdProfileUnsupported && i.Severity == ValidationSeverity.Warning);
     }
 
     [Fact]
