@@ -119,7 +119,7 @@ public static class ObjectDictionaryExtensions
             throw new InvalidOperationException("Object 0x" + index.ToString("X4", CultureInfo.InvariantCulture) + " does not define a CANopen data type.");
         }
 
-        return obj.FdAccess != null ? FdValue.Parse(value, obj.DataType.Value) : CanOpenValueConverter.Parse(value, obj.DataType.Value, nodeId);
+        return obj.FdAccess != null ? FdValue.Parse(value, obj.DataType.Value, nodeId) : CanOpenValueConverter.Parse(value, obj.DataType.Value, nodeId);
     }
 
     private static bool IsFdScalar(ObjectDictionary dictionary, ushort index, byte subIndex)
@@ -146,7 +146,7 @@ public static class ObjectDictionaryExtensions
                 "Sub-object 0x" + index.ToString("X4", CultureInfo.InvariantCulture) + ":" + subIndex.ToString("X2", CultureInfo.InvariantCulture) + " does not define a CANopen data type.");
         }
 
-        return subObj.FdAccess != null ? FdValue.Parse(value, subObj.DataType) : CanOpenValueConverter.Parse(value, subObj.DataType, nodeId);
+        return subObj.FdAccess != null ? FdValue.Parse(value, subObj.DataType, nodeId) : CanOpenValueConverter.Parse(value, subObj.DataType, nodeId);
     }
 
     /// <summary>

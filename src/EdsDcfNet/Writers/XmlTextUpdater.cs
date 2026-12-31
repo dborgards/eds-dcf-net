@@ -169,6 +169,10 @@ internal sealed class XmlTextUpdater
         if (Text(before) == value)
             return;
 
+        // Legacy FD device names project their first label as the canonical text value.
+        // Keep translations and label attributes outside the edit.
+        if (source.Name == CanOpenFdReader.Ns + "deviceName" && source.Element(CanOpenFdReader.Ns + "label") is { } label)
+            source = label;
         var parts = Content(source).ToList();
         var encodedText = new XText(value).ToString(SaveOptions.DisableFormatting);
         if (parts.Count == 0)
