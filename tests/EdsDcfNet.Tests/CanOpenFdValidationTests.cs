@@ -65,6 +65,27 @@ public class CanOpenFdValidationTests
         CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdLogicalDevice);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(128)]
+    public void CommissioningAndDefaults_AreIndependentlyValidated(byte nodeId)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.DeviceCommissioning.NodeId = nodeId;
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1042] = new() { DataType = 6, DefaultValue = "7", ParameterValue = "64" };
+        objects[0x1800].SubObjects[1].DefaultValue = "0x101";
+        objects[0x1000].SubObjects[1].DefaultValue = "1";
+        objects[0x1000].SubObjects[1].ParameterValue = "0";
+        objects[0x2002] = new() { DataType = 6, FdAccess = new(null, null) { IsBoolean = true } };
+        var issues = CanOpenFile.Validate(device);
+        issues.Should().Contain(i => i.Path == "DeviceCommissioning.NodeId");
+        issues.Should().Contain(i => i.Path == "0x1042");
+        issues.Should().Contain(i => i.Path == "0x1800:01");
+        issues.Should().Contain(i => i.Path == "0x1000:01");
+        issues.Should().Contain(i => i.Path == "0x2002");
+    }
+
     [Fact]
     public void IdentityAndNonNumericLimits_AreCheckedAtTheAffectedAddress()
     {
