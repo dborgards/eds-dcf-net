@@ -145,7 +145,10 @@ internal static class CanOpenFdValidator
             var numeric = CanOpenDataType.IsSigned(type.Value) || CanOpenDataType.IsUnsigned(type.Value)
                 || type is CanOpenDataType.Real32 or CanOpenDataType.Real64;
             // CiA 1310-1 6.4.2 restricts lowLimit and highLimit to numeric types.
-            if (!numeric && (low != null || high != null))
+            // Legacy exporters include empty placeholders (CiA 1311-1 Table 16).
+            // DOMAIN attribute presence is checked separately by CheckAttributes.
+            bool HasLimit(string? value) => options.FdCompatibility ? !string.IsNullOrWhiteSpace(value) : value != null;
+            if (!numeric && (HasLimit(low) || HasLimit(high)))
                 Add(index, key, ValidationIssueCodes.FdValue, "Only numeric FD data elements support limits.");
             var minimum = Bound(low);
             var maximum = Bound(high);

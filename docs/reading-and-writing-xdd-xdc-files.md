@@ -587,6 +587,13 @@ dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedN
 
 ### FD semantic validation
 
+Validation defaults to conformance checks, independently of `StrictParsing`.
+For older exports, pass `new CanOpenValidationOptions { FdCompatibility = true }`
+to `CanOpenFile.Validate`. Empty or whitespace-only limit placeholders on
+nonnumeric entries are treated as absent. Populated limits still fail, as do
+forbidden attributes on a DOMAIN payload. Validation leaves the XML values
+and the behavior of `CanOpenWriteOptions.Validated` unchanged.
+
 `CanOpenFile.Validate` checks the six mandatory communication objects, logical
 device slots, reserved types and indices, configured bitrate, PDO record pairs,
 11-bit identifiers, transmission types and fixed-width mapping permissions.
