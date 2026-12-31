@@ -65,12 +65,12 @@ public sealed class ProgramTests : IDisposable
     [Fact]
     public void Main_OnlyUnsupportedFiles_ReturnsTwo()
     {
-        var xdd = Write("device.xdd", "<xml/>");
+        var unsupported = Write("device.txt", "<xml/>");
 
-        var (exitCode, _, stderr) = Run(xdd);
+        var (exitCode, _, stderr) = Run(unsupported);
 
         exitCode.Should().Be(2);
-        stderr.Should().Contain("Skipping '" + xdd + "'").And.Contain("No .eds or .dcf files were checked.");
+        stderr.Should().Contain("Skipping '" + unsupported + "'").And.Contain("No supported device files were checked.");
     }
 
     [Fact]
@@ -170,6 +170,88 @@ public sealed class ProgramTests : IDisposable
 
         findings.Should().Contain(f => f.Code == "DCF002");
         findings.Should().NotContain(f => f.Code.Contains('_'));
+    }
+
+    [Fact]
+    public void XmlReaderFinding_OnlyUncodedDiagnosticsUseLib001()
+    {
+        var diagnostic = new Diagnostics.ParseDiagnostic(Diagnostics.ParseSeverity.Error, "", "/example", "Invalid value");
+        var overrides = new Dictionary<string, Validation.IniValidationSeverity?>();
+        var finding = Program.XmlReaderFinding("example.xdd", diagnostic, overrides);
+        finding!.Code.Should().Be("LIB001");
+        finding.Severity.Should().Be(Validation.IniValidationSeverity.Error);
+        overrides["LIB001"] = null;
+        Program.XmlReaderFinding("example.xdd", diagnostic, overrides).Should().BeNull();
+    }
+
+    [Fact]
+    public void CanOpenFd_ValidationComparisonAndFrames()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var xml = File.ReadAllText(path);
+        var document = System.Xml.Linq.XDocument.Parse(xml);
+        foreach (var e in document.Descendants().ToList())
+        {
+            if (e.Name.LocalName == "deviceCommissioning")
+                e.Remove();
+            e.Attribute("actualValue")?.Remove();
+        }
+        var xdd = Write("1234ABCD_Probe.xdd", document.ToString().Replace("Probe.xdc", "1234ABCD_Probe.xdd"));
+        Run(xdd, path).ExitCode.Should().Be(0);
+        Run("--format", "sarif", xdd).Stdout.Should().Contain("FD_PDO_PARAMETER");
+        var version = Write("version.xdc", xml.Replace("fileVersion=\"1\"", "fileVersion=\"vendor\""));
+        Run(version).Stdout.Should().Contain("XDD_FILE_VERSION_NOT_NUMERIC");
+        Run("--warnings-as-errors", version).ExitCode.Should().Be(1);
+        Run("--severity", "LIB001=none", "--warnings-as-errors", version).ExitCode.Should().Be(1);
+        Run("--severity", "LIB001=error", version).ExitCode.Should().Be(0);
+        Run("--severity", "XDD_FILE_VERSION_NOT_NUMERIC=error", version).ExitCode.Should().Be(1);
+        Run("--severity", "xdd_file_version_not_numeric=none", "--warnings-as-errors", version).ExitCode.Should().Be(0);
+        Program.CheckFile(version, new Validation.CanOpenIniValidationOptions
+        {
+            SeverityOverrides = new Dictionary<string, Validation.IniValidationSeverity?> { ["xdd_file_version_not_numeric"] = null }
+        }).Should().BeEmpty();
+        Run("pdo-test", xdd, "--tests", Path.ChangeExtension(path, ".pdotests.json")).ExitCode.Should().Be(0);
+        Run("compatibility", "--baseline", xdd, "--candidate", xdd, "--configuration", path).ExitCode.Should().Be(0);
+        var pdo = Run("pdo-test", path);
+        pdo.ExitCode.Should().Be(0);
+        pdo.Stdout.Should().Contain("0x2000:00 at bit 0").And.Contain("0x2001:00 at bit 64");
+        var cases = File.ReadAllText(Path.ChangeExtension(path, ".pdotests.json"));
+        var disabled = Write("disabled.xdc", xml.Replace("name=\"Entries\" dataType=\"05\"", "name=\"Entries\" dataType=\"05\" actualValue=\"0\""));
+        Run("pdo-test", disabled, "--tests", Path.ChangeExtension(path, ".pdotests.json")).Stdout.Should().Contain("Mapping disabled.");
+        var shortCase = Write("short.json", cases.Replace(" 34 12 AA 55", ""));
+        var failure = Run("pdo-test", path, "--tests", shortCase);
+        failure.ExitCode.Should().Be(1);
+        failure.Stdout.Should().Contain("Frame too short");
+        Run("pdo-test", path, "--tests", shortCase, "--format", "sarif").Stdout.Should().Contain("PDT003");
+        var prefixOnly = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(shortCase))!;
+        prefixOnly["tests"]![0]!["expected"]!.AsArray().RemoveAt(1);
+        Run("pdo-test", path, "--tests", Write("prefix.json", prefixOnly.ToJsonString()), "--format", "sarif")
+            .Stdout.Should().Contain("Frame too short for the complete mapping");
+        var limited = Write("limited.xdc", xml.Replace("</CANopenFDObjectList>", """
+            <CANopenFDDataObject index="1042" name="Limit" objectType="7" dataType="06">
+              <CANopenFDDataElement subIndex="00" name="Limit" dataType="06" defaultValue="32"/>
+            </CANopenFDDataObject></CANopenFDObjectList>
+            """));
+        var padded = Write("padded.json", cases.Replace("AA 55", string.Join(" ", Enumerable.Repeat("00", 38))));
+        Run("pdo-test", limited, "--tests", padded).Stdout.Should().Contain("1042h");
+        using var report = System.Text.Json.JsonDocument.Parse(Run("pdo-test", limited, "--tests", padded, "--format", "sarif").Stdout);
+        report.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray()
+            .Select(r => r.GetProperty("ruleId").GetString()).Should().Contain("PDT005").And.NotContain("PDT004");
+        var badMapping = Write("mapping.xdc", File.ReadAllText(limited).Replace("0x20010010", "0x20010007"));
+        Run("pdo-test", badMapping, "--tests", padded).Stdout.Should().Contain("1042h").And.Contain("Expected 8");
+        var invalid = Write("invalid.xdc", xml.Replace("0x187", "0x101"));
+        var result = Run("--json", invalid);
+        result.ExitCode.Should().Be(1);
+        result.Stdout.Should().Contain("FD_PDO_PARAMETER");
+        Run("--format", "sarif", invalid).Stdout.Should().Contain("FD_PDO_PARAMETER");
+        Run("--severity", "FD_PDO_PARAMETER=none", invalid).ExitCode.Should().Be(0);
+        Run("--profile", "406", path).ExitCode.Should().Be(1);
+        Run("--profile", "402", path).Stdout.Should().Contain("FD_PROFILE_UNSUPPORTED");
+        var broken = Write("broken.xdd", "<xml");
+        Run(broken).ExitCode.Should().Be(1);
+        Run("--severity", "LIB002=none", broken).ExitCode.Should().Be(0);
+        Run("--severity", "LIB002=warning", broken).ExitCode.Should().Be(0);
+        Run("pdo-test", path, "--tests", Write("bad.json", "{}")).ExitCode.Should().Be(2);
     }
 
     private string Write(string name, string content)

@@ -1192,6 +1192,213 @@
               }
             },
             {
+              "id": "XDD_DUPLICATE_DEVICE_PROFILE",
+              "shortDescription": {
+                "text": "XML reader: Duplicate device profile"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_DUPLICATE_COMMNET_PROFILE",
+              "shortDescription": {
+                "text": "XML reader: Duplicate communication network profile"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_FILE_VERSION_MAJOR_MINOR",
+              "shortDescription": {
+                "text": "XML reader: File version uses major and minor components"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_FILE_VERSION_NOT_NUMERIC",
+              "shortDescription": {
+                "text": "XML reader: File version is not numeric"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_MISSING_INDEX",
+              "shortDescription": {
+                "text": "XML reader: Missing object index"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_MISSING_OBJECT_TYPE",
+              "shortDescription": {
+                "text": "XML reader: Missing object type"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_INVALID_OBJECT_TYPE",
+              "shortDescription": {
+                "text": "XML reader: Invalid object type"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_UNKNOWN_ACCESS_TYPE",
+              "shortDescription": {
+                "text": "XML reader: Unknown access type"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_UNKNOWN_XML_BOOL",
+              "shortDescription": {
+                "text": "XML reader: Unknown XML boolean"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_UNKNOWN_BAUD_RATE",
+              "shortDescription": {
+                "text": "XML reader: Unknown baud rate"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_INVALID_NUMERIC_ATTRIBUTE",
+              "shortDescription": {
+                "text": "XML reader: Invalid numeric attribute"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_OBJ_FLAGS_ODD_HEX_LENGTH",
+              "shortDescription": {
+                "text": "XML reader: Odd number of object flag digits"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_OBJ_FLAGS_RESERVED_BITS",
+              "shortDescription": {
+                "text": "XML reader: Reserved object flags set"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_OBJ_FLAGS_EXCEEDS_UINT32",
+              "shortDescription": {
+                "text": "XML reader: Object flags exceed UInt32"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_NETWORK_NUMBER_EXCEEDS_UINT32",
+              "shortDescription": {
+                "text": "XML reader: Network number exceeds UInt32"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_INVALID_DUMMY_USAGE",
+              "shortDescription": {
+                "text": "XML reader: Invalid dummy usage"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_UNRESOLVED_UNIQUE_ID_REF",
+              "shortDescription": {
+                "text": "XML reader: Unresolved unique ID reference"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_UNIQUE_ID_REF_NO_ACCESS",
+              "shortDescription": {
+                "text": "XML reader: Referenced parameter lacks access metadata"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_UNRESOLVED_INDIRECT_UNIQUE_ID_REF",
+              "shortDescription": {
+                "text": "XML reader: Unresolved indirect unique ID reference"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_UNRESOLVED_DATA_TYPE_ID_REF",
+              "shortDescription": {
+                "text": "XML reader: Unresolved data type ID reference"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_ADDRESS_OFFSET_EXCEEDS_UINT32",
+              "shortDescription": {
+                "text": "XML reader: Address offset exceeds UInt32"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_LEGACY_ATTRIBUTE",
+              "shortDescription": {
+                "text": "XML reader: Legacy attribute"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "XDD_UNKNOWN_VERSION_TYPE",
+              "shortDescription": {
+                "text": "XML reader: Unknown version type"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
               "id": "INVALID_DYNAMIC_CHANNEL_TYPE",
               "shortDescription": {
                 "text": "Reader: malformed DynamicChannels Type, read as 0"

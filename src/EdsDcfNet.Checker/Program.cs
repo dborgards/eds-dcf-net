@@ -2,6 +2,7 @@ namespace EdsDcfNet.Checker;
 
 using System.Globalization;
 using System.Text;
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Validation;
 using Finding = EdsDcfNet.Validation.IniValidationIssue;
 using Severity = EdsDcfNet.Validation.IniValidationSeverity;
@@ -20,7 +21,7 @@ public static class Program
 {
     private const string Usage =
         """
-        edsdcf-check - validate CiA 306 EDS/DCF files
+        edsdcf-check - validate CiA 306 EDS/DCF files and XDD/XDC profiles
 
         Usage:
           edsdcf-check [options] <file|directory>...
@@ -32,7 +33,7 @@ public static class Program
           edsdcf-check pdo-test <file> [--tests <file>] [options]
                                        (see edsdcf-check pdo-test --help)
 
-        Directories are searched recursively for *.eds and *.dcf files.
+        Directories are searched recursively for *.eds, *.dcf, *.xdd and *.xdc files.
 
         Options:
           --format <text|json|sarif>   Report format (default text).
@@ -43,7 +44,7 @@ public static class Program
           --list-rules                 Print every rule with its default severity.
           -q, --quiet                  Only report errors (hide warnings).
           --warnings-as-errors         Exit with code 1 when warnings are found.
-          --no-library                 Skip the EdsDcfNet reader/model validation pass.
+          --no-library                 Skip the reader/model validation pass for INI files.
           --profiles                   Check supported device profiles (CiA 401, 402, 404, 406 and 408).
           --profile <number>           Override profile number (1..65535); enables --profiles.
           --eds <file>                 Check every DCF against this EDS.
@@ -53,7 +54,7 @@ public static class Program
 
         Exit codes: 0 = valid, 1 = errors found, 2 = usage or I/O problem.
         An unreadable file or directory is reported and skipped; the rest is still checked.
-        Exit code 2 is also used when every given file is skipped (not .eds/.dcf).
+        Exit code 2 is also used when every given file is skipped (unsupported extension).
         """;
 
     public static int Main(string[] args)
@@ -227,10 +228,10 @@ public static class Program
         var skipped = 0;
         foreach (var file in files)
         {
-            if (!IsEds(file) && !IsDcf(file))
+            if (!IsEds(file) && !IsDcf(file) && !IsXml(file))
             {
                 skipped++;
-                Console.Error.WriteLine("Skipping '" + file + "': only .eds and .dcf files are supported (XML formats are out of scope).");
+                Console.Error.WriteLine("Skipping '" + file + "': expected .eds, .dcf, .xdd or .xdc.");
                 continue;
             }
 
@@ -262,7 +263,7 @@ public static class Program
         // simply contain no EDS/DCF files are unchanged (zero files checked, exit 0).
         if (results.Count == 0 && skipped > 0 && unreadable == 0)
         {
-            Console.Error.WriteLine("No .eds or .dcf files were checked.");
+            Console.Error.WriteLine("No supported device files were checked.");
             return 2;
         }
 
@@ -311,7 +312,7 @@ public static class Program
         {
             foreach (var f in enumeration)
             {
-                if (IsEds(f) || IsDcf(f))
+                if (IsEds(f) || IsDcf(f) || IsXml(f))
                 {
                     found.Add(f);
                 }
@@ -383,10 +384,66 @@ public static class Program
         });
 
     public static List<Finding> CheckFile(string file, CanOpenIniValidationOptions options) =>
-        CanOpenIniValidator.ValidateFile(
+        IsXml(file) ? CheckXml(file, options) : CanOpenIniValidator.ValidateFile(
             file,
             IsDcf(file) ? CanOpenIniFormat.Dcf : CanOpenIniFormat.Eds,
             options).ToList();
+
+    private static bool IsXml(string file) => Path.GetExtension(file).ToLowerInvariant() is ".xdd" or ".xdc";
+
+    private static List<Finding> CheckXml(string file, CanOpenIniValidationOptions options)
+    {
+        var overrides = new Dictionary<string, Severity?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in options.SeverityOverrides)
+            overrides[pair.Key] = pair.Value;
+        var validation = new CanOpenValidationOptions
+        {
+            CheckFdProfiles = options.IncludeProfileValidation,
+            FdProfileOverride = options.ProfileNumberOverride
+        };
+        var results = new List<Finding>();
+        IReadOnlyList<ValidationIssue> issues;
+        try
+        {
+            issues = file.EndsWith(".xdc", StringComparison.OrdinalIgnoreCase)
+                ? CanOpenFile.Validate(WithDiagnostics(CanOpenFile.Xdc.ReadFileWithDiagnostics(file)), validation)
+                : CanOpenFile.Validate(WithDiagnostics(CanOpenFile.Xdd.ReadFileWithDiagnostics(file)), validation);
+        }
+        catch (Exceptions.EdsParseException ex)
+        {
+            issues = [new ValidationIssue("File", ex.Message, "LIB002")];
+        }
+
+        foreach (var issue in issues)
+        {
+            var code = issue.Code ?? "LIB003";
+            Severity? level = issue.Severity == ValidationSeverity.Error ? Severity.Error : Severity.Warning;
+            if (overrides.TryGetValue(code, out var configured))
+                level = configured;
+            if (level != null)
+                results.Add(new(level.Value, code, file, null, issue.Path, null, null, issue.Message));
+        }
+        return results;
+
+        T WithDiagnostics<T>(CanOpenReadResult<T> input) where T : class
+        {
+            foreach (var diagnostic in input.Diagnostics)
+                if (XmlReaderFinding(file, diagnostic, overrides) is { } finding)
+                    results.Add(finding);
+            return input.Model;
+        }
+    }
+
+    internal static Finding? XmlReaderFinding(string file, ParseDiagnostic diagnostic,
+        IReadOnlyDictionary<string, Severity?> overrides)
+    {
+        var code = string.IsNullOrEmpty(diagnostic.Code) ? "LIB001" : diagnostic.Code;
+        if (!overrides.TryGetValue(code, out var severity))
+            severity = diagnostic.Severity == ParseSeverity.Error ? Severity.Error : Severity.Warning;
+        return severity.HasValue
+            ? new(severity.Value, code, file, diagnostic.Line, diagnostic.Path, null, diagnostic.RawValue, diagnostic.Message)
+            : null;
+    }
 
     private static bool IsEds(string file) => file.EndsWith(".eds", StringComparison.OrdinalIgnoreCase);
 

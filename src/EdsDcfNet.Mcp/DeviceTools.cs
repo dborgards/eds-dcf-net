@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Mcp;
 
 using System.ComponentModel;
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Models;
 using EdsDcfNet.Validation;
 using ModelContextProtocol;
@@ -16,12 +17,12 @@ public static class DeviceTools
     [Description(
         "Validates a CANopen device file and lists every problem with rule code, message and, for EDS/DCF, " +
         "the source line, section and key. EDS/DCF use the edsdcf-check rule engine (raw INI pass plus " +
-        "reader and model validation); XDD/XDC use the EdsDcfNet model validator. " +
+        "reader and model validation); XDD/XDC include XML reader diagnostics and model validation. " +
         "Use explain_rule for the meaning of a code.")]
     public static ValidationReport ValidateFile(
         [Description("Path to a .eds, .dcf, .xdd or .xdc file.")] string path,
-        [Description("Also check the device profile (CiA 401, 402, 404, 406, 408). EDS/DCF only.")] bool profiles = false,
-        [Description("Profile number to check against instead of the one the file declares (enables profile checks). EDS/DCF only.")] int? profile = null)
+        [Description("Also check the device profile (CiA 401, 402, 404, 406, 408). FD XML supports CiA 406-F.")] bool profiles = false,
+        [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 406-F.")] int? profile = null)
     {
         var full = DeviceFile.ResolveExisting(path);
         var format = DeviceFile.DetectFormat(full);
@@ -62,7 +63,14 @@ public static class DeviceTools
         {
             try
             {
-                findings = DeviceFile.Load(full).ValidateModel().Select(ToFinding).ToList();
+                var diagnostics = new List<ParseDiagnostic>();
+                var device = DeviceFile.Load(full, diagnostics);
+                findings = diagnostics.Select(ToFinding).ToList();
+                findings.AddRange(device.ValidateModel(new()
+                {
+                    CheckFdProfiles = profiles,
+                    FdProfileOverride = (ushort?)profile
+                }).Select(ToFinding));
             }
             catch (McpException ex) when (ex.InnerException is { } inner and not (IOException or UnauthorizedAccessException))
             {
@@ -70,7 +78,7 @@ public static class DeviceTools
                 findings = [ToFinding(new ValidationIssue("File", inner.Message, "LIB002"))];
             }
 
-            note = "XDD/XDC files are checked with the EdsDcfNet model validator; findings carry no line numbers.";
+            note = "XDD/XDC findings include XML reader diagnostics and checks from the EdsDcfNet model validator.";
         }
 
         findings = findings
@@ -193,8 +201,8 @@ public static class DeviceTools
             throw new McpException("Object " + Hex.Index(index) + " is not defined in " + file.Path + ".");
         }
 
-        // A VAR has no sub-index sections; 0x2000:00 addresses the object itself.
-        if (subIndex is { } s && !(s == 0 && obj.SubObjects.Count == 0))
+        // Sub-index 00 addresses the scalar itself even with an FD structure entry at FF.
+        if (subIndex is { } s && !(s == 0 && (obj.SubObjects.Count == 0 || obj.FdAccess is not null)))
         {
             if (!obj.SubObjects.TryGetValue(s, out var sub))
             {
@@ -247,12 +255,12 @@ public static class DeviceTools
         var pdos = new List<PdoInfo>();
         if (receive)
         {
-            pdos.AddRange(PdoExplainer.Explain(file.ObjectDictionary, transmit: false, node));
+            pdos.AddRange(PdoExplainer.Explain(file.ObjectDictionary, transmit: false, node, file.DeviceInfo.Fd != null, file.Commissioning != null));
         }
 
         if (transmit)
         {
-            pdos.AddRange(PdoExplainer.Explain(file.ObjectDictionary, transmit: true, node));
+            pdos.AddRange(PdoExplainer.Explain(file.ObjectDictionary, transmit: true, node, file.DeviceInfo.Fd != null, file.Commissioning != null));
         }
 
         return new PdoReport(node, pdos);
@@ -261,7 +269,11 @@ public static class DeviceTools
     internal static string FormatName(DeviceFileFormat format) => format.ToString().ToLowerInvariant();
 
     // VAR and DOMAIN carry access on the object itself; other types keep it on sub-indexes.
+    private static string FdAccess(CanOpenFdAccess access)
+        => $"USDO {access.Usdo}, PDO {access.Pdo}, SRDO {access.Srdo}";
+
     private static string? ObjectAccess(CanOpenObject obj) =>
+        obj.FdAccess is { } fd ? FdAccess(fd) :
         obj.ObjectType is 0x7 or 0x2 ? Hex.Access(obj.AccessType) : null;
 
     private static ObjectDetails ToDetails(ushort index, CanOpenSubObject sub) => new(
@@ -269,7 +281,7 @@ public static class DeviceTools
         sub.ParameterName,
         Hex.ObjectType(sub.ObjectType),
         Hex.DataType(sub.DataType),
-        Hex.Access(sub.AccessType),
+        sub.FdAccess is { } fd ? FdAccess(fd) : Hex.Access(sub.AccessType),
         sub.DefaultValue,
         sub.ParameterValue,
         sub.LowLimit,
@@ -287,6 +299,20 @@ public static class DeviceTools
         issue.Key,
         issue.Value,
         RuleTitle(issue.Code));
+
+    internal static FindingInfo ToFinding(ParseDiagnostic diagnostic)
+    {
+        var code = string.IsNullOrEmpty(diagnostic.Code) ? "LIB001" : diagnostic.Code;
+        return new(
+            diagnostic.Severity == ParseSeverity.Error ? "error" : "warning",
+            code,
+            diagnostic.Message,
+            diagnostic.Line,
+            diagnostic.Path,
+            null,
+            diagnostic.RawValue,
+            RuleTitle(code));
+    }
 
     // Model issues without a code get LIB003, as in edsdcf-check.
     internal static FindingInfo ToFinding(ValidationIssue issue)

@@ -99,7 +99,10 @@ public static class Reports
     /// <param name="baseDirectory">Paths below this directory are written as relative URIs.</param>
     public static void WriteSarif(TextWriter writer, IReadOnlyList<FileResult> results, Severity minimum, string baseDirectory)
     {
-        var rules = CanOpenValidationRuleCatalog.All;
+        // Keep rule indices stable in existing INI-only SARIF reports.
+        var includeFd = results.Any(r => r.File.EndsWith(".xdd", StringComparison.OrdinalIgnoreCase)
+            || r.File.EndsWith(".xdc", StringComparison.OrdinalIgnoreCase));
+        var rules = CanOpenValidationRuleCatalog.All.Where(r => includeFd || !r.Id.StartsWith("FD_", StringComparison.Ordinal)).ToArray();
         var index = rules.Select((r, i) => (r.Id, i)).ToDictionary(p => p.Id, p => p.i, StringComparer.Ordinal);
 
         using var buffer = new MemoryStream();

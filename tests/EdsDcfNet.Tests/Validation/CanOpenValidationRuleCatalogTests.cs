@@ -39,8 +39,11 @@ public class CanOpenValidationRuleCatalogTests
             .Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         var catalog = CanOpenValidationRuleCatalog.All;
         catalog.SelectMany(rule => rule.Causes).Should().BeEquivalentTo(causes);
-        var emitted = causes.Select(c => c.Substring(0, 6)).Concat(bare).Concat(IniReaderCodes().Values).ToHashSet(StringComparer.Ordinal);
-        catalog.Select(r => r.Id).Should().BeEquivalentTo(emitted);
+        var emitted = causes.Select(c => c.Substring(0, 6)).Concat(bare).Concat(DeviceReaderCodes().Values).ToHashSet(StringComparer.Ordinal);
+        var fdCodes = typeof(ValidationIssueCodes).GetFields()
+            .Where(f => f.IsLiteral && f.Name.StartsWith("Fd", StringComparison.Ordinal))
+            .Select(f => (string)f.GetRawConstantValue()!);
+        catalog.Select(r => r.Id).Should().BeEquivalentTo(emitted.Concat(fdCodes));
     }
 
     [Fact]
@@ -95,7 +98,7 @@ public class CanOpenValidationRuleCatalogTests
     public void All_EveryRuleIsAssertedByAtLeastOneTest()
     {
         var tests = Path.Combine(FindRepoRoot(), "tests", "EdsDcfNet.Tests");
-        var readerCodes = IniReaderCodes();
+        var readerCodes = DeviceReaderCodes();
         var sources = Directory.GetFiles(tests, "*.cs", SearchOption.AllDirectories)
             .Where(file => !file.EndsWith(nameof(CanOpenValidationRuleCatalogTests) + ".cs", StringComparison.Ordinal))
             .Select(File.ReadAllText)
@@ -108,6 +111,9 @@ public class CanOpenValidationRuleCatalogTests
                 .Select(code => code.Value))
             .ToHashSet(StringComparer.Ordinal);
 
+        foreach (var field in typeof(ValidationIssueCodes).GetFields().Where(f => f.IsLiteral && f.Name.StartsWith("Fd", StringComparison.Ordinal)))
+            if (sources.Any(text => text.Contains("i.Code == " + field.Name, StringComparison.Ordinal)))
+                asserted.Add((string)field.GetRawConstantValue()!);
         CanOpenValidationRuleCatalog.All.Select(r => r.Id).Should().BeSubsetOf(asserted);
     }
 
@@ -138,20 +144,21 @@ public class CanOpenValidationRuleCatalogTests
     [Fact]
     public void All_ReaderCodesAreWarnings()
     {
-        foreach (var code in IniReaderCodes().Values)
+        foreach (var code in DeviceReaderCodes().Values)
         {
             CanOpenValidationRuleCatalog.TryGet(code, out var rule).Should().BeTrue(code);
             rule!.DefaultSeverity.Should().Be(IniValidationSeverity.Warning, code);
         }
     }
 
-    /// <summary>EDS/DCF reader codes: every <see cref="ParseDiagnosticCodes"/> constant except the XDD and CPJ ones.</summary>
-    private static Dictionary<string, string> IniReaderCodes() =>
+    /// <summary>Device reader codes include both INI and XML diagnostics.</summary>
+    private static Dictionary<string, string> DeviceReaderCodes() =>
         typeof(ParseDiagnosticCodes)
             .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .Where(f => f.IsLiteral)
             .Select(f => (Name: f.Name, Value: (string)f.GetRawConstantValue()!))
-            .Where(f => !f.Value.StartsWith("XDD_", StringComparison.Ordinal) && !f.Value.StartsWith("CPJ_", StringComparison.Ordinal))
+            .Where(f => !f.Value.StartsWith("CPJ_", StringComparison.Ordinal)
+                && f.Value != ParseDiagnosticCodes.XddUniqueIdRefIndirect) // Legacy API constant, no longer emitted.
             .ToDictionary(f => f.Name, f => f.Value, StringComparer.Ordinal);
 
     private static string FindRepoRoot()

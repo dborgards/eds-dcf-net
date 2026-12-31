@@ -1,6 +1,6 @@
 # Command-line Checker
 
-Use `edsdcf-check` to check a single EDS or DCF file, or scan a directory recursively before accepting device files in CI. The `EdsDcfNet.Checker` .NET tool bundles the matching library version and runs on .NET 10 or later.
+Use `edsdcf-check` to check a single EDS, DCF, XDD or XDC file, or scan a directory recursively before accepting device files in CI. The `EdsDcfNet.Checker` .NET tool bundles the matching library version and runs on .NET 10 or later.
 
 ```bash
 dotnet tool install --global EdsDcfNet.Checker --version 1.18.0
@@ -12,6 +12,27 @@ edsdcf-check --list-rules
 If you already installed the global tool, run `dotnet tool update --global EdsDcfNet.Checker --version 1.18.0`. Use `dotnet tool list --global` to see the installed version. The `edsdcf-check --version` command was added [on main after v1.18.0](https://github.com/dborgards/eds-dcf-net/blob/main/src/EdsDcfNet.Checker/README.md).
 
 By default the checker scans the INI source, collects reader diagnostics and validates the loaded model. The text report includes rule IDs and source lines where available. For example, `VAL005` warns that a value such as `010` is read as octal. Use `--no-library` to skip the reader and model checks.
+
+## CANopen FD
+
+```bash
+edsdcf-check --json Probe.xdc
+edsdcf-check --profiles 1234ABCD_Probe.xdd
+edsdcf-check compatibility --baseline old.xdd --candidate new.xdd --configuration Probe.xdc
+edsdcf-check pdo-test Probe.xdc --tests Probe.pdotests.json
+```
+
+The XML reader detects the protocol from the profile. XML validation reports
+model paths without INI line numbers. `--no-library` applies to INI input.
+FD profiles are opt-in. The checker shares CiA 406-F encoder type, capability
+and required-object checks with the INI checker and checks required scalar
+types at each logical device offset. Other declared FD profiles produce a
+coverage warning. Profile-specific factory mappings are outside this XML check.
+
+The synthetic Probe case in the test fixtures maps ten bytes in a twelve-byte
+frame. The text report shows offsets 0 and 64. The last two bytes are padding.
+Passing this example does not establish manufacturer interoperability or test
+USDO transport on a live bus.
 
 ## Device profiles
 
@@ -122,7 +143,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `--version` | Print the checker version and exit |
 | `-h`, `--help` | Show help and exit |
 
-Exit codes: `0` valid, `1` errors found (after overrides), `2` usage or I/O problem. Exit code `2` is also used when every given file is skipped because it is not `.eds` or `.dcf`. An unreadable file or inaccessible directory is reported on stderr and skipped (never silently); the remaining files are still checked, and exit code `2` is returned at the end (it takes precedence over `1`). Unknown rule ids in `--severity` or `--config` are a usage error, so a typo never turns a rule off silently.
+Exit codes: `0` valid, `1` errors found (after overrides), `2` usage or I/O problem. Exit code `2` is also used when every given file is skipped because its extension is unsupported. An unreadable file or inaccessible directory is reported on stderr and skipped (never silently); the remaining files are still checked, and exit code `2` is returned at the end (it takes precedence over `1`). Unknown rule ids in `--severity` or `--config` are a usage error, so a typo never turns a rule off silently.
 
 ### Config file
 
@@ -248,4 +269,15 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | LIB001 | warning | Reader diagnostic without a code (fallback) |
 | LIB002 | error | EdsDcfNet reader aborted |
 | LIB003 | error | Model validation issue without a code |
-
+| FD_MANDATORY | error | Missing mandatory FD object |
+| FD_TYPE | error | Incorrect FD object or element type |
+| FD_LOGICAL_DEVICE | error | Invalid logical device count, slot or function bits |
+| FD_RESERVED | error | Reserved FD object index or data type |
+| FD_VALUE | error | Invalid FD element value |
+| FD_PDO_PAIR | error | Missing or malformed PDO record pair |
+| FD_PDO_PARAMETER | error | Invalid PDO communication parameter |
+| FD_MAPPING | error | Invalid mapping, payload size or PDO permission |
+| FD_BITRATE | error | Missing or unsupported FD bitrate selection |
+| FD_CHANNEL | error | Invalid network variable channel |
+| FD_PROFILE | error | Invalid CiA 406-F device profile |
+| FD_PROFILE_UNSUPPORTED | warning | No FD checks for the declared profile |

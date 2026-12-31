@@ -16,6 +16,12 @@ public sealed class CanOpenValidationOptions
     /// </summary>
     public static CanOpenValidationOptions Default { get; } = new();
 
+    /// <summary>Check known CANopen FD logical device profiles and report missing coverage.</summary>
+    public bool CheckFdProfiles { get; init; }
+
+    /// <summary>Explicit profile number to check on implemented logical devices.</summary>
+    public ushort? FdProfileOverride { get; init; }
+
     /// <summary>
     /// Gets options with every opt-in CiA 306 conformance rule set enabled.
     /// </summary>

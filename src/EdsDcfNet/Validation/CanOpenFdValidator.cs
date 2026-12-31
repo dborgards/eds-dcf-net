@@ -16,7 +16,7 @@ internal static class CanOpenFdValidator
     };
 
     internal static ReadOnlyCollection<ValidationIssue> Validate(ObjectDictionary dictionary, CanOpenFdProfile fd,
-        DeviceCommissioning? node, CancellationToken token)
+        DeviceCommissioning? node, CanOpenValidationOptions options, CancellationToken token)
     {
         var issues = new List<ValidationIssue>();
         var objects = dictionary.Objects;
@@ -74,6 +74,19 @@ internal static class CanOpenFdValidator
                 LogicalDevices(obj, false);
                 if (node != null && obj.SubObjects.Values.Any(s => s.ParameterValue != null && s.DefaultValue != null))
                     LogicalDevices(obj, true);
+                if (options.CheckFdProfiles || options.FdProfileOverride.HasValue)
+                {
+                    var reported = new HashSet<(ushort Index, byte? Sub, string Message)>();
+                    foreach (var (slot, entry) in obj.SubObjects)
+                    {
+                        if (slot is < 1 or > 8)
+                            continue;
+                        Profile(slot, Entry(obj, slot), false, reported);
+                        // Capability objects can be overridden even when the device type is unchanged.
+                        if (node != null)
+                            Profile(slot, CanOpenFdPdoLayout.Number(entry.DefaultValue), true, reported);
+                    }
+                }
             }
             if (index is >= 0x1400 and <= 0x1BFF)
                 Pdo(index, obj);
@@ -168,6 +181,55 @@ internal static class CanOpenFdValidator
                 Add(0x1000, 0, FdLogicalDevice, "Count implemented logical devices only, excluding gaps.");
         }
 
+        void Profile(byte slot, uint? declaration, bool defaults,
+            HashSet<(ushort Index, byte? Sub, string Message)> reported)
+        {
+            if (declaration is not { } word || word == 1)
+                return;
+            var profile = options.FdProfileOverride ?? (word & 0xFFF);
+            if (profile == 0)
+                return;
+            if (profile != 406)
+            {
+                Report(0x1000, slot, FdProfileUnsupported,
+                    FormattableString.Invariant($"CiA {profile} has no FD XML profile checks."), ValidationSeverity.Warning);
+                return;
+            }
+
+            var offset = (slot - 1) * 0x800;
+            var flags = word >> 16;
+            var type = flags & 255;
+            var caps = Read(0x650E);
+            if (!Cia406Requirements.ValidDeviceType(flags, true))
+                Report(0x1000, slot, FdProfile, "Invalid CiA 406-F device type or reserved capability bits.");
+            if (caps is { } value)
+            {
+                if (Cia406Profile.Problem(0x650E, value, type is >= 1 and <= 5 or 11) is { } problem)
+                    Report((ushort)(0x650E + offset), null, FdProfile, problem.Message);
+                if ((value & 32) != 0 || type == 11 && (value & 8) == 0)
+                    Report((ushort)(0x650E + offset), null, FdProfile, "Inconsistent CiA 406-F encoder capabilities.");
+            }
+            foreach (var required in Cia406Requirements.RequiredObjects(type, caps, true, Has, Read))
+            {
+                var address = (ushort)(required + offset);
+                if (!objects.TryGetValue(address, out var item))
+                    Report(address, null, FdProfile, "Missing required CiA 406-F encoder object.");
+                else if (Cia406Profile.Scalar(required, type is >= 6 and <= 10, item.DataType, true) is { } spec
+                    && item.DataType != spec.Type)
+                    Report(address, null, FdProfile, "Unexpected CiA 406-F encoder data type.");
+            }
+
+            bool Has(int index) => objects.ContainsKey((ushort)(index + offset));
+            uint? Read(int index) => objects.TryGetValue((ushort)(index + offset), out var item)
+                ? Value(item.DefaultValue, defaults ? null : item.ParameterValue) : null;
+
+            void Report(ushort index, byte? sub, string code, string message, ValidationSeverity severity = ValidationSeverity.Error)
+            {
+                if (reported.Add((index, sub, message)))
+                    Add(index, sub, code, defaults ? "Factory default. " + message : message, severity);
+            }
+        }
+
         void Pdo(ushort index, CanOpenObject obj)
         {
             var mapping = (index & 0x200) != 0;
@@ -238,8 +300,8 @@ internal static class CanOpenFdValidator
                 Add(index, 6, FdPdoParameter, "TPDO SYNC start must be 0 to 240.");
         }
 
-        void Add(ushort index, byte? sub, string code, string message)
+        void Add(ushort index, byte? sub, string code, string message, ValidationSeverity severity = ValidationSeverity.Error)
             => issues.Add(new("0x" + index.ToString("X4", CultureInfo.InvariantCulture)
-                + (sub.HasValue ? ":" + sub.Value.ToString("X2", CultureInfo.InvariantCulture) : ""), message, code));
+                + (sub.HasValue ? ":" + sub.Value.ToString("X2", CultureInfo.InvariantCulture) : ""), message, code, severity));
     }
 }

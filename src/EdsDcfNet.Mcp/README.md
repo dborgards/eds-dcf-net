@@ -2,7 +2,7 @@
 
 `edsdcf-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that lets AI
 assistants read, validate and explain CANopen device files: CiA 306 **EDS** and **DCF**, and
-CiA 311 **XDD** and **XDC**. It is built on EdsDcfNet and the official MCP C# SDK and talks MCP
+CiA 311 and CiA 1311-1 **XDD** and **XDC**. It is built on EdsDcfNet and the official MCP C# SDK and talks MCP
 over stdin/stdout. The assistant passes file paths on the local machine; every tool only reads.
 
 > Status: prototype. The tool names and result shapes may still change.
@@ -12,12 +12,12 @@ over stdin/stdout. The assistant passes file paths on the local machine; every t
 | Tool | What it does |
 |---|---|
 | `describe_device` | Vendor, product, revision, supported baud rates, PDO and object counts; node-ID and baud rate of a DCF/XDC. |
-| `validate_file` | All findings with rule code, message and (EDS/DCF) line, section and key. EDS/DCF use the `edsdcf-check` rules, optionally with device profile checks (`profiles`, `profile`); XDD/XDC use the model validator. |
+| `validate_file` | All findings with rule code, message and (EDS/DCF) line, section and key. EDS/DCF use the `edsdcf-check` rules, optionally with device profile checks (`profiles`, `profile`); XDD/XDC include XML reader diagnostics and model validation. For FD XML, `profiles` enables CiA 406-F logical device checks and reports other profiles as unchecked. |
 | `explain_rule` | Meaning, default severity and CiA reference of a rule code such as `VAL001`. |
 | `list_rules` | The whole rule catalog. |
 | `list_objects` | Object dictionary entries, filtered by text and index range. |
 | `get_object` | Everything the file defines for one object or sub-index (`0x1018`, `0x1018:01`). |
-| `explain_pdo_mapping` | For each RPDO/TPDO: COB-ID and CAN identifier (`$NODEID` resolved), enabled flag, transmission type, inhibit time, event timer and the mapped objects with bit offset and length. Reports unknown or non-mappable objects, length mismatches, wrong access direction, undeclared dummies and frames over 64 bits. |
+| `explain_pdo_mapping` | For each RPDO/TPDO: COB-ID and CAN identifier (`$NODEID` resolved), enabled flag, transmission type, inhibit time, event timer and the mapped objects with bit offset and length. Reports unknown or non-mappable objects, length mismatches, wrong access direction, undeclared dummies and frames over 64 bits for classic CAN. CANopen FD uses the shared mapping checks up to 512 bits and independent PDO permissions. |
 
 Results are returned as structured content (with an output schema) and as JSON text.
 

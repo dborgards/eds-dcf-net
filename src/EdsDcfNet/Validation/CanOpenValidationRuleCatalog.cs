@@ -4,11 +4,11 @@ using System.Diagnostics.CodeAnalysis;
 using EdsDcfNet.Diagnostics;
 
 /// <summary>
-/// Lists every rule <see cref="CanOpenIniValidator"/> can report, with its default severity,
+/// Lists INI rules and CANopen FD model diagnostics, with its default severity,
 /// a short title and the CiA reference it follows.
 /// </summary>
 /// <remarks>
-/// Besides the raw-source rules, the catalog lists the EDS/DCF reader codes
+/// Besides the raw-source rules, the catalog lists the EDS/DCF and XDD/XDC reader codes
 /// (<see cref="ParseDiagnosticCodes"/>) and the <c>LIB</c> fallback codes that
 /// <see cref="CanOpenIniValidationOptions.IncludeReaderDiagnostics"/> and
 /// <see cref="CanOpenIniValidationOptions.IncludeModelValidation"/> report.
@@ -107,6 +107,18 @@ public static class CanOpenValidationRuleCatalog
         Rule("REF008", Warning, "The EDS describes another revision of the device", null),
         Rule("REF009", Error, "Baudrate is not supported according to the EDS", null),
 
+        Rule(ValidationIssueCodes.FdMandatory, Error, "Missing mandatory FD object", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdType, Error, "Incorrect FD object or element type", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdLogicalDevice, Error, "Invalid logical device count, slot or function bits", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdReserved, Error, "Reserved FD object index or data type", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdValue, Error, "Invalid FD element value", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdPdoPair, Error, "Missing or malformed PDO record pair", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdPdoParameter, Error, "Invalid PDO communication parameter", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdMapping, Error, "Invalid mapping, payload size or PDO permission", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdBitrate, Error, "Missing or unsupported FD bitrate selection", "CiA 1311-1"),
+        Rule(ValidationIssueCodes.FdChannel, Error, "Invalid network variable channel", "CiA 1311-1"),
+        Rule(ValidationIssueCodes.FdProfile, Error, "Invalid CiA 406-F device profile", "CiA 406-F"),
+        Rule(ValidationIssueCodes.FdProfileUnsupported, Warning, "No FD checks for the declared profile", "CiA 1301"),
         Rule("LIB001", Warning, "Reader diagnostic without a code", null),
         Rule("LIB002", Error, "The EdsDcfNet reader aborted", null),
         Rule("LIB003", Error, "Model validation issue without a code", null),
@@ -149,6 +161,29 @@ public static class CanOpenValidationRuleCatalog
         Rule(ParseDiagnosticCodes.InvalidToolCount, Warning, "Reader: malformed Tools Items, read as 0", null),
         Rule(ParseDiagnosticCodes.InvalidModuleCount, Warning, "Reader: malformed module NrOfEntries, read as 0", null),
         Rule(ParseDiagnosticCodes.InvalidModuleVersion, Warning, "Reader: malformed module ProductVersion/ProductRevision", "CiA 306-1 Table 14"),
+        Rule(ParseDiagnosticCodes.XddDuplicateDeviceProfile, Warning, "XML reader: Duplicate device profile", null),
+        Rule(ParseDiagnosticCodes.XddDuplicateCommNetProfile, Warning, "XML reader: Duplicate communication network profile", null),
+        Rule(ParseDiagnosticCodes.XddFileVersionMajorMinor, Warning, "XML reader: File version uses major and minor components", null),
+        Rule(ParseDiagnosticCodes.XddFileVersionNotNumeric, Warning, "XML reader: File version is not numeric", null),
+        Rule(ParseDiagnosticCodes.XddMissingIndex, Warning, "XML reader: Missing object index", null),
+        Rule(ParseDiagnosticCodes.XddMissingObjectType, Warning, "XML reader: Missing object type", null),
+        Rule(ParseDiagnosticCodes.XddInvalidObjectType, Warning, "XML reader: Invalid object type", null),
+        Rule(ParseDiagnosticCodes.XddUnknownAccessType, Warning, "XML reader: Unknown access type", null),
+        Rule(ParseDiagnosticCodes.XddUnknownXmlBool, Warning, "XML reader: Unknown XML boolean", null),
+        Rule(ParseDiagnosticCodes.XddUnknownBaudRate, Warning, "XML reader: Unknown baud rate", null),
+        Rule(ParseDiagnosticCodes.XddInvalidNumericAttribute, Warning, "XML reader: Invalid numeric attribute", null),
+        Rule(ParseDiagnosticCodes.XddObjFlagsOddHexLength, Warning, "XML reader: Odd number of object flag digits", null),
+        Rule(ParseDiagnosticCodes.XddObjFlagsReservedBits, Warning, "XML reader: Reserved object flags set", null),
+        Rule(ParseDiagnosticCodes.XddObjFlagsExceedsUInt32, Warning, "XML reader: Object flags exceed UInt32", null),
+        Rule(ParseDiagnosticCodes.XddNetworkNumberExceedsUInt32, Warning, "XML reader: Network number exceeds UInt32", null),
+        Rule(ParseDiagnosticCodes.XddInvalidDummyUsage, Warning, "XML reader: Invalid dummy usage", null),
+        Rule(ParseDiagnosticCodes.XddUnresolvedUniqueIdRef, Warning, "XML reader: Unresolved unique ID reference", null),
+        Rule(ParseDiagnosticCodes.XddUniqueIdRefNoAccess, Warning, "XML reader: Referenced parameter lacks access metadata", null),
+        Rule(ParseDiagnosticCodes.XddUnresolvedIndirectUniqueIdRef, Warning, "XML reader: Unresolved indirect unique ID reference", null),
+        Rule(ParseDiagnosticCodes.XddUnresolvedDataTypeIdRef, Warning, "XML reader: Unresolved data type ID reference", null),
+        Rule(ParseDiagnosticCodes.XddAddressOffsetExceedsUInt32, Warning, "XML reader: Address offset exceeds UInt32", null),
+        Rule(ParseDiagnosticCodes.XddLegacyAttribute, Warning, "XML reader: Legacy attribute", null),
+        Rule(ParseDiagnosticCodes.XddUnknownVersionType, Warning, "XML reader: Unknown version type", null),
         Rule(ParseDiagnosticCodes.InvalidDynamicChannelType, Warning, "Reader: malformed DynamicChannels Type, read as 0", null),
     };
 

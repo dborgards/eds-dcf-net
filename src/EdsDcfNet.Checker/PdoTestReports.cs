@@ -18,6 +18,8 @@ public sealed record PdoTestRun(string Device, string Tests, IReadOnlyList<PdoTe
 /// <summary>Writes the text, JSON and SARIF reports of <c>edsdcf-check pdo-test</c>.</summary>
 public static class PdoTestReports
 {
+    private const string InvalidLength = "Frame length cannot be encoded by a CAN FD DLC.";
+    private const string PayloadExceeded = "Frame exceeds the payload limit at 1042h.";
     private const string PdoMissing = "The file has no such PDO, or none whose mapping describes a CAN frame.";
 
     // In the order of RuleIndex.
@@ -27,6 +29,8 @@ public static class PdoTestReports
         ("PDT002", "Object not in the PDO", "The PDO no longer carries an object the test case expects."),
         ("PDT003", "Frame too short", "The frame of the test case ends before an object it expects."),
         ("PDT004", "PDO missing", PdoMissing),
+        ("PDT005", "Frame too long", PayloadExceeded),
+        ("PDT006", "Invalid frame length", InvalidLength),
     ];
 
     /// <summary>Writes the test cases with what differs, and a summary.</summary>
@@ -40,7 +44,19 @@ public static class PdoTestReports
         foreach (var result in listed)
         {
             writer.WriteLine("  " + (result.Passed ? "passed " : "failed ") + result.Case.PdoName + " " + result.Case.Name);
-            if (result.IsPdoMissing)
+            if (result.FdLayout is { } layout)
+            {
+                foreach (var e in layout.Entries)
+                    writer.WriteLine(FormattableString.Invariant($"    0x{e.Index:X4}:{e.SubIndex:X2} at bit {e.StartBit}, {e.BitLength} bits"));
+                if (result.IsFrameLengthInvalid)
+                    writer.WriteLine("    " + InvalidLength);
+                if (result.IsFrameTooLong)
+                    writer.WriteLine("    " + PayloadExceeded);
+                if (result.IsPdoMissing || result.IsFrameTooShort)
+                    writer.WriteLine("    " + (layout.Problem ?? (layout.FrameBytes == 0 ? "Mapping disabled."
+                        : FormattableString.Invariant($"Frame too short. Expected at least {layout.FrameBytes} bytes."))));
+            }
+            else if (result.IsPdoMissing)
             {
                 writer.WriteLine("    " + PdoMissing);
             }
@@ -79,6 +95,10 @@ public static class PdoTestReports
                 frame = FrameOf(r.Case),
                 passed = r.Passed,
                 pdoMissing = r.IsPdoMissing,
+                fdLayout = r.FdLayout,
+                frameLengthInvalid = r.FdLayout == null ? (bool?)null : r.IsFrameLengthInvalid,
+                frameTooLong = r.FdLayout == null ? (bool?)null : r.IsFrameTooLong,
+                frameTooShort = r.FdLayout == null ? (bool?)null : r.IsFrameTooShort,
                 deviations = r.Deviations.Select(d => new
                 {
                     code = Rules[RuleIndex(d)].Id,
@@ -139,6 +159,12 @@ public static class PdoTestReports
                     WriteResult(json, result.Case, null, uri, lines);
                 }
 
+                if (result.IsFrameLengthInvalid)
+                    WriteResult(json, result.Case, null, uri, lines, frameRule: 5);
+                if (result.IsFrameTooLong)
+                    WriteResult(json, result.Case, null, uri, lines, frameRule: 4);
+                if (result.IsFrameTooShort && result.Deviations.All(d => RuleIndex(d) != 2))
+                    WriteResult(json, result.Case, null, uri, lines, frameRule: 2);
                 foreach (var deviation in result.Deviations)
                 {
                     WriteResult(json, result.Case, deviation, uri, lines);
@@ -154,15 +180,14 @@ public static class PdoTestReports
         writer.WriteLine(Encoding.UTF8.GetString(buffer.ToArray()));
     }
 
-    // Without a deviation the PDO is missing.
-    private static void WriteResult(Utf8JsonWriter json, PdoTestCase test, PdoDeviation? deviation, string uri, EntryLines? lines)
+    private static void WriteResult(Utf8JsonWriter json, PdoTestCase test, PdoDeviation? deviation, string uri, EntryLines? lines, int? frameRule = null)
     {
-        var rule = deviation is null ? Rules.Length - 1 : RuleIndex(deviation);
+        var rule = frameRule ?? (deviation is null ? 3 : RuleIndex(deviation));
         json.WriteStartObject();
         json.WriteString("ruleId", Rules[rule].Id);
         json.WriteNumber("ruleIndex", rule);
         json.WriteString("level", "error");
-        WriteText(json, "message", "Test case '" + test.Name + "', " + test.PdoName + " with " + FrameOf(test) + ": " + (deviation is null ? PdoMissing : deviation.ToDisplayString() + "."));
+        WriteText(json, "message", "Test case '" + test.Name + "', " + test.PdoName + " with " + FrameOf(test) + ": " + (rule == 2 && deviation is null ? "Frame too short for the complete mapping." : deviation is null ? Rules[rule].Description : deviation.ToDisplayString() + "."));
 
         json.WriteStartArray("locations");
         WriteLocation(json, uri, lines?.Find(test.MappingIndex, deviation?.MappingSubIndex, "ParameterValue"), test.PdoName, null);

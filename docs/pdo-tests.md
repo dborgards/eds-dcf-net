@@ -57,13 +57,16 @@ In SARIF every result is an error in the device description. For an EDS or DCF i
 | PDT002 | The PDO no longer carries the object |
 | PDT003 | The frame of the test case ends before the object |
 | PDT004 | The PDO is missing, or its mapping describes no CAN frame |
+| PDT005 | The CAN FD frame exceeds the device payload limit at 1042h |
+| PDT006 | The byte count of a programmatically constructed frame cannot be encoded by a CAN FD DLC |
 
 These codes are not part of the validation rules, so `--severity` and `edsdcf-check.json` do not apply to them.
 
 ## When a test case fails
 
 - An expected object has another value, is no longer in the PDO, or lies behind the end of the frame.
-- The PDO is gone, or no frame can be read with it: its mapping is switched off, multiplexed, incomplete or longer than the 8 bytes of a classic CAN frame.
+- The PDO is missing, disabled or has an invalid mapping.
+- A CAN FD frame must fit the whole mapping and respect the device payload limit at 1042h. Padding counts toward that limit. A ten-byte mapping needs a twelve-byte frame.
 
 An object that was added to the PDO does not fail a test case. Neither does another data type that gives the same number, such as UNSIGNED32 in place of UNSIGNED16 with the same bits set.
 
@@ -93,7 +96,7 @@ What the files do not say cannot be found: another unit or scaling, or firmware 
 | `pdoTests` | Version of the format, `1` |
 | `name` | Any text that says what is tested |
 | `pdo` | `RPDO1` to `RPDO512` or `TPDO1` to `TPDO512`, seen from the device |
-| `frame` | Up to 8 data bytes in hexadecimal, without the CAN-ID |
+| `frame` | Hexadecimal data bytes without the CAN-ID. Classic CAN accepts 1–8 bytes. CAN FD accepts 0–8, 12, 16, 20, 24, 32, 48 or 64 bytes. |
 | `expected` | At least one object with its value. An object that is mapped twice is listed twice, in the order of the mapping |
 
 A value is raw, without scaling or unit. It is a decimal number, also with a leading zero, or `0x…` for the pattern of the bits. A REAL32 or REAL64 can have a decimal point; such a number stands for the REAL closest to it, while an integer is compared exactly. An object whose data type is not known gives the pattern of its bits.
@@ -120,3 +123,4 @@ foreach (var result in CanOpenPdoTests.Run(device, tests).Where(r => !r.Passed))
 ```
 
 A second overload of `Run` takes a `DeviceConfigurationFile`.
+For FD inputs, pass `device.DeviceInfo.Protocol` as the second argument to `CanOpenPdoTests.LoadFile` or `Parse`. Check `IsFrameLengthInvalid`, `IsFrameTooShort` and `IsFrameTooLong` separately from `IsPdoMissing`.

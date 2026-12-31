@@ -13,6 +13,52 @@ public sealed class DeviceToolsTests : IDisposable
     public void Dispose() => _files.Dispose();
 
     [Fact]
+    public void CanOpenFd_ReceiveMappingNamesRecordEntriesAndDummyPadding()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var xml = File.ReadAllText(path)
+            .Replace("index=\"1800\"", "index=\"1400\"")
+            .Replace("index=\"1A00\"", "index=\"1600\"")
+            .Replace("0x20000040", "0x00050008")
+            .Replace("0x20010010", "0x20010110")
+            .Replace("name=\"Status\" objectType=\"7\"", "name=\"Status\" objectType=\"9\"")
+            .Replace("subIndex=\"00\" name=\"Flags\"", "subIndex=\"01\" name=\"Flags\"")
+            .Replace("accessPDO=\"t\"", "accessPDO=\"r\"");
+        var mapping = DeviceTools.ExplainPdoMapping(_files.Write("receive.xdc", xml), "rx").Pdos.Single();
+        mapping.Notes.Should().BeEmpty();
+        mapping.Entries.Select(e => e.Name).Should().Equal("dummy", "Flags");
+        mapping.Entries.Select(e => e.Raw).Should().Equal("0x00050008", "0x20010110");
+        mapping.Entries.Select(e => e.BitOffset).Should().Equal(0, 8);
+    }
+
+    [Fact]
+    public void CanOpenFd_UsesProcessPermissionsAndOffsetsBeyondTheFirst64Bits()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        DeviceTools.ValidateFile(path).Valid.Should().BeTrue();
+        DeviceTools.ValidateFile(path, profile: 406).Findings.Should().Contain(f => f.Code == "FD_PROFILE");
+        DeviceTools.ValidateFile(path, profile: 402).Findings.Should().Contain(f => f.Code == "FD_PROFILE_UNSUPPORTED");
+        var pdo = DeviceTools.ExplainPdoMapping(path, "tx").Pdos.Single();
+        pdo.TotalBits.Should().Be(80);
+        var xml = File.ReadAllText(path);
+        var reserved = _files.Write("reserved.xdc", xml.Replace("defaultValue=\"255\"", "defaultValue=\"252\""));
+        DeviceTools.ExplainPdoMapping(reserved).Pdos.Single().TransmissionType.Should().Contain("reserved").And.NotContain("RTR");
+        var structured = _files.Write("structured.xdc", xml.Replace("accessPDO=\"t\" accessSRDO=\"no\"/>",
+            "accessPDO=\"t\" accessSRDO=\"no\"/><CANopenFDDataElement subIndex=\"FF\" name=\"Structure\" dataType=\"07\" modification=\"false\" accessUSDO=\"ro\" accessPDO=\"no\"/>"));
+        DeviceTools.GetObject(structured, "0x2001:00").Access.Should().Contain("PDO Transmit");
+        DeviceTools.GetObject(structured, "0x2001:FF").Name.Should().Be("Structure");
+        DeviceFile.Load(structured).ValidateModel().Should().BeEmpty();
+        DeviceTools.ExplainPdoMapping(structured).Pdos.Single().TotalBits.Should().Be(80);
+        var bad = _files.Write("invalid.xdc", xml.Replace("0x20010010", "0x20010007"));
+        DeviceTools.ExplainPdoMapping(bad).Pdos.Single().Notes.Should().ContainSingle();
+        var disabled = _files.Write("disabled.xdc", xml.Replace("name=\"Entries\" dataType=\"05\"", "name=\"Entries\" dataType=\"05\" actualValue=\"0\""));
+        DeviceTools.ExplainPdoMapping(disabled).Pdos.Single().Notes.Should().Contain("Mapping disabled.");
+        DeviceTools.GetObject(path, "0x2001").Access.Should().Contain("USDO None").And.Contain("PDO Transmit");
+        pdo.Entries.Select(e => e.BitOffset).Should().Equal(0, 64);
+        pdo.Notes.Should().BeEmpty();
+    }
+
+    [Fact]
     public void ValidateFile_CleanEds_IsValid()
     {
         var report = DeviceTools.ValidateFile(_files.Write("clean.eds", TestFiles.CleanEds));
@@ -102,6 +148,42 @@ public sealed class DeviceToolsTests : IDisposable
         report.Format.Should().Be(format);
         report.Note.Should().Contain("model validator");
         report.Findings.Should().OnlyContain(f => f.Line == null);
+    }
+
+    [Fact]
+    public void ToFinding_ReaderErrorWithoutCodeUsesLib001()
+    {
+        var finding = DeviceTools.ToFinding(new Diagnostics.ParseDiagnostic(
+            Diagnostics.ParseSeverity.Error, "", "/example", "Invalid value", 4, "bad"));
+        finding.Code.Should().Be("LIB001");
+        finding.Severity.Should().Be("error");
+        finding.Section.Should().Be("/example");
+        finding.Value.Should().Be("bad");
+        finding.Line.Should().Be(4);
+    }
+
+    [Fact]
+    public void ValidateFile_ReportsXmlReaderWarningsAlongsideModelIssues()
+    {
+        var xml = File.ReadAllText(TestFiles.Fixture("sample_device.xdd"))
+            .Replace("accessType=\"ro\" defaultValue=\"0x00000191\"", "accessType=\"zz\" defaultValue=\"0x00000191\"")
+            .Replace("<vendorName>Example Automation Inc.</vendorName>", "<vendorName>" + new string('V', 300) + "</vendorName>");
+        var report = DeviceTools.ValidateFile(_files.Write("warning.xdd", xml));
+        report.Note.Should().Contain("reader");
+        var warning = report.Findings.Should().ContainSingle(f => f.Code == "XDD_UNKNOWN_ACCESS_TYPE").Which;
+        warning.Severity.Should().Be("warning");
+        warning.Rule.Should().NotBeNullOrEmpty();
+        report.Findings.Should().Contain(f => f.Section == "DeviceInfo.VendorName" && f.Severity == "error");
+    }
+
+    [Fact]
+    public void ValidateFile_ReportsFdVersionRepair()
+    {
+        var xml = File.ReadAllText(TestFiles.Fixture("CanOpenFd/Probe.xdc"))
+            .Replace("fileVersion=\"1\"", "fileVersion=\"1.2\"");
+        var report = DeviceTools.ValidateFile(_files.Write("version.xdc", xml));
+        report.Valid.Should().BeTrue();
+        report.Findings.Should().Contain(f => f.Code == "XDD_FILE_VERSION_MAJOR_MINOR" && f.Severity == "warning");
     }
 
     [Fact]
