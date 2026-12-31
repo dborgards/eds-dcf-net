@@ -185,9 +185,10 @@ internal static class CanOpenFdReader
             throw Error(e, "expected at least one data element");
         if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType)
         {
-            if (obj.SubObjects.Count != 1 || !obj.SubObjects.TryGetValue(0, out var scalar) || obj.DataType != scalar.DataType)
+            if (obj.SubObjects.Keys.Any(key => key is not (0 or 0xFF))
+                || !obj.SubObjects.TryGetValue(0, out var scalar) || obj.DataType != scalar.DataType)
                 throw Error(e, "scalar requires subIndex 00 with matching dataType");
-            obj.SubObjects.Clear();
+            obj.SubObjects.Remove(0);
             obj.FdAccess = scalar.FdAccess;
             obj.PdoMappingMode = scalar.PdoMappingMode;
             obj.ParameterValue = scalar.ParameterValue;
@@ -227,7 +228,7 @@ internal static class CanOpenFdReader
     private static string? Value(XElement element, string name, ushort type)
     {
         var value = (string?)element.Attribute(name);
-        if (value is { Length: > 0 })
+        if (value is { Length: > 0 } && !(FdValue.IsNumeric(type) && string.IsNullOrWhiteSpace(value)))
         {
             try { FdValue.Parse(value, type); }
             catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
