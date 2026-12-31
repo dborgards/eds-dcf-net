@@ -579,10 +579,10 @@ before it can be written. The writer does not reproduce the legacy dialect.
 The optional eight-file import test uses `EDS_DCF_FD_SAMPLES` as the root
 of the `PEAK/`, `NXP-SDK/` and `CANopenMagic/` directories. Exact filenames
 are listed in `CanOpenFdVendorImportTests`. The files are external. Without
-the variable the eight cases skip and the synthetic regression tests still run.
+the variable the import and validation cases skip and the synthetic regression tests still run.
 
 ```sh
-dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdVendorImportTests
+dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdVendor
 ```
 
 ### FD semantic validation
@@ -600,6 +600,27 @@ unassigned nodes, the checks cover IDs 1 through 127. PDO communication
 COB-IDs are checked even when an actual value overrides a factory default.
 Bit 30 must be clear for TPDOs. RPDOs ignore that bit. Formulas in limits
 and actual values remain invalid.
+
+```csharp
+var model = CanOpenFile.Xdc.ReadFile("legacy.xdc");
+var issues = CanOpenFile.Validate(model, new CanOpenValidationOptions { FdCompatibility = true });
+```
+
+The same mode is available through `edsdcf-check --fd-compatibility` and
+the `fdCompatibility` argument of MCP `validate_file`. All three keep the
+source types intact. Reader diagnostics are separate from validation results.
+
+| Finding | Default and Strict | FD compatibility |
+|---|---|---|
+| Type 0001h on a Boolean entry | Error | Warning, with an error for an invalid value |
+| Unassigned XDC node ID 0 | Error | Warning |
+| Node ID above 127 | Error | Error |
+| Reserved object index | Error | Error |
+| Recognized node-relative default | Syntax error in model validation | Validate the resolved values |
+| Invalid PDO COB-ID | Error for a numeric identifier | Error for a numeric or resolved identifier |
+
+A warning about an unassigned node does not make the file ready for
+commissioning. Assign a valid node ID before using the configuration.
 
 `CanOpenFile.Validate` checks the six mandatory communication objects, logical
 device slots, reserved types and indices, configured bitrate, PDO record pairs,

@@ -17,6 +17,7 @@ By default the checker scans the INI source, collects reader diagnostics and val
 
 ```bash
 edsdcf-check --json Probe.xdc
+edsdcf-check --fd-compatibility legacy.xdc
 edsdcf-check --profiles 1234ABCD_Probe.xdd
 edsdcf-check compatibility --baseline old.xdd --candidate new.xdd --configuration Probe.xdc
 edsdcf-check pdo-test Probe.xdc --tests Probe.pdotests.json
@@ -28,6 +29,13 @@ FD profiles are opt-in. The checker shares CiA 406-F encoder and CiA 410-F
 inclinometer type and required-object checks with the INI checker and checks required scalar
 types at each logical device offset. Other declared FD profiles produce a
 coverage warning. Profile-specific factory mappings are outside this XML check.
+
+Add `--fd-compatibility` to validate older FD XML exports. This accepts empty
+limit placeholders and checks node-relative UNSIGNED32 defaults. Reserved
+Boolean type 0001h and unassigned node-ID zero become warnings. Invalid values,
+reserved indices, invalid PDO identifiers and reader diagnostics remain visible.
+Use `--warnings-as-errors` to fail on warnings. The flag has no effect on
+classic files or on the separate `compatibility` comparison command.
 
 The synthetic Probe case in the test fixtures maps ten bytes in a twelve-byte
 frame. The text report shows offsets 0 and 64. The last two bytes are padding.

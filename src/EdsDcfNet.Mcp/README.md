@@ -19,6 +19,12 @@ over stdin/stdout. The assistant passes file paths on the local machine; every t
 | `get_object` | Everything the file defines for one object or sub-index (`0x1018`, `0x1018:01`). |
 | `explain_pdo_mapping` | For each RPDO/TPDO: COB-ID and CAN identifier (`$NODEID` resolved), enabled flag, transmission type, inhibit time, event timer and the mapped objects with bit offset and length. Reports unknown or non-mappable objects, length mismatches, wrong access direction, undeclared dummies and frames over 64 bits for classic CAN. CANopen FD uses the shared mapping checks up to 512 bits and independent PDO permissions. |
 
+For older CANopen FD XDD/XDC files, call `validate_file` with
+`{"path":"legacy.xdc","fdCompatibility":true}`. This opt-in mirrors
+`edsdcf-check --fd-compatibility`. It accepts blank limit placeholders,
+checks node-relative defaults and reports legacy Boolean type 0001h and
+unassigned node-ID zero as warnings. Reader diagnostics remain visible.
+
 Results are returned as structured content (with an output schema) and as JSON text.
 
 ## Installation
