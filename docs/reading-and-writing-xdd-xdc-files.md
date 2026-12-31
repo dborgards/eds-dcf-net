@@ -638,8 +638,23 @@ before it can be written. The writer does not reproduce the legacy dialect.
 
 The optional eight-file import test uses `EDS_DCF_FD_SAMPLES` as the root
 of the `PEAK/`, `NXP-SDK/` and `CANopenMagic/` directories. Exact filenames
-are listed in `CanOpenFdVendorImportTests`. The files are external. Without
-the variable the import and validation cases skip and the synthetic regression tests still run.
+are listed in `CanOpenFdVendorImportTests.Samples`. The files are external.
+Without the variable the vendor cases skip and synthetic regression tests still run.
+Set both variables to run the full roundtrip checks with the licensed schemas.
+
+```bash
+export EDS_DCF_FD_SAMPLES=/path/to/samples
+export CIA1311_DIR=/path/to/annex-a
+dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdVendor
+```
+
+The six XDD and two XDC inputs exercise import, strict rejection, semantic
+validation, no-op updates and an edit of 1017h. Tests compare all characters
+outside the changed value. They export both the original and the edit, verify
+device information, objects, subobjects, commissioning and retained errors,
+then require a second export to reproduce the first. With `CIA1311_DIR` set,
+the tests also require the original to fail Annex A and both exports to pass.
+These XDC examples are independent of the six XDD files.
 
 ```sh
 dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdVendor
