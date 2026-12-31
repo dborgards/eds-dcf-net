@@ -16,6 +16,12 @@ public sealed class CanOpenValidationOptions
     /// </summary>
     public static CanOpenValidationOptions Default { get; } = new();
 
+    /// <summary>
+    /// Accept legacy CANopen FD XML conventions during model validation, including
+    /// empty limit placeholders. This does not affect parsing or validated writes.
+    /// </summary>
+    public bool FdCompatibility { get; init; }
+
     /// <summary>Check known CANopen FD logical device profiles and report missing coverage.</summary>
     public bool CheckFdProfiles { get; init; }
 
