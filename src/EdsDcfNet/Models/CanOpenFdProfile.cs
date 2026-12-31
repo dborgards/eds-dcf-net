@@ -85,8 +85,8 @@ public sealed class CanOpenFdProfile
     internal CanOpenFdProfile Clone()
     {
         var copy = (CanOpenFdProfile)MemberwiseClone();
-        copy.Channels = new(Channels);
-        copy.Bitrates = new(Bitrates);
+        copy.Channels = Channels.ConvertAll(c => c with { Access = c.Access with { } });
+        copy.Bitrates = Bitrates.ConvertAll(b => b with { });
         copy.Capabilities = Capabilities.ToArray();
         return copy;
     }
