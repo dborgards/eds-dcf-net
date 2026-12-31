@@ -40,6 +40,9 @@ internal static class CanOpenFdValidator
 
         if (fd.Bitrates.Count == 0)
             issues.Add(new("DeviceInfo.Fd.Bitrates", "Declare at least one FD bitrate combination.", FdBitrate));
+        if (node != null && (node.FdBitrateIndex != null || !DeviceCommissioningSemantics.IsOmitted(node))
+            && !CanOpenNodeId.IsInRange(node.NodeId))
+            issues.Add(new("DeviceCommissioning.NodeId", "Configured CANopen FD node-ID must be in 1..127.", ValidationIssueCodes.FdValue));
         if (node?.FdBitrateIndex is { } selected)
         {
             if (!fd.Bitrates.Any(r => CanOpenFdBitrate.Matches(r.Index, selected)))
@@ -64,10 +67,15 @@ internal static class CanOpenFdValidator
             foreach (var (key, sub) in obj.SubObjects)
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);
             if (index == 0x1000)
-                LogicalDevices(obj);
+            {
+                LogicalDevices(obj, false);
+                if (node != null && obj.SubObjects.Values.Any(s => s.ParameterValue != null && s.DefaultValue != null))
+                    LogicalDevices(obj, true);
+            }
             if (index is >= 0x1400 and <= 0x1BFF)
                 Pdo(index, obj);
             if (index == 0x1042 && (Value(obj.DefaultValue, obj.ParameterValue) is < 32 or > 64
+                || CanOpenFdPdoLayout.Number(obj.DefaultValue) is < 32 or > 64
                 || obj.ObjectType != 7 || obj.DataType != 6))
                 Add(index, null, ValidationIssueCodes.FdValue, "Expected an UNSIGNED16 payload size of 32 to 64 bytes.");
         }
@@ -79,6 +87,8 @@ internal static class CanOpenFdValidator
         {
             if (type == 1)
                 Add(index, key, FdReserved, "Type 0001h is reserved. Use UNSIGNED8 for Boolean data.");
+            if (access?.IsBoolean == true && type != 5)
+                Add(index, key, ValidationIssueCodes.FdValue, "A Boolean requires UNSIGNED8.");
             if (type == null)
                 return;
             var numeric = CanOpenDataType.IsSigned(type.Value) || CanOpenDataType.IsUnsigned(type.Value)
@@ -112,7 +122,7 @@ internal static class CanOpenFdValidator
                     var parsed = Utilities.FdValue.Parse(text, type.Value);
                     if (minimum?.CompareTo(parsed) > 0 || maximum?.CompareTo(parsed) < 0)
                         Add(index, key, ValidationIssueCodes.FdValue, "Value outside the declared FD limits.");
-                    if (access?.IsBoolean == true && (type != 5 || CanOpenFdPdoLayout.Number(text) is not (0 or 1)))
+                    if (access?.IsBoolean == true && type == 5 && CanOpenFdPdoLayout.Number(text) is not (0 or 1))
                         Add(index, key, ValidationIssueCodes.FdValue, "A Boolean requires UNSIGNED8 with value 0 or 1.");
                 }
                 catch (Exception ex) when (ex is OverflowException or FormatException or ArgumentException)
@@ -126,9 +136,13 @@ internal static class CanOpenFdValidator
         uint? Entry(CanOpenObject obj, byte key) => obj.SubObjects.TryGetValue(key, out var s)
             ? Value(s.DefaultValue, s.ParameterValue) : null;
 
-        void LogicalDevices(CanOpenObject obj)
+        void LogicalDevices(CanOpenObject obj, bool defaults)
         {
-            var count = Entry(obj, 0);
+            uint? Slot(byte key) => defaults && obj.SubObjects.TryGetValue(key, out var item)
+                ? CanOpenFdPdoLayout.Number(item.DefaultValue) : Entry(obj, key);
+            var count = Slot(0);
+            if (defaults && count == null)
+                return;
             if (count is not (>= 1 and <= 8) || !obj.SubObjects.ContainsKey(1))
                 Add(0x1000, 0, FdLogicalDevice, "Declare 1 to 8 logical devices including slot 1.");
             var implemented = 0;
@@ -137,7 +151,7 @@ internal static class CanOpenFdValidator
             {
                 if (key > 8)
                     Add(0x1000, key, FdLogicalDevice, "Only slots 1 to 8 are available.");
-                if (Entry(obj, key) is not { } word)
+                if (Slot(key) is not { } word)
                 {
                     known = false;
                     continue;
@@ -207,6 +221,13 @@ internal static class CanOpenFdValidator
                 var layout = CanOpenFdPdoLayout.Read(dictionary, index, node != null);
                 if (layout.Problem != null)
                     Add(index, layout.InvalidEntry, FdMapping, layout.Problem);
+                if (node != null && obj.SubObjects.TryGetValue(0, out var zero) && zero.DefaultValue != null
+                    && obj.SubObjects.Values.Any(s => s.ParameterValue != null))
+                {
+                    var factory = CanOpenFdPdoLayout.Read(dictionary, index, false);
+                    if (factory.Problem != null && factory.Problem != layout.Problem)
+                        Add(index, factory.InvalidEntry, FdMapping, "Default mapping. " + factory.Problem);
+                }
                 return;
             }
 
@@ -217,7 +238,17 @@ internal static class CanOpenFdValidator
             foreach (var key in obj.SubObjects.Keys)
                 if (key == 4 || key > (receive ? 5 : 6))
                     Add(index, key, FdPdoParameter, "Reserved communication entry for this PDO direction.");
-            if (Entry(obj, 1) is { } cob)
+            IEnumerable<uint> Values(byte key)
+            {
+                var current = Entry(obj, key);
+                if (current.HasValue)
+                    yield return current.Value;
+                if (node != null && obj.SubObjects.TryGetValue(key, out var sub)
+                    && CanOpenFdPdoLayout.Number(sub.DefaultValue) is { } initial && initial != current)
+                    yield return initial;
+            }
+
+            foreach (var cob in Values(1))
             {
                 // In Table 213 bit 30 is ignored for RPDOs. Table 223 requires zero for TPDOs.
                 var extended = (cob & 0x20000000) != 0;
@@ -227,9 +258,9 @@ internal static class CanOpenFdValidator
                     or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF)
                     Add(index, 1, FdPdoParameter, "Restricted CAN-ID or malformed PDO COB-ID.");
             }
-            if (Entry(obj, 2) is >= 0xF1 and <= 0xFD)
+            if (Values(2).Any(t => t is >= 0xF1 and <= 0xFD))
                 Add(index, 2, FdPdoParameter, "PDO transmission types F1h–FDh are reserved.");
-            if (!receive && Entry(obj, 6) is > 240)
+            if (!receive && Values(6).Any(t => t > 240))
                 Add(index, 6, FdPdoParameter, "TPDO SYNC start must be 0 to 240.");
         }
 

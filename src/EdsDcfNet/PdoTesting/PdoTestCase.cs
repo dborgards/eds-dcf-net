@@ -28,7 +28,7 @@ public sealed record PdoExpectation(ushort Index, byte SubIndex, string Value)
 /// <param name="Name">What the test case is called.</param>
 /// <param name="Direction">Whether the device receives or sends the PDO.</param>
 /// <param name="Number">Number of the PDO, 1 to 512.</param>
-/// <param name="Frame">The data bytes, up to eight.</param>
+/// <param name="Frame">The data bytes, up to eight for CC and up to 64 for FD.</param>
 /// <param name="Expected">The values. An object that is mapped twice is listed twice, in the order of the mapping.</param>
 public sealed record PdoTestCase(
     string Name,
