@@ -59,6 +59,8 @@ internal static class CanOpenFdValidator
         foreach (var (index, obj) in objects)
         {
             token.ThrowIfCancellationRequested();
+            if (!CanOpenObjectType.IsValid(obj.ObjectType))
+                Add(index, null, FdType, "Invalid CANopen object code.");
             if (index is 0 or 1 or >= 0x0260 and <= 0x0FFF or >= 0x1003 and <= 0x1004
                 or >= 0x100B and <= 0x100F or >= 0x101A and <= 0x101F or 0x1021 or 0x1022
                 or >= 0x102A and <= 0x102F or >= 0x1033 and <= 0x103F or >= 0x1043 and <= 0x13FF
@@ -144,9 +146,7 @@ internal static class CanOpenFdValidator
             uint? Slot(byte key) => defaults && obj.SubObjects.TryGetValue(key, out var item)
                 ? CanOpenFdPdoLayout.Number(item.DefaultValue) : Entry(obj, key);
             var count = Slot(0);
-            if (defaults && count == null)
-                return;
-            if (count is not (>= 1 and <= 8) || !obj.SubObjects.ContainsKey(1))
+            if ((!defaults || count.HasValue) && (count is not (>= 1 and <= 8) || !obj.SubObjects.ContainsKey(1)))
                 Add(0x1000, 0, FdLogicalDevice, "Declare 1 to 8 logical devices including slot 1.");
             var implemented = 0;
             var known = true;
