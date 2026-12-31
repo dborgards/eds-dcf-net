@@ -48,7 +48,8 @@ internal static class CanOpenFdWriter
         var network = Body(doc, Network);
         var metadata = new XElement("metadata");
         XddProfileBuilder.AddFileInfoAttributes(metadata, model.FileInfo);
-        if (metadata.Attribute("fileCreationDate") == null)
+        if (metadata.Attribute("fileCreationDate") == null &&
+            (editSource == null || model.FileInfo.CreationDate != editSource.FileInfo.CreationDate))
             throw new XddWriteException("CANopen FD requires a file creation date.");
         // FileInfo models the device body. Only deliberate edits apply to both profiles.
         var baseline = new XElement("metadata");
@@ -74,7 +75,15 @@ internal static class CanOpenFdWriter
         IdentityNumber(identity, "productCode", info.ProductNumber);
         IdentityNumber(identity, "revisionNumber", info.RevisionNumber);
         if (info.ProductName.Length != 0 || identity.Element(Ns + "deviceName") != null)
-            Child(identity, "deviceName").Value = info.ProductName;
+        {
+            var name = Child(identity, "deviceName");
+            if (name.HasElements || name.Value != info.ProductName)
+            {
+                var comments = name.DescendantNodes().OfType<XComment>().ToArray();
+                name.Value = info.ProductName;
+                name.AddFirst(comments);
+            }
+        }
         OptionalIdentity(identity, "deviceType", fd.DeviceType);
         OptionalIdentity(identity, "versionInfo", fd.VersionInfo);
         OptionalIdentity(identity, "buildDate", fd.BuildDate);
@@ -82,7 +91,7 @@ internal static class CanOpenFdWriter
             Label(Child(Child(device, "DeviceFunction"), "capabilities"), info.ProductName);
 
         var app = Child(network, "ApplicationLayers");
-        Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null);
+        Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null, editSource?.ObjectDictionary);
         Channels(app, model.ObjectDictionary, fd, editSource);
         var rates = Child(Child(Child(network, "TransportLayers"), "PhysicalLayer"), "Bitrates");
         var supported = Detach(rates, "supportedBitrates");
@@ -101,7 +110,7 @@ internal static class CanOpenFdWriter
         return doc;
     }
 
-    private static void Objects(XElement list, ObjectDictionary dictionary, bool configured)
+    private static void Objects(XElement list, ObjectDictionary dictionary, bool configured, ObjectDictionary? original)
     {
         var objects = list.Elements(Ns + "CANopenFDDataObject").ToDictionary(e => (ushort)Hex(e, "index", 4));
         foreach (var pair in objects)
@@ -125,7 +134,10 @@ internal static class CanOpenFdWriter
                 Write(0, obj.FdAccess?.ElementName ?? obj.ParameterName, obj.DataType.Value, obj.FdAccess, obj.DefaultValue,
                     obj.ParameterValue, obj.LowLimit, obj.HighLimit, obj.ObjFlags, obj.Denotation, obj.ParamRefd);
             }
-            else if (obj.SubObjects.Count is 0 or > 255)
+            // Only a compatible edit may retain a source object covering all
+            // byte addresses. Never create an oversized object in a new export.
+            else if (obj.SubObjects.Count == 0 || (obj.SubObjects.Count > 255 &&
+                (original == null || !original.Objects.TryGetValue(index, out var previous) || previous.SubObjects.Count != 256)))
                 throw new XddWriteException("Expected 1 to 255 CANopen FD data elements.");
 
             foreach (var (key, s) in obj.SubObjects)
@@ -213,7 +225,8 @@ internal static class CanOpenFdWriter
             usage.Add(dummy);
         }
         if (dictionary.DummyUsage.Count == 0 && !usage.HasElements && !usage.HasAttributes)
-            usage.Remove();
+            // The empty container is invalid, but its comments can stay in ApplicationLayers.
+            usage.ReplaceWith(usage.Nodes().OfType<XComment>().ToArray());
         var container = Child(app, "networkVariableChannels");
         var channels = Detach(container, "networkVariableChannel");
         foreach (var c in fd.Channels)
@@ -233,6 +246,10 @@ internal static class CanOpenFdWriter
         if (fd.Channels.Count == 0 && !container.HasElements && !container.HasAttributes)
             container.Remove();
     }
+
+    internal static bool OmitsCommissioning([System.Diagnostics.CodeAnalysis.NotNullWhen(false)] DeviceCommissioning? c)
+        => c == null || (c.FdBitrateIndex == null && c.NodeId == 0 && c.NetNumber == 0 &&
+            c.NodeName.Length == 0 && c.NetworkName.Length == 0 && c.NodeRefd == null && c.NetRefd == null && !c.CANopenManager);
 
     private static void Management(XElement m, DeviceInfo info, DeviceCommissioning? c)
     {
@@ -255,8 +272,7 @@ internal static class CanOpenFdWriter
             Optional(master, "configurationManager", info.ConfigurationManager);
             Optional(master, "layerSettingServiceMaster", info.LayerSettingServiceMaster);
         }
-        if (c == null || (c.FdBitrateIndex == null && c.NodeId == 0 && c.NetNumber == 0 &&
-            c.NodeName.Length == 0 && c.NetworkName.Length == 0 && c.NodeRefd == null && c.NetRefd == null && !c.CANopenManager))
+        if (OmitsCommissioning(c))
         {
             m.Element(Ns + "deviceCommissioning")?.Remove();
             return;

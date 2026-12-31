@@ -565,8 +565,9 @@ the repository pending verification of redistribution rights.
 
 Use `UpdateCompatibleString` on Xdd or Xdc with a model read from the same
 source. It verifies the edited XML by reading it back. Existing nonstandard
-file names and legacy Dummy0001 declarations can survive an unrelated edit.
-New invalid names and unsupported dummy declarations still fail. This operation
+file names, missing creation dates, legacy Dummy0001 declarations and objects
+with all 256 subindices can survive an unrelated edit. Introducing these
+conditions or removing a valid creation date still fails. This operation
 preserves the source dialect and does not certify conformance.
 
 ```csharp
@@ -583,7 +584,11 @@ attribute names and identity order and sets the name on both profile bodies.
 Inspect `ImportDiagnostics` for reader repairs and `Losses` for reductions
 before saving. These include flattening device name labels, removing a
 reserved Dummy0001 declaration and dropping the old commissioning hints
-`clockValActual` and `bitratesIndexActualInfo`. Mixed device name content
+`clockValActual` and `bitratesIndexActualInfo`. When an unset commissioning
+element would be omitted, `Losses` lists `deviceCommissioning` for the whole
+element, including any vendor attributes and children. Device name comments
+survive label reduction. Comments from an empty dummy list move to its parent.
+Mixed device name content
 and additional content on Dummy0001 block export.
 
 ```csharp

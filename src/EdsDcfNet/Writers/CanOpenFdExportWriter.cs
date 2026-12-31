@@ -59,6 +59,11 @@ internal static class CanOpenFdExportWriter
             extra.Remove();
         }
 
+        var node = (model as DeviceConfigurationFile)?.DeviceCommissioning;
+        if (commissioning != null && CanOpenFdWriter.OmitsCommissioning(node))
+            losses.Add(new(WriteDiagnosticKind.Omitted, "deviceCommissioning",
+                "The unset commissioning element is omitted, including all its attributes and children."));
+
         if (model.ObjectDictionary.DummyUsage.Remove(1))
         {
             var dummy = network.Element(Ns + "ApplicationLayers")!.Element(Ns + "dummyUsage")!

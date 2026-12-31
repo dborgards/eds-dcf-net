@@ -521,7 +521,7 @@ public class FormatCanOpenOperations<TModel>
         var actual = original;
         var result = Writers.XmlTextUpdater.UpdateAndVerify(
             originalText, Project(original), Project(target), options?.NewLine ?? Environment.NewLine,
-            updated => Project(actual = format.ReadString(updated)), createWriteException, document);
+            updated => Project(actual = format.ReadString(updated)), createWriteException, document, compatibleFd);
         Writers.XmlUpdateRules.Verify(original, model, actual, createWriteException);
         // Verify the actual text, even for no-op updates. A writer projection may
         // supply defaults for fields missing from the original XML.

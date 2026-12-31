@@ -16,6 +16,41 @@ public class CanOpenFdExportTests
             """)
         .Replace("</ApplicationLayers>", "<dummyUsage><dummy entry='Dummy0001=1'/><dummy entry='Dummy0002=0'/></dummyUsage></ApplicationLayers>");
 
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("v:note='keep'", "")]
+    [InlineData("", "<v:extension/>")]
+    [InlineData("clockValActual='40' v:note='keep'", "<v:extension/>")]
+    public void Export_ReportsEntireUnsetCommissioningElement(string attributes, string children)
+    {
+        var doc = XDocument.Parse(Probe);
+        var ns = doc.Root!.Name.Namespace;
+        doc.Descendants(ns + "deviceCommissioning").Single().ReplaceWith(XElement.Parse($"""
+            <deviceCommissioning xmlns="{ns}" xmlns:v="urn:v" nodeID="0" nodeName=""
+                networkID="0" networkName="" master="false" {attributes}>{children}</deviceCommissioning>
+            """));
+        var result = CanOpenFile.Xdc.ExportCanonicalString(doc.ToString(), "Device.xdc");
+        result.Losses.Should().ContainSingle(d => d.Path == "deviceCommissioning" && d.Kind == WriteDiagnosticKind.Omitted);
+        result.Losses.Any(d => d.Path == "deviceCommissioning/clockValActual").Should().Be(attributes.Contains("clockValActual"));
+        XDocument.Parse(result.Xml).Descendants(ns + "deviceCommissioning").Should().BeEmpty();
+        CanOpenFile.Xdc.ExportCanonicalString(result.Xml, "Device.xdc").Losses.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("<!--c1-->Counter")]
+    [InlineData("<label lang='en'><!--c1-->Counter</label>")]
+    public void Export_PreservesCommentsWhenReducingLegacyContent(string name)
+    {
+        var source = Description.Replace("baseClock=", "clockVal=")
+            .Replace("<deviceName>Counter</deviceName>", $"<deviceName>{name}</deviceName>")
+            .Replace("</ApplicationLayers>", "<dummyUsage><!--c2--><dummy entry='Dummy0001=1'/></dummyUsage></ApplicationLayers>");
+        var export = CanOpenFile.Xdd.ExportCanonicalString(source, "1234ABCD_Device.xdd");
+        export.Xml.Should().Contain("<!--c1-->").And.Contain("<!--c2-->").And.NotContain("<dummyUsage");
+        var copy = CanOpenFile.Xdd.ExportCanonicalString(export.Xml, "1234ABCD_Device.xdd");
+        copy.Xml.Should().Be(export.Xml);
+        copy.Losses.Should().BeEmpty();
+    }
+
     [Fact]
     public void Description_CanOmitOptionalNameAndManagement()
     {
