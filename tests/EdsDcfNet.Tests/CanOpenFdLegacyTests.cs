@@ -1,0 +1,183 @@
+namespace EdsDcfNet.Tests;
+
+using System.Xml.Linq;
+using EdsDcfNet.Diagnostics;
+using EdsDcfNet.Exceptions;
+using EdsDcfNet.Extensions;
+using EdsDcfNet.Models;
+using static CanOpenFdReaderTests;
+
+public class CanOpenFdLegacyTests
+{
+    private static readonly CanOpenFileOptions Strict = new() { StrictParsing = true };
+    private static readonly XNamespace Ns = "http://www.canopenfd.org/xml/1.0";
+
+    [Fact]
+    public void Read_CurrentNamesRemainValidInStrictModeAndVendorExtensionsAreIgnored()
+    {
+        var input = Probe.Replace("networkName=", "xmlns:v=\"urn:test\" v:netName=\"ignore\" networkName=");
+        var read = CanOpenFile.Xdc.ReadStringWithDiagnostics(input, Strict);
+        read.Diagnostics.Should().BeEmpty();
+        read.Model.DeviceCommissioning.NetworkName.Should().Be("Lab");
+        var malformed = Description.Replace("objectType=\"8\"", "objectType=\"7\"");
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(malformed));
+    }
+
+    [Fact]
+    public void Read_RecoversCountedObjectsAndKeepsTheOriginalFields()
+    {
+        var input = Description.Replace("CANopenFDGeneralProperties", "CANopenFDGeneralFeatures")
+            .Replace("objectType=\"8\"", "objectType=\"07\"").Replace("objectType=\"9\"", "objectType=\"07\"")
+            .Replace("<deviceName>Counter</deviceName>", "<deviceName><label lang=\"en\">Counter</label><label lang=\"de\">Zähler</label></deviceName>")
+            .Replace("</ApplicationLayers>", "<dummyUsage><dummy entry=\"Dummy0001=1\"/></dummyUsage></ApplicationLayers>");
+        var read = CanOpenFile.Xdd.ReadStringWithDiagnostics(input);
+        read.Model.DeviceInfo.ProductName.Should().Be("Counter");
+        read.Model.DeviceInfo.NrOfTxPdo.Should().Be(1);
+        var od = read.Model.ObjectDictionary;
+        od.DummyUsage[1].Should().BeTrue();
+        od.Objects[0x1000].ObjectType.Should().Be(CanOpenObjectType.Array);
+        od.Objects[0x1000].SubObjects.Should().HaveCount(2);
+        od.Objects[0x1018].ObjectType.Should().Be(CanOpenObjectType.Record);
+        od.Objects[0x1800].ObjectType.Should().Be(CanOpenObjectType.Record);
+        od.Objects[0x1A00].ObjectType.Should().Be(CanOpenObjectType.Record);
+        od.Objects[0x1017].ObjectType.Should().Be(CanOpenObjectType.Var);
+        read.Diagnostics.Should().Contain(d => d.Code == ParseDiagnosticCodes.XddLegacyAttribute &&
+            d.Path.EndsWith("CANopenFDDataObject[1000]/objectType") && d.RawValue == "07" && d.CoercedTo == "8");
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(input, Strict));
+    }
+
+    [Theory]
+    [InlineData("actualBitrates", "bitratesIndexActual")]
+    [InlineData("networkID", "netNumber")]
+    [InlineData("networkName", "netName")]
+    [InlineData("networkRefd", "netRefd")]
+    public void Commissioning_AliasesAreScopedAndNeverOverrideCurrentAttributes(string current, string old)
+    {
+        var source = Probe.Replace("networkName=", "networkRefd=\"link\" networkName=");
+        var xml = source.Replace(current + "=", old + "=");
+        var read = CanOpenFile.Xdc.ReadStringWithDiagnostics(xml);
+        var c = read.Model.DeviceCommissioning;
+        c.FdBitrateIndex.Should().Be(21);
+        c.NetNumber.Should().Be(1);
+        c.NetworkName.Should().Be("Lab");
+        c.NetRefd.Should().Be("link");
+        read.Diagnostics.Should().ContainSingle(d => d.Path.EndsWith("/" + old));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(xml, Strict)).Code
+            .Should().Be(ParseDiagnosticCodes.XddLegacyAttribute);
+        var conflict = source.Replace(current + "=", old + "=\"1\" " + current + "=");
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(conflict)).Message.Should().Contain("ambiguous");
+    }
+
+    [Theory]
+    [InlineData("clockValActual")]
+    [InlineData("bitratesIndexActualInfo")]
+    public void Commissioning_ExtraLegacyFieldsAreDiagnosedEvenInIsolation(string field)
+    {
+        var xml = Probe.Replace("actualBitrates=", $"{field}=\"40\" actualBitrates=");
+        CanOpenFile.Xdc.ReadStringWithDiagnostics(xml).Diagnostics.Should().ContainSingle(d => d.Path.EndsWith("/" + field));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(xml, Strict)).Code
+            .Should().Be(ParseDiagnosticCodes.XddLegacyAttribute);
+    }
+
+    [Fact]
+    public void Read_OldBitrateFieldsSurviveAWriteUnderCurrentNames()
+    {
+        var input = Probe.Replace("baseClock=", "clockVal=").Replace("bitratesIndex=\"31\"", "bitratesIndex=\"3\"")
+            .Replace("actualBitrates=", "clockValActual=\"40\" bitratesIndexActualInfo=\"Example\" bitratesIndexActual=")
+            .Replace("CANopenFDGeneralProperties", "CANopenFDGeneralFeatures");
+        var read = CanOpenFile.Xdc.ReadStringWithDiagnostics(input);
+        var fd = read.Model.DeviceInfo.Fd!;
+        fd.Bitrates.Last().Should().Be(new CanOpenFdBitrate("03", 40));
+        read.Diagnostics.Should().Contain(d => d.Path.EndsWith("/clockValActual"));
+        var xml = CanOpenFile.Xdc.WriteToString(read.Model);
+        xml.Should().Contain("baseClock=\"40\"").And.Contain("actualBitrates=\"21\"")
+            .And.Contain("CANopenFDGeneralProperties").And.Contain("clockValActual=\"40\"")
+            .And.NotContain(" clockVal=").And.NotContain(" bitratesIndexActual=");
+        CanOpenFile.Xdc.ReadString(xml).DeviceInfo.Fd!.Bitrates.Should().Equal(fd.Bitrates);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(input, Strict));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(input.Replace("clockVal=", "baseClock=\"80\" clockVal=")));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(input.Replace("clockVal=\"40\"", "clockVal=\"256\"")));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(input.Replace("bitratesIndex=\"3\"", "bitratesIndex=\"Z\"")));
+    }
+
+    [Theory]
+    [InlineData("0", 0u)]
+    [InlineData("F", 15u)]
+    [InlineData("0000001", 1u)]
+    public void Read_OddFlagsReportTheSourceAndStrictCode(string flags, uint expected)
+    {
+        var xml = Description.Replace("name=\"Interval\"", $"name=\"Interval\" objFlags=\"{flags}\"");
+        var read = CanOpenFile.Xdd.ReadStringWithDiagnostics(xml);
+        read.Model.ObjectDictionary.Objects[0x1017].ObjFlags.Should().Be(expected);
+        var issue = read.Diagnostics.Should().ContainSingle().Which;
+        issue.Code.Should().Be(ParseDiagnosticCodes.XddObjFlagsOddHexLength);
+        issue.RawValue.Should().Be(flags);
+        issue.CoercedTo.Should().Be("0" + flags);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(xml, Strict)).Code.Should().Be(issue.Code);
+    }
+
+    [Theory]
+    [InlineData("objFlags=\"Z\"")]
+    [InlineData("objFlags=\"000000000\"")]
+    [InlineData("objFlags=\"\"")]
+    public void Read_InvalidFlagsAreStillErrors(string text)
+        => Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(
+            Description.Replace("name=\"Interval\"", "name=\"Interval\" " + text)));
+
+    [Fact]
+    public void Read_NodeRelativeDefaultsArePreservedUntilANodeIsSupplied()
+    {
+        var input = Probe.Replace("actualValue=\"0x187\"", "defaultValue=\"$NODEID+0x180\"")
+            .Replace("index=\"2000\" name=\"Counter\" objectType=\"7\" dataType=\"1B\"", "index=\"2000\" name=\"Counter\" objectType=\"7\" dataType=\"07\"")
+            .Replace("name=\"Ticks\" dataType=\"1B\"", "name=\"Ticks\" dataType=\"07\" defaultValue=\"$NODEID+0xFFFFFF80\"");
+        var read = CanOpenFile.Xdc.ReadStringWithDiagnostics(input);
+        var od = read.Model.ObjectDictionary;
+        od.GetParameterValue(0x1800, 1).Should().Be("$NODEID+0x180");
+        od.GetParameterValue<uint>(0x1800, 1, nodeId: 7).Should().Be(0x187);
+        od.GetParameterValue<uint>(0x2000, nodeId: 127).Should().Be(uint.MaxValue);
+        od.GetParameterValue<ushort>(0x1017, nodeId: 7).Should().Be(250);
+        od.GetParameterValue<uint>(0x1018, 1, nodeId: 7).Should().Be(0x1234ABCD);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(input, Strict));
+        foreach (var invalid in new[] { "$NODEID+0x", "$NODEID+0x000000001", "$NODEID+0xFFFFFF81", "$NODEID+0xGG", "$NODEID+1" })
+            Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(input.Replace("$NODEID+0x180", invalid)));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(input.Replace("defaultValue=\"$NODEID+0x180\"", "actualValue=\"$NODEID+0x180\"")));
+    }
+
+    [Fact]
+    public void Read_AmbiguousOrUncountedGroupsAreRejected()
+    {
+        var input = Description.Replace("CANopenFDGeneralProperties", "CANopenFDGeneralFeatures");
+        var both = input.Replace("</NetworkManagement>", "<CANopenFDGeneralProperties granularity=\"1\"/></NetworkManagement>");
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(both));
+        var doc = XDocument.Parse(input);
+        var group = doc.Descendants(Ns + "CANopenFDDataObject").Single(e => (string?)e.Attribute("index") == "1000");
+        group.SetAttributeValue("objectType", "7");
+        var count = group.Elements().First();
+        count.SetAttributeValue("dataType", "06");
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(doc.ToString()));
+        count.Remove();
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(doc.ToString()));
+    }
+
+    [Fact]
+    public void Read_HeterogeneousRecordsAndHomogeneousArraysStayDistinct()
+    {
+        var doc = XDocument.Parse(Description.Replace("baseClock=", "clockVal="));
+        var group = doc.Descendants(Ns + "CANopenFDDataObject").Single(e => (string?)e.Attribute("index") == "1018");
+        group.SetAttributeValue("objectType", "07");
+        group.SetAttributeValue("dataType", "07");
+        group.SetAttributeValue("index", "1020");
+        CanOpenFile.Xdd.ReadString(doc.ToString()).ObjectDictionary.Objects[0x1020].ObjectType.Should().Be(CanOpenObjectType.Record);
+        group.SetAttributeValue("index", "2020");
+        var member = group.Elements().Last();
+        var structure = new XElement(member);
+        group.SetAttributeValue("dataType", "05");
+        member.SetAttributeValue("dataType", "05");
+        member.SetAttributeValue("defaultValue", "1");
+        structure.SetAttributeValue("subIndex", "FF");
+        group.Add(structure);
+        CanOpenFile.Xdd.ReadString(doc.ToString()).ObjectDictionary.Objects[0x2020].ObjectType.Should().Be(CanOpenObjectType.Array);
+        member.SetAttributeValue("dataType", "07");
+        CanOpenFile.Xdd.ReadString(doc.ToString()).ObjectDictionary.Objects[0x2020].ObjectType.Should().Be(CanOpenObjectType.Record);
+    }
+}

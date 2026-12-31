@@ -12,7 +12,15 @@ internal static class FdValue
     internal static string? Resolve(string? actual, string? initial, ushort? type)
         => type is { } t && IsNumeric(t) && string.IsNullOrWhiteSpace(actual) ? initial : actual ?? initial;
 
-    internal static object? Parse(string text, ushort type)
+    internal static bool IsNodeIdDefault(string text)
+    {
+        const string prefix = "$NODEID+0x";
+        return text.Length <= prefix.Length + 8 && text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && uint.TryParse(text[prefix.Length..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var offset)
+            && offset <= uint.MaxValue - 127;
+    }
+
+    internal static object? Parse(string text, ushort type, byte? nodeId = null)
     {
         if (text.Length == 0 || (IsNumeric(type) && string.IsNullOrWhiteSpace(text)))
             return type switch
@@ -42,6 +50,8 @@ internal static class FdValue
             return result.ToString();
         }
 
+        if (nodeId.HasValue && type == CanOpenDataType.Unsigned32 && IsNodeIdDefault(text))
+            return CanOpenValueConverter.Parse(text, type, nodeId);
         if (CanOpenDataType.IsSigned(type) || CanOpenDataType.IsUnsigned(type))
         {
             if (!text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
