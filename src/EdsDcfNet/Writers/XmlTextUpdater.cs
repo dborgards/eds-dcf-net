@@ -356,11 +356,11 @@ internal sealed class XmlTextUpdater
                 if (body?.Name.Namespace == CanOpenFdReader.Ns)
                     return CanOpenFdReader.IsType(body, CanOpenFdReader.Device) ? CanOpenFdReader.Device : CanOpenFdReader.Network;
                 return body is null ? string.Empty : XddParsingPrimitives.ProfileBodyType(body);
-            case "CANopenFDDataObject":
+            case "CANopenFDDataObject" when element.Name.Namespace == CanOpenFdReader.Ns:
             case "CANopenObject":
                 return XddParsingPrimitives.ParseHexIndex((string?)element.Attribute("index") ?? "0")
                     .ToString("X", CultureInfo.InvariantCulture);
-            case "CANopenFDDataElement":
+            case "CANopenFDDataElement" when element.Name.Namespace == CanOpenFdReader.Ns:
             case "CANopenSubObject":
                 return XddParsingPrimitives.ParseHexSubIndex((string?)element.Attribute("subIndex") ?? "0")
                     .ToString("X", CultureInfo.InvariantCulture);
