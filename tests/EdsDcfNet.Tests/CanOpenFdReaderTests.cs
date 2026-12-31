@@ -60,5 +60,8 @@ public class CanOpenFdReaderTests
         Assert.Throws<FormatException>(() => FdValue.Parse("AA", 11));
         var empty = CanOpenFile.Xdc.ReadString(Probe.Replace("actualValue=\"250\"", "actualValue=\"\""));
         empty.ObjectDictionary.Objects[0x1017].ParameterValue.Should().BeEmpty();
+        empty.ObjectDictionary.GetParameterValueAsObject(0x1017, 0).Should().BeNull();
+        empty.ObjectDictionary.Objects[0x1017].DataType = CanOpenDataType.VisibleString;
+        empty.ObjectDictionary.GetParameterValueAsObject(0x1017, 0).Should().Be(string.Empty);
     }
 }
