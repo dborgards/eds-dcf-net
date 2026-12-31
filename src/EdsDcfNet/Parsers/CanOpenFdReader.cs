@@ -42,6 +42,9 @@ internal static class CanOpenFdReader
                 throw Error(body, "unsupported formatVersion");
 
         var identity = Required(device, "DeviceIdentity");
+        CheckSingletons(identity, "vendorID", "vendorInfo", "productCode", "revisionNumber",
+            "deviceName", "deviceType", "versionInfo", "buildDate");
+        CheckSingletons(network, "TransportLayers", "NetworkManagement");
         var fd = new CanOpenFdProfile
         {
             Source = doc,
@@ -59,9 +62,7 @@ internal static class CanOpenFdReader
         };
         var model = new ElectronicDataSheet { DeviceInfo = info, FileInfo = XddDeviceProfileParser.ParseFileInfo(device) };
         var layers = Required(network, "ApplicationLayers");
-        foreach (var name in new[] { "networkVariableChannels", "dummyUsage" })
-            if (layers.Elements(Ns + name).Skip(1).Any())
-                throw Error(layers, "duplicate " + name);
+        CheckSingletons(layers, "networkVariableChannels", "dummyUsage");
         if (identity.Element(Ns + "vendorInfo")?.Elements(Ns + "label").Any(e => e.Attribute("lang") == null) == true)
             throw Error(identity, "vendorInfo label requires lang");
         var dictionary = model.ObjectDictionary;
@@ -90,7 +91,10 @@ internal static class CanOpenFdReader
             if (token.Length != 11 || !token.StartsWith("Dummy000", StringComparison.Ordinal)
                 || token[8] is < '2' or > '7' || token[9] != '=' || token[10] is not ('0' or '1'))
                 throw Error(d, "invalid dummy entry");
-            dictionary.DummyUsage[(ushort)(token[8] - '0')] = token[10] == '1';
+            var key = (ushort)(token[8] - '0');
+            if (dictionary.DummyUsage.ContainsKey(key))
+                throw Error(d, "duplicate " + token[..9]);
+            dictionary.DummyUsage.Add(key, token[10] == '1');
         }
         foreach (var c in layers.Elements(Ns + "networkVariableChannels").Elements(Ns + "networkVariableChannel"))
         {
@@ -99,7 +103,11 @@ internal static class CanOpenFdReader
                 c.Attribute("byteAlignment") == null ? null : (byte)Number(c, "byteAlignment", 255), Access(c)));
         }
 
-        var rates = network.Element(Ns + "TransportLayers")?.Element(Ns + "PhysicalLayer")?.Element(Ns + "Bitrates");
+        var transport = network.Element(Ns + "TransportLayers");
+        CheckSingletons(transport, "PhysicalLayer");
+        var physical = transport?.Element(Ns + "PhysicalLayer");
+        CheckSingletons(physical, "Bitrates");
+        var rates = physical?.Element(Ns + "Bitrates");
         if (rates != null)
         {
             foreach (var rate in rates.Elements(Ns + "supportedBitrates"))
@@ -110,6 +118,7 @@ internal static class CanOpenFdReader
         }
 
         var management = network.Element(Ns + "NetworkManagement");
+        CheckSingletons(management, "CANopenFDGeneralProperties", "CANopenFDMasterFeatures", "deviceCommissioning");
         if (management?.Element(Ns + "CANopenFDGeneralProperties") is { } general)
         {
             info.Granularity = (byte)Number(general, "granularity", 255);
@@ -253,6 +262,16 @@ internal static class CanOpenFdReader
         var hex = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
         return uint.TryParse(hex ? text[2..] : text, hex ? NumberStyles.HexNumber : NumberStyles.Integer,
             CultureInfo.InvariantCulture, out var n) ? n : throw Error(entry, "invalid identity value");
+    }
+
+    // Never use the first declaration as a template when the model can represent only one.
+    private static void CheckSingletons(XElement? parent, params string[] names)
+    {
+        if (parent == null)
+            return;
+        foreach (var name in names)
+            if (parent.Elements(Ns + name).Skip(1).Any())
+                throw Error(parent, "duplicate " + name);
     }
 
     internal static XElement Required(XElement e, string name)
