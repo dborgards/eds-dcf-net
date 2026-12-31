@@ -37,6 +37,18 @@ public class CanOpenFdBitrateTests
     }
 
     [Fact]
+    public void CompareFor_MatchesVendorCodeAndIgnoresDescriptiveText()
+    {
+        var before = CanOpenFile.Xdd.ReadString(Description.Replace("bitratesIndex=\"21\"", "bitratesIndex=\"FE\""));
+        var after = CanOpenFile.Xdd.ReadString(Description.Replace("bitratesIndex=\"21\"", "bitratesIndex=\"FE\" bitratesIndexInfo=\"info\""));
+        CanOpenCompatibility.Compare(before, after).Should().BeEmpty();
+        after.DeviceInfo.Fd!.Bitrates.RemoveAt(0);
+        var node = CanOpenFile.Xdc.ReadString(Probe.Replace("actualBitrates=\"21\"", "actualBitrates=\"254\""));
+        CanOpenCompatibility.CompareFor(before, after, node).Single(x => x.Attribute == "FdBitrate_FE")
+            .Rule.Should().Be(CompatibilityRules.FeatureLost);
+    }
+
+    [Fact]
     public void CompareFor_RecognizesRemovalOfSelectedPair()
     {
         var after = CanOpenFile.Xdd.ReadString(Description);
