@@ -13,6 +13,21 @@ public class CanOpenFdLegacyTests
     private static readonly XNamespace Ns = "http://www.canopenfd.org/xml/1.0";
 
     [Fact]
+    public void ClockAlias_IsScopedToNewQualifiedRatesInALegacyBitratesContainer()
+    {
+        var source = CanOpenFile.Xdd.ReadString(Description.Replace("baseClock=", "clockVal="));
+        var rates = source.DeviceInfo.Fd!.Source!.Descendants(Ns + "Bitrates").Single();
+        XNode[] untouched =
+        [
+            new XComment("vendor hint"),
+            new XElement(XName.Get("supportedBitrates", "urn:vendor"), new XAttribute("baseClock", 80)),
+            new XElement(Ns + "supportedBitrates", new XAttribute("clockVal", 80))
+        ];
+        foreach (var node in untouched)
+            EdsDcfNet.Parsers.CanOpenFdLegacy.ForInsertion(rates, node).Should().BeSameAs(node);
+    }
+
+    [Fact]
     public void CompatibleEdit_ChangingVendorDoesNotInvalidateRetainedConfigurationName()
     {
         var input = Probe.Replace("Probe.xdc", "Old device.xdc");
