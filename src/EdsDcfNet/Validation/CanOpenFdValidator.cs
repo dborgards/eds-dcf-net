@@ -222,7 +222,7 @@ internal static class CanOpenFdValidator
             var profile = options.FdProfileOverride ?? (word & 0xFFF);
             if (profile == 0)
                 return;
-            if (profile != 406)
+            if (profile is not (406 or 410))
             {
                 Report(0x1000, slot, FdProfileUnsupported,
                     FormattableString.Invariant($"CiA {profile} has no FD XML profile checks."), ValidationSeverity.Warning);
@@ -231,6 +231,21 @@ internal static class CanOpenFdValidator
 
             var offset = (slot - 1) * 0x800;
             var flags = word >> 16;
+            if (profile == 410)
+            {
+                if (!Cia410Requirements.ValidDeviceType(flags, true))
+                    Report(0x1000, slot, FdProfile, "Invalid CiA 410-F device type or reserved class or mapping bits.");
+                foreach (var required in Cia410Requirements.RequiredObjects(flags, true, Has))
+                {
+                    var address = (ushort)(required + offset);
+                    if (!objects.TryGetValue(address, out var item))
+                        Report(address, null, FdProfile, "Missing required CiA 410-F inclinometer object.");
+                    else if (Cia410Profile.Scalar(required, true) is { } spec && item.DataType != spec.Type)
+                        Report(address, null, FdProfile, "Unexpected CiA 410-F inclinometer data type.");
+                }
+                return;
+            }
+
             var type = flags & 255;
             var caps = Read(0x650E);
             if (!Cia406Requirements.ValidDeviceType(flags, true))

@@ -21,8 +21,8 @@ public static class DeviceTools
         "Use explain_rule for the meaning of a code.")]
     public static ValidationReport ValidateFile(
         [Description("Path to a .eds, .dcf, .xdd or .xdc file.")] string path,
-        [Description("Also check the device profile (CiA 401, 402, 404, 406, 408). FD XML supports CiA 406-F.")] bool profiles = false,
-        [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 406-F.")] int? profile = null)
+        [Description("Also check the device profile (CiA 401, 402, 404, 406, 408, 410). FD XML supports CiA 406-F and 410-F.")] bool profiles = false,
+        [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 406-F and 410-F.")] int? profile = null)
     {
         var full = DeviceFile.ResolveExisting(path);
         var format = DeviceFile.DetectFormat(full);

@@ -63,9 +63,9 @@ public static class CanOpenValidationRuleCatalog
 
         Rule("STD001", Error, "Well-known CiA 301 entry has the wrong DataType", Cia301),
 
-        Rule("PRF001", Warning, "Required device-profile object or sub-index is missing", "CiA 312-2 v1.0.0 clauses 4, 5.2.1–5.2.5; CiA 401-1 v3.1.0 clause 6.2; CiA 402-2 v5.0.0 mode-dependent objects; CiA 402-3 v5.0.0 clause 6.2; CiA 404-1 v2.1.0 clause 9, 404-2 v2.0.0 clause 4, CiA 406-B v1.1.0 Annex A, 406-C/F v1.1.0 clause 7; CiA 408 v2.2.0 clauses 8.6, 9 (covered core/process objects)"),
-        Rule("PRF002", Warning, "Device-profile object attribute or listing is incorrect", "CiA 312-2 v1.0.0 Tables 2–19; CiA 401-1 v3.1.0 clause 6.2; CiA 402-2 v5.0.0 drive objects; CiA 402-3 v5.0.0 clause 6.2; CiA 404 v1.2.0 clause 6.3, 404-1 v2.1.0 clauses 8–9, 404-2 v2.0.0 clause 4, CiA 406 v4.1.0 clauses 7–8, 406-B/C/F v1.1.0 clause 6 and Annex A; CiA 408 v2.2.0 clauses 8.4–8.6, 9 (covered mappings and core/process objects)"),
-        Rule("PRF003", Warning, "Device-profile declarations or related channel counts disagree", "CiA 401-1 v3.1.0 clauses 6.2, 8.6, 8.7; CiA 402-2 v5.0.0 Tables 54, 59, 379; CiA 402-3 v5.0.0 Tables 1, 2; CiA 404-1 v2.1.0 Tables 1, 3, 5 and clause 9, 404-2 v2.0.0 Table 35, CiA 406-B v1.1.0 clause 6, 406-C/F v1.1.0 Table 2; CiA 408 v2.2.0 Tables 53, 56, 79, 82, 93; static coherence checks"),
+        Rule("PRF001", Warning, "Required device-profile object or sub-index is missing", "CiA 312-2 v1.0.0 clauses 4, 5.2.1–5.2.5; CiA 401-1 v3.1.0 clause 6.2; CiA 402-2 v5.0.0 mode-dependent objects; CiA 402-3 v5.0.0 clause 6.2; CiA 404-1 v2.1.0 clause 9, 404-2 v2.0.0 clause 4, CiA 406-B v1.1.0 Annex A, 406-C/F v1.1.0 clause 7; CiA 408 v2.2.0 clauses 8.6, 9 (covered core/process objects); CiA 410-B v1.1.0 Annex A, 410-C/F v1.1.0 clause 6"),
+        Rule("PRF002", Warning, "Device-profile object attribute or listing is incorrect", "CiA 312-2 v1.0.0 Tables 2–19; CiA 401-1 v3.1.0 clause 6.2; CiA 402-2 v5.0.0 drive objects; CiA 402-3 v5.0.0 clause 6.2; CiA 404 v1.2.0 clause 6.3, 404-1 v2.1.0 clauses 8–9, 404-2 v2.0.0 clause 4, CiA 406 v4.1.0 clauses 7–8, 406-B/C/F v1.1.0 clause 6 and Annex A; CiA 408 v2.2.0 clauses 8.4–8.6, 9 (covered mappings and core/process objects); CiA 410 v1.3.0 clauses 6–7, 410-B/C/F v1.1.0 clause 6 and Annex A"),
+        Rule("PRF003", Warning, "Device-profile declarations or related channel counts disagree", "CiA 401-1 v3.1.0 clauses 6.2, 8.6, 8.7; CiA 402-2 v5.0.0 Tables 54, 59, 379; CiA 402-3 v5.0.0 Tables 1, 2; CiA 404-1 v2.1.0 Tables 1, 3, 5 and clause 9, 404-2 v2.0.0 Table 35, CiA 406-B v1.1.0 clause 6, 406-C/F v1.1.0 Table 2; CiA 408 v2.2.0 Tables 53, 56, 79, 82, 93; CiA 410-B v1.1.0 clause 6, 410-C/F v1.1.0 Table 2; static coherence checks"),
         Rule("PRF004", Warning, "Device profile is unresolved or has no implemented rule set", null),
 
         Rule("LST001", Error, "SupportedObjects is missing or does not match the number of entries", ObjectListEntries),
@@ -118,7 +118,7 @@ public static class CanOpenValidationRuleCatalog
         Rule(ValidationIssueCodes.FdMapping, Error, "Invalid mapping, payload size or PDO permission", "CiA 1301"),
         Rule(ValidationIssueCodes.FdBitrate, Error, "Missing or unsupported FD bitrate selection", "CiA 1311-1"),
         Rule(ValidationIssueCodes.FdChannel, Error, "Invalid network variable channel", "CiA 1311-1"),
-        Rule(ValidationIssueCodes.FdProfile, Error, "Invalid CiA 406-F device profile", "CiA 406-F"),
+        Rule(ValidationIssueCodes.FdProfile, Error, "Invalid CiA 406-F or 410-F device profile", "CiA 406-F; CiA 410-F"),
         Rule(ValidationIssueCodes.FdProfileUnsupported, Warning, "No FD checks for the declared profile", "CiA 1301"),
         Rule("LIB001", Warning, "Reader diagnostic without a code", null),
         Rule("LIB002", Error, "The EdsDcfNet reader aborted", null),
@@ -240,10 +240,11 @@ public static class CanOpenValidationRuleCatalog
         Add("STD001", "data-type-mismatch");
         Add("PRF001", "cia401-array-count-missing", "cia401-first-channel-missing", "cia401-sub-index-missing",
             "cia402-sub-index-missing", "cia404-representation-missing", "cia408-sub-index-missing",
+            "cia410-tpdo-missing",
             "fd-description-missing", "logical-description-missing", "object-missing", "sub-index-missing");
         Add("PRF002", "access-type", "cia401-absent-function-pdo", "cia401-additional-pdo", "cia401-cob-id",
             "cia401-pdo-highest", "cia401-tpdo-reserved", "cia406-cob-id", "cia406-fd-safety-object",
-            "cia406-tpdo-reserved", "compact-count", "data-type", "default-value", "mapping-count-fixed",
+            "cia406-tpdo-reserved", "cia410-cob-id", "cia410-fd-safety-object", "cia410-tpdo-reserved", "compact-count", "data-type", "default-value", "mapping-count-fixed",
             "mapping-count-range", "mapping-word", "object-type", "optional-list-required", "pdo-enabled",
             "pdo-mapping", "reserved-index", "srdo-mapping");
         Add("PRF003", "cia401-channel-mismatch", "cia401-channel-range", "cia401-compact-count",
@@ -264,8 +265,10 @@ public static class CanOpenValidationRuleCatalog
             "cia406-unsupported-bits", "cia406-warning-bits", "cia408-control-mode-conflict",
             "cia408-control-mode-reserved", "cia408-error-behaviour", "cia408-error-count",
             "cia408-mode-source-reserved", "cia408-process-count", "cia408-reserved-device-bit",
-            "fd-description-excess", "fd-device-count", "fd-encoder-declaration", "first-profile-mismatch",
-            "highest-sub-index", "logical-description-gap", "profile-override-mismatch", "single-logical-device",
+            "cia410-device-type", "cia410-error-behaviour", "cia410-operating-bits", "cia410-resolution",
+            "cia410-safety-count", "cia410-tpdo-highest",
+            "fd-description-excess", "fd-device-count", "fd-encoder-declaration",
+            "fd-inclinometer-declaration", "first-profile-mismatch", "highest-sub-index", "logical-description-gap", "profile-override-mismatch", "single-logical-device",
             "sub-index-excess");
         Add("PRF004", "cia401-generic-only", "cia408-control-mode-unknown", "cia408-pq-conflict",
             "cia408-resolution-reserved", "device-type-unreadable", "fd-encoder-unresolved",

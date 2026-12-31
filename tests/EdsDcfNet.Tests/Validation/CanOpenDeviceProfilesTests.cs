@@ -10,7 +10,7 @@ public class CanOpenDeviceProfilesTests
     private static readonly string[] Fixtures =
     {
         "cia401-digital.eds", "cia401-missing-input.eds", "cia402-drive.eds", "cia404-measurement.eds",
-        "cia406-encoder.eds", "cia408-valve.eds",
+        "cia406-encoder.eds", "cia408-valve.eds", "cia410-inclinometer.eds",
     };
 
     public static TheoryData<string> FixtureNames => new(Fixtures);
@@ -34,6 +34,7 @@ public class CanOpenDeviceProfilesTests
     [InlineData(404, 0x7FF)]
     [InlineData(406, 0x1F)]
     [InlineData(408, 0x1F)]
+    [InlineData(410, 0x7FF)]
     public void DescribeString_AnyFunctionBits_MissingObjectsAgreeWithFindings(int profile, int lastFunctions)
     {
         for (var functions = 0; functions <= lastFunctions; functions++)
@@ -177,7 +178,7 @@ public class CanOpenDeviceProfilesTests
 
     [Theory]
     [InlineData("0x00000000")]
-    [InlineData("0x0001019A")]
+    [InlineData("0x000101A2")]
     [InlineData("unreadable")]
     public void DescribeString_NoRuleSet_IsEmptyAndIncomplete(string type)
     {

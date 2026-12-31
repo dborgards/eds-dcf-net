@@ -45,7 +45,7 @@ public static class Program
           -q, --quiet                  Only report errors (hide warnings).
           --warnings-as-errors         Exit with code 1 when warnings are found.
           --no-library                 Skip the reader/model validation pass for INI files.
-          --profiles                   Check supported device profiles (CiA 401, 402, 404, 406 and 408).
+          --profiles                   Check supported device profiles (CiA 401, 402, 404, 406, 408 and 410).
           --profile <number>           Override profile number (1..65535); enables --profiles.
           --eds <file>                 Check every DCF against this EDS.
           --last-eds                   Check every DCF against the EDS its LastEDS names, in its folder.

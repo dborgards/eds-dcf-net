@@ -24,8 +24,8 @@ edsdcf-check pdo-test Probe.xdc --tests Probe.pdotests.json
 
 The XML reader detects the protocol from the profile. XML validation reports
 model paths without INI line numbers. `--no-library` applies to INI input.
-FD profiles are opt-in. The checker shares CiA 406-F encoder type, capability
-and required-object checks with the INI checker and checks required scalar
+FD profiles are opt-in. The checker shares CiA 406-F encoder and CiA 410-F
+inclinometer type and required-object checks with the INI checker and checks required scalar
 types at each logical device offset. Other declared FD profiles produce a
 coverage warning. Profile-specific factory mappings are outside this XML check.
 
@@ -46,7 +46,7 @@ edsdcf-check --profile 408 valve.dcf
 edsdcf-check --profiles --severity PRF001=error --format sarif -o profiles.sarif devices/
 ```
 
-Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive checks, CiA 404 measuring-device checks, CiA 406 encoder checks and additional factory PDO checks are available on `main`. See [Device Profile Checks](device-profile-checks.md) for a reproducible example and the meaning of `PRF001` through `PRF004`. All four rules start as warnings. Setting a severity alone leaves profile checking off.
+Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive checks, CiA 404 measuring-device checks, CiA 406 encoder checks, CiA 410 inclinometer checks and additional factory PDO checks are available on `main`. See [Device Profile Checks](device-profile-checks.md) for a reproducible example and the meaning of `PRF001` through `PRF004`. All four rules start as warnings. Setting a severity alone leaves profile checking off.
 
 ## Compatibility of a new revision
 
@@ -136,7 +136,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
-| `--profiles` | Detect and [check device profiles](profile-checking.md) in EDS/DCF files (CiA 401, 402, 404, 406 and 408) |
+| `--profiles` | Detect and [check device profiles](profile-checking.md) in EDS/DCF files (CiA 401, 402, 404, 406, 408 and 410) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
 | `--eds <file>` | Also check every DCF against this EDS (rules `REF001` to `REF009`) |
 | `--last-eds` | Also check every DCF against the EDS its `LastEDS` names, looked up by file name in the folder of the DCF |
@@ -280,5 +280,5 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FD_MAPPING | error | Invalid mapping, payload size or PDO permission |
 | FD_BITRATE | error | Missing or unsupported FD bitrate selection |
 | FD_CHANNEL | error | Invalid network variable channel |
-| FD_PROFILE | error | Invalid CiA 406-F device profile |
+| FD_PROFILE | error | Invalid CiA 406-F or 410-F device profile |
 | FD_PROFILE_UNSUPPORTED | warning | No FD checks for the declared profile |

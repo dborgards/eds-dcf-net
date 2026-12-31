@@ -54,6 +54,8 @@ public sealed class IniProfileSelectionTests
     [InlineData(404, "6130", true)]
     [InlineData(406, "6004", false)]
     [InlineData(406, "6004", true)]
+    [InlineData(410, "6010", false)]
+    [InlineData(410, "6010", true)]
     public void ValidateString_ForcedProfileWithoutUsableType_ChecksKnownAttributes(int profile, string index, bool malformed)
     {
         var entry = profile == 404 ? Array(index, 6, "ro") : Scalar(index, 6, "ro", "0", 1);

@@ -21,8 +21,8 @@ checks. All `PRF` diagnostics participate in severity overrides, quiet mode, JSO
 Detection reads the low 16 bits of object `1000h`; the selected profile interprets its high
 16 bits (I/O functions for 401, drive type and mapping variant for 402, function blocks and
 EUROMAP selection for 404, encoder type and mapping flags for 406, capabilities and parameter
-resolution for 408). CiA 406-F also supports an expanded logical-device list in `1000h` as
-described [below](#cia-406-encoders).
+resolution for 408, inclinometer class and mapping flags for 410). CiA 406-F and 410-F also
+support an expanded logical-device list in `1000h` as described [below](#cia-406-encoders).
 DCF uses `ParameterValue` when available, otherwise `DefaultValue`. An additional-information
 value of `FFFFh` (also legacy `0FFFh` for 402) selects the logical-device type objects `67FFh` through `9FFFh`, applying
 `0800h` per slot to profile objects. Missing, malformed and non-contiguous descriptions are
@@ -265,8 +265,9 @@ This rule alone places no constraint on RPDOs 1–4 or TPDOs 1–4. The separate
 encoder TPDO communication and mapping checks still apply.
 
 For **CANopen FD**, the profile pass recognises an expanded `1000h` with a count at
-sub-index 0 and a 406 declaration at sub-index 1 (406-F Table 4). It checks up to eight
-slots, including the zero specific-function field and the prohibition on CANopen Safety.
+sub-index 0 and a 406 or 410 declaration at sub-index 1 (Table 4 of 406-F and 410-F). It
+checks up to eight slots with the profile each one declares, including the zero
+specific-function field and the prohibition on CANopen Safety.
 Other FD profiles in the list produce a coverage warning. This selection does not change
 the generic CiA 306 and CiA 301 checks.
 
@@ -286,6 +287,49 @@ based on declared capabilities, resolution and control mode. See the
 [408 coverage and interpretation record](cia408-profile-checking.md) for exact objects,
 source clauses, ambiguities and remaining work. `--profile 408` also selects this pass.
 
+## CiA 410 inclinometers
+
+`edsdcf-check --profile 410 inclinometer.dcf` selects these checks. They follow **CiA 410-B**,
+**410-C** and **410-F v1.1.0 (2024-08-20)**. The low word of the device type is `019Ah`. Its high
+word declares the class: C1 and C3 measure one axis, C2 and C4 two, with 16-bit values in
+C1 and C2 and 32-bit values in C3 and C4.
+
+| Condition | Required objects checked |
+| --- | --- |
+| All classes | `1005h`, `1010h:01h`, `1018h:01h`–`04h`, `6000h`. CANopen FD also requires `1014h`. |
+| C1 and C2 | `6010h` and `6011h`, on C2 also `6020h` and `6021h`. A preset at `6012h` or `6022h` requires the offset next to it. |
+| C3 and C4 | `6110h` and `6111h`, on C4 also `6120h` and `6121h`. A preset at `6112h` or `6122h` requires the offset next to it. |
+| Declared SRDO selection (classic) | `6200h` with the members the class signs, `63FEh`, `63FFh` and the byte sequences of each axis. A single logical device also requires `1301h`, `1381h`, `13FEh` and `13FFh`. |
+
+The checker validates types, access, mapping permission and fixed defaults of these objects and
+of the optional ones when present. The resolution must be 1, 10, 100 or 1000, and operating
+parameter bits 2–4 are reserved. TPDO 3 and TPDO 4 are reserved, and PDOs from number 5 must be
+disabled by default.
+
+Factory mappings are compared for the default selection and for special mapping 1 (temperature
+and 16-bit slopes, C1 and C2) and 2 (32-bit slopes in TPDO 1, C3 and C4). Other combinations
+and manufacturer-specific mappings stay open. The default SRDO 1 mapping at `1381h` alternates
+plain and inverted bytes. COB-IDs of the SRDO are not checked because they are
+manufacturer-specific above node-ID 40h.
+
+The documents disagree in places. The checker accepts both readings there:
+
+- Annex A of 410-B marks the safety sequences as mandatory for a class, while §5.1 makes
+  CANopen Safety optional. Only a declared SRDO selection requires them.
+- 410-C Table 24 gives transmission type 254 for TPDO 1. §6.4.1 and **CiA 410 v1.3.0** transmit it
+  synchronously. The factory default may be 1 or 254.
+- 410-F maps the 32-bit defaults into TPDO 1 (Table 9) or TPDO 2 (§6.3.1 and Table 20). One of
+  them has to be present; `1A01h` takes precedence when both are.
+- For one-axis devices the special mappings may state the count of 410-C Tables 27 and 28 or omit
+  the lateral entry as in Tables 20 and 22.
+- v1.3.0 leaves the PDO mapping of `6110h`, `6120h`, `6121h`, `6123h` and `6124h` open and allows a
+  manufacturer-specific SYNC start value. Classic files may use either. For FD, 410-F applies.
+- 410-B lists `6110h`, `6121h` and `63FEh` as ARRAY but defines a value at sub-index 0 only. The
+  checker expects VAR, as v1.3.0 does.
+
+Static checks cannot verify the configuration signature at `63FFh` or `13FFh`. **CiA 410-J v1.2.0** uses the
+shared application dictionary; J1939 parameter groups are not checked.
+
 Unimplemented profiles report `PRF004` and do not inherit CiA 401 requirements.
 XDD/XDC and runtime checks remain outside this pass. The complementary runtime strategy is
 [CanKit.Pro #653](https://github.com/dborgards/CanKit.Pro/pull/653).
@@ -304,7 +348,7 @@ var issues = CanOpenIniValidator.ValidateFile("device.eds", CanOpenIniFormat.Eds
 The validator retains cancellation and line/section/key diagnostics. The pass reads source
 text without modifying the model or file. `Cia401Profile` holds typed declarative constraints;
 `ProfileChecker` selects logical devices and delegates to a checker for each profile.
-`ProfileCheckContext` shares source access and diagnostics. The 404 and 406 checkers use
+`ProfileCheckContext` shares source access and diagnostics. The 404, 406 and 410 checkers use
 `ProfileObjectChecks` to validate scalars, arrays and record members. No JSON runtime dependency or public
 plugin API is needed for the initial suite. Add another versioned profile definition and its
 selection branch with independently authored good/bad fixtures, source references and tests.
@@ -312,5 +356,6 @@ Keep profile-specific coherence separate from shared attribute checks.
 
 The fixtures under `tests/EdsDcfNet.Tests/Fixtures/Profiles/` are original synthetic examples:
 a valid digital-input EDS, the same declaration missing its required input object, a
-CiA 402 drive, a CiA 404 measurement with an alarm, a CiA 406 rotary encoder and a CiA 408 valve.
+CiA 402 drive, a CiA 404 measurement with an alarm, a CiA 406 rotary encoder, a CiA 408 valve
+and a CiA 410 two-axes inclinometer.
 No CiA specification text or vendor file is redistributed.
