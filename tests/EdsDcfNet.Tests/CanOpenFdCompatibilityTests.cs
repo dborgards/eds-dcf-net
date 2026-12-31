@@ -124,6 +124,22 @@ public class CanOpenFdCompatibilityTests
     }
 
     [Fact]
+    public void UnassignedNode_PrefersConfiguredProfileIssuesAcrossAllPossibleIds()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        model.DeviceCommissioning.NodeId = 0;
+        var objects = model.ObjectDictionary.Objects;
+        // The encoder type changes from 10 to 11 at ID 2. At ID 1 only the factory
+        // capability is inconsistent. Type 11 also requires the configured high-resolution bit.
+        objects[0x1000].SubObjects[1].DefaultValue = "$NODEID+0xAFFFE";
+        objects[0x650E] = new() { DataType = 6, DefaultValue = "33", ParameterValue = "1" };
+        var options = new CanOpenValidationOptions { FdCompatibility = true, FdProfileOverride = 406 };
+        var issues = CanOpenFile.Validate(model, options);
+        var issue = issues.Should().ContainSingle(i => i.Path == "0x650E" && i.Message.Contains("Inconsistent")).Which;
+        issue.Message.Should().NotContain("Factory");
+    }
+
+    [Fact]
     public void LogicalDeviceChecks_ResolveBothFactoryAndConfiguredDeclarations()
     {
         var model = CanOpenFile.Xdc.ReadString(Probe);
