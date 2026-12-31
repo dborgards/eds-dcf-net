@@ -9,6 +9,20 @@ using static CanOpenFdReaderTests;
 public class CanOpenFdWriterTests
 {
     [Fact]
+    public void TargetedUpdate_DoesNotParseForeignObjectAndElementIndices()
+    {
+        const string vendorObject = "<v:CANopenFDDataObject xmlns:v=\"urn:lab\" index=\"vendor-id\"/>";
+        const string vendorElement = "<v:CANopenFDDataElement xmlns:v=\"urn:lab\" subIndex=\"vendor-slot\"/>";
+        var input = Probe.Replace("<CANopenFDObjectList>", "<CANopenFDObjectList>" + vendorObject)
+            .Replace("actualValue=\"250\"/>", "actualValue=\"250\"/>" + vendorElement);
+        var device = CanOpenFile.Xdc.ReadString(input);
+        device.ObjectDictionary.Objects[0x1017].ParameterValue = "500";
+        var output = CanOpenFile.Xdc.UpdateString(input, device);
+        output.Should().Contain(vendorObject).And.Contain(vendorElement);
+        CanOpenFile.Xdc.ReadString(output).ObjectDictionary.Objects[0x1017].ParameterValue.Should().Be("500");
+    }
+
+    [Fact]
     public void TargetedUpdate_InsertsIdentityAfterForeignChildren()
     {
         var input = Probe.Replace("<DeviceIdentity>", "<DeviceIdentity><v:key xmlns:v=\"urn:lab\"/>")
