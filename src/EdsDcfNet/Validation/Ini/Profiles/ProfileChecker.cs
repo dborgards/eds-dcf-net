@@ -36,6 +36,8 @@ internal sealed class ProfileChecker
         var type = Number(_context.Value(root));
         if (type is null && root is not null && CheckFdDevices(root, profileOverride))
             return;
+        if (type is null && profileOverride is null && ReportFdCoverage(root))
+            return;
         if (type is null)
         {
             _context.Add("PRF004.device-type-unreadable", root, _context.ValueKey(root), "Cannot determine the device profile/function bits from 1000h.");
@@ -184,6 +186,19 @@ internal sealed class ProfileChecker
         if (devices is null or < 1 or > 8)
             _context.Add("PRF003.fd-device-count", count, key, name + " requires 1 to 8 logical devices.");
         return devices;
+    }
+
+    // A CANopen FD device list is readable even when its first profile has no FD rule set.
+    private bool ReportFdCoverage(RawSection? root)
+    {
+        if (root is null || _context.Document.Get("1000sub0") is null || _context.Document.Get("1000sub1") is not { } first)
+            return false;
+        var (section, key) = _context.EffectiveMember(ConfiguredValues(_context, root), 1, first);
+        if ((Number(section.GetValue(key)) & 0xFFF) is not { } profile || profile == 0)
+            return false;
+        _context.Add("PRF004.profile-unsupported", section, key, string.Format(CultureInfo.InvariantCulture,
+            "Profile {0} has no implemented CANopen FD rule set; the logical devices in 1000h were not checked.", profile));
+        return true;
     }
 
     // CiA 402-2 §7.1 also permits the legacy 0FFFh marker for drives.
