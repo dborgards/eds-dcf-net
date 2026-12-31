@@ -5,7 +5,7 @@ using static ProfileCheckContext;
 /// <summary>Encoder TPDO defaults (406-C §7.4 and 406-F §7.3) and CC SRDO mappings (§7.3).</summary>
 internal static class Cia406PdoMappings
 {
-    private static readonly TpdoCauses Causes = new("PRF003.cia406-tpdo-highest", "PRF002.cia406-cob-id", "PRF002.cia406-tpdo-reserved");
+    private static readonly PdoCauses Causes = new("PRF003.cia406-tpdo-highest", "PRF002.cia406-cob-id", "PRF002.cia406-tpdo-reserved");
 
     internal static void Check(ProfileCheckContext context, int offset, RawSection source, uint factory, bool fd)
     {
@@ -29,7 +29,7 @@ internal static class Cia406PdoMappings
             if (communication is not null)
             {
                 context.CheckListing(index, communication);
-                TpdoCommunicationChecks.Check(context, checks, communication, ordinal, offset == 0, "CiA 406", Causes,
+                PdoCommunicationChecks.Check(context, checks, communication, 0x180u + ((uint)ordinal << 8), offset == 0, "CiA 406", Causes,
                     new(5, "ro|rw|const", false, ordinal == 0 ? "254" : "1", false), new(5, "rw", false, "0", false));
             }
             if (checkMissingTpdos)

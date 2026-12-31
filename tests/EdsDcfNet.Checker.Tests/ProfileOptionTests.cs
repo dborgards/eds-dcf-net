@@ -102,6 +102,8 @@ public sealed class ProfileOptionTests : IDisposable
     [InlineData("sarif", "408", "cia408-valve.eds", 0x6040)]
     [InlineData("json", "410", "cia410-inclinometer.eds", 0x6011)]
     [InlineData("sarif", "410", "cia410-inclinometer.eds", 0x6011)]
+    [InlineData("json", "450", "cia450-pump.eds", 0x6007)]
+    [InlineData("sarif", "450", "cia450-pump.eds", 0x6007)]
     public void Main_MissingRequiredObject_ReportsProfileInStructuredOutput(
         string format, string profile, string file, ushort index)
     {

@@ -59,7 +59,7 @@ It combines two default passes:
    covers them with line numbers.
 
 `--profiles` checks CiA 401 I/O, CiA 402 drives, CiA 404 measuring devices and controllers,
-CiA 406 encoders, CiA 408 hydraulic devices and CiA 410 inclinometers. It checks declared functions, sensor classes
+CiA 406 encoders, CiA 408 hydraulic devices, CiA 410 inclinometers and CiA 450 pumps. It checks declared functions, sensor classes
 and selected factory PDO mappings. A wrong factory mapping produces a `PRF002` warning at its source line.
 `--profile 401` enables the pass with an explicit profile number. See the
 [profile-checking guide](https://www.eds-dcf.net/profile-checking/)
@@ -100,7 +100,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
-| `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401, 402, 404, 406, 408 and 410) |
+| `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401, 402, 404, 406, 408, 410 and 450) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
 | `--eds <file>` | Also check every DCF against this EDS (rules `REF001` to `REF009`) |
 | `--last-eds` | Also check every DCF against the EDS its `LastEDS` names, looked up by file name in the folder of the DCF |

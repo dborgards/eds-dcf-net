@@ -13,6 +13,7 @@ internal sealed class ProfileChecker
     private readonly Cia406ProfileChecker _cia406;
     private readonly Cia408ProfileChecker _cia408;
     private readonly Cia410ProfileChecker _cia410;
+    private readonly Cia450ProfileChecker _cia450;
 
     internal ProfileChecker(string file, RawIniDocument document, bool isDcf, List<IniValidationIssue> issues, CancellationToken token,
         ProfileDescription? description = null)
@@ -24,6 +25,7 @@ internal sealed class ProfileChecker
         _cia406 = new(_context);
         _cia408 = new(_context);
         _cia410 = new(_context);
+        _cia450 = new(_context);
     }
 
     internal void Run(ushort? profileOverride)
@@ -100,6 +102,7 @@ internal sealed class ProfileChecker
         if (profile == 404) _cia404.CheckNode();
         if (profile == 406) _cia406.CheckNode();
         if (profile == 410) _cia410.CheckNode();
+        if (profile == 450) _cia450.CheckNode();
     }
 
     // Table 4 of CiA 406-F and of 410-F describes the logical devices directly in 1000h.
@@ -200,6 +203,7 @@ internal sealed class ProfileChecker
             case 406: _cia406.Check(functions, offset, source); break;
             case 408: _cia408.Check(functions, offset, source); break;
             case 410: _cia410.Check(functions, offset, source); break;
+            case 450: _cia450.Check(functions, offset, source); break;
             default:
                 _context.Add("PRF004.profile-unsupported", source, _context.ValueKey(source), string.Format(CultureInfo.InvariantCulture,
                     "Profile {0} has no implemented static rule set; it was not checked.", profile));

@@ -35,6 +35,7 @@
     <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia406-encoder.eds" Link="Fixtures\cia406-encoder.eds" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia408-valve.eds" Link="Fixtures\cia408-valve.eds" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia410-inclinometer.eds" Link="Fixtures\cia410-inclinometer.eds" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\EdsDcfNet.Tests\Fixtures\Profiles\cia450-pump.eds" Link="Fixtures\cia450-pump.eds" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,921 @@
+[FileInfo]
+FileName=cia450-pump.eds
+FileVersion=1
+FileRevision=0
+EDSVersion=4.0
+Description=Synthetic CiA 450 rotodynamic pump
+CreationTime=10:00AM
+CreationDate=01-01-2026
+CreatedBy=Me
+ModificationTime=10:00AM
+ModificationDate=01-01-2026
+ModifiedBy=Me
+
+[DeviceInfo]
+VendorName=Vendor
+VendorNumber=0x10
+ProductName=Product
+ProductNumber=0x20
+RevisionNumber=0x30
+OrderCode=OC
+BaudRate_10=0
+BaudRate_20=0
+BaudRate_50=0
+BaudRate_125=1
+BaudRate_250=1
+BaudRate_500=0
+BaudRate_800=0
+BaudRate_1000=0
+SimpleBootUpMaster=0
+SimpleBootUpSlave=1
+Granularity=8
+DynamicChannelsSupported=0
+GroupMessaging=0
+NrOfRXPDO=1
+NrOfTXPDO=1
+LSS_Supported=0
+
+[MandatoryObjects]
+SupportedObjects=3
+1=0x1000
+2=0x1001
+3=0x1018
+
+[1000]
+ParameterName=Device type
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x030101C2
+PDOMapping=0
+
+[1001]
+ParameterName=Error register
+ObjectType=0x7
+DataType=0x0005
+AccessType=ro
+DefaultValue=0
+PDOMapping=0
+
+[1018]
+ParameterName=Identity
+ObjectType=0x9
+SubNumber=5
+
+[1018sub0]
+ParameterName=Highest sub-index
+ObjectType=0x7
+DataType=0x0005
+AccessType=ro
+DefaultValue=4
+PDOMapping=0
+
+[1018sub1]
+ParameterName=Vendor-ID
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x10
+PDOMapping=0
+
+[1018sub2]
+ParameterName=Product code
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x20
+PDOMapping=0
+
+[1018sub3]
+ParameterName=Revision number
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+DefaultValue=0x30
+PDOMapping=0
+
+[1018sub4]
+ParameterName=Serial number
+ObjectType=0x7
+DataType=0x0007
+AccessType=ro
+PDOMapping=0
+
+[OptionalObjects]
+SupportedObjects=22
+1=0x1014
+2=0x1016
+3=0x1017
+4=0x1400
+5=0x1600
+6=0x1800
+7=0x1A00
+8=0x6000
+9=0x6001
+10=0x6002
+11=0x6003
+12=0x6005
+13=0x6007
+14=0x600D
+15=0x600E
+16=0x6026
+17=0x6027
+18=0x6030
+19=0x6303
+20=0x6304
+21=0x632D
+22=0x63B0
+
+[1014]
+ParameterName=COB-ID EMCY
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=$NODEID+0x80
+
+[1016]
+ParameterName=Consumer heartbeat time
+ObjectType=8
+SubNumber=2
+
+[1016sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=1
+
+[1016sub1]
+ParameterName=Consumer 1
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0
+
+[1017]
+ParameterName=Producer heartbeat time
+ObjectType=7
+DataType=6
+AccessType=rw
+PDOMapping=0
+DefaultValue=0
+
+[1400]
+ParameterName=RPDO communication
+ObjectType=9
+SubNumber=3
+
+[1400sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=2
+
+[1400sub1]
+ParameterName=COB-ID
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=$NODEID+0x200
+
+[1400sub2]
+ParameterName=Transmission type
+ObjectType=7
+DataType=5
+AccessType=rw
+PDOMapping=0
+DefaultValue=255
+
+[1600]
+ParameterName=RPDO mapping
+ObjectType=9
+SubNumber=5
+
+[1600sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=4
+
+[1600sub1]
+ParameterName=Mapped object 1
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x60050108
+
+[1600sub2]
+ParameterName=Mapped object 2
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x600D0110
+
+[1600sub3]
+ParameterName=Mapped object 3
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x63030208
+
+[1600sub4]
+ParameterName=Mapped object 4
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x63030108
+
+[1800]
+ParameterName=TPDO communication
+ObjectType=9
+SubNumber=3
+
+[1800sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=2
+
+[1800sub1]
+ParameterName=COB-ID
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=$NODEID+0x40000180
+
+[1800sub2]
+ParameterName=Transmission type
+ObjectType=7
+DataType=5
+AccessType=rw
+PDOMapping=0
+DefaultValue=255
+
+[1A00]
+ParameterName=TPDO mapping
+ObjectType=9
+SubNumber=5
+
+[1A00sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=4
+
+[1A00sub1]
+ParameterName=Mapped object 1
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x600E0310
+
+[1A00sub2]
+ParameterName=Mapped object 2
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x60300008
+
+[1A00sub3]
+ParameterName=Mapped object 3
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x63040108
+
+[1A00sub4]
+ParameterName=Mapped object 4
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x63B00008
+
+[6000]
+ParameterName=Failure codes
+ObjectType=8
+SubNumber=15
+
+[6000sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=18
+
+[6000sub1]
+ParameterName=Failure codes 1
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub2]
+ParameterName=Failure codes 2
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub3]
+ParameterName=Failure codes 3
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub4]
+ParameterName=Failure codes 4
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub5]
+ParameterName=Failure codes 5
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub6]
+ParameterName=Failure codes 6
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub7]
+ParameterName=Failure codes 7
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub8]
+ParameterName=Failure codes 8
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000subD]
+ParameterName=Failure codes 13
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000subE]
+ParameterName=Failure codes 14
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000subF]
+ParameterName=Failure codes 15
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub10]
+ParameterName=Failure codes 16
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub11]
+ParameterName=Failure codes 17
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6000sub12]
+ParameterName=Failure codes 18
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001]
+ParameterName=Warning codes
+ObjectType=8
+SubNumber=15
+
+[6001sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=18
+
+[6001sub1]
+ParameterName=Warning codes 1
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub2]
+ParameterName=Warning codes 2
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub3]
+ParameterName=Warning codes 3
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub4]
+ParameterName=Warning codes 4
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub5]
+ParameterName=Warning codes 5
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub6]
+ParameterName=Warning codes 6
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub7]
+ParameterName=Warning codes 7
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub8]
+ParameterName=Warning codes 8
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001subD]
+ParameterName=Warning codes 13
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001subE]
+ParameterName=Warning codes 14
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001subF]
+ParameterName=Warning codes 15
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub10]
+ParameterName=Warning codes 16
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub11]
+ParameterName=Warning codes 17
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6001sub12]
+ParameterName=Warning codes 18
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002]
+ParameterName=Alarm codes
+ObjectType=8
+SubNumber=15
+
+[6002sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=18
+
+[6002sub1]
+ParameterName=Alarm codes 1
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub2]
+ParameterName=Alarm codes 2
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub3]
+ParameterName=Alarm codes 3
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub4]
+ParameterName=Alarm codes 4
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub5]
+ParameterName=Alarm codes 5
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub6]
+ParameterName=Alarm codes 6
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub7]
+ParameterName=Alarm codes 7
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub8]
+ParameterName=Alarm codes 8
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002subD]
+ParameterName=Alarm codes 13
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002subE]
+ParameterName=Alarm codes 14
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002subF]
+ParameterName=Alarm codes 15
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub10]
+ParameterName=Alarm codes 16
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub11]
+ParameterName=Alarm codes 17
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6002sub12]
+ParameterName=Alarm codes 18
+ObjectType=7
+DataType=7
+AccessType=ro
+PDOMapping=0
+
+[6003]
+ParameterName=Physical units
+ObjectType=8
+SubNumber=3
+
+[6003sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=6
+
+[6003sub1]
+ParameterName=Pressure
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x004E0000
+
+[6003sub6]
+ParameterName=Liquid flow
+ObjectType=7
+DataType=7
+AccessType=rw
+PDOMapping=0
+DefaultValue=0x00594800
+
+[6005]
+ParameterName=Generic pump control
+ObjectType=8
+SubNumber=2
+
+[6005sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=1
+
+[6005sub1]
+ParameterName=Commands
+ObjectType=7
+DataType=5
+AccessType=rww
+PDOMapping=1
+DefaultValue=0
+
+[6007]
+ParameterName=Identification
+ObjectType=8
+SubNumber=5
+
+[6007sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=7
+
+[6007sub1]
+ParameterName=Manufacturer
+ObjectType=7
+DataType=9
+AccessType=ro
+PDOMapping=0
+
+[6007sub2]
+ParameterName=Device type
+ObjectType=7
+DataType=9
+AccessType=ro
+PDOMapping=0
+
+[6007sub3]
+ParameterName=Profile revision
+ObjectType=7
+DataType=9
+AccessType=ro
+PDOMapping=0
+
+[6007sub7]
+ParameterName=Software revision
+ObjectType=7
+DataType=9
+AccessType=ro
+PDOMapping=0
+
+[600D]
+ParameterName=Pump actuation control
+ObjectType=9
+SubNumber=2
+
+[600Dsub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=1
+
+[600Dsub1]
+ParameterName=Setpoint
+ObjectType=7
+DataType=3
+AccessType=rww
+PDOMapping=1
+DefaultValue=0
+
+[600E]
+ParameterName=Pump actuation status
+ObjectType=9
+SubNumber=3
+
+[600Esub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=3
+
+[600Esub1]
+ParameterName=Actuation fault
+ObjectType=7
+DataType=5
+AccessType=ro
+PDOMapping=0
+
+[600Esub3]
+ParameterName=Feedback
+ObjectType=7
+DataType=3
+AccessType=ro
+PDOMapping=1
+
+[6026]
+ParameterName=Notification control
+ObjectType=9
+SubNumber=3
+
+[6026sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=3
+
+[6026sub2]
+ParameterName=Name
+ObjectType=7
+DataType=9
+AccessType=rw
+PDOMapping=0
+
+[6026sub3]
+ParameterName=Class
+ObjectType=7
+DataType=9
+AccessType=rw
+PDOMapping=0
+
+[6027]
+ParameterName=Notification status
+ObjectType=9
+SubNumber=2
+
+[6027sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=1
+
+[6027sub1]
+ParameterName=Status
+ObjectType=7
+DataType=5
+AccessType=ro
+PDOMapping=0
+
+[6030]
+ParameterName=Generic pump statusword
+ObjectType=7
+DataType=5
+AccessType=ro
+PDOMapping=1
+
+[6303]
+ParameterName=Rotodynamic actuation control
+ObjectType=8
+SubNumber=3
+
+[6303sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=2
+
+[6303sub1]
+ParameterName=Operation mode
+ObjectType=7
+DataType=5
+AccessType=rww
+PDOMapping=1
+DefaultValue=0
+
+[6303sub2]
+ParameterName=Control mode
+ObjectType=7
+DataType=5
+AccessType=rww
+PDOMapping=1
+DefaultValue=0
+
+[6304]
+ParameterName=Rotodynamic actuation status
+ObjectType=8
+SubNumber=2
+
+[6304sub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=1
+
+[6304sub1]
+ParameterName=Operation mode
+ObjectType=7
+DataType=5
+AccessType=ro
+PDOMapping=1
+
+[632D]
+ParameterName=Volume flow
+ObjectType=9
+SubNumber=3
+
+[632Dsub0]
+ParameterName=Highest sub-index
+ObjectType=7
+DataType=5
+AccessType=const
+PDOMapping=0
+DefaultValue=2
+
+[632Dsub1]
+ParameterName=Value
+ObjectType=7
+DataType=8
+AccessType=ro
+PDOMapping=1
+
+[632Dsub2]
+ParameterName=Status
+ObjectType=7
+DataType=5
+AccessType=ro
+PDOMapping=1
+
+[63B0]
+ParameterName=Rotodynamic pump statusword
+ObjectType=7
+DataType=5
+AccessType=ro
+PDOMapping=1
