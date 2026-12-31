@@ -337,6 +337,9 @@ internal sealed class XmlTextUpdater
 
             var (kind, id) = node switch
             {
+                // FD elements must not share occurrence counters with vendor extensions
+                // whose uniqueID happens to match a normalized index or sub-index.
+                XElement element when element.Name.Namespace == CanOpenFdReader.Ns => (element.Name.ToString(), Identity(element)),
                 XElement element => (element.Name.LocalName, Identity(element)),
                 XComment comment => ("#comment", XddRootComments.IsMarked(comment.Value) ? "marked" : ""),
                 _ => ("#pi", ((XProcessingInstruction)node).Target),
@@ -353,13 +356,24 @@ internal sealed class XmlTextUpdater
         {
             case "ISO15745Profile":
                 var body = element.Elements().FirstOrDefault(e => e.Name.LocalName == "ProfileBody");
+                if (body?.Name.Namespace == CanOpenFdReader.Ns)
+                    return CanOpenFdReader.IsType(body, CanOpenFdReader.Device) ? CanOpenFdReader.Device : CanOpenFdReader.Network;
                 return body is null ? string.Empty : XddParsingPrimitives.ProfileBodyType(body);
+            case "CANopenFDDataObject" when element.Name.Namespace == CanOpenFdReader.Ns:
             case "CANopenObject":
                 return XddParsingPrimitives.ParseHexIndex((string?)element.Attribute("index") ?? "0")
                     .ToString("X", CultureInfo.InvariantCulture);
+            case "CANopenFDDataElement" when element.Name.Namespace == CanOpenFdReader.Ns:
             case "CANopenSubObject":
                 return XddParsingPrimitives.ParseHexSubIndex((string?)element.Attribute("subIndex") ?? "0")
                     .ToString("X", CultureInfo.InvariantCulture);
+            case "supportedBitrates" when element.Name.Namespace == CanOpenFdReader.Ns:
+                return CanOpenFdReader.Hex(element, "bitratesIndex", 2).ToString("X2", CultureInfo.InvariantCulture)
+                    + "/" + CanOpenFdReader.Number(element, "baseClock", 255).ToString(CultureInfo.InvariantCulture);
+            case "networkVariableChannel" when element.Name.Namespace == CanOpenFdReader.Ns:
+                return CanOpenFdReader.Hex(element, "startIndex", 4).ToString("X4", CultureInfo.InvariantCulture);
+            case "dummy" when element.Name.Namespace == CanOpenFdReader.Ns:
+                return CanOpenFdReader.Attr(element, "entry").Split('=')[0];
             case "supportedBaudRate":
                 // The reader trims both numeric rates and auto-baudRate and
                 // compares them case-insensitively. Keep unknown tokens distinct.

@@ -35,7 +35,7 @@ public class CanOpenFdXmlInputTests
               <networkVariableChannel dataType="06" startIndex="A010" endIndex="A01F" maxNumber="8" addressOffset="0200"
                   accessSRDO="rx"/>
             </networkVariableChannels></ApplicationLayers>
-            """).Replace("<deviceName>Counter</deviceName>", "<vendorInfo><label>Lab</label></vendorInfo><productCode>123</productCode>");
+            """).Replace("<deviceName>Counter</deviceName>", "<vendorInfo><label lang=\"en\">Lab</label></vendorInfo><productCode>123</productCode>");
         var info = CanOpenFile.Xdd.ReadString(xml).DeviceInfo;
         info.VendorName.Should().Be("Lab");
         info.ProductName.Should().BeEmpty();

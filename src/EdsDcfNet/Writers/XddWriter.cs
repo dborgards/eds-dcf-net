@@ -201,7 +201,7 @@ public class XddWriter
     private XDocument BuildDocumentCore(ElectronicDataSheet eds, DeviceCommissioning? commissioning)
     {
         if (eds.DeviceInfo?.Fd != null)
-            throw new XddWriteException("CANopen FD XML output is not supported.");
+            return CanOpenFdWriter.Build(eds, commissioning);
 
         // The resolver is ambient so protected virtual object builders keep their
         // signatures and can still see whether uniqueIDRef's parameter exists.

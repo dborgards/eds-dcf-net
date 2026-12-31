@@ -9,10 +9,10 @@
 
 XDD/XDC files use a well-defined XML schema and may contain an additional `ApplicationProcess` element that describes device parameters independently of the communication layer (CiA 311 §6.4.5).
 
-CANopen FD (CiA 1311-1) uses the same file extensions. Both readers and
-`UpdateString` reject recognised CANopen FD documents with `EdsParseException`,
-even when `StrictParsing` is off. This prevents a classic CANopen write from
-discarding FD configuration data.
+[CANopen FD XML](#canopen-fd-xml) (CiA 1311-1) uses the same file extensions.
+The readers identify the protocol from the XML profiles. Full writes and
+targeted updates preserve the FD variant. Conversion to classic INI formats
+would discard FD configuration data and is rejected.
 
 ---
 
@@ -480,3 +480,35 @@ catch (FileNotFoundException ex)
 - [Working with CPJ Files](working-with-cpj-files.md)
 - [API Reference](api-reference.md)
 - [Error Handling](error-handling.md)
+
+## CANopen FD XML
+
+The FD reader selects the CiA 1311-1 namespace and the two qualified profile types.
+For a new device, set `DeviceInfo.Fd`, its bitrate combinations, the file creation
+date and a file name such as `1234ABCD_Probe.xdd` for vendor 0x1234ABCD.
+Use UTF-8 for byte output. Set `DeviceCommissioning.FdBitrateIndex` for a configured
+node. Code `21` selects the base combination 500/2000 kbit/s. A profile can override it.
+
+To commission an FD XDD, read the description directly into the XDC model.
+The XML reader accepts an uncommissioned description. The INI conversion
+`CanOpenFile.Eds.ConvertToDcf` cannot represent the FD bitrate selection.
+
+```csharp
+var node = CanOpenFile.Xdc.ReadFile("1234ABCD_Probe.xdd");
+node.FileInfo.FileName = "Probe.xdc";
+node.DeviceCommissioning.NodeId = 7;
+node.DeviceCommissioning.FdBitrateIndex = 21;
+node.DeviceCommissioning.NetNumber = 1;
+CanOpenFile.Xdc.WriteFile(node, node.FileInfo.FileName);
+```
+
+Full writes retain the original profile as a template. Use `UpdateString` for targeted
+changes that should also retain formatting. Switching protocols in an update or
+writing a configured value to an FD XDD raises a write exception.
+
+For local schema checks use a separate licensed copy of the five Annex A schemas
+with `xmllint --nonet --noout --schema "$CIA1311_DIR/CANopenFD_Base.xsd" file.xdc`.
+The informative Annex B example differs in identity element order, uses
+`clockVal` in place of `baseClock`, and includes odd-width hex values.
+The tests use synthetic data. The schemas and specifications are excluded from
+the repository pending verification of redistribution rights.

@@ -490,6 +490,8 @@ public class FormatCanOpenOperations<TModel>
         System.Xml.Linq.XDocument document;
         using (EnterRead(null))
             original = read(originalText, CanOpenFileOptions.ResolveMaxInputSize(null), out document);
+        if (original.DeviceInfo.Protocol != model.DeviceInfo.Protocol)
+            throw createWriteException("XML updates cannot switch CANopen protocol variants.", null);
         var identity = Writers.XmlUpdateRules.Identity(original.DeviceInfo, model.DeviceInfo, createWriteException);
         var target = identity is null ? model : (T)model.WithDeviceInfo(identity);
         format._ensureValidForWrite(target, options);
