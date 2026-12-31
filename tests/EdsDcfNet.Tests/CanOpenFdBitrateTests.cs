@@ -49,6 +49,17 @@ public class CanOpenFdBitrateTests
     }
 
     [Fact]
+    public void UncommissionedDevice_CanGainAPairWithoutSelectingIt()
+    {
+        var before = CanOpenFile.Xdc.ReadString(Description);
+        before.DeviceCommissioning.FdBitrateIndex.Should().BeNull();
+        var after = CanOpenFile.Xdc.ReadString(Description);
+        after.DeviceInfo.Fd!.Bitrates.Add(new("FE", 40));
+        CanOpenCompatibility.Compare(before, after).Should().Contain(x =>
+            x.Attribute == "FdBitrate_FE" && x.Rule == CompatibilityRules.FeatureGained);
+    }
+
+    [Fact]
     public void CompareFor_RecognizesRemovalOfSelectedPair()
     {
         var after = CanOpenFile.Xdd.ReadString(Description);

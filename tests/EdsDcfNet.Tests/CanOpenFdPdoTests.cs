@@ -70,6 +70,20 @@ public class CanOpenFdPdoTests
     }
 
     [Fact]
+    public void Layout_ReportsMissingRecordsTargetsAndInvalidPayloads()
+    {
+        var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        CanOpenFdPdoLayout.Read(od, 0x1600, true).Problem.Should().Contain("record");
+        od.Objects[0x1042] = new() { DataType = 6, DefaultValue = "20" };
+        CanOpenFdPdoLayout.Read(od, 0x1A00, true).Problem.Should().Contain("1042h");
+        od.Objects.Remove(0x1042);
+        od.Objects.Remove(0x2001);
+        CanOpenFdPdoLayout.Read(od, 0x1A00, true).InvalidEntry.Should().Be(2);
+        od.Objects[0x1A00].SubObjects.Remove(1);
+        CanOpenFdPdoLayout.Read(od, 0x1A00, true).InvalidEntry.Should().Be(1);
+    }
+
+    [Fact]
     public void Dummies_RequireReceiveDirectionAndFixedWidths()
     {
         var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;

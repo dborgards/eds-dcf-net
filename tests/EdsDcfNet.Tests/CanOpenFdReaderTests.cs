@@ -22,6 +22,54 @@ public class CanOpenFdReaderTests
     }
 
     [Fact]
+    public void FeaturesAndPermissions_KeepDirectionAndPresence()
+    {
+        var xml = Description.Replace("</ApplicationLayers>", "<dummyUsage><dummy entry=\"Dummy0005=1\"/></dummyUsage></ApplicationLayers>")
+            .Replace("</NetworkManagement>", "<CANopenFDMasterFeatures masterStartUpCapable=\"true\" flyingMaster=\"true\" configurationManager=\"true\" layerSettingServiceMaster=\"true\"/></NetworkManagement>")
+            .Replace("accessPDO=\"t\"", "accessPDO=\"r\"").Replace("accessPDO=\"no\"", "accessPDO=\"tr\"")
+            .Replace("accessSRDO=\"no\"", "accessSRDO=\"trx\"");
+        var device = CanOpenFile.Xdd.ReadString(xml);
+        device.DeviceInfo.SimpleBootUpMaster.Should().BeTrue();
+        device.DeviceInfo.FlyingMaster.Should().BeTrue();
+        device.DeviceInfo.ConfigurationManager.Should().BeTrue();
+        device.DeviceInfo.LayerSettingServiceMaster.Should().BeTrue();
+        var od = device.ObjectDictionary;
+        od.DummyUsage[5].Should().BeTrue();
+        od.GetParameterValue(0x1017, 0).Should().Be("0");
+        od.Objects[0x2001].FdAccess!.Srdo.Should().Be(ProcessDataAccess.Both);
+        od.Objects[0x2001].FdAccess!.Pdo.Should().Be(ProcessDataAccess.Receive);
+        od.Objects[0x1017].FdAccess!.Pdo.Should().Be(ProcessDataAccess.Both);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(xml.Replace("Dummy0005=1", "Dummy0001=1")));
+    }
+
+    [Fact]
+    public void InvalidStructure_RejectsMisplacedConfigurationOrIncompleteObjects()
+    {
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(Description.Replace("ISO15745ProfileContainer", "Unknown")));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(Description.Replace("fileName=", "formatVersion=\"2\" fileName=")));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(Probe));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(Description.Replace("</NetworkManagement>", "<deviceCommissioning/></NetworkManagement>")));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(Description.Replace("name=\"Interval\"", "name=\"Interval\" paramRefd=\"P\"")));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(Description.Replace("subIndex=\"00\" name=\"Interval\"", "subIndex=\"01\" name=\"Interval\"")));
+        var doc = XDocument.Parse(Description);
+        doc.Descendants().First(e => e.Name.LocalName == "CANopenFDDataObject").RemoveNodes();
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(doc.ToString()));
+        doc.Descendants().First(e => e.Name.LocalName == "CANopenFDObjectList").RemoveNodes();
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(doc.ToString()));
+    }
+
+    [Fact]
+    public void TypedRoundTrips_UseXmlNumberAndStringSyntax()
+    {
+        FdValue.Parse("-010", 3).Should().Be((short)-10);
+        FdValue.Parse("", 15).Should().BeEquivalentTo(Array.Empty<byte>());
+        FdValue.Format("Aü", 11).Should().Be("004100FC");
+        var od = CanOpenFile.Xdd.ReadString(Description).ObjectDictionary;
+        od.SetParameterValue(0x1017, (object)(ushort)41).Should().BeTrue();
+        od.GetParameterValue<ushort>(0x1017, 0).Should().Be(41);
+    }
+
+    [Fact]
     public void Read_SeparatesScalarAndRecordData()
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
