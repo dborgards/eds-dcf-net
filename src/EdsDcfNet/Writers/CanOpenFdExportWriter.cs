@@ -40,13 +40,14 @@ internal static class CanOpenFdExportWriter
                 "Only the first label text is representable. Language metadata and other labels are omitted."));
         }
 
-        // Older tools place vendorInfo after revisionNumber. Move the original nodes
-        // so that translations and attributes on vendorInfo survive.
+        // Sort known fields within their existing slots, preserving foreign
+        // children and comments between the fields.
         var order = CanOpenFdWriter.IdentityOrder;
-        var known = identity.Elements().Where(e => e.Name.Namespace == Ns && order.Contains(e.Name.LocalName))
-            .OrderBy(e => Array.IndexOf(order, e.Name.LocalName)).ToList();
-        known.Remove();
-        identity.Add(known);
+        var slots = identity.Elements().Where(e => e.Name.Namespace == Ns && order.Contains(e.Name.LocalName)).ToList();
+        var sorted = slots.OrderBy(e => Array.IndexOf(order, e.Name.LocalName)).ToList();
+        for (var i = 0; i < slots.Count; i++)
+            if (slots[i] != sorted[i])
+                slots[i].ReplaceWith(new XElement(sorted[i]));
 
         var commissioning = network.Element(Ns + "NetworkManagement")?.Element(Ns + "deviceCommissioning");
         foreach (var attribute in new[] { "clockValActual", "bitratesIndexActualInfo" })
@@ -62,7 +63,8 @@ internal static class CanOpenFdExportWriter
         {
             var dummy = network.Element(Ns + "ApplicationLayers")!.Element(Ns + "dummyUsage")!
                 .Elements(Ns + "dummy").Single(e => (string?)e.Attribute("entry") is "Dummy0001=0" or "Dummy0001=1");
-            if (dummy.Attributes().Any(a => a.Name != "entry" && !a.IsNamespaceDeclaration) || dummy.Nodes().Any())
+            if (dummy.Attributes().Any(a => a.Name != "entry" && !a.IsNamespaceDeclaration)
+                || dummy.Nodes().Any(n => n is not XText text || !string.IsNullOrWhiteSpace(text.Value)))
                 throw failure("Cannot remove Dummy0001 with additional content.");
             losses.Add(new(WriteDiagnosticKind.Omitted, "dummyUsage/Dummy0001",
                 "Reserved Dummy0001 declaration omitted. PDO mappings are unchanged."));

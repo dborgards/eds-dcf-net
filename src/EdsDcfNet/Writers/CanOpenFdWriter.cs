@@ -29,7 +29,7 @@ internal static class CanOpenFdWriter
             : @"\A[A-Za-z0-9][A-Za-z0-9_-]*\.xdc\z";
         // An edit can retain an existing non-standard name, never introduce one.
         if ((editSource == null || model.FileInfo.FileName != editSource.FileInfo.FileName
-            || info.VendorNumber != editSource.DeviceInfo.VendorNumber)
+            || (node == null && info.VendorNumber != editSource.DeviceInfo.VendorNumber))
             && !Regex.IsMatch(model.FileInfo.FileName ?? "", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             throw new XddWriteException("Invalid CANopen FD fileName. XDD names require the eight-digit vendor ID.");
 

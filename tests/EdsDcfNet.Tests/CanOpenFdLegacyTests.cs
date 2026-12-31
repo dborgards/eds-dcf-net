@@ -13,6 +13,32 @@ public class CanOpenFdLegacyTests
     private static readonly XNamespace Ns = "http://www.canopenfd.org/xml/1.0";
 
     [Fact]
+    public void CompatibleEdit_ChangingVendorDoesNotInvalidateRetainedConfigurationName()
+    {
+        var input = Probe.Replace("Probe.xdc", "Old device.xdc");
+        var node = CanOpenFile.Xdc.ReadString(input);
+        node.DeviceInfo.VendorNumber = 0xDEADBEEF;
+        CanOpenFile.Xdc.UpdateCompatibleString(input, node).Should().Be(input.Replace(">0x1234ABCD<", ">0xDEADBEEF<"));
+        var description = CanOpenFile.Xdd.ReadString(Description);
+        description.DeviceInfo.VendorNumber = 42;
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(Description, description));
+    }
+
+    [Fact]
+    public void CompatibleEdit_ChangingEveryBitrateKeepsLegacyDummyReadable()
+    {
+        var input = Description.Replace("baseClock=", "clockVal=")
+            .Replace("</ApplicationLayers>", "<dummyUsage><dummy entry='Dummy0001=1'/></dummyUsage></ApplicationLayers>");
+        var model = CanOpenFile.Xdd.ReadString(input);
+        var rates = model.DeviceInfo.Fd!.Bitrates;
+        for (var i = 0; i < rates.Count; ++i)
+            rates[i] = rates[i] with { BaseClock = 80 };
+        var xml = CanOpenFile.Xdd.UpdateCompatibleString(input, model);
+        xml.Should().Contain("clockVal=\"80\"").And.NotContain("baseClock").And.Contain("entry='Dummy0001=1'");
+        CanOpenFile.Xdd.ReadString(xml).DeviceInfo.Fd!.Bitrates.Should().Equal(rates);
+    }
+
+    [Fact]
     public void CompatibleEdit_RejectsClassicXml()
     {
         var input = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sample_device.xdd"));
