@@ -66,6 +66,22 @@ public class CanOpenFdValidationTests
     }
 
     [Fact]
+    public void IdentityAndNonNumericLimits_AreCheckedAtTheAffectedAddress()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1018].SubObjects.Remove(1);
+        objects[0x1018].SubObjects[2] = new() { DataType = 5 };
+        objects[0x2002] = new() { DataType = 9, LowLimit = "A" };
+        objects[0x100F] = new() { DataType = 5 };
+        var issues = CanOpenFile.Validate(device);
+        issues.Should().Contain(i => i.Code == FdMandatory && i.Path == "0x1018:01");
+        issues.Should().Contain(i => i.Code == FdType && i.Path == "0x1018:02");
+        issues.Should().Contain(i => i.Code == FdValue && i.Path == "0x2002");
+        issues.Should().Contain(i => i.Code == FdReserved && i.Path == "0x100F");
+    }
+
+    [Fact]
     public void ReservedIndicesAndBooleanSemantics_AreScoped()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
@@ -81,6 +97,8 @@ public class CanOpenFdValidationTests
     }
 
     [Theory]
+    [InlineData(1, "0x40000187")]
+    [InlineData(1, "0x20000101")]
     [InlineData(1, "0x101")]
     [InlineData(1, "0x67F")]
     [InlineData(1, "0x780")]
