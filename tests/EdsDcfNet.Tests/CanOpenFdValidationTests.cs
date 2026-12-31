@@ -94,6 +94,19 @@ public class CanOpenFdValidationTests
         CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdPdoParameter && i.Path.StartsWith("0x1800:"));
     }
 
+    [Theory]
+    [InlineData("0", "100")]
+    [InlineData("501", "500")]
+    [InlineData("0", "invalid")]
+    public void Limits_IncludeConfiguredAndDefaultValues(string low, string high)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var heartbeat = device.ObjectDictionary.Objects[0x1017];
+        heartbeat.LowLimit = low;
+        heartbeat.HighLimit = high;
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdValue && i.Path == "0x1017");
+    }
+
     [Fact]
     public void MappingAndDirectionAreCheckedTogether()
     {
