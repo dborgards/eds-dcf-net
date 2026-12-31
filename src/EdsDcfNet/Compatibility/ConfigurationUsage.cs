@@ -315,10 +315,10 @@ internal sealed class ConfigurationUsage
     {
         var entry = _before.Objects[index];
         IEnumerable<ConfiguredValue> values = entry.SubObjects.Where(s => s.Key == (subIndex ?? s.Key))
-            .Select(s => new ConfiguredValue(ObjectCompatibility.CleanValue(s.Value.ParameterValue, s.Value.DataType), s.Value.DataType));
+            .Select(s => new ConfiguredValue(ObjectCompatibility.CleanValue(s.Value.ParameterValue, s.Value.DataType, s.Value.FdAccess), s.Value.DataType));
         if (subIndex is null)
         {
-            var value = ObjectCompatibility.CleanValue(entry.ParameterValue, entry.DataType);
+            var value = ObjectCompatibility.CleanValue(entry.ParameterValue, entry.DataType, entry.FdAccess);
             values = values.Append(new ConfiguredValue(value.Length > 0 ? value : (entry.DownloadFile ?? string.Empty).Trim(), entry.DataType));
         }
 
@@ -367,7 +367,8 @@ internal sealed class ConfigurationUsage
                 && NodeIdFormula.IsFormula(EffectiveText(sub.Value)));
 
     private static string EffectiveText(CanOpenSubObject entry)
-        => (string.IsNullOrWhiteSpace(entry.ParameterValue) ? entry.DefaultValue : entry.ParameterValue)?.Trim() ?? string.Empty;
+        => ObjectCompatibility.CleanNumber(string.IsNullOrWhiteSpace(entry.ParameterValue)
+            ? entry.DefaultValue : entry.ParameterValue, entry.DataType, entry.FdAccess);
 
     // Note each possible mapping and direction coherently for the same node,
     // accumulating use across nodes but never mixing fields from different nodes.
