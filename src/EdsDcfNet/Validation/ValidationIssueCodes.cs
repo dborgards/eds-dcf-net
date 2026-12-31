@@ -23,6 +23,9 @@ public static class ValidationIssueCodes
     /// <summary>Reserved FD index or type.</summary>
     public const string FdReserved = "FD_RESERVED";
 
+    /// <summary>Missing or invalid CANopen FD XML object or element attributes.</summary>
+    public const string FdAttribute = "FD_ATTRIBUTE";
+
     /// <summary>Invalid FD element value.</summary>
     public const string FdValue = "FD_VALUE";
 

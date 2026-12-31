@@ -16,7 +16,8 @@ public class CanOpenFdBooleanTests
         var item = od.Objects[0x2002] = new()
         {
             Index = 0x2002, ParameterName = "Enable", ObjectType = CanOpenObjectType.Var,
-            DataType = CanOpenDataType.Unsigned8, FdAccess = new(UsdoAccess.ReadWrite, null) { IsBoolean = true }
+            DataType = CanOpenDataType.Unsigned8,
+            FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None, Modification: true) { IsBoolean = true }
         };
         od.SetParameterValue(0x2002, flag).Should().BeTrue();
         item.ParameterValue.Should().Be(encoded);

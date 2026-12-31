@@ -7,6 +7,8 @@ using static EdsDcfNet.Validation.ValidationIssueCodes;
 
 public class CanOpenFdValidationTests
 {
+    private static readonly CanOpenFdAccess ReadOnlyAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: false);
+
     [Fact]
     public void DescriptionProfiles_SkipUnknownAndOutOfRangeSlots()
     {
@@ -29,9 +31,9 @@ public class CanOpenFdValidationTests
         slot.DefaultValue = "0x00000196";
         slot.ParameterValue = "0x00010196";
         foreach (var address in new ushort[] { 0x6000, 0x6500 })
-            objects[address] = new() { ObjectType = 7, DataType = 6 };
+            objects[address] = new() { ObjectType = 7, DataType = 6, FdAccess = ReadOnlyAccess };
         foreach (var address in new ushort[] { 0x6004, 0x6501, 0x6502 })
-            objects[address] = new() { ObjectType = 7, DataType = 7 };
+            objects[address] = new() { ObjectType = 7, DataType = 7, FdAccess = ReadOnlyAccess };
         var options = new CanOpenValidationOptions { CheckFdProfiles = true };
         CanOpenFile.Validate(device).Should().BeEmpty();
         CanOpenFile.Validate(device, options).Should().ContainSingle(i =>
@@ -39,7 +41,7 @@ public class CanOpenFdValidationTests
 
         slot.DefaultValue = slot.ParameterValue;
         slot.ParameterValue = null;
-        objects[0x650E] = new() { ObjectType = 7, DataType = 6, DefaultValue = "4", ParameterValue = "1" };
+        objects[0x650E] = new() { ObjectType = 7, DataType = 6, FdAccess = ReadOnlyAccess, DefaultValue = "4", ParameterValue = "1" };
         objects[0x6502].DefaultValue = "0";
         objects[0x6502].ParameterValue = "1";
         var issues = CanOpenFile.Validate(device, options);
@@ -211,7 +213,7 @@ public class CanOpenFdValidationTests
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
         var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
-        slots[2] = new() { DataType = 7, DefaultValue = "1" };
+        slots[2] = new() { DataType = 7, DefaultValue = "1", FdAccess = ReadOnlyAccess };
         slots[3] = new() { DataType = 7, DefaultValue = "402" };
         slots[0].DefaultValue = "2";
         CanOpenFile.Validate(device).Should().NotContain(i => i.Code == FdLogicalDevice);
@@ -258,7 +260,7 @@ public class CanOpenFdValidationTests
         var device = CanOpenFile.Xdc.ReadString(WithStructure);
         var objects = device.ObjectDictionary.Objects;
         foreach (var obj in objects.Values)
-            obj.SubObjects[0xFF] = new() { SubIndex = 0xFF, DataType = 7, DefaultValue = "7" };
+            obj.SubObjects[0xFF] = new() { SubIndex = 0xFF, DataType = 7, FdAccess = ReadOnlyAccess, DefaultValue = "7" };
         objects[0x1800].SubObjects[1].ParameterValue = "0x80000000";
         objects[0x1800].SubObjects[2].ParameterValue = " ";
         CanOpenFile.Validate(device).Should().BeEmpty();
@@ -382,8 +384,8 @@ public class CanOpenFdValidationTests
         var device = CanOpenFile.Xdc.ReadString(Probe);
         var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
         slots[0].DefaultValue = "2";
-        slots[2] = new() { DataType = 7, DefaultValue = "1" };
-        slots[3] = new() { DataType = 7, DefaultValue = "0x00010196" };
+        slots[2] = new() { DataType = 7, DefaultValue = "1", FdAccess = ReadOnlyAccess };
+        slots[3] = new() { DataType = 7, DefaultValue = "0x00010196", FdAccess = ReadOnlyAccess };
         CanOpenFile.Validate(device).Should().BeEmpty();
         var issues = CanOpenFile.Validate(device, new() { CheckFdProfiles = true });
         issues.Should().Contain(i => i.Code == FdProfile && i.Path == "0x7004");

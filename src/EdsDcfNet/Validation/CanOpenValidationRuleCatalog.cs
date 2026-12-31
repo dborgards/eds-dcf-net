@@ -111,6 +111,7 @@ public static class CanOpenValidationRuleCatalog
         Rule(ValidationIssueCodes.FdType, Error, "Incorrect FD object or element type", "CiA 1301"),
         Rule(ValidationIssueCodes.FdLogicalDevice, Error, "Invalid logical device count, slot or function bits", "CiA 1301"),
         Rule(ValidationIssueCodes.FdReserved, Error, "Reserved FD object index or data type", "CiA 1301"),
+        Rule(ValidationIssueCodes.FdAttribute, Error, "Missing or invalid FD XML attribute", "CiA 1311-1 Tables 15 and 16"),
         Rule(ValidationIssueCodes.FdValue, Error, "Invalid FD element value", "CiA 1301"),
         Rule(ValidationIssueCodes.FdPdoPair, Error, "Missing or malformed PDO record pair", "CiA 1301"),
         Rule(ValidationIssueCodes.FdPdoParameter, Error, "Invalid PDO communication parameter", "CiA 1301"),

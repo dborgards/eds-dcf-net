@@ -529,6 +529,14 @@ the repository pending verification of redistribution rights.
 `CanOpenFile.Validate` checks the six mandatory communication objects, logical
 device slots, reserved types and indices, configured bitrate, PDO record pairs,
 11-bit identifiers, transmission types and fixed-width mapping permissions.
+For FD XML, `FD_ATTRIBUTE` reports missing `modification`, `accessUSDO` or
+`accessPDO` on a data element. Explicit `false` and `no` are valid.
+The DOMAIN payload omits `accessPDO`, units, limits and values. Its optional
+`FFh` structure entry follows the UNSIGNED32 rules. Only bits 0 to 2
+of `objFlags` can be set. These checks run in model validation, in the
+checker and in MCP. Default reads and writes preserve missing permissions
+so applications can repair them before a validated write.
+
 CiA 1301 §9.5.2.2 reserves type `0001h`. Annex B represents a Boolean as
 `UNSIGNED8`. Mark a known Boolean in application code before using typed
 Boolean reads or writes. The XML has no Boolean discriminator, so reapply
