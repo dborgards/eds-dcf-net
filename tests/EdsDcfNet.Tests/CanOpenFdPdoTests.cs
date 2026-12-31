@@ -59,6 +59,17 @@ public class CanOpenFdPdoTests
     }
 
     [Fact]
+    public void SuppliedFrame_CannotExceedTheDeviceLimitThroughPadding()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.ObjectDictionary.Objects[0x1042] = new() { DataType = 6, DefaultValue = "32" };
+        var test = CanOpenPdoTests.Parse(Cases, CanOpenProtocol.CanOpenFd).Single();
+        var padded = test with { Frame = test.Frame.Concat(new byte[36]).ToArray() };
+        CanOpenPdoTests.Run(device, new[] { padded }).Single().Passed.Should().BeFalse();
+        CanOpenPdoTests.Run(device, new[] { test }).Single().Passed.Should().BeTrue();
+    }
+
+    [Fact]
     public void Dummies_RequireReceiveDirectionAndFixedWidths()
     {
         var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
