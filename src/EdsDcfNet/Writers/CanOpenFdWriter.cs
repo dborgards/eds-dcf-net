@@ -48,7 +48,8 @@ internal static class CanOpenFdWriter
         var network = Body(doc, Network);
         var metadata = new XElement("metadata");
         XddProfileBuilder.AddFileInfoAttributes(metadata, model.FileInfo);
-        if (metadata.Attribute("fileCreationDate") == null)
+        if (metadata.Attribute("fileCreationDate") == null &&
+            (editSource == null || model.FileInfo.CreationDate != editSource.FileInfo.CreationDate))
             throw new XddWriteException("CANopen FD requires a file creation date.");
         // FileInfo models the device body. Only deliberate edits apply to both profiles.
         var baseline = new XElement("metadata");
@@ -82,7 +83,7 @@ internal static class CanOpenFdWriter
             Label(Child(Child(device, "DeviceFunction"), "capabilities"), info.ProductName);
 
         var app = Child(network, "ApplicationLayers");
-        Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null);
+        Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null, editSource?.ObjectDictionary);
         Channels(app, model.ObjectDictionary, fd, editSource);
         var rates = Child(Child(Child(network, "TransportLayers"), "PhysicalLayer"), "Bitrates");
         var supported = Detach(rates, "supportedBitrates");
@@ -101,7 +102,7 @@ internal static class CanOpenFdWriter
         return doc;
     }
 
-    private static void Objects(XElement list, ObjectDictionary dictionary, bool configured)
+    private static void Objects(XElement list, ObjectDictionary dictionary, bool configured, ObjectDictionary? original)
     {
         var objects = list.Elements(Ns + "CANopenFDDataObject").ToDictionary(e => (ushort)Hex(e, "index", 4));
         foreach (var pair in objects)
@@ -125,7 +126,10 @@ internal static class CanOpenFdWriter
                 Write(0, obj.FdAccess?.ElementName ?? obj.ParameterName, obj.DataType.Value, obj.FdAccess, obj.DefaultValue,
                     obj.ParameterValue, obj.LowLimit, obj.HighLimit, obj.ObjFlags, obj.Denotation, obj.ParamRefd);
             }
-            else if (obj.SubObjects.Count is 0 or > 255)
+            // Only a compatible edit may retain a source object covering all
+            // byte addresses. Never create an oversized object in a new export.
+            else if (obj.SubObjects.Count == 0 || (obj.SubObjects.Count > 255 &&
+                (original == null || !original.Objects.TryGetValue(index, out var previous) || previous.SubObjects.Count != 256)))
                 throw new XddWriteException("Expected 1 to 255 CANopen FD data elements.");
 
             foreach (var (key, s) in obj.SubObjects)

@@ -541,8 +541,9 @@ the repository pending verification of redistribution rights.
 
 Use `UpdateCompatibleString` on Xdd or Xdc with a model read from the same
 source. It verifies the edited XML by reading it back. Existing nonstandard
-file names and legacy Dummy0001 declarations can survive an unrelated edit.
-New invalid names and unsupported dummy declarations still fail. This operation
+file names, missing creation dates, legacy Dummy0001 declarations and objects
+with all 256 subindices can survive an unrelated edit. Introducing these
+conditions or removing a valid creation date still fails. This operation
 preserves the source dialect and does not certify conformance.
 
 ```csharp
