@@ -499,3 +499,19 @@ The informative Annex B example differs in identity element order, uses
 `clockVal` in place of `baseClock`, and includes odd-width hex values.
 The tests use synthetic data. The schemas and specifications are excluded from
 the repository pending verification of redistribution rights.
+
+### FD semantic validation
+
+`CanOpenFile.Validate` checks the six mandatory communication objects, logical
+device slots, reserved types and indices, configured bitrate, PDO record pairs,
+11-bit identifiers, transmission types and fixed-width mapping permissions.
+Use `CanOpenFdAccess.IsBoolean` to mark a known Boolean in application code.
+The XML U8 type alone does not distinguish it from a number.
+
+A valid report does not certify the complete device. SYNC start is checked
+on TPDOs. The validator does not infer a SYNC producer, TIME service,
+EMCY producer/consumer or NMT manager from optional entries. It does not
+require conditional objects for these roles. Table 193's version example
+differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
+The prose and table for 1032h:00 differ on active errors versus highest
+subindex. Its value is independent of the static subobject count.

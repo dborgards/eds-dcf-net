@@ -1,0 +1,165 @@
+namespace EdsDcfNet.Validation;
+
+using System.Collections.ObjectModel;
+using System.Globalization;
+using EdsDcfNet.Models;
+using EdsDcfNet.PdoTesting;
+using EdsDcfNet.Utilities;
+using static ValidationIssueCodes;
+
+/// <summary>CiA 1301 communication profile checks, independent of the XML grammar.</summary>
+internal static class CanOpenFdValidator
+{
+    private static readonly (ushort Index, byte Code, ushort Type)[] Required =
+    {
+        (0x1000, 8, 7), (0x1001, 7, 5), (0x1017, 7, 6), (0x1018, 9, 0x23), (0x1030, 8, 7), (0x1032, 8, 7)
+    };
+
+    internal static ReadOnlyCollection<ValidationIssue> Validate(ObjectDictionary dictionary, CanOpenFdProfile fd,
+        DeviceCommissioning? node, CancellationToken token)
+    {
+        var issues = new List<ValidationIssue>();
+        var objects = dictionary.Objects;
+        foreach (var (index, code, type) in Required)
+        {
+            if (!objects.TryGetValue(index, out var item))
+                Add(index, null, FdMandatory, "Missing mandatory CANopen FD object.");
+            else if (item.ObjectType != code || item.DataType != type)
+                Add(index, null, FdType, FormattableString.Invariant($"Expected object type {code} and data type {type:X4}h."));
+            else if (code != 7)
+            {
+                if (!item.SubObjects.TryGetValue(0, out var count) || count.DataType != 5)
+                    Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
+                foreach (var (key, entry) in item.SubObjects)
+                    if (key != 0 && (code == 8 || key == 1) && entry.DataType != 7)
+                        Add(index, key, FdType, "Expected an UNSIGNED32 entry.");
+            }
+        }
+
+        if (fd.Bitrates.Count == 0)
+            issues.Add(new("DeviceInfo.Fd.Bitrates", "Declare at least one FD bitrate combination.", FdBitrate));
+        if (node?.FdBitrateIndex is { } selected)
+        {
+            if (!fd.Bitrates.Any(r => r.Index == selected.ToString("D2", CultureInfo.InvariantCulture)))
+                issues.Add(new("DeviceCommissioning.FdBitrateIndex", "Selected actualBitrates is not advertised.", FdBitrate));
+        }
+        else if (node != null && !DeviceCommissioningSemantics.IsOmitted(node))
+            issues.Add(new("DeviceCommissioning.FdBitrateIndex", "Specify actualBitrates for the configured node.", FdBitrate));
+
+        foreach (var channel in fd.Channels)
+            if (channel.StartIndex < 0xA000 || channel.EndIndex > 0xAFFF || channel.EndIndex < channel.StartIndex
+                || channel.MaxNumber > channel.EndIndex - channel.StartIndex + 1)
+                issues.Add(new("DeviceInfo.Fd.Channels", "Check network variable channel range A000h–AFFFh and capacity.", FdChannel));
+
+        foreach (var (index, obj) in objects)
+        {
+            token.ThrowIfCancellationRequested();
+            if (index is 0 or 1 or >= 0x0260 and <= 0x0FFF or 0x1003 or 0x100C or 0x100D or >= 0xC000)
+                Add(index, null, FdReserved, "Reserved CANopen FD object index.");
+            CheckValue(index, null, obj.DataType, obj.FdAccess, obj.DefaultValue, obj.ParameterValue);
+            foreach (var (key, sub) in obj.SubObjects)
+                CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue);
+            if (index == 0x1000)
+                LogicalDevices(obj);
+            if (index is >= 0x1400 and <= 0x1BFF)
+                Pdo(index, obj);
+            if (index == 0x1042 && (Value(obj.DefaultValue, obj.ParameterValue) is < 32 or > 64
+                || obj.ObjectType != 7 || obj.DataType != 6))
+                Add(index, null, ValidationIssueCodes.FdValue, "Expected an UNSIGNED16 payload size of 32 to 64 bytes.");
+        }
+
+        token.ThrowIfCancellationRequested();
+        return issues.AsReadOnly();
+
+        void CheckValue(ushort index, byte? key, ushort? type, CanOpenFdAccess? access, string? initial, string? actual)
+        {
+            if (type == 1)
+                Add(index, key, FdReserved, "Type 0001h is reserved. Use UNSIGNED8 for Boolean data.");
+            if (type == null)
+                return;
+            foreach (var text in new[] { initial, actual })
+            {
+                if (text is not { Length: > 0 })
+                    continue;
+                try
+                {
+                    Utilities.FdValue.Parse(text, type.Value);
+                    if (access?.IsBoolean == true && (type != 5 || CanOpenFdPdoLayout.Number(text) is not (0 or 1)))
+                        Add(index, key, ValidationIssueCodes.FdValue, "A Boolean requires UNSIGNED8 with value 0 or 1.");
+                }
+                catch (Exception ex) when (ex is OverflowException or FormatException or ArgumentException)
+                {
+                    Add(index, key, ValidationIssueCodes.FdValue, "Invalid value for the declared FD data type.");
+                }
+            }
+        }
+
+        uint? Value(string? initial, string? actual) => CanOpenFdPdoLayout.Number((node == null ? null : actual) ?? initial);
+        uint? Entry(CanOpenObject obj, byte key) => obj.SubObjects.TryGetValue(key, out var s)
+            ? Value(s.DefaultValue, s.ParameterValue) : null;
+
+        void LogicalDevices(CanOpenObject obj)
+        {
+            var count = Entry(obj, 0);
+            if (count is not (>= 1 and <= 8) || !obj.SubObjects.ContainsKey(1))
+                Add(0x1000, 0, FdLogicalDevice, "Declare 1 to 8 logical devices including slot 1.");
+            var implemented = 0;
+            var known = true;
+            foreach (var key in obj.SubObjects.Keys.Where(k => k != 0))
+            {
+                if (key > 8)
+                    Add(0x1000, key, FdLogicalDevice, "Only slots 1 to 8 are available.");
+                if (Entry(obj, key) is not { } word)
+                {
+                    known = false;
+                    continue;
+                }
+                if ((word & 0xF000) != 0 || (word & 0xFFF) < 2 && !(key == 1 ? word == 0 : word == 1))
+                    Add(0x1000, key, FdLogicalDevice, "Invalid special device type or reserved function bits.");
+                if (word != 1)
+                    implemented++;
+            }
+            if (known && count is >= 1 and <= 8 && implemented != count)
+                Add(0x1000, 0, FdLogicalDevice, "Count implemented logical devices only, excluding gaps.");
+        }
+
+        void Pdo(ushort index, CanOpenObject obj)
+        {
+            var mapping = (index & 0x200) != 0;
+            if (!objects.ContainsKey((ushort)(index ^ 0x200)))
+                Add(index, null, FdPdoPair, "A PDO requires both a communication and a mapping record.");
+            if (obj.ObjectType != 9 || obj.DataType != (mapping ? 0x21 : 0x20))
+                Add(index, null, FdPdoPair, "Unexpected PDO record type.");
+            if (mapping)
+            {
+                var layout = CanOpenFdPdoLayout.Read(dictionary, index, node != null);
+                if (layout.Problem != null)
+                    Add(index, layout.InvalidEntry, FdMapping, layout.Problem);
+                return;
+            }
+
+            var receive = index < 0x1800;
+            for (byte key = 0; key <= 2; key++)
+                if (!obj.SubObjects.ContainsKey(key))
+                    Add(index, key, FdPdoParameter, "Missing mandatory PDO communication entry.");
+            foreach (var key in obj.SubObjects.Keys)
+                if (key == 4 || key > (receive ? 5 : 6))
+                    Add(index, key, FdPdoParameter, "Reserved communication entry for this PDO direction.");
+            if (Entry(obj, 1) is { } cob && (cob & 0x20000000) == 0)
+            {
+                var id = cob & 0x7FF;
+                if ((cob & 0x1FFFF800) != 0 || id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
+                    or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701)
+                    Add(index, 1, FdPdoParameter, "Restricted or malformed 11-bit CAN-ID.");
+            }
+            if (Entry(obj, 2) is >= 0xF1 and <= 0xFD)
+                Add(index, 2, FdPdoParameter, "PDO transmission types F1h–FDh are reserved.");
+            if (!receive && Entry(obj, 6) is > 240)
+                Add(index, 6, FdPdoParameter, "TPDO SYNC start must be 0 to 240.");
+        }
+
+        void Add(ushort index, byte? sub, string code, string message)
+            => issues.Add(new("0x" + index.ToString("X4", CultureInfo.InvariantCulture)
+                + (sub.HasValue ? ":" + sub.Value.ToString("X2", CultureInfo.InvariantCulture) : ""), message, code));
+    }
+}

@@ -1,0 +1,109 @@
+namespace EdsDcfNet.Tests;
+
+using EdsDcfNet.Models;
+using EdsDcfNet.Validation;
+using static CanOpenFdReaderTests;
+using static EdsDcfNet.Validation.ValidationIssueCodes;
+
+public class CanOpenFdValidationTests
+{
+    [Fact]
+    public async Task ValidDevice_AcceptsFdValuesOnReadAndValidatedWrite()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        CanOpenFile.Xdc.WriteToString(device, new() { ValidateBeforeWrite = true }).Should().Contain("actualBitrates");
+        var description = CanOpenFile.Xdd.ReadString(Description);
+        (await CanOpenFile.ValidateAsync(description, CanOpenValidationOptions.Strict, TestContext.Current.CancellationToken))
+            .Should().BeEmpty();
+        device.ObjectDictionary.Objects[0x1032].SubObjects[0].ParameterValue = "7";
+        device.ObjectDictionary.Objects[0x1030].SubObjects[1].DefaultValue = "0x51500200";
+        CanOpenFile.Validate(device).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0x1000)]
+    [InlineData(0x1001)]
+    [InlineData(0x1017)]
+    [InlineData(0x1018)]
+    [InlineData(0x1030)]
+    [InlineData(0x1032)]
+    public void RequiredTypesAndPresence(ushort index)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var obj = device.ObjectDictionary.Objects[index];
+        obj.DataType = 8;
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdType);
+        device.ObjectDictionary.Objects.Remove(index);
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdMandatory);
+    }
+
+    [Theory]
+    [InlineData("0", "0")]
+    [InlineData("9", "0")]
+    [InlineData("1", "1")]
+    [InlineData("1", "0x1000")]
+    public void LogicalDeviceRejectsInvalidCountsAndFlags(string count, string word)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
+        slots[0].ParameterValue = count;
+        slots[1].ParameterValue = word;
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdLogicalDevice);
+    }
+
+    [Fact]
+    public void GapsUseOneAndDoNotCount()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
+        slots[2] = new() { DataType = 7, DefaultValue = "1" };
+        slots[3] = new() { DataType = 7, DefaultValue = "402" };
+        slots[0].ParameterValue = "2";
+        CanOpenFile.Validate(device).Should().NotContain(i => i.Code == FdLogicalDevice);
+        slots[2].DefaultValue = "0";
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdLogicalDevice);
+    }
+
+    [Fact]
+    public void ReservedIndicesAndBooleanSemantics_AreScoped()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = device.ObjectDictionary.Objects;
+        foreach (var index in new ushort[] { 0xA000, 0xBFFF, 0x1003, 0x100C, 0xC000 })
+            objects[index] = new() { Index = index, DataType = 5, DefaultValue = "42" };
+        objects[0x2002] = new() { DataType = 1 };
+        CanOpenFile.Validate(device).Where(i => i.Code == FdReserved).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x1003", "0x100C", "0xC000", "0x2002");
+        CanOpenFile.Validate(device).Should().NotContain(i => i.Code == FdValue);
+        objects[0xA000].FdAccess = new(null, null) { IsBoolean = true };
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdValue && i.Path == "0xA000");
+    }
+
+    [Theory]
+    [InlineData(1, "0x101")]
+    [InlineData(1, "0x67F")]
+    [InlineData(1, "0x780")]
+    [InlineData(2, "0xF1")]
+    [InlineData(2, "0xFD")]
+    [InlineData(4, "0")]
+    public void CommunicationErrors_IdentifyEntry(byte key, string value)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.ObjectDictionary.Objects[0x1800].SubObjects[key] = new() { ParameterValue = value };
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdPdoParameter && i.Path.StartsWith("0x1800:"));
+    }
+
+    [Fact]
+    public void MappingAndDirectionAreCheckedTogether()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1400] = objects[0x1800];
+        objects[0x1400].SubObjects[6] = new() { DefaultValue = "0" };
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdPdoPair);
+        CanOpenFile.Validate(device).Should().Contain(i => i.Path == "0x1400:06");
+        objects[0x1600] = objects[0x1A00];
+        CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdMapping && i.Path == "0x1600:01");
+    }
+}

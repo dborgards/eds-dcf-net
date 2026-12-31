@@ -5,6 +5,36 @@ namespace EdsDcfNet.Validation;
 /// </summary>
 public static class ValidationIssueCodes
 {
+    /// <summary>Missing mandatory FD object.</summary>
+    public const string FdMandatory = "FD_MANDATORY";
+
+    /// <summary>Unexpected object code or data type.</summary>
+    public const string FdType = "FD_TYPE";
+
+    /// <summary>Invalid logical device slot or count.</summary>
+    public const string FdLogicalDevice = "FD_LOGICAL_DEVICE";
+
+    /// <summary>Reserved FD index or type.</summary>
+    public const string FdReserved = "FD_RESERVED";
+
+    /// <summary>Invalid FD element value.</summary>
+    public const string FdValue = "FD_VALUE";
+
+    /// <summary>Missing or malformed PDO record.</summary>
+    public const string FdPdoPair = "FD_PDO_PAIR";
+
+    /// <summary>Invalid PDO communication parameter.</summary>
+    public const string FdPdoParameter = "FD_PDO_PARAMETER";
+
+    /// <summary>Invalid FD PDO mapping.</summary>
+    public const string FdMapping = "FD_MAPPING";
+
+    /// <summary>Missing or unsupported FD bitrate selection.</summary>
+    public const string FdBitrate = "FD_BITRATE";
+
+    /// <summary>Invalid network variable channel.</summary>
+    public const string FdChannel = "FD_CHANNEL";
+
     /// <summary>
     /// INI section name, key, or value that would not survive reading the written file back.
     /// Covers C0 controls, a tab outside a value, leading or trailing whitespace, and separators
