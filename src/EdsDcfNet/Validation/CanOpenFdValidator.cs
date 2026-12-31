@@ -119,7 +119,7 @@ internal static class CanOpenFdValidator
                     {
                         if (slot is < 1 or > 8)
                             continue;
-                        var actual = defaults ? null : entry.ParameterValue;
+                        var actual = defaults || node == null ? null : entry.ParameterValue;
                         var variableProfile = firstId != endId && !options.FdProfileOverride.HasValue &&
                             Relative(Utilities.FdValue.Resolve(actual, entry.DefaultValue, CanOpenDataType.Unsigned32));
                         for (var id = firstId; id <= endId; id++)
