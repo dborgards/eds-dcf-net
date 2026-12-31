@@ -7,6 +7,101 @@ using static CanOpenFdReaderTests;
 
 public class CanOpenFdPdoTests
 {
+    [Fact]
+    public void PhysicalLengths_MatchAllSixteenDlcValues()
+    {
+        Enumerable.Range(-1, 68).Where(CanOpenFdPdoLayout.IsFrameLength)
+            .Should().Equal(0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64);
+        Assert.Throws<ArgumentNullException>(() => CanOpenFdPdoLayout.Read(null!, 0x1600, false));
+    }
+
+    [Fact]
+    public void InvalidOrDisabledMappings_CannotDecodeAFrame()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var od = device.ObjectDictionary;
+        var tests = CanOpenPdoTests.Parse(Cases, CanOpenProtocol.CanOpenFd);
+        foreach (var index in new[] { -1, 0x15FF, 0x1800, 0x1C00, 0x11A00 })
+            CanOpenFdPdoLayout.Read(od, index, true).Problem.Should().Contain("record");
+        var count = od.Objects[0x1A00].SubObjects[0];
+        count.DefaultValue = null;
+        CanOpenPdoTests.Run(device, tests).Single().IsPdoMissing.Should().BeTrue();
+        count.ParameterValue = "bogus";
+        CanOpenFdPdoLayout.Read(od, 0x1A00, true).InvalidEntry.Should().Be(0);
+        count.ParameterValue = "0";
+        CanOpenPdoTests.Run(device, tests).Single().IsPdoMissing.Should().BeTrue();
+        CanOpenPdoTests.Run(new ElectronicDataSheet(), tests).Single().IsPdoMissing.Should().BeTrue();
+    }
+
+    [Fact]
+    public void PayloadBounds_DistinguishMissingAndInvalidValues()
+    {
+        var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        var payload = od.Objects[0x1042] = new() { DataType = 6 };
+        CanOpenFdPdoLayout.Read(od, 0x1A00, true).MaximumFrameBytes.Should().Be(64);
+        foreach (var value in new[] { "65", "bad", "0xGG" })
+        {
+            payload.ParameterValue = value;
+            CanOpenFdPdoLayout.Read(od, 0x1A00, true).Problem.Should().Contain("1042h");
+        }
+    }
+
+    [Theory]
+    [InlineData("0x00050108", false)]
+    [InlineData("0x00000008", false)]
+    [InlineData("0x00050009", false)]
+    [InlineData("0x00050048", false)]
+    [InlineData("0x00100018", true)]
+    [InlineData("0x00110040", false)]
+    [InlineData("0x00120028", true)]
+    [InlineData("0x00160018", true)]
+    [InlineData("0x00170020", false)]
+    [InlineData("0x00180028", true)]
+    [InlineData("0x001B0040", true)]
+    [InlineData("0x001C0040", false)]
+    public void ReceiveDummy_RequiresAnIntegerTypeAndZeroSubindex(string code, bool valid)
+    {
+        var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        var map = od.Objects[0x17FF] = od.Objects[0x1A00];
+        map.SubObjects[0].DefaultValue = "1";
+        map.SubObjects[1].DefaultValue = code;
+        var layout = CanOpenFdPdoLayout.Read(od, 0x17FF, false);
+        (layout.Problem == null).Should().Be(valid);
+    }
+
+    [Fact]
+    public void RecordMapping_UsesTheRequestedElementAndItsOwnDirection()
+    {
+        var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        var map = od.Objects[0x1600] = od.Objects[0x1A00];
+        map.SubObjects[0].DefaultValue = "1";
+        map.SubObjects[1].DefaultValue = "0x10000120";
+        var slot = od.Objects[0x1000].SubObjects[1];
+        slot.FdAccess = new(null, ProcessDataAccess.Receive);
+        CanOpenFdPdoLayout.Read(od, 0x1600, false).Entries.Single().SubIndex.Should().Be(1);
+        CanOpenFdPdoLayout.Read(od, 0x1A00, false).Problem.Should().Contain("TPDO");
+        slot.FdAccess = null;
+        CanOpenFdPdoLayout.Read(od, 0x1600, false).Problem.Should().Contain("RPDO");
+        map.SubObjects[1].DefaultValue = "0x10000220";
+        CanOpenFdPdoLayout.Read(od, 0x1600, false).InvalidEntry.Should().Be(1);
+        map.SubObjects[1].DefaultValue = "0x10000008";
+        CanOpenFdPdoLayout.Read(od, 0x1600, false).InvalidEntry.Should().Be(1);
+    }
+
+    [Fact]
+    public void ScalarMapping_RequiresAKnownFixedWidthType()
+    {
+        var od = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        var target = od.Objects[0x2000];
+        target.ObjectType = CanOpenObjectType.DefType;
+        CanOpenFdPdoLayout.Read(od, 0x1A00, true).Problem.Should().BeNull();
+        target.ObjectType = CanOpenObjectType.Domain;
+        target.DataType = null;
+        CanOpenFdPdoLayout.Read(od, 0x1A00, true).Problem.Should().Contain("fixed-width");
+        target.DataType = 1;
+        CanOpenFdPdoLayout.Read(od, 0x1A00, true).Problem.Should().Contain("fixed-width");
+    }
+
     private static string Cases => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.pdotests.json"));
 
     [Fact]
