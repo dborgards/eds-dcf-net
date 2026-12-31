@@ -138,7 +138,7 @@ public static class DeviceTools
             od.MandatoryObjects.Count,
             od.OptionalObjects.Count,
             od.ManufacturerObjects.Count,
-            commissioning is null ? null : commissioning.NodeId,
+            commissioning is null || commissioning.IsNodeIdAssumed ? null : commissioning.NodeId,
             commissioning is null || commissioning.Baudrate == 0 ? null : commissioning.Baudrate,
             string.IsNullOrEmpty(commissioning?.NodeName) ? null : commissioning.NodeName);
     }

@@ -250,6 +250,7 @@ with `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)`.
 - Everything else is kept byte for byte: comments, blank lines, order, casing, unknown sections and keys, mixed line endings. Inserted lines use the line ending of the line they follow; a text without a final line ending stays without one when lines are appended.
 - Duplicate keys: the last occurrence (the one the reader uses) is edited. Duplicate sections are one section, as in the reader.
 - A section or key that the reader accepts in a spelling the writer renames is found by its canonical name and edited under its own spelling; only inserted lines use the canonical spelling: `Dummy1` for `Dummy0001` in `[DummyUsage]`, module sections with leading zeros (`[M01SubExt06100]`), and in a DCF `[DeviceCommissioning]` for `[DeviceComissioning]`.
+- A node-ID the reader only assumed (`DeviceCommissioning.IsNodeIdAssumed`) is not written, and a missing, empty or unreadable `NodeID` line stays as it is. Setting `NodeId`, also to `1`, writes it. Marking a stated node-ID as assumed removes its line.
 - After applying a difference, `UpdateString` checks the result: the updated text, read with the format's reader and written canonically, must equal the canonical text of `model` (same sections, keys and values; order and name casing ignored). If it does not, the method throws instead of returning a text that does not carry the model. The check does not run when the model carries no difference to the text.
 - A DCF whose `NodeID` is outside 1..127 is accepted by the lenient reader and refused by `WriteToString`. `UpdateString` accepts the value the text already has, so such a file can be updated and the node id corrected; changing the node id to another out-of-range value throws `DcfWriteException` as in a normal write.
 
@@ -346,7 +347,7 @@ Stricter CiA 306 checks are opt-in through `CanOpenValidationOptions` (v1.14.0 /
 | Property | `ValidationIssue.Code` | What it checks |
 |----------|------------------------|----------------|
 | `CheckSubNumberCount` | (no dedicated code) | `SubNumber` equals the described sub-indexes including `00h` and excluding `FFh`. A `SubNumber` of 0 with only sub-index `00h` is reported. Objects with a non-zero `CompactSubObj` are not reported. |
-| `CheckValueRanges` | (no dedicated code) | `DefaultValue`, `LowLimit`, `HighLimit`, and `ParameterValue` fit the integer, BOOLEAN, or REAL `DataType`; `LowLimit` <= `HighLimit`; values lie inside the limits. `$NODEID` uses the DCF node-ID, or node-IDs 1 and 127 in an EDS. |
+| `CheckValueRanges` | (no dedicated code) | `DefaultValue`, `LowLimit`, `HighLimit`, and `ParameterValue` fit the integer, BOOLEAN, or REAL `DataType`; `LowLimit` <= `HighLimit`; values lie inside the limits. `$NODEID` uses the DCF node-ID, or node-IDs 1 and 127 in an EDS and in a DCF that states none. |
 | `RequireMandatoryEntries` | (no dedicated code) | 1000h, 1001h, and 1018h are present and listed in `MandatoryObjects`; every object and sub-object has a `ParameterName`; VAR entries have a `DataType` (including DEFSTRUCT members); `FileName`, `VendorName`, and `ProductName`; a configured DCF commissioning section. |
 | `CheckObjectListRanges` | `OBJECT_LIST_INDEX_OUT_OF_RANGE` | `OptionalObjects` indexes in 1000h–1FFFh or 6000h–9FFFh; `ManufacturerObjects` indexes in 2000h–5FFFh. |
 | `RequireIso646` | `ISO646_CHARACTER_NOT_ALLOWED` | EDS/DCF text the INI writer would produce is ISO/IEC 646 (7-bit) only. Off by default because this library writes UTF-8. |
@@ -795,7 +796,8 @@ All properties of `ElectronicDataSheet`, plus:
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `NodeId` | `byte` | Node address (1–127) |
+| `NodeId` | `byte` | Node address (1–127). `1` when `NodeID` is missing or no number, `0` when it is empty; `IsNodeIdAssumed` tells that from a stated one. Setting it states the node-ID, also `1` |
+| `IsNodeIdAssumed` | `bool` | The DCF states no node-ID that can be read and `NodeId` is what the reader took instead. The DCF writer then leaves out `NodeID` |
 | `NodeName` | `string` | Human-readable name |
 | `Baudrate` | `ushort` | Baud rate in kbit/s |
 | `NetNumber` | `uint` | Network number |

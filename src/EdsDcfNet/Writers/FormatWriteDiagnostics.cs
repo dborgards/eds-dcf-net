@@ -62,6 +62,9 @@ internal static class FormatWriteDiagnostics
             if (!string.IsNullOrEmpty(dcf.FileInfo.LastEds)) Omit("FileInfo.LastEds");
             var dc = dcf.DeviceCommissioning;
             Entries("DeviceCommissioning.RemainingEntries", dc.RemainingEntries);
+            if (dc.IsNodeIdAssumed && CanOpenNodeId.IsInRange(dc.NodeId))
+                result.Add(new(WriteDiagnosticKind.Reduced, "DeviceCommissioning.NodeId",
+                    FormattableString.Invariant($"The source states no node-ID. XDC requires one and states {dc.NodeId}.")));
             if (dc.LssSerialNumber.HasValue) Omit("DeviceCommissioning.LssSerialNumber");
             if (!string.IsNullOrEmpty(dc.NodeRefd)) Omit("DeviceCommissioning.NodeRefd");
             if (!string.IsNullOrEmpty(dc.NetRefd)) Omit("DeviceCommissioning.NetRefd");

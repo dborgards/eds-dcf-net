@@ -40,6 +40,18 @@ public sealed class DeviceToolsTests : IDisposable
         report.Findings[0].Severity.Should().Be("error", "errors come first");
     }
 
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("NodeID=\n", null)]
+    [InlineData("NodeID=1\n", 1)]
+    public void DescribeDevice_DcfNodeId_IsOnlyOneTheFileStates(string line, int? expected)
+    {
+        var path = _files.Write("node.dcf", TestFiles.CleanEds + "\n[DeviceComissioning]\n" + line + "Baudrate=250\n");
+
+        DeviceTools.DescribeDevice(path).NodeId.Should().Be(expected);
+        DeviceTools.ExplainPdoMapping(path).NodeId.Should().Be(expected);
+    }
+
     [Fact]
     public void ValidateFile_Dcf_UsesDcfRules()
     {
