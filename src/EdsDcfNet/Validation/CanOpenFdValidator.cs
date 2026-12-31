@@ -164,7 +164,7 @@ internal static class CanOpenFdValidator
                 if (word != 1)
                 {
                     implemented++;
-                    if ((options.CheckFdProfiles || options.FdProfileOverride.HasValue) && key <= 8)
+                    if (!defaults && (options.CheckFdProfiles || options.FdProfileOverride.HasValue) && key <= 8)
                         Profile(key, word);
                 }
             }

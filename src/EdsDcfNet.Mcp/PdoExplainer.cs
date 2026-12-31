@@ -76,7 +76,7 @@ internal static class PdoExplainer
             var type = Value(communication, 2);
             if (type is not null)
             {
-                transmission = TryInteger(type, nodeId, out var t, out _) ? type + " = " + TransmissionType(t, transmit) : type;
+                transmission = TryInteger(type, nodeId, out var t, out _) ? type + " = " + TransmissionType(t, transmit, fd) : type;
             }
 
             var inhibitText = Value(communication, 3);
@@ -307,11 +307,12 @@ internal static class PdoExplainer
 
     // CiA 301: for an RPDO every type 0..240 means "apply the received data at the next SYNC";
     // only a TPDO distinguishes acyclic (0) from every n-th SYNC (1..240).
-    private static string TransmissionType(uint type, bool transmit) => type switch
+    private static string TransmissionType(uint type, bool transmit, bool fd) => type switch
     {
         <= 240 when !transmit => "synchronous (received data takes effect at the next SYNC)",
         0 => "synchronous, acyclic (sent on SYNC after an event)",
         <= 240 => string.Format(CultureInfo.InvariantCulture, "synchronous, cyclic every {0} SYNC", type),
+        <= 253 when fd => "reserved",
         <= 251 => "reserved",
         252 => "RTR-only, synchronous",
         253 => "RTR-only, event-driven",

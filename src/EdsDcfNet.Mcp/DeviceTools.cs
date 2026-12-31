@@ -197,8 +197,8 @@ public static class DeviceTools
             throw new McpException("Object " + Hex.Index(index) + " is not defined in " + file.Path + ".");
         }
 
-        // A VAR has no sub-index sections; 0x2000:00 addresses the object itself.
-        if (subIndex is { } s && !(s == 0 && obj.SubObjects.Count == 0))
+        // Sub-index 00 addresses the scalar itself even with an FD structure entry at FF.
+        if (subIndex is { } s && !(s == 0 && (obj.SubObjects.Count == 0 || obj.FdAccess is not null)))
         {
             if (!obj.SubObjects.TryGetValue(s, out var sub))
             {
