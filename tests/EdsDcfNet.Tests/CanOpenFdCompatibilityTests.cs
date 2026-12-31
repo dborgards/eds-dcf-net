@@ -9,6 +9,48 @@ public class CanOpenFdCompatibilityTests
 {
     private static readonly CanOpenValidationOptions Compatible = new() { FdCompatibility = true };
 
+    [Theory]
+    [InlineData("0", "1", false)]
+    [InlineData("true", "false", false)]
+    [InlineData("0x01", "", false)]
+    [InlineData(" ", "1", false)]
+    [InlineData("0", "\t ", false)]
+    [InlineData(" ", "2", true)]
+    [InlineData("2", "0", true)]
+    [InlineData("", "invalid", true)]
+    public void LegacyBooleans_AreWarningsButStillCheckValues(string initial, string actual, bool invalid)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var obj = model.ObjectDictionary.Objects[0x2002] = new()
+        {
+            ObjectType = CanOpenObjectType.Var, DataType = 1, DefaultValue = initial, ParameterValue = actual,
+            FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None, Modification: true) { IsBoolean = true }
+        };
+        var issues = CanOpenFile.Validate(model, Compatible);
+        issues.Should().ContainSingle(i => i.Code == FdReserved && i.Severity == ValidationSeverity.Warning);
+        issues.Any(i => i.Severity == ValidationSeverity.Error).Should().Be(invalid);
+        obj.DataType.Should().Be(1);
+        CanOpenFile.Validate(model).Should().Contain(i => i.Code == FdReserved && i.Severity == ValidationSeverity.Error);
+        obj.DataType = 7;
+        CanOpenFile.Validate(model, Compatible).Should().Contain(i => i.Code == FdValue);
+    }
+
+    [Theory]
+    [InlineData(0, ValidationSeverity.Warning)]
+    [InlineData(128, ValidationSeverity.Error)]
+    [InlineData(255, ValidationSeverity.Error)]
+    public void OnlyZeroIsAnUnassignedNode(byte id, ValidationSeverity severity)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        model.DeviceCommissioning.NodeId = id;
+        model.ObjectDictionary.Objects[0x1003] = new() { DataType = 7 };
+        var issues = CanOpenFile.Validate(model, Compatible);
+        issues.Should().ContainSingle(i => i.Path == "DeviceCommissioning.NodeId" && i.Severity == severity);
+        issues.Should().Contain(i => i.Code == FdReserved && i.Severity == ValidationSeverity.Error);
+        CanOpenFile.Validate(model).Should().Contain(i => i.Path == "DeviceCommissioning.NodeId" && i.Severity == ValidationSeverity.Error);
+        Assert.Throws<EdsDcfNet.Exceptions.ModelValidationException>(() => CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated));
+    }
+
     [Fact]
     public void NodeRelativeDefaults_RespectConfiguredIdAndKeepActualValuesIndependent()
     {

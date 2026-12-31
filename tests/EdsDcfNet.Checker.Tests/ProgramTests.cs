@@ -185,6 +185,23 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
+    public void CanOpenFd_CompatibilityIsOptInAndPreservesOverrides()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var xml = File.ReadAllText(path).Replace("nodeID=\"7\"", "nodeID=\"0\"")
+            .Replace("actualValue=\"0x187\"", "defaultValue=\"$NODEID+0x180\"");
+        var input = Write("legacy.xdc", xml);
+        Run(input).ExitCode.Should().Be(1);
+        var result = Run("--fd-compatibility", input);
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Should().Contain("warning FD_VALUE").And.Contain("XDD_LEGACY_ATTRIBUTE");
+        Run("--fd-compatibility", "--warnings-as-errors", input).ExitCode.Should().Be(1);
+        Run("--fd-compatibility", "--severity", "FD_VALUE=error", input).ExitCode.Should().Be(1);
+        var broken = Write("bad.xdc", xml.Replace("$NODEID+0x180", "$NODEID+0x40000180"));
+        Run("--fd-compatibility", broken).Stdout.Should().Contain("error FD_PDO_PARAMETER");
+    }
+
+    [Fact]
     public void CanOpenFd_MissingPermissionReportsTheXmlRule()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");

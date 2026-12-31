@@ -45,6 +45,7 @@ public static class Program
           -q, --quiet                  Only report errors (hide warnings).
           --warnings-as-errors         Exit with code 1 when warnings are found.
           --no-library                 Skip the reader/model validation pass for INI files.
+          --fd-compatibility           Accept legacy CANopen FD XDD/XDC conventions during validation.
           --profiles                   Check supported device profiles (CiA 401, 402, 404, 406, 408, 410 and 450).
           --profile <number>           Override profile number (1..65535); enables --profiles.
           --eds <file>                 Check every DCF against this EDS.
@@ -88,6 +89,7 @@ public static class Program
         var warningsAsErrors = false;
         var runLibrary = true;
         var profiles = false;
+        var fdCompatibility = false;
         ushort? profileNumber = null;
         string? edsPath = null;
         var lastEds = false;
@@ -133,6 +135,7 @@ public static class Program
                 case "--warnings-as-errors": warningsAsErrors = true; break;
                 case "--no-library": runLibrary = false; break;
                 case "--profiles": profiles = true; break;
+                case "--fd-compatibility": fdCompatibility = true; break;
                 case "--last-eds": lastEds = true; break;
                 case "--version":
                     Console.WriteLine(Reports.ToolVersion);
@@ -249,7 +252,7 @@ public static class Program
                     withoutEds += isIncomplete ? 1 : 0;
                 }
 
-                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary, profiles, profileNumber, dataSheet))));
+                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary, profiles, profileNumber, dataSheet), fdCompatibility)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -384,20 +387,24 @@ public static class Program
         });
 
     public static List<Finding> CheckFile(string file, CanOpenIniValidationOptions options) =>
-        IsXml(file) ? CheckXml(file, options) : CanOpenIniValidator.ValidateFile(
+        CheckFile(file, options, false);
+
+    private static List<Finding> CheckFile(string file, CanOpenIniValidationOptions options, bool fdCompatibility) =>
+        IsXml(file) ? CheckXml(file, options, fdCompatibility) : CanOpenIniValidator.ValidateFile(
             file,
             IsDcf(file) ? CanOpenIniFormat.Dcf : CanOpenIniFormat.Eds,
             options).ToList();
 
     private static bool IsXml(string file) => Path.GetExtension(file).ToLowerInvariant() is ".xdd" or ".xdc";
 
-    private static List<Finding> CheckXml(string file, CanOpenIniValidationOptions options)
+    private static List<Finding> CheckXml(string file, CanOpenIniValidationOptions options, bool fdCompatibility)
     {
         var overrides = new Dictionary<string, Severity?>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in options.SeverityOverrides)
             overrides[pair.Key] = pair.Value;
         var validation = new CanOpenValidationOptions
         {
+            FdCompatibility = fdCompatibility,
             CheckFdProfiles = options.IncludeProfileValidation,
             FdProfileOverride = options.ProfileNumberOverride
         };

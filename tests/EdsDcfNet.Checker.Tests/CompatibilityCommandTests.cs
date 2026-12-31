@@ -185,6 +185,7 @@ public sealed class CompatibilityCommandTests : IDisposable
     [InlineData("Unknown level", "--fail-on", "all")]
     [InlineData("Unknown format", "--format", "xml")]
     [InlineData("Unknown argument", "old.eds")]
+    [InlineData("Unknown argument '--fd-compatibility'", "--baseline", "a.xdc", "--candidate", "b.xdc", "--fd-compatibility")]
     [InlineData("Both --baseline and --candidate", "--baseline", "old.eds")]
     [InlineData("Both --baseline and --candidate", "--candidate", "old.eds")]
     [InlineData("Only .eds", "--baseline", "old.txt", "--candidate", "old.eds")]

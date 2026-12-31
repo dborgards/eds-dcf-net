@@ -17,8 +17,9 @@ public sealed class CanOpenValidationOptions
     public static CanOpenValidationOptions Default { get; } = new();
 
     /// <summary>
-    /// Accept legacy CANopen FD XML conventions during model validation, including
-    /// empty limit placeholders. This does not affect parsing or validated writes.
+    /// Accept blank limits and node-relative UNSIGNED32 defaults in legacy FD XML.
+    /// Report reserved Boolean type 0001h and unassigned node-ID zero as warnings.
+    /// The default is false. Parsing and validated writes remain independent.
     /// </summary>
     public bool FdCompatibility { get; init; }
 

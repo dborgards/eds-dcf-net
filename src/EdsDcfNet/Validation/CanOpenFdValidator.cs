@@ -47,7 +47,13 @@ internal static class CanOpenFdValidator
             issues.Add(new("DeviceInfo.Fd.Bitrates", "Declare at least one FD bitrate combination.", FdBitrate));
         if (node != null && (node.FdBitrateIndex != null || !DeviceCommissioningSemantics.IsOmitted(node))
             && !CanOpenNodeId.IsInRange(node.NodeId))
-            issues.Add(new("DeviceCommissioning.NodeId", "Configured CANopen FD node-ID must be in 1..127.", ValidationIssueCodes.FdValue));
+        {
+            if (options.FdCompatibility && node.NodeId == 0)
+                issues.Add(new("DeviceCommissioning.NodeId", "Unassigned node-ID 0. Assign 1..127 before commissioning.",
+                    ValidationIssueCodes.FdValue, ValidationSeverity.Warning));
+            else
+                issues.Add(new("DeviceCommissioning.NodeId", "Configured CANopen FD node-ID must be in 1..127.", ValidationIssueCodes.FdValue));
+        }
         if (node?.FdBitrateIndex is { } selected)
         {
             if (!fd.Bitrates.Any(r => CanOpenFdBitrate.Matches(r.Index, selected)))
@@ -161,9 +167,11 @@ internal static class CanOpenFdValidator
         {
             if (key == 0xFF && type != CanOpenDataType.Unsigned32)
                 Add(index, key, FdType, "Structure element FFh requires UNSIGNED32.");
-            if (type == 1)
-                Add(index, key, FdReserved, "Type 0001h is reserved. Use UNSIGNED8 for Boolean data.");
-            if (access?.IsBoolean == true && type != 5)
+            var legacyBoolean = type == CanOpenDataType.Boolean && options.FdCompatibility;
+            if (type == CanOpenDataType.Boolean)
+                Add(index, key, FdReserved, "Type 0001h is reserved. Use UNSIGNED8 for Boolean data.",
+                    legacyBoolean ? ValidationSeverity.Warning : ValidationSeverity.Error);
+            if (access?.IsBoolean == true && type != 5 && !legacyBoolean)
                 Add(index, key, ValidationIssueCodes.FdValue, "A Boolean requires UNSIGNED8.");
             if (type == null)
                 return;
@@ -217,8 +225,14 @@ internal static class CanOpenFdValidator
 
             foreach (var text in new[] { initial, actual })
             {
-                if (text is not { Length: > 0 } || numeric && string.IsNullOrWhiteSpace(text))
+                if (text is not { Length: > 0 } || (numeric || legacyBoolean) && string.IsNullOrWhiteSpace(text))
                     continue;
+                if (legacyBoolean)
+                {
+                    if (!bool.TryParse(text, out _) && CanOpenFdPdoLayout.Number(text) is not (0 or 1))
+                        Add(index, key, ValidationIssueCodes.FdValue, "Expected a legacy Boolean value of 0, 1, false or true.");
+                    continue;
+                }
                 try
                 {
                     var parsed = Utilities.FdValue.Parse(text, type.Value);

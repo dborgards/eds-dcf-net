@@ -13,16 +13,21 @@ using ModelContextProtocol.Server;
 [McpServerToolType]
 public static class DeviceTools
 {
+    /// <summary>Validate using the original conformance defaults.</summary>
+    public static ValidationReport ValidateFile(string path, bool profiles = false, int? profile = null) =>
+        ValidateFileWithOptions(path, profiles, profile);
+
     [McpServerTool(Name = "validate_file", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
     [Description(
         "Validates a CANopen device file and lists every problem with rule code, message and, for EDS/DCF, " +
         "the source line, section and key. EDS/DCF use the edsdcf-check rule engine (raw INI pass plus " +
         "reader and model validation); XDD/XDC include XML reader diagnostics and model validation. " +
         "Use explain_rule for the meaning of a code.")]
-    public static ValidationReport ValidateFile(
+    public static ValidationReport ValidateFileWithOptions(
         [Description("Path to a .eds, .dcf, .xdd or .xdc file.")] string path,
         [Description("Also check the device profile (CiA 401, 402, 404, 406, 408, 410, 450). FD XML supports CiA 406-F and 410-F.")] bool profiles = false,
-        [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 406-F and 410-F.")] int? profile = null)
+        [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 406-F and 410-F.")] int? profile = null,
+        [Description("Accept legacy CANopen FD XML conventions. Keep reader diagnostics and check PDO identifiers.")] bool fdCompatibility = false)
     {
         var full = DeviceFile.ResolveExisting(path);
         var format = DeviceFile.DetectFormat(full);
@@ -68,6 +73,7 @@ public static class DeviceTools
                 findings = diagnostics.Select(ToFinding).ToList();
                 findings.AddRange(device.ValidateModel(new()
                 {
+                    FdCompatibility = fdCompatibility,
                     CheckFdProfiles = profiles,
                     FdProfileOverride = (ushort?)profile
                 }).Select(ToFinding));

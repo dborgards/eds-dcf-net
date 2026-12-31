@@ -100,6 +100,26 @@ public sealed class ServerTests : IAsyncLifetime
         result.StructuredContent.Should().NotBeNull();
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 2)]
+    public async Task ValidateFile_ExposesFdCompatibilityWithoutSuppressingDiagnostics(bool compatible, int errors)
+    {
+        using var files = new TestFiles();
+        var xml = File.ReadAllText(TestFiles.Fixture("CanOpenFd/Probe.xdc")).Replace("nodeID=\"7\"", "nodeID=\"0\"")
+            .Replace("actualValue=\"0x187\"", "defaultValue=\"$NODEID+0x180\"");
+        var path = files.Write("legacy.xdc", xml);
+        var result = await Client.CallToolAsync(
+            "validate_file", new Dictionary<string, object?> { ["path"] = path, ["fdCompatibility"] = compatible },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var report = result.StructuredContent!.Value;
+        report.GetProperty("errors").GetInt32().Should().Be(errors);
+        report.GetProperty("valid").GetBoolean().Should().Be(compatible);
+        report.GetProperty("findings").EnumerateArray().Should().Contain(f =>
+            f.GetProperty("code").GetString() == "XDD_LEGACY_ATTRIBUTE" && f.GetProperty("severity").GetString() == "warning");
+    }
+
     [Fact]
     public async Task CallTool_ValidateWithFindings_Serializes()
     {
