@@ -46,7 +46,7 @@ edsdcf-check --profile 408 valve.dcf
 edsdcf-check --profiles --severity PRF001=error --format sarif -o profiles.sarif devices/
 ```
 
-Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive checks, CiA 404 measuring-device checks, CiA 406 encoder checks, CiA 410 inclinometer checks and additional factory PDO checks are available on `main`. See [Device Profile Checks](device-profile-checks.md) for a reproducible example and the meaning of `PRF001` through `PRF004`. All four rules start as warnings. Setting a severity alone leaves profile checking off.
+Version 1.18.0 covers CiA 401 I/O and CiA 408 hydraulic devices. CiA 402 drive checks, CiA 404 measuring-device checks, CiA 406 encoder checks, CiA 410 inclinometer checks, CiA 450 pump checks and additional factory PDO checks are available on `main`. See [Device Profile Checks](device-profile-checks.md) for a reproducible example and the meaning of `PRF001` through `PRF004`. All four rules start as warnings. Setting a severity alone leaves profile checking off.
 
 ## Compatibility of a new revision
 
@@ -136,7 +136,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
-| `--profiles` | Detect and [check device profiles](profile-checking.md) in EDS/DCF files (CiA 401, 402, 404, 406, 408 and 410) |
+| `--profiles` | Detect and [check device profiles](profile-checking.md) in EDS/DCF files (CiA 401, 402, 404, 406, 408, 410 and 450) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
 | `--eds <file>` | Also check every DCF against this EDS (rules `REF001` to `REF009`) |
 | `--last-eds` | Also check every DCF against the EDS its `LastEDS` names, looked up by file name in the folder of the DCF |

@@ -7,7 +7,7 @@ internal static class Cia410PdoMappings
 {
     private const ushort Profile = 410;
     private const string Name = "CiA 410";
-    private static readonly TpdoCauses Causes = new("PRF003.cia410-tpdo-highest", "PRF002.cia410-cob-id", "PRF002.cia410-tpdo-reserved");
+    private static readonly PdoCauses Causes = new("PRF003.cia410-tpdo-highest", "PRF002.cia410-cob-id", "PRF002.cia410-tpdo-reserved");
 
     internal static void Check(ProfileCheckContext context, int offset, RawSection source, uint factory, bool fd)
     {
@@ -39,7 +39,7 @@ internal static class Cia410PdoMappings
     {
         // Clause 6.4.1 of 410-C transmits predefined TPDOs synchronously, as v1.3.0 does with type 1.
         // Table 24 prints FEh for TPDO 1. Accept both there.
-        TpdoCommunicationChecks.Check(context, checks, record, ordinal, firstDevice, Name, Causes,
+        PdoCommunicationChecks.Check(context, checks, record, 0x180u + ((uint)ordinal << 8), firstDevice, Name, Causes,
             new(5, "ro|rw|const", false, ordinal == 0 ? null : "1", false),
             // v1.3.0 also allows a constant, manufacturer-specific SYNC start value. FD only has 410-F.
             fd ? new(5, "rw", false, "0", false) : new(5, "ro|rw|const", Srdo: false));

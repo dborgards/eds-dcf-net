@@ -375,7 +375,7 @@ key and raw value. `ToDisplayString()` produces a compiler-style diagnostic.
 
 Set `CanOpenIniValidationOptions.IncludeProfileValidation = true` or use `--profiles` to
 check CiA 401 I/O, CiA 402 drives, CiA 404 measuring devices and controllers, CiA 406 encoders,
-CiA 408 hydraulic devices and CiA 410 inclinometers. The checks include function and class requirements, object
+CiA 408 hydraulic devices, CiA 410 inclinometers and CiA 450 pumps. The checks include function and class requirements, object
 attributes and selected factory PDO mappings.
 `ProfileNumberOverride` or `--profile 401` enables explicit selection. See [profile checking](https://www.eds-dcf.net/profile-checking/)
 for the version baseline, rules, compact/logical-device handling and coverage limits.

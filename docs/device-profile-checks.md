@@ -10,6 +10,7 @@ Use the [command-line checker](command-line-checker.md) or `CanOpenIniValidator`
 | CiA 406 · Encoders | Reports `PRF004` (unsupported) | Encoder classes C1–C3, scaling, position limits, diagnostics and selected PDO and SRDO mappings |
 | CiA 408 · Hydraulic devices | Device capabilities, resolution, core objects and selected process records | Reserved indices, drive feedback records and recognized factory PDO mappings |
 | CiA 410 · Inclinometers | Reports `PRF004` (unsupported) | Classes C1–C4, presets and offsets, resolution, safety objects and factory TPDO and SRDO mappings |
+| CiA 450 · Pumps | Reports `PRF004` (unsupported) | Generic and rotodynamic pump objects, physical units, reserved values and default PDO mappings |
 
 ## Try a known failure
 
@@ -81,6 +82,8 @@ An ordinary source build reports `0.0.0`. The release workflow supplies the pack
 
 **CiA 410 inclinometers.** Automatic detection uses profile number `019Ah`. The declared class selects one or two axes with 16-bit or 32-bit values, for example `6010h` and `6020h` for C2. CANopen FD logical-device lists are recognized as well. See the [inclinometer example](https://github.com/dborgards/eds-dcf-net/blob/main/tests/EdsDcfNet.Tests/Fixtures/Profiles/cia410-inclinometer.eds) and [CiA 410 coverage](profile-checking.md#cia-410-inclinometers).
 
+**CiA 450 pumps.** Automatic detection uses profile number `01C2h`. All pump types need the generic objects such as `6005h` (control) and `6007h` (identification). Rotodynamic pumps (`0x03xx01C2`) also use the objects from `6300h` and a default TPDO. See the [pump example](https://github.com/dborgards/eds-dcf-net/blob/main/tests/EdsDcfNet.Tests/Fixtures/Profiles/cia450-pump.eds) and [CiA 450 coverage](profile-checking.md#cia-450-pumps).
+
 **Factory PDO mappings.** A generic PDO check can accept a mappable value of the right width even when it represents the wrong signal. In the [digital I/O example on main](https://github.com/dborgards/eds-dcf-net/blob/main/tests/EdsDcfNet.Tests/Fixtures/Profiles/cia401-digital.eds), changing `[1A00sub1]` from `0x60000108` (inputs) to `0x60020108` (polarity) produces `PRF002` with `--profiles`. The checker compares the factory count and active mapping defaults. DCF `ParameterValue` and `[xxxxValue]` entries affect the configured mapping, which the generic PDO rules check separately.
 
-See the [profile rules and drive mode table](profile-checking.md), [CiA 404 measuring devices](profile-checking.md#cia-404-measuring-devices-and-controllers), [CiA 406 encoders](profile-checking.md#cia-406-encoders), [CiA 410 inclinometers](profile-checking.md#cia-410-inclinometers) and [CiA 408 mapping recognition](cia408-profile-checking.md#factory-pdo-mapping-recognition) for the layouts covered.
+See the [profile rules and drive mode table](profile-checking.md), [CiA 404 measuring devices](profile-checking.md#cia-404-measuring-devices-and-controllers), [CiA 406 encoders](profile-checking.md#cia-406-encoders), [CiA 410 inclinometers](profile-checking.md#cia-410-inclinometers), [CiA 450 pumps](profile-checking.md#cia-450-pumps) and [CiA 408 mapping recognition](cia408-profile-checking.md#factory-pdo-mapping-recognition) for the layouts covered.

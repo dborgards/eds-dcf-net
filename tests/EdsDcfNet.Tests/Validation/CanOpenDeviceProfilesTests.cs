@@ -10,7 +10,7 @@ public class CanOpenDeviceProfilesTests
     private static readonly string[] Fixtures =
     {
         "cia401-digital.eds", "cia401-missing-input.eds", "cia402-drive.eds", "cia404-measurement.eds",
-        "cia406-encoder.eds", "cia408-valve.eds", "cia410-inclinometer.eds",
+        "cia406-encoder.eds", "cia408-valve.eds", "cia410-inclinometer.eds", "cia450-pump.eds",
     };
 
     public static TheoryData<string> FixtureNames => new(Fixtures);
@@ -35,6 +35,7 @@ public class CanOpenDeviceProfilesTests
     [InlineData(406, 0x1F)]
     [InlineData(408, 0x1F)]
     [InlineData(410, 0x7FF)]
+    [InlineData(450, 0x3FF)]
     public void DescribeString_AnyFunctionBits_MissingObjectsAgreeWithFindings(int profile, int lastFunctions)
     {
         for (var functions = 0; functions <= lastFunctions; functions++)

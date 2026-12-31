@@ -21,7 +21,8 @@ checks. All `PRF` diagnostics participate in severity overrides, quiet mode, JSO
 Detection reads the low 16 bits of object `1000h`; the selected profile interprets its high
 16 bits (I/O functions for 401, drive type and mapping variant for 402, function blocks and
 EUROMAP selection for 404, encoder type and mapping flags for 406, capabilities and parameter
-resolution for 408, inclinometer class and mapping flags for 410). CiA 406-F and 410-F also
+resolution for 408, inclinometer class and mapping flags for 410, pump type
+and profile version for 450). CiA 406-F and 410-F also
 support an expanded logical-device list in `1000h` as described [below](#cia-406-encoders).
 DCF uses `ParameterValue` when available, otherwise `DefaultValue`. An additional-information
 value of `FFFFh` (also legacy `0FFFh` for 402) selects the logical-device type objects `67FFh` through `9FFFh`, applying
@@ -330,6 +331,39 @@ The documents disagree in places. The checker accepts both readings there:
 Static checks cannot verify the configuration signature at `63FFh` or `13FFh`. **CiA 410-J v1.2.0** uses the
 shared application dictionary; J1939 parameter groups are not checked.
 
+## CiA 450 pumps
+
+`edsdcf-check --profile 450 pump.dcf` selects these checks. They follow **CiA 450 v1.0.1
+(2022-07-22)**, which maps VDMA 24223 to classic CANopen. The low word of the device type is
+`01C2h`. Its highest byte selects a generic pump (`00h`), a rotodynamic pump (`03h`) or a
+manufacturer-specific type (`80h`–`FFh`). The byte below it is the profile version, 0 or 1.
+
+| Condition | Required objects checked |
+| --- | --- |
+| Every pump type | `1014h`, `1016h:01h`, `1017h`, `6000h`–`6003h`, `6005h`, `6007h`, `6026h` and `6027h` |
+| Measurement of a rotodynamic pump present | The physical unit of that quantity in `6003h` |
+| Declared PDO counts | RPDO 1 for generic and rotodynamic pumps, TPDO 1 for rotodynamic pumps |
+
+The rule set describes all 136 objects from `6000h` to `63B0h`. Present objects are checked for
+object type, the mandatory members of each record or array, data type, access, mapping permission,
+fixed defaults and the highest sub-index. Writable control and mode entries are checked for
+reserved values and bits. `[DeviceInfo]` must not rule out 125 kbit/s, and bit 5 of the error
+register is reserved. RPDO 2 is reserved, as is TPDO 2 on rotodynamic pumps.
+
+Manufacturer-specific pump types leave the PDOs open. Interpretations of the text:
+
+- Clause 9.1 requires emergency messages, so `1014h` is required.
+- The default PDOs of a rotodynamic pump are mandatory, while the objects they map, such as `600Dh`
+  and `63B0h`, are optional in their tables. The profile pass checks the mapping words. The generic
+  PDO rules report a mapped object that is missing.
+- The printed count ranges of `600Bh`, `6020h`, `6301h` and `639Ch` do not match their members. The
+  checker accepts the larger limit.
+- The tables of `633Ah` and `633Dh` name the pressure unit. The checker expects the frequency and
+  torque units of their counterparts `633Bh` and `633Ch`.
+- The description of `632Ah` is printed with index `632Bh`.
+- Units of the generic configuration objects and the members of `6302h` that depend on a control
+  mode are not derived, because the file does not state which modes a pump implements.
+
 Unimplemented profiles report `PRF004` and do not inherit CiA 401 requirements.
 XDD/XDC and runtime checks remain outside this pass. The complementary runtime strategy is
 [CanKit.Pro #653](https://github.com/dborgards/CanKit.Pro/pull/653).
@@ -348,7 +382,7 @@ var issues = CanOpenIniValidator.ValidateFile("device.eds", CanOpenIniFormat.Eds
 The validator retains cancellation and line/section/key diagnostics. The pass reads source
 text without modifying the model or file. `Cia401Profile` holds typed declarative constraints;
 `ProfileChecker` selects logical devices and delegates to a checker for each profile.
-`ProfileCheckContext` shares source access and diagnostics. The 404, 406 and 410 checkers use
+`ProfileCheckContext` shares source access and diagnostics. The 404, 406, 410 and 450 checkers use
 `ProfileObjectChecks` to validate scalars, arrays and record members. No JSON runtime dependency or public
 plugin API is needed for the initial suite. Add another versioned profile definition and its
 selection branch with independently authored good/bad fixtures, source references and tests.
@@ -356,6 +390,6 @@ Keep profile-specific coherence separate from shared attribute checks.
 
 The fixtures under `tests/EdsDcfNet.Tests/Fixtures/Profiles/` are original synthetic examples:
 a valid digital-input EDS, the same declaration missing its required input object, a
-CiA 402 drive, a CiA 404 measurement with an alarm, a CiA 406 rotary encoder, a CiA 408 valve
-and a CiA 410 two-axes inclinometer.
+CiA 402 drive, a CiA 404 measurement with an alarm, a CiA 406 rotary encoder, a CiA 408 valve,
+a CiA 410 two-axes inclinometer and a CiA 450 rotodynamic pump.
 No CiA specification text or vendor file is redistributed.
