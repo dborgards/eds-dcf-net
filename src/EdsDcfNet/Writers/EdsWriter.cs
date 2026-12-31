@@ -152,6 +152,9 @@ public class EdsWriter : IniWriterBase
 
     private static string GenerateEdsContent(ElectronicDataSheet eds)
     {
+        if (eds.DeviceInfo?.Fd != null)
+            throw new EdsWriteException("CANopen FD cannot be represented in a CiA 306 EDS.");
+
         var sb = new StringBuilder();
         WriteGeneratedSections(sb, eds);
 

@@ -6,6 +6,12 @@ namespace EdsDcfNet.Models;
 /// </summary>
 public class DeviceInfo
 {
+    /// <summary>FD-specific properties. Leave null for classic CANopen.</summary>
+    public CanOpenFdProfile? Fd { get; set; }
+
+    /// <summary>Protocol selected by this device description.</summary>
+    public CanOpenProtocol Protocol => Fd == null ? CanOpenProtocol.CanOpenCc : CanOpenProtocol.CanOpenFd;
+
     /// <summary>
     /// Vendor name (max 244 characters).
     /// </summary>
