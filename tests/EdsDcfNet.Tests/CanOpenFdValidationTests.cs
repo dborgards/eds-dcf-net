@@ -59,7 +59,7 @@ public class CanOpenFdValidationTests
         var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
         slots[2] = new() { DataType = 7, DefaultValue = "1" };
         slots[3] = new() { DataType = 7, DefaultValue = "402" };
-        slots[0].ParameterValue = "2";
+        slots[0].DefaultValue = "2";
         CanOpenFile.Validate(device).Should().NotContain(i => i.Code == FdLogicalDevice);
         slots[2].DefaultValue = "0";
         CanOpenFile.Validate(device).Should().Contain(i => i.Code == FdLogicalDevice);
@@ -84,6 +84,18 @@ public class CanOpenFdValidationTests
         issues.Should().Contain(i => i.Path == "0x1800:01");
         issues.Should().Contain(i => i.Path == "0x1000:01");
         issues.Should().Contain(i => i.Path == "0x2002");
+    }
+
+    [Fact]
+    public void IncompleteConfiguration_MarksTheMissingSelectionAndInvalidCountType()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.DeviceCommissioning.FdBitrateIndex = null;
+        device.DeviceInfo.Fd!.Bitrates.Clear();
+        device.ObjectDictionary.Objects[0x1030].SubObjects[0].DataType = 6;
+        var issues = CanOpenFile.Validate(device);
+        issues.Count(i => i.Code == FdBitrate).Should().Be(2);
+        issues.Should().Contain(i => i.Path == "0x1030:00" && i.Code == FdType);
     }
 
     [Fact]
