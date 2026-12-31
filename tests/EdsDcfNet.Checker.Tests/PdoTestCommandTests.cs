@@ -8,6 +8,27 @@ using Xunit;
 [Collection("CheckerConsole")]
 public sealed class PdoTestCommandTests : IDisposable
 {
+    [Fact]
+    public void CanOpenFd_ProgrammaticFrameWithNoDlcHasASeparateFailure()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var tests = Path.ChangeExtension(path, ".pdotests.json");
+        var device = CanOpenFile.Xdc.ReadFile(path);
+        var original = PdoTesting.CanOpenPdoTests.LoadFile(tests, device.DeviceInfo.Protocol).Single();
+        var invalid = original with { Frame = original.Frame.Take(10).ToArray() };
+        var run = new PdoTestRun(path, tests, PdoTesting.CanOpenPdoTests.Run(device, [invalid]));
+        using var output = new StringWriter();
+        PdoTestReports.WriteText(output, run, true);
+        output.ToString().Should().Contain("CAN FD DLC");
+        output.GetStringBuilder().Clear();
+        PdoTestReports.WriteJson(output, run, true);
+        output.ToString().Should().Contain("frameLengthInvalid");
+        output.GetStringBuilder().Clear();
+        PdoTestReports.WriteSarif(output, run, AppContext.BaseDirectory);
+        using var json = JsonDocument.Parse(output.ToString());
+        json.RootElement.GetProperty("runs")[0].GetProperty("results")[0].GetProperty("ruleId").GetString().Should().Be("PDT006");
+    }
+
     private const string Pdo = """
 
         [2000]
@@ -149,7 +170,7 @@ public sealed class PdoTestCommandTests : IDisposable
         using var json = JsonDocument.Parse(File.ReadAllText("out.sarif"));
         ReportSnapshotTests.SarifSchema.Value.Evaluate(json.RootElement).IsValid.Should().BeTrue();
         var run = json.RootElement.GetProperty("runs")[0];
-        run.GetProperty("tool").GetProperty("driver").GetProperty("rules").GetArrayLength().Should().Be(5);
+        run.GetProperty("tool").GetProperty("driver").GetProperty("rules").GetArrayLength().Should().Be(6);
         JsonElement[] results = [.. run.GetProperty("results").EnumerateArray()];
         results.Select(r => r.GetProperty("ruleId").GetString()).Should().Equal("PDT001", "PDT002", "PDT003", "PDT004");
         results.Select(r => r.GetProperty("ruleIndex").GetInt32()).Should().Equal(0, 1, 2, 3);

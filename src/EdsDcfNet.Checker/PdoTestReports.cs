@@ -18,6 +18,7 @@ public sealed record PdoTestRun(string Device, string Tests, IReadOnlyList<PdoTe
 /// <summary>Writes the text, JSON and SARIF reports of <c>edsdcf-check pdo-test</c>.</summary>
 public static class PdoTestReports
 {
+    private const string InvalidLength = "Frame length cannot be encoded by a CAN FD DLC.";
     private const string PayloadExceeded = "Frame exceeds the payload limit at 1042h.";
     private const string PdoMissing = "The file has no such PDO, or none whose mapping describes a CAN frame.";
 
@@ -29,6 +30,7 @@ public static class PdoTestReports
         ("PDT003", "Frame too short", "The frame of the test case ends before an object it expects."),
         ("PDT004", "PDO missing", PdoMissing),
         ("PDT005", "Frame too long", PayloadExceeded),
+        ("PDT006", "Invalid frame length", InvalidLength),
     ];
 
     /// <summary>Writes the test cases with what differs, and a summary.</summary>
@@ -46,6 +48,8 @@ public static class PdoTestReports
             {
                 foreach (var e in layout.Entries)
                     writer.WriteLine(FormattableString.Invariant($"    0x{e.Index:X4}:{e.SubIndex:X2} at bit {e.StartBit}, {e.BitLength} bits"));
+                if (result.IsFrameLengthInvalid)
+                    writer.WriteLine("    " + InvalidLength);
                 if (result.IsFrameTooLong)
                     writer.WriteLine("    " + PayloadExceeded);
                 if (result.IsPdoMissing || result.IsFrameTooShort)
@@ -92,6 +96,7 @@ public static class PdoTestReports
                 passed = r.Passed,
                 pdoMissing = r.IsPdoMissing,
                 fdLayout = r.FdLayout,
+                frameLengthInvalid = r.FdLayout == null ? (bool?)null : r.IsFrameLengthInvalid,
                 frameTooLong = r.FdLayout == null ? (bool?)null : r.IsFrameTooLong,
                 frameTooShort = r.FdLayout == null ? (bool?)null : r.IsFrameTooShort,
                 deviations = r.Deviations.Select(d => new
@@ -154,6 +159,8 @@ public static class PdoTestReports
                     WriteResult(json, result.Case, null, uri, lines);
                 }
 
+                if (result.IsFrameLengthInvalid)
+                    WriteResult(json, result.Case, null, uri, lines, frameRule: 5);
                 if (result.IsFrameTooLong)
                     WriteResult(json, result.Case, null, uri, lines, frameRule: 4);
                 if (result.IsFrameTooShort && result.Deviations.All(d => RuleIndex(d) != 2))

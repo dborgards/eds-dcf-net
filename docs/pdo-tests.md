@@ -58,6 +58,7 @@ In SARIF every result is an error in the device description. For an EDS or DCF i
 | PDT003 | The frame of the test case ends before the object |
 | PDT004 | The PDO is missing, or its mapping describes no CAN frame |
 | PDT005 | The CAN FD frame exceeds the device payload limit at 1042h |
+| PDT006 | The byte count of a programmatically constructed frame cannot be encoded by a CAN FD DLC |
 
 These codes are not part of the validation rules, so `--severity` and `edsdcf-check.json` do not apply to them.
 
@@ -122,4 +123,4 @@ foreach (var result in CanOpenPdoTests.Run(device, tests).Where(r => !r.Passed))
 ```
 
 A second overload of `Run` takes a `DeviceConfigurationFile`.
-For FD inputs, pass `device.DeviceInfo.Protocol` as the second argument to `CanOpenPdoTests.LoadFile` or `Parse`. Check `IsFrameTooShort` and `IsFrameTooLong` separately from `IsPdoMissing`.
+For FD inputs, pass `device.DeviceInfo.Protocol` as the second argument to `CanOpenPdoTests.LoadFile` or `Parse`. Check `IsFrameLengthInvalid`, `IsFrameTooShort` and `IsFrameTooLong` separately from `IsPdoMissing`.
