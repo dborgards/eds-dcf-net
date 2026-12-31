@@ -121,7 +121,8 @@ public static class ObjectDictionaryExtensions
     }
 
     private static bool IsFdScalar(ObjectDictionary dictionary, ushort index, byte subIndex)
-        => subIndex == 0 && dictionary.GetObject(index) is { ObjectType: 7, FdAccess: not null };
+        => subIndex == 0 && dictionary.GetObject(index) is
+            { ObjectType: CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType, FdAccess: not null };
 
     private static object? GetSubObjectParameterValueAsObject(ObjectDictionary objDict, ushort index, byte subIndex, byte? nodeId)
     {
