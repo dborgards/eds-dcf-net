@@ -113,10 +113,13 @@ internal static class CanOpenFdValidator
                     {
                         if (slot is < 1 or > 8)
                             continue;
+                        var actual = defaults ? null : entry.ParameterValue;
+                        var variableProfile = firstId != endId && !options.FdProfileOverride.HasValue &&
+                            Relative(Utilities.FdValue.Resolve(actual, entry.DefaultValue, CanOpenDataType.Unsigned32));
                         for (var id = firstId; id <= endId; id++)
                         {
-                            var declaration = LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id);
-                            Profile(slot, declaration, defaults, id, reported);
+                            var declaration = LogicalValue(entry.DefaultValue, actual, id);
+                            Profile(slot, declaration, defaults, id, variableProfile, reported);
                         }
                     }
                 }
@@ -278,7 +281,7 @@ internal static class CanOpenFdValidator
                 Report(0, "Count implemented logical devices only, excluding gaps.");
         }
 
-        void Profile(byte slot, uint? declaration, bool defaults, byte id,
+        void Profile(byte slot, uint? declaration, bool defaults, byte id, bool variableProfile,
             HashSet<(ushort Index, byte? Sub, string Message)> reported)
         {
             if (declaration is not { } word || word == 1)
@@ -288,8 +291,11 @@ internal static class CanOpenFdValidator
                 return;
             if (profile is not (406 or 410))
             {
-                Report(0x1000, slot, FdProfileUnsupported,
-                    FormattableString.Invariant($"CiA {profile} has no FD XML profile checks."), ValidationSeverity.Warning);
+                // Use a stable message per slot while still checking supported profiles at later IDs.
+                var message = variableProfile
+                    ? "The node-relative device type selects unsupported FD XML profiles for some node IDs."
+                    : FormattableString.Invariant($"CiA {profile} has no FD XML profile checks.");
+                Report(0x1000, slot, FdProfileUnsupported, message, ValidationSeverity.Warning);
                 return;
             }
 
