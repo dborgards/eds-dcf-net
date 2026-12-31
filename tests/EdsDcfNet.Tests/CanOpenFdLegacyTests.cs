@@ -79,6 +79,39 @@ public class CanOpenFdLegacyTests
             .Should().Be(ParseDiagnosticCodes.XddLegacyAttribute);
     }
 
+    [Theory]
+    [InlineData("Counter")]
+    [InlineData("<label lang='en'>Counter</label><label lang='de'>Zähler</label>")]
+    public void UpdateString_ChangesOnlyTheDisplayedDeviceName(string content)
+    {
+        var input = Description.Replace("<deviceName>Counter</deviceName>", $"<deviceName>{content}</deviceName>");
+        var model = CanOpenFile.Xdd.ReadString(input);
+        model.DeviceInfo.ProductName = "Probe";
+        var expected = Description.Replace("<deviceName>Counter</deviceName>", $"<deviceName>{content.Replace("Counter", "Probe")}</deviceName>");
+        CanOpenFile.Xdd.UpdateString(input, model).Should().Be(expected);
+    }
+
+    [Fact]
+    public void UpdateString_UsesNormalizedKeysAndPreservesLegacySpellingAndAttributeOrder()
+    {
+        var input = Probe.Replace("baseClock=", "clockVal=")
+            .Replace("bitratesIndex=\"31\" clockVal=\"40\"", "clockVal='040' bitratesIndex='3' bitratesIndexInfo='old'")
+            .Replace("CANopenFDGeneralProperties", "CANopenFDGeneralFeatures")
+            .Replace("networkName=", "netName=").Replace("actualBitrates=", "bitratesIndexActual=");
+        var model = CanOpenFile.Xdc.ReadString(input);
+        CanOpenFile.Xdc.UpdateString(input, model).Should().Be(input);
+        var rates = model.DeviceInfo.Fd!.Bitrates;
+        rates[3] = rates[3] with { Info = "new" };
+        model.DeviceInfo.Granularity = 8;
+        model.DeviceCommissioning.FdBitrateIndex = 22;
+        model.DeviceCommissioning.NetworkName = "Test";
+        CanOpenFile.Xdc.UpdateString(input, model).Should().Be(input
+            .Replace("bitratesIndexInfo='old'", "bitratesIndexInfo='new'")
+            .Replace("granularity=\"0\"", "granularity=\"8\"")
+            .Replace("bitratesIndexActual=\"21\"", "bitratesIndexActual=\"22\"")
+            .Replace("netName=\"Lab\"", "netName=\"Test\""));
+    }
+
     [Fact]
     public void Read_OldBitrateFieldsSurviveAWriteUnderCurrentNames()
     {

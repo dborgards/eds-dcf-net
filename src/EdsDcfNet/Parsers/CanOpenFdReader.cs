@@ -39,12 +39,7 @@ internal static class CanOpenFdReader
         var network = Body(doc, Network);
         var legacy = CanOpenFdLegacy.HasLegacyNetwork(network);
         if (legacy)
-        {
-            doc = new XDocument(doc);
-            device = Body(doc, Device);
-            network = Body(doc, Network);
             CanOpenFdLegacy.NormalizeNetwork(network);
-        }
         foreach (var body in new[] { device, network })
             if ((string?)body.Attribute("formatVersion") is not (null or "1.0"))
                 throw Error(body, "unsupported formatVersion");

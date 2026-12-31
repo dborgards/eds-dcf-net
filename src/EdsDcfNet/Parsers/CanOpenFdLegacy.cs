@@ -30,7 +30,8 @@ internal static class CanOpenFdLegacy
         network.Elements(Ns + "TransportLayers").Elements(Ns + "PhysicalLayer")
             .Elements(Ns + "Bitrates").Elements(Ns + "supportedBitrates");
 
-    // Work on a private template. The text updater still needs the unmodified source document.
+    // The writer and text updater share this parsed tree. Normalize names and keys in place
+    // without changing node or attribute positions, which XmlSourceSpans uses to edit the input.
     internal static void NormalizeNetwork(XElement network)
     {
         foreach (var rate in Rates(network))
@@ -70,8 +71,7 @@ internal static class CanOpenFdLegacy
             if (e.Attribute(current) != null)
                 throw Error(e, "ambiguous " + old + " and " + current);
             Warn(e, old, attribute.Value, attribute.Value, "Read as " + current + ".");
-            e.SetAttributeValue(current, attribute.Value);
-            attribute.Remove();
+            e.ReplaceAttributes(e.Attributes().Select(a => a == attribute ? new XAttribute(current, a.Value) : a).ToArray());
         }
     }
 
