@@ -162,10 +162,27 @@ public static class ObjectDictionaryExtensions
     /// <param name="nodeId">
     /// Optional node ID used to evaluate <c>$NODEID</c> formulas in the configured or default value.
     /// </param>
+    /// <remarks>FD UNSIGNED8 values support Boolean reads when the application sets <see cref="CanOpenFdAccess.IsBoolean"/>.</remarks>
+    /// <exception cref="FormatException">An FD Boolean is outside the range 0 to 1.</exception>
     /// <exception cref="KeyNotFoundException">The object/sub-object or its configured/default value does not exist.</exception>
     public static T GetParameterValue<T>(this ObjectDictionary objDict, ushort index, byte? subIndex = null, byte? nodeId = null)
     {
-        return CastParameterValue<T>(objDict.GetParameterValueAsObject(index, subIndex, nodeId), index, subIndex);
+        var value = objDict.GetParameterValueAsObject(index, subIndex, nodeId);
+        // Annex B Booleans have an UNSIGNED8 wire type. Keep byte reads lossless.
+        if (typeof(T) == typeof(bool) && value is byte number)
+        {
+            var access = subIndex.HasValue && !IsFdScalar(objDict, index, subIndex.Value)
+                ? objDict.GetSubObject(index, subIndex.Value)!.FdAccess
+                : objDict.GetObject(index)!.FdAccess;
+            if (access?.IsBoolean == true)
+                value = number switch
+                {
+                    0 => false,
+                    1 => true,
+                    _ => throw new FormatException("A CANopen FD Boolean must be 0 or 1.")
+                };
+        }
+        return CastParameterValue<T>(value, index, subIndex);
     }
 
     /// <summary>
@@ -189,7 +206,7 @@ public static class ObjectDictionaryExtensions
             throw new InvalidOperationException("Object 0x" + index.ToString("X4", CultureInfo.InvariantCulture) + " does not define a CANopen data type.");
         }
 
-        obj.ParameterValue = obj.FdAccess != null ? FdValue.Format(value, obj.DataType.Value) : CanOpenValueConverter.Format(value, obj.DataType.Value);
+        obj.ParameterValue = obj.FdAccess != null ? FdValue.Format(value, obj.DataType.Value, obj.FdAccess.IsBoolean) : CanOpenValueConverter.Format(value, obj.DataType.Value);
         return true;
     }
 
@@ -218,7 +235,7 @@ public static class ObjectDictionaryExtensions
                 "Sub-object 0x" + index.ToString("X4", CultureInfo.InvariantCulture) + ":" + subIndex.ToString("X2", CultureInfo.InvariantCulture) + " does not define a CANopen data type.");
         }
 
-        subObj.ParameterValue = subObj.FdAccess != null ? FdValue.Format(value, subObj.DataType) : CanOpenValueConverter.Format(value, subObj.DataType);
+        subObj.ParameterValue = subObj.FdAccess != null ? FdValue.Format(value, subObj.DataType, subObj.FdAccess.IsBoolean) : CanOpenValueConverter.Format(value, subObj.DataType);
         return true;
     }
 
