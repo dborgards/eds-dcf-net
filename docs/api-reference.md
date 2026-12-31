@@ -250,7 +250,7 @@ with `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)`.
 - Everything else is kept byte for byte: comments, blank lines, order, casing, unknown sections and keys, mixed line endings. Inserted lines use the line ending of the line they follow; a text without a final line ending stays without one when lines are appended.
 - Duplicate keys: the last occurrence (the one the reader uses) is edited. Duplicate sections are one section, as in the reader.
 - A section or key that the reader accepts in a spelling the writer renames is found by its canonical name and edited under its own spelling; only inserted lines use the canonical spelling: `Dummy1` for `Dummy0001` in `[DummyUsage]`, module sections with leading zeros (`[M01SubExt06100]`), and in a DCF `[DeviceCommissioning]` for `[DeviceComissioning]`.
-- A node-ID the reader only assumed (`DeviceCommissioning.IsNodeIdAssumed`) is not written, and a missing, empty or unreadable `NodeID` line stays as it is. Setting `NodeId`, also to `1`, writes it. Marking a stated node-ID as assumed removes its line.
+- A node-ID the reader only assumed (`DeviceCommissioning.IsNodeIdAssumed`) is not written, and a missing, empty or unreadable `NodeID` line stays as it is. Setting `NodeId`, also to `1`, writes it. Marking a stated node-ID as assumed removes its line. The same applies to `Baudrate`, `IsBaudrateAssumed` and `250`.
 - After applying a difference, `UpdateString` checks the result: the updated text, read with the format's reader and written canonically, must equal the canonical text of `model` (same sections, keys and values; order and name casing ignored). If it does not, the method throws instead of returning a text that does not carry the model. The check does not run when the model carries no difference to the text.
 - A DCF whose `NodeID` is outside 1..127 is accepted by the lenient reader and refused by `WriteToString`. `UpdateString` accepts the value the text already has, so such a file can be updated and the node id corrected; changing the node id to another out-of-range value throws `DcfWriteException` as in a normal write.
 
@@ -799,7 +799,8 @@ All properties of `ElectronicDataSheet`, plus:
 | `NodeId` | `byte` | Node address (1–127). `1` when `NodeID` is missing or no number, `0` when it is empty; `IsNodeIdAssumed` tells that from a stated one. Setting it states the node-ID, also `1` |
 | `IsNodeIdAssumed` | `bool` | The DCF states no node-ID that can be read and `NodeId` is what the reader took instead. The DCF writer then leaves out `NodeID` |
 | `NodeName` | `string` | Human-readable name |
-| `Baudrate` | `ushort` | Baud rate in kbit/s |
+| `Baudrate` | `ushort` | Baud rate in kbit/s. `250` when `Baudrate` is missing or no number, `0` when it is empty; `IsBaudrateAssumed` tells that from a stated one. Setting it states the baud rate, also `250` |
+| `IsBaudrateAssumed` | `bool` | The DCF states no baud rate that can be read and `Baudrate` is what the reader took instead. The DCF writer then leaves out `Baudrate` |
 | `NetNumber` | `uint` | Network number |
 | `NetworkName` | `string` | Network name |
 | `CANopenManager` | `bool` | Is the node a CANopen manager? |

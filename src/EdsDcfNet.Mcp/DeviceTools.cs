@@ -139,7 +139,7 @@ public static class DeviceTools
             od.OptionalObjects.Count,
             od.ManufacturerObjects.Count,
             commissioning is null || commissioning.IsNodeIdAssumed ? null : commissioning.NodeId,
-            commissioning is null || commissioning.Baudrate == 0 ? null : commissioning.Baudrate,
+            commissioning is null || commissioning.IsBaudrateAssumed || commissioning.Baudrate == 0 ? null : commissioning.Baudrate,
             string.IsNullOrEmpty(commissioning?.NodeName) ? null : commissioning.NodeName);
     }
 

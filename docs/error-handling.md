@@ -322,7 +322,7 @@ var eds = CanOpenFile.Eds.ReadFile("vendor_device.eds");
 
 If a DCF file omits the entire commissioning section (no `NodeID` key at all), parsing succeeds and `DeviceCommissioning.NodeId` defaults to `0` — no exception is thrown. The writer emits `[DeviceComissioning]` (one `m`); the reader also accepts `[DeviceCommissioning]`. Since v1.15.0 a readable `NodeID` outside 1–127 is kept in lenient mode and reported as `INVALID_NODE_ID` (validation reports it as well); `StrictParsing` throws `EdsParseException` with that code. Through v1.13.0 an out-of-range `NodeID` failed the read.
 
-### Missing `NodeID` Key
+### Missing `NodeID` or `Baudrate` Key
 
 If the section exists but its `NodeID` is missing or no number, `NodeId` is `1`. If the value is empty, `NodeId` is `0`. In all three cases `DeviceCommissioning.IsNodeIdAssumed` is `true`. Check the mark before you use the node-ID, for example to resolve `$NODEID`:
 
@@ -332,6 +332,8 @@ byte? nodeId = node.IsNodeIdAssumed || node.NodeId == 0 ? null : node.NodeId;
 ```
 
 An assumed node-ID is not written to a DCF. Setting `NodeId`, also to `1`, resets the mark, and the node-ID is written.
+
+`Baudrate` works the same way: it is `250` when the key is missing or no number, `0` when the value is empty, and `DeviceCommissioning.IsBaudrateAssumed` is `true` in all three cases.
 
 ---
 

@@ -52,6 +52,17 @@ public sealed class DeviceToolsTests : IDisposable
         DeviceTools.ExplainPdoMapping(path).NodeId.Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("Baudrate=\n", null)]
+    [InlineData("Baudrate=250\n", 250)]
+    public void DescribeDevice_DcfBaudrate_IsOnlyOneTheFileStates(string line, int? expected)
+    {
+        var path = _files.Write("node.dcf", TestFiles.CleanEds + "\n[DeviceComissioning]\nNodeID=1\n" + line);
+
+        DeviceTools.DescribeDevice(path).BaudRateKbit.Should().Be(expected);
+    }
+
     [Fact]
     public void ValidateFile_Dcf_UsesDcfRules()
     {

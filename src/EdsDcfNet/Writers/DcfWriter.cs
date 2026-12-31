@@ -308,7 +308,7 @@ public class DcfWriter : IniWriterBase
 
         // CiA 306-1 Table 12 spells the section with a single "m"; the reader accepts both spellings.
         IniRoundTripText.WriteSectionHeader(sb, "DeviceComissioning");
-        // A node-ID the reader only assumed must not become one that the file states.
+        // A node-ID or baudrate the reader only assumed must not become one that the file states.
         if (!dc.IsNodeIdAssumed)
         {
             WriteKeyValue(sb, "NodeID", dc.NodeId.ToString(CultureInfo.InvariantCulture));
@@ -321,7 +321,11 @@ public class DcfWriter : IniWriterBase
             WriteKeyValue(sb, "NodeRefd", dc.NodeRefd);
         }
 
-        WriteKeyValue(sb, "Baudrate", dc.Baudrate.ToString(CultureInfo.InvariantCulture));
+        if (!dc.IsBaudrateAssumed)
+        {
+            WriteKeyValue(sb, "Baudrate", dc.Baudrate.ToString(CultureInfo.InvariantCulture));
+        }
+
         WriteKeyValue(sb, "NetNumber", dc.NetNumber.ToString(CultureInfo.InvariantCulture));
         WriteKeyValue(sb, "NetworkName", dc.NetworkName);
 

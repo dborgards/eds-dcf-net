@@ -65,6 +65,9 @@ internal static class FormatWriteDiagnostics
             if (dc.IsNodeIdAssumed && CanOpenNodeId.IsInRange(dc.NodeId))
                 result.Add(new(WriteDiagnosticKind.Reduced, "DeviceCommissioning.NodeId",
                     FormattableString.Invariant($"The source states no node-ID. XDC requires one and states {dc.NodeId}.")));
+            if (dc.IsBaudrateAssumed && dc.Baudrate != 0)
+                result.Add(new(WriteDiagnosticKind.Reduced, "DeviceCommissioning.Baudrate",
+                    FormattableString.Invariant($"The source states no baudrate. The XDC states {dc.Baudrate} kbit/s.")));
             if (dc.LssSerialNumber.HasValue) Omit("DeviceCommissioning.LssSerialNumber");
             if (!string.IsNullOrEmpty(dc.NodeRefd)) Omit("DeviceCommissioning.NodeRefd");
             if (!string.IsNullOrEmpty(dc.NetRefd)) Omit("DeviceCommissioning.NetRefd");

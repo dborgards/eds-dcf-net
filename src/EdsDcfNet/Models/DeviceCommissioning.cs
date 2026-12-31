@@ -47,6 +47,9 @@ public class DeviceCommissioning
     /// Common values: 10, 20, 50, 100, 125, 250, 500, 800, 1000
     /// </summary>
     /// <remarks>
+    /// A DCF whose <c>Baudrate</c> is missing or no number is read as <c>250</c>, one whose
+    /// <c>Baudrate</c> is empty as <c>0</c>. <see cref="IsBaudrateAssumed"/> is <see langword="true"/> then.
+    /// Setting this property, also to <c>250</c>, states the baudrate and resets the mark.
     /// The XDC <c>actualBaudRate</c> attribute is a free string. A read value that is not one of
     /// the listed rates (for example <c>auto-baudRate</c>) leaves this property at <c>0</c>, is
     /// reported as a diagnostic, and is written back unchanged while this property is unchanged.
@@ -63,7 +66,12 @@ public class DeviceCommissioning
     /// The DCF states no baudrate that can be read, and <see cref="Baudrate"/> is what the reader
     /// took instead. Setting <see cref="Baudrate"/> ends that.
     /// </summary>
-    internal bool IsBaudrateAssumed { get; set; }
+    /// <remarks>
+    /// While this is <see langword="true"/>, the DCF writer leaves out the <c>Baudrate</c> key. The XDC
+    /// writer writes <see cref="Baudrate"/>, which <c>CanOpenFile.Xdc.GetWriteDiagnostics</c> reports. To
+    /// put the state back, for example for an undo, set <see cref="Baudrate"/> first and this property afterwards.
+    /// </remarks>
+    public bool IsBaudrateAssumed { get; set; }
 
     /// <summary>Original <c>actualBaudRate</c> text of an XDC read.</summary>
     internal string? ActualBaudRateLexical { get; set; }

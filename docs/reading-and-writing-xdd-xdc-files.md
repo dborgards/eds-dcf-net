@@ -340,7 +340,7 @@ names, hexadecimal dictionary indexes or locations in retained XML.
   modules, additional sections, unmapped entries, object links, directional access
   and INI-specific file, commissioning and safety fields. Dynamic channels report
   the optional address difference and access modes that XML reduces. XDC reports a
-  node-ID that the DCF does not state, because XDC cannot leave it out. CiA 311 module management
+  node-ID and a baud rate that the DCF does not state, because the XDC writer states them. CiA 311 module management
   describes different data from the CiA 306 module lists.
 - EDS/DCF report the application process, extra order numbers and versions,
   supported 100 kbit/s and automatic rates, XML-specific features, references,
