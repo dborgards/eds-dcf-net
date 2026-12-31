@@ -17,8 +17,7 @@ internal static class PdoFrameLayout
             return test.Frame.Count <= 8 ? Read(objects, test.MappingIndex, configured, nodeId) : null;
 
         var layout = fd = CanOpenFdPdoLayout.Read(objects, test.MappingIndex, configured);
-        if (layout.Problem != null || layout.FrameBytes == 0
-            || !CanOpenFdPdoLayout.IsFrameLength(test.Frame.Count))
+        if (layout.Problem != null || layout.FrameBytes == 0)
             return null;
         return layout.Entries.Select(e => new PdoSignal(e.MappingSubIndex, e.Index, e.SubIndex,
             e.StartBit, e.BitLength, e.DataType) { IsFd = true }).ToList();
