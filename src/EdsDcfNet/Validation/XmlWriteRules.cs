@@ -31,12 +31,16 @@ internal static class XmlWriteRules
         {
             case ElectronicDataSheet eds:
                 ApplyFileInfo(eds.FileInfo, issues);
+                if (eds.DeviceInfo?.Fd != null)
+                    break;
                 ApplyComments(eds.Comments, issues);
                 ApplyDictionary(eds.ObjectDictionary, issues);
                 XmlLexicalRules.Apply(eds.ApplicationProcess, eds.ObjectDictionary, issues);
                 break;
             case DeviceConfigurationFile dcf:
                 ApplyFileInfo(dcf.FileInfo, issues);
+                if (dcf.DeviceInfo?.Fd != null)
+                    break;
                 ApplyComments(dcf.Comments, issues);
                 ApplyDictionary(dcf.ObjectDictionary, issues);
                 ApplyCommissioning(dcf.DeviceCommissioning, issues);

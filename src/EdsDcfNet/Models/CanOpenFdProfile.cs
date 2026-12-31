@@ -46,7 +46,11 @@ public enum ProcessDataAccess
 /// <summary>Independent CiA 1311-1 data element attributes. Null denotes an absent attribute.</summary>
 public sealed record CanOpenFdAccess(
     UsdoAccess? Usdo, ProcessDataAccess? Pdo, ProcessDataAccess? Srdo = null,
-    bool? Modification = null, string? Unit = null, string? ElementName = null);
+    bool? Modification = null, string? Unit = null, string? ElementName = null)
+{
+    /// <summary>Application hint for an Annex B Boolean stored as U8. XML has no Boolean discriminator.</summary>
+    public bool IsBoolean { get; init; }
+}
 
 /// <summary>A supported arbitration and data rate combination. Index preserves the XML hexBinary digits.</summary>
 public sealed record CanOpenFdBitrate(string Index, byte BaseClock, string? Info = null)

@@ -512,3 +512,34 @@ The informative Annex B example differs in identity element order, uses
 `clockVal` in place of `baseClock`, and includes odd-width hex values.
 The tests use synthetic data. The schemas and specifications are excluded from
 the repository pending verification of redistribution rights.
+
+### FD semantic validation
+
+`CanOpenFile.Validate` checks the six mandatory communication objects, logical
+device slots, reserved types and indices, configured bitrate, PDO record pairs,
+11-bit identifiers, transmission types and fixed-width mapping permissions.
+CiA 1301 §9.5.2.2 reserves type `0001h`. Annex B represents a Boolean as
+`UNSIGNED8`. Mark a known Boolean in application code before using typed
+Boolean reads or writes. The XML has no Boolean discriminator, so reapply
+the hint after reading the file.
+
+```csharp
+var od = node.ObjectDictionary;
+var flag = od.Objects[0x2002]; // An UNSIGNED8 flag declared by the application
+flag.FdAccess = flag.FdAccess! with { IsBoolean = true };
+od.SetParameterValue(0x2002, true);
+bool enabled = od.GetParameterValue<bool>(0x2002);
+byte raw = od.GetParameterValue<byte>(0x2002); // 1
+```
+
+Subobjects use their own `FdAccess`. Boolean reads and typed writes accept
+only 0 and 1. Raw byte reads and `GetParameterValueAsObject` keep the
+underlying byte available for diagnostics.
+
+A valid report does not certify the complete device. SYNC start is checked
+on TPDOs. The validator does not infer a SYNC producer, TIME service,
+EMCY producer/consumer or NMT manager from optional entries. It does not
+require conditional objects for these roles. Table 193's version example
+differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
+The prose and table for 1032h:00 differ on active errors versus highest
+subindex. Its value is independent of the static subobject count.
