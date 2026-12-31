@@ -75,8 +75,9 @@ internal static class ModelCloneSampleBuilder
         if (type.IsPrimitive)
             return GetNonDefaultPrimitive(type, seed++);
 
-        var instance = type == typeof(CanOpenFdAccess)
-            ? new CanOpenFdAccess(null, null)
+        // Positional records have no default constructor. Populate their init-only properties below.
+        var instance = type.GetConstructor(Type.EmptyTypes) == null && type.GetConstructors() is [var constructor]
+            ? constructor.Invoke(new object?[constructor.GetParameters().Length])
             : Activator.CreateInstance(type)
             ?? throw new InvalidOperationException($"Could not create an instance of {type.FullName}.");
 
