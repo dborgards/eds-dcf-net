@@ -9,6 +9,81 @@ public class CanOpenFdCompatibilityTests
 {
     private static readonly CanOpenValidationOptions Compatible = new() { FdCompatibility = true };
 
+    [Fact]
+    public void NodeRelativeDefaults_RespectConfiguredIdAndKeepActualValuesIndependent()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var cob = model.ObjectDictionary.Objects[0x1800].SubObjects[1];
+        cob.DefaultValue = "$NODEID+0x180";
+        cob.LowLimit = "391";
+        cob.HighLimit = "391";
+        CanOpenFile.Validate(model, Compatible).Should().BeEmpty();
+        CanOpenFile.Validate(model).Should().ContainSingle(i => i.Code == FdValue);
+        model.DeviceCommissioning.NodeId = 8;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdValue);
+        model.DeviceCommissioning.NodeId = 7;
+        cob.ParameterValue = cob.DefaultValue;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdValue);
+        cob.ParameterValue = "0x101";
+        CanOpenFile.Validate(model, Compatible).Should().Contain(i => i.Code == FdPdoParameter);
+        cob.DefaultValue.Should().Be("$NODEID+0x180");
+    }
+
+    [Theory]
+    [InlineData("$NODEID+0xFFFFFF80", "0xFFFFFF81", "0xFFFFFFFF", false)]
+    [InlineData("$NODEID+0x180", "386", null, true)]
+    [InlineData("$NODEID+0x180", null, "510", true)]
+    [InlineData("$NODEID+0xFFFFFF81", null, null, true)]
+    [InlineData("$NODEID+0xGG", null, null, true)]
+    [InlineData("$NODEID+0x180", "$NODEID+0x180", null, true)]
+    public void Description_ChecksBothEndsAndRejectsMalformedFormulas(string value, string? low, string? high, bool invalid)
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        eds.ObjectDictionary.Objects[0x2002] = new() { DataType = 7, DefaultValue = value, LowLimit = low, HighLimit = high };
+        CanOpenFile.Validate(eds, Compatible).Any(i => i.Code == FdValue).Should().Be(invalid);
+    }
+
+    [Theory]
+    [InlineData(0x1400, "$NODEID+0x40000200", false)]
+    [InlineData(0x15FF, "$NODEID+0x40000200", false)]
+    [InlineData(0x1800, "$NODEID+0x40000180", true)]
+    [InlineData(0x19FF, "$NODEID+0xC0000180", true)]
+    [InlineData(0x1800, "$NODEID+0x180", false)]
+    [InlineData(0x1800, "$NODEID+0x681", true)]
+    [InlineData(0x1800, "$NODEID+0x580", true)]
+    [InlineData(0x1800, "$NODEID+0x5FF", true)]
+    [InlineData(0x1800, "$NODEID+0x700", true)]
+    [InlineData(0x1800, "$NODEID+0x800", true)]
+    [InlineData(0x1800, "$NODEID+0x20000800", false)]
+    [InlineData(0x1600, "$NODEID+0x40000200", false)]
+    [InlineData(0x1A00, "$NODEID+0x40000180", false)]
+    public void Description_ValidatesCobIdsOnlyInCommunicationRecords(ushort index, string formula, bool invalid)
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var objects = eds.ObjectDictionary.Objects;
+        var record = objects[index] = objects[0x1800];
+        if (index != 0x1800)
+            objects.Remove(0x1800);
+        record.SubObjects[1].DefaultValue = formula;
+        record.SubObjects[3] = new() { DataType = 7, DefaultValue = "$NODEID+0x40000180" };
+        var issues = CanOpenFile.Validate(eds, Compatible);
+        issues.Count(i => i.Code == FdPdoParameter).Should().Be(invalid ? 1 : 0);
+        issues.Should().NotContain(i => i.Code == FdValue);
+    }
+
+    [Fact]
+    public void Configuration_ChecksTheFactoryCobIdEvenWithAnOverride()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var cob = model.ObjectDictionary.Objects[0x1800].SubObjects[1];
+        cob.DefaultValue = "$NODEID+0x680";
+        CanOpenFile.Validate(model, Compatible).Should().BeEmpty();
+        model.DeviceCommissioning.NodeId = 96;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter);
+        model.DeviceCommissioning.NodeId = 0;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter);
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData(null, " ")]

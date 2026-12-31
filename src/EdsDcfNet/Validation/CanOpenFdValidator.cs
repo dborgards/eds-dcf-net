@@ -20,6 +20,9 @@ internal static class CanOpenFdValidator
     {
         var issues = new List<ValidationIssue>();
         var objects = dictionary.Objects;
+        var assignedId = node?.NodeId ?? 0;
+        var (firstId, lastId) = CanOpenNodeId.IsInRange(assignedId)
+            ? (assignedId, assignedId) : (CanOpenNodeId.MinValue, CanOpenNodeId.MaxValue);
         foreach (var (index, code, type) in Required)
         {
             if (!objects.TryGetValue(index, out var item))
@@ -165,6 +168,29 @@ internal static class CanOpenFdValidator
                     Add(index, key, ValidationIssueCodes.FdValue, "Invalid FD numeric limit.");
                     return null;
                 }
+            }
+
+            if (options.FdCompatibility && type == CanOpenDataType.Unsigned32 && initial != null
+                && Utilities.FdValue.NodeIdOffset(initial) is { } offset)
+            {
+                // Addition is monotonic. The shared parser bounds the offset for every legal ID.
+                if (minimum?.CompareTo(offset + firstId) > 0 || maximum?.CompareTo(offset + lastId) < 0)
+                    Add(index, key, ValidationIssueCodes.FdValue, "Node-relative default outside the declared FD limits.");
+
+                // Restricted identifiers are discontinuous. Check every possible ID for a template,
+                // even when an actualValue overrides the factory default.
+                if (key == 1 && index is >= 0x1400 and <= 0x15FF or >= 0x1800 and <= 0x19FF)
+                {
+                    for (var id = firstId; id <= lastId; id++)
+                    {
+                        if (!InvalidCob(offset + id, index < 0x1800))
+                            continue;
+                        Add(index, key, FdPdoParameter, FormattableString.Invariant(
+                            $"Invalid default PDO COB-ID for node-ID {id}."));
+                        break;
+                    }
+                }
+                initial = null;
             }
 
             foreach (var text in new[] { initial, actual })
@@ -334,21 +360,24 @@ internal static class CanOpenFdValidator
             }
 
             foreach (var cob in Values(1))
-            {
-                // In Table 213 bit 30 is ignored for RPDOs. Table 223 requires zero for TPDOs.
-                var extended = (cob & 0x20000000) != 0;
-                var id = cob & 0x1FFFFFFF;
-                var restricted = id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
-                    or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
-                // A disabled PDO uses no identifier, but the frame format still has to be valid.
-                if ((!receive && (cob & 0x40000000) != 0) || (!extended && id > 0x7FF)
-                    || (cob & 0x80000000) == 0 && restricted)
+                if (InvalidCob(cob, receive))
                     Add(index, 1, FdPdoParameter, "Restricted CAN-ID or malformed PDO COB-ID.");
-            }
             if (Values(2).Any(t => t is >= 0xF1 and <= 0xFD or > 0xFF))
                 Add(index, 2, FdPdoParameter, "Expected an 8-bit PDO transmission type outside the reserved range F1h–FDh.");
             if (!receive && Values(6).Any(t => t > 240))
                 Add(index, 6, FdPdoParameter, "TPDO SYNC start must be 0 to 240.");
+        }
+
+        static bool InvalidCob(uint cob, bool receive)
+        {
+            // CiA 1301 Tables 213 and 223 ignore bit 30 for RPDOs and require zero for TPDOs.
+            var extended = (cob & 0x20000000) != 0;
+            var id = cob & 0x1FFFFFFF;
+            var restricted = id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
+                or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
+            // A disabled PDO uses no identifier, but the frame format still has to be valid.
+            return (!receive && (cob & 0x40000000) != 0) || (!extended && id > 0x7FF)
+                || (cob & 0x80000000) == 0 && restricted;
         }
 
         void Add(ushort index, byte? sub, string code, string message, ValidationSeverity severity = ValidationSeverity.Error)

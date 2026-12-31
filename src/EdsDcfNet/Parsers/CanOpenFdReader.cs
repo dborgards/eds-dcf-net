@@ -261,7 +261,7 @@ internal static class CanOpenFdReader
     private static string? Value(XElement element, string name, ushort type)
     {
         var value = (string?)element.Attribute(name);
-        if (name == "defaultValue" && type == CanOpenDataType.Unsigned32 && value != null && FdValue.IsNodeIdDefault(value))
+        if (name == "defaultValue" && type == CanOpenDataType.Unsigned32 && value != null && FdValue.NodeIdOffset(value).HasValue)
         {
             CanOpenFdLegacy.Warn(element, name, value, value, "Preserved a node-relative default.");
             return value;
