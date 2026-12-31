@@ -634,7 +634,8 @@ var description = CanOpenFile.Xdd.ReadFile(path, strict);
 
 Reading an export does not certify conformance. Validation can still report
 reserved types, node ID zero or nonstandard values. A file may need corrections
-before it can be written. The writer does not reproduce the legacy dialect.
+before it can be written. Use `UpdateCompatibleString` for targeted edits
+and `ExportCanonicalString` to normalize supported legacy spellings.
 
 The optional eight-file import test uses `EDS_DCF_FD_SAMPLES` as the root
 of the `PEAK/`, `NXP-SDK/` and `CANopenMagic/` directories. Exact filenames
@@ -655,10 +656,6 @@ device information, objects, subobjects, commissioning and retained errors,
 then require a second export to reproduce the first. With `CIA1311_DIR` set,
 the tests also require the original to fail Annex A and both exports to pass.
 These XDC examples are independent of the six XDD files.
-
-```sh
-dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdVendor
-```
 
 ### FD semantic validation
 
