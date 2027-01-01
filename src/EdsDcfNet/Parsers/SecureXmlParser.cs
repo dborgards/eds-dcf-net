@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 
 /// <summary>
@@ -154,7 +155,7 @@ internal static class SecureXmlParser
 
     private static XDocument DecodeWithinCharacterLimit(byte[] bytes, string formatName, long maxInputSize)
     {
-        var text = XmlTextDecoder.Decode(bytes, formatName, out var utf8);
+        var text = XmlTextDecoder.Decode(bytes, formatName, out var nonUtf8Signature);
         if ((long)text.Length > maxInputSize)
         {
             throw new EdsParseException(
@@ -170,10 +171,18 @@ internal static class SecureXmlParser
         // Annex C.2 applies to FD bytes only. A BOM or explicit decoder can mask
         // a conflicting declaration. ReadString has no wire encoding to inspect.
         if (document.Root!.Name.NamespaceName == XddParsingPrimitives.FdNamespace &&
-            (StrictParsingScope.IsEnabled || FileEncodingScope.CurrentFdOptions is { Schema: not null } or { DeferredSchema: not null }) &&
-            (!utf8 || document.Declaration?.Encoding is string declared &&
-                !string.Equals(declared, "utf-8", StringComparison.OrdinalIgnoreCase)))
-            throw new EdsParseException("CANopen FD XML requires UTF-8 bytes and a matching encoding declaration when present (CiA 1311-1 C.2).");
+            (StrictParsingScope.IsEnabled || FileEncodingScope.CurrentFdOptions is { Schema: not null } or { DeferredSchema: not null }))
+        {
+            if (FileEncodingScope.CurrentRead is { } forced && forced.CodePage != System.Text.Encoding.UTF8.CodePage)
+                throw new EdsParseException($"CanOpenFileOptions.Encoding forces {forced.WebName}. Use UTF-8 or omit the override for CANopen FD XML.")
+                    { Code = ParseDiagnosticCodes.XddFdEncodingOverride };
+            if (nonUtf8Signature != null)
+                throw new EdsParseException($"Detected {nonUtf8Signature} from the byte signature. CANopen FD XML requires UTF-8.")
+                    { Code = ParseDiagnosticCodes.XddFdEncodingSignature };
+            if (document.Declaration?.Encoding is string declared && !string.Equals(declared, "utf-8", StringComparison.OrdinalIgnoreCase))
+                throw new EdsParseException($"The XML declaration specifies {declared}. CANopen FD XML requires UTF-8.")
+                    { Code = ParseDiagnosticCodes.XddFdEncodingDeclaration };
+        }
         return document;
     }
 

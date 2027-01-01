@@ -489,7 +489,12 @@ date and a file name such as `1234ABCD_Probe.xdd` for vendor 0x1234ABCD.
 Use UTF-8 for byte output. Strict or schema-checked FD file and stream input
 requires UTF-8 with or without a BOM and a matching encoding declaration
 when present. Tolerant import and classic decoding are unchanged.
-`ReadString` accepts decoded text and cannot verify its original bytes. Set `DeviceCommissioning.FdBitrateIndex` for a configured
+`ReadString` accepts decoded text and cannot verify its original bytes.
+On successfully decoded input, `EdsParseException.Code` distinguishes a
+forced non-UTF-8 decoder (`XDD_FD_ENCODING_OVERRIDE`), a conflicting byte
+signature (`XDD_FD_ENCODING_SIGNATURE`) and an incompatible XML declaration
+(`XDD_FD_ENCODING_DECLARATION`). Invalid byte sequences still fail earlier
+with `INVALID_ENCODED_BYTES`. Set `DeviceCommissioning.FdBitrateIndex` for a configured
 node. Code `21` selects the base combination 500/2000 kbit/s. A profile can override it.
 
 To commission an FD XDD, read the description directly into the XDC model.
