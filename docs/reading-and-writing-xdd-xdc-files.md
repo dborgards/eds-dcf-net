@@ -662,6 +662,38 @@ then require a second export to reproduce the first. With `CIA1311_DIR` set,
 the tests also require the original to fail Annex A and both exports to pass.
 These XDC examples are independent of the six XDD files.
 
+### Commission an FD description
+
+```csharp
+var eds = CanOpenFile.Xdd.ReadString(xml);
+var device = CanOpenFdConverter.Commission(eds, "Station.xdc", nodeId: 7,
+    bitrateIndex: 21, networkId: 1);
+device.ObjectDictionary.Objects[0x1017].ParameterValue = "250";
+var xdc = CanOpenFile.Xdc.WriteToString(device);
+var losses = CanOpenFdConverter.GetDescriptionLosses(device);
+// After reviewing losses and keeping the XDC, explicitly discard configuration.
+var restored = CanOpenFdConverter.ToDescription(device,
+    $"{device.DeviceInfo.VendorNumber:X8}_Station.xdd", discardConfiguration: true);
+```
+
+Choose node 1–127 and an advertised index. Label `21` means decimal 21,
+a label such as `AF` means 175. The index is independent of classic baudrate.
+The converter copies device identity and 1018h, defaults and permissions.
+Review the model with `CanOpenFile.Validate` before deployment. Commissioning
+does not assign a physical serial number or derive actual values from defaults.
+
+The loss list covers the whole commissioning block including retained XML,
+and each configured value, denotation and reference by address. Even an empty
+actual value counts. Conversion refuses any such loss by default. Keep the
+original file for source formatting, legacy spellings and extension data.
+Legacy inputs with unsupported dummy entries may require `ExportCanonicalString`
+first. Review its losses, read the exported XML and supply any missing required
+metadata such as a creation date before commissioning. Invalid names raise
+argument exceptions. A model that cannot be projected raises `XdcWriteException`
+for commissioning or `XddWriteException` for the reverse conversion.
+FD models cannot be written as CiA 306 EDS or DCF or commissioned via
+`CanOpenFile.Eds.ConvertToDcf`.
+
 ### FD semantic validation
 
 Validation defaults to conformance checks, independently of `StrictParsing`.
