@@ -760,10 +760,10 @@ underlying byte available for diagnostics.
 
 | Provision | Scope | Regression tests |
 | --- | --- | --- |
-| CiA 1310-1 §6.4.1 | Check original bytes and CiA 1311 Annex A grammar separately from model validation | [Offline schema](../tests/EdsDcfNet.Tests/CanOpenFdOfflineSchemaTests.cs) |
-| §6.4.2.1 to §6.4.2.3 | Required communication objects, limits and typed default values | [Validation](../tests/EdsDcfNet.Tests/CanOpenFdValidationTests.cs) |
-| §6.4.2.4 | PDO targets, direction and dummy entries | [PDO](../tests/EdsDcfNet.Tests/CanOpenFdPdoTests.cs) |
-| CiA 1301 §§9.6.6–7, 9.6.15, 9.6.17 and 9.6.48 | Conditional VAR UNSIGNED32 objects | [Roles](../tests/EdsDcfNet.Tests/CanOpenFdRoleTests.cs) |
+| CiA 1310-1 §6.4.1 | Check original bytes and CiA 1311 Annex A grammar separately from model validation | [Offline schema](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdOfflineSchemaTests.cs) |
+| §6.4.2.1 to §6.4.2.3 | Required communication objects, limits and typed default values | [Validation](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdValidationTests.cs) |
+| §6.4.2.4 | PDO targets, direction and dummy entries | [PDO](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdPdoTests.cs) |
+| CiA 1301 §§9.6.6–7, 9.6.15, 9.6.17 and 9.6.48 | Conditional VAR UNSIGNED32 objects | [Roles](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdRoleTests.cs) |
 
 Set `CanOpenValidationOptions.FdRoles` to a combination such as
 `CanOpenFdRoles.SyncConsumer | CanOpenFdRoles.Time`. Both validation modes
