@@ -245,13 +245,16 @@ internal static class CanOpenFdValidator
                     {
                         if (slot is < 1 or > 8)
                             continue;
-                        var actual = defaults || node == null ? null : entry.ParameterValue;
+                        // An actual-only type identifies the device in both passes.
+                        // Still read the factory mode and layout in the default pass.
+                        var factoryType = defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue);
+                        var actual = node == null || factoryType ? null : entry.ParameterValue;
                         var variableProfile = firstId != endId && !options.FdProfileOverride.HasValue &&
                             Relative(Utilities.FdValue.Resolve(actual, entry.DefaultValue, CanOpenDataType.Unsigned32));
                         for (var id = firstId; id <= endId; id++)
                         {
                             var declaration = LogicalValue(entry.DefaultValue, actual, id);
-                            Profile(slot, declaration, defaults, id, variableProfile, reported);
+                            Profile(slot, declaration, defaults, factoryType, id, variableProfile, reported);
                         }
                     }
                 }
@@ -439,12 +442,17 @@ internal static class CanOpenFdValidator
 
         // CiA 1301 Figure 59. Part B and earlier unpartitioned editions are
         // independent declarations. Conflicting editions of part F are ambiguous.
-        bool SupportsVersion(uint profile, bool defaults)
+        bool SupportsVersion(uint profile, bool defaults, bool factoryType)
         {
+            // An actual-only device may also declare its edition only once.
+            // Never let an override displace a declared factory count or edition.
+            uint? Version(CanOpenSubObject entry) => Value(entry.DefaultValue,
+                factoryType || defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue) ? null : entry.ParameterValue);
+
             if (!objects.TryGetValue(0x1030, out var versions) || versions.ObjectType != CanOpenObjectType.Array
                 || versions.DataType != CanOpenDataType.Unsigned32 || !versions.SubObjects.TryGetValue(0, out var count))
                 return false;
-            var highest = Value(count.DefaultValue, defaults ? null : count.ParameterValue);
+            var highest = Version(count);
             if (highest is not (>= 2 and <= 0xFE))
                 return false;
             var found = false;
@@ -452,7 +460,7 @@ internal static class CanOpenFdValidator
             {
                 if (key < 2 || key > highest.Value || entry.DataType != CanOpenDataType.Unsigned32)
                     continue;
-                var value = Value(entry.DefaultValue, defaults ? null : entry.ParameterValue);
+                var value = Version(entry);
                 if (value is not { } word)
                     continue;
                 // 401-F 1.0 names 401-B 1.0 as its normative base. A separate B
@@ -471,7 +479,7 @@ internal static class CanOpenFdValidator
             return found;
         }
 
-        void Profile(byte slot, uint? declaration, bool defaults, byte id, bool variableProfile,
+        void Profile(byte slot, uint? declaration, bool defaults, bool factoryType, byte id, bool variableProfile,
             HashSet<(ushort Index, byte? Sub, string Message)> reported)
         {
             if (declaration is not { } word || word == 1)
@@ -480,7 +488,7 @@ internal static class CanOpenFdValidator
             if (profile == 0)
                 return;
             var supported = profile is 401 or 402 or 406 or 410;
-            if (!supported || !SupportsVersion(profile, defaults))
+            if (!supported || !SupportsVersion(profile, defaults, factoryType))
             {
                 // Use a stable message per slot while still checking supported profiles at later IDs.
                 var message = variableProfile
@@ -494,9 +502,7 @@ internal static class CanOpenFdValidator
 
             var offset = (slot - 1) * 0x800;
             var flags = word >> 16;
-            // An XDC can declare its only device type as an actual value.
-            // Prefer a distinct factory declaration whenever one exists.
-            var factory = defaults || node == null || string.IsNullOrWhiteSpace(objects[0x1000].SubObjects[slot].DefaultValue);
+            var factory = defaults || node == null;
             if (profile == 401)
             {
                 Cia401Fd.Check(flags, slot, objects, factory,
