@@ -363,12 +363,15 @@ internal static class CanOpenFdValidator
             var profile = options.FdProfileOverride ?? (word & 0xFFF);
             if (profile == 0)
                 return;
-            if (profile is not (401 or 406 or 410) || !SupportsVersion(profile, defaults))
+            var supported = profile is 401 or 406 or 410;
+            if (!supported || !SupportsVersion(profile, defaults))
             {
                 // Use a stable message per slot while still checking supported profiles at later IDs.
                 var message = variableProfile
                     ? "The node-relative device type selects unsupported FD XML profiles for some node IDs."
-                    : FormattableString.Invariant($"CiA {profile} has no FD XML checks for the declared or missing version in 1030h.");
+                    : supported
+                        ? FormattableString.Invariant($"CiA {profile} has no FD XML checks for the declared or missing version in 1030h.")
+                        : FormattableString.Invariant($"CiA {profile} has no FD XML profile checks.");
                 Report(0x1000, slot, FdProfileUnsupported, message, ValidationSeverity.Warning);
                 return;
             }
@@ -377,8 +380,9 @@ internal static class CanOpenFdValidator
             var flags = word >> 16;
             if (profile == 401)
             {
-                // CiA 401-F 1.0, Table 2 and §§8.2.2–8.2.9. The communication
-                // objects are global. Only application indices use the slot offset.
+                // CiA 401-F 1.0, Table 2 and §§8.2.2–8.2.9. CiA 1301 Table 44
+                // assigns 64 profile PDOs per logical device, independently of
+                // the 0800h stride of application objects.
                 if ((flags & 15) == 0 || (flags & 0x70) != 0 || flags >> 8 is >= 8 and <= 128)
                     Report(0x1000, slot, FdProfile, "Invalid CiA 401-F I/O selection or reserved function bits.");
                 if ((flags & 0x80) == 0)
@@ -394,11 +398,30 @@ internal static class CanOpenFdValidator
                 {
                     if ((flags & mask) == 0)
                         return;
+                    communication += (ushort)((slot - 1) * 0x40);
                     if (!objects.ContainsKey(communication))
                         Report(communication, null, FdProfile, "Missing CiA 401-F default PDO communication object.");
                     var mapping = (ushort)(communication + 0x200);
-                    if (!objects.ContainsKey(mapping))
+                    if (!objects.TryGetValue(mapping, out var map))
                         Report(mapping, null, FdProfile, "Missing CiA 401-F default PDO mapping object.");
+                    else
+                    {
+                        // Only the factory map is fixed. A configured remap may use another target.
+                        var width = mask <= 2 ? 8u : 16u;
+                        var count = map.SubObjects.TryGetValue(0, out var length)
+                            ? CanOpenFdPdoLayout.Number(length.DefaultValue) : null;
+                        if (count is null or 0 || count > 512 / width)
+                            Report(mapping, 0, FdProfile, "Invalid CiA 401-F default mapping count.");
+                        else
+                        {
+                            for (byte key = 1; key <= count; key++)
+                            {
+                                var expected = ((uint)(target + offset) << 16) | ((uint)key << 8) | width;
+                                if (!map.SubObjects.TryGetValue(key, out var item) || CanOpenFdPdoLayout.Number(item.DefaultValue) != expected)
+                                    Report(mapping, key, FdProfile, FormattableString.Invariant($"Expected CiA 401-F default mapping 0x{expected:X8}."));
+                            }
+                        }
+                    }
                     if (!Has(target))
                         Report((ushort)(target + offset), null, FdProfile, "Missing CiA 401-F default I/O mapping target.");
                 }
