@@ -27,6 +27,27 @@ public class CanOpenFdSensorTests
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00:00");
     }
 
+    [Theory]
+    [InlineData("Encoder", "0x07010196", "0x00010196")]
+    [InlineData("Slope", "0x0702019A", "0x0002019A")]
+    public void FactorySelection_DoesNotFollowConfiguredType(string name, string vendor, string generic)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml(name));
+        var objects = device.ObjectDictionary.Objects;
+        var type = objects[0x1000].SubObjects[1];
+        type.DefaultValue = vendor;
+        type.ParameterValue = generic;
+        var entry = objects[0x1A00].SubObjects[1];
+        entry.ParameterValue = entry.DefaultValue;
+        objects[0x2200] = objects[name == "Encoder" ? (ushort)0x6004 : (ushort)0x6010];
+        entry.DefaultValue = name == "Encoder" ? "0x22000020" : "0x22000010";
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile || i.Code == FdMapping);
+        type.DefaultValue = generic;
+        type.ParameterValue = vendor;
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i =>
+            i.Code == FdProfile && i.Path == "0x1A00:01" && i.Message.Contains("Factory"));
+    }
+
     [Fact]
     public void Encoder_ChecksHighResolutionMultiSensorAndVendorPairs()
     {

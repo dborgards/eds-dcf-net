@@ -27,7 +27,7 @@ internal sealed partial class FdProfilePdo
     }
 
     // CiA 410-F §6.3.1 and Tables 14–16, 20.
-    internal void Inclinometer(uint flags)
+    internal void Inclinometer(uint flags, bool factory)
     {
         var type = flags & 255;
         var selection = Cia410Requirements.PdoSelection(flags);
@@ -40,6 +40,8 @@ internal sealed partial class FdProfilePdo
             return;
         }
 
+        if (!factory)
+            return;
         uint longitudinal = wide ? 0x61100020u : 0x60100010u;
         var map = 0x1A00;
         // Table 9 prints TPDO 1 for the wide default. Prefer the explicit
