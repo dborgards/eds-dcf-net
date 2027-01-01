@@ -84,6 +84,10 @@ internal static class CanOpenFdValidator
         var identity = fd.Source == null ? null : Body(fd.Source, Device).Element(Ns + "DeviceIdentity");
         var general = fd.Source == null ? null : Body(fd.Source, Network)
             .Element(Ns + "NetworkManagement")?.Element(Ns + "CANopenFDGeneralProperties");
+        // Table 10 calls vendorID required even though Annex A permits
+        // omission. Do not equate omission with an explicitly declared zero.
+        if (info.VendorNumber == 0 && identity?.Element(Ns + "vendorID") == null)
+            issues.Add(new("DeviceInfo.VendorNumber", "Missing DeviceIdentity/vendorID.", FdMandatory));
         if (objects.TryGetValue(0x1018, out var record))
         {
             Identity(1, "vendorID", info.VendorNumber);
