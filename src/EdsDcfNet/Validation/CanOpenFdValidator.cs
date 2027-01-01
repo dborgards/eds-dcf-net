@@ -493,7 +493,7 @@ internal static class CanOpenFdValidator
             var flags = word >> 16;
             if (profile == 401)
             {
-                Cia401Fd.Check(flags, slot, objects,
+                Cia401Fd.Check(flags, slot, objects, defaults || node == null,
                     entry => LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id),
                     (index, sub, message) => Report(index, sub, FdProfile, message));
                 return;
