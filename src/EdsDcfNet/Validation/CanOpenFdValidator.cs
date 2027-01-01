@@ -162,6 +162,82 @@ internal static class CanOpenFdValidator
                 ServiceIssue(index, source + "Restricted CAN-ID (CiA 1301 Table 51).");
         }
 
+        // CiA 1301 Tables 162–164. A commissioned override can introduce a
+        // collision with an inherited value, or eliminate a factory collision.
+        if (objects.TryGetValue(0x1016, out var consumers))
+        {
+            CheckArray(0x1016, consumers, 7, 127);
+            var slots = consumers.SubObjects.Where(p => p.Key is >= 1 and <= 127 && p.Value.DataType == 7)
+                .OrderBy(p => p.Key).ToArray();
+            var reported = new HashSet<(byte Key, bool Configured, string Message)>();
+            var end = options.FdCompatibility && slots.Any(p => Relative(p.Value.DefaultValue)) ? lastId : firstId;
+            var defaults = new Dictionary<uint, byte>();
+            var configured = new Dictionary<uint, byte>();
+            for (var id = firstId; id <= end; id++)
+            {
+                defaults.Clear();
+                configured.Clear();
+                foreach (var (key, slot) in slots)
+                {
+                    uint? factory = LogicalValue(slot.DefaultValue, null, id);
+                    uint? effective = LogicalValue(slot.DefaultValue, slot.ParameterValue, id);
+                    CheckConsumer(key, factory, defaults, false);
+                    CheckConsumer(key, effective, configured, true);
+                }
+            }
+
+            void CheckConsumer(byte key, uint? value, Dictionary<uint, byte> producers, bool effective)
+            {
+                if (value is not uint packed || packed == 0)
+                    return;
+                uint producer = packed >> 16;
+                bool actual = effective && node != null && !string.IsNullOrWhiteSpace(consumers.SubObjects[key].ParameterValue);
+                if (producer is < 1 or > 127 || (packed & 0xFFFF) == 0)
+                {
+                    Report("Use zero or a heartbeat with high byte zero, producer 1 to 127 and time 1 to 65535 ms.", actual);
+                    return;
+                }
+                if (effective && producer == assignedId)
+                    Report("A commissioned node cannot consume its own heartbeat.", actual);
+                if (producers.TryGetValue(producer, out var previous))
+                {
+                    // An inherited producer was just checked in the factory view. Compare
+                    // its first slot for this node ID, not findings for earlier node IDs.
+                    if (!effective || actual || defaults[producer] != previous)
+                        Report(FormattableString.Invariant($"Duplicate heartbeat producer {producer} at sub-index {previous:X2}h."), effective);
+                }
+                else
+                    producers.Add(producer, key);
+
+                void Report(string message, bool configuredValue)
+                {
+                    if (reported.Add((key, configuredValue, message)))
+                        Add(0x1016, key, ValidationIssueCodes.FdValue,
+                            (configuredValue ? "Configured value. " : "Default value. ") + message);
+                }
+            }
+        }
+
+        void CheckArray(ushort index, CanOpenObject array, ushort type, byte maximum)
+        {
+            if (array.ObjectType != CanOpenObjectType.Array || array.DataType != type)
+                Add(index, null, FdType, FormattableString.Invariant($"Expected ARRAY of data type 0x{type:X2}."));
+            if (!array.SubObjects.TryGetValue(0, out var count) || count.DataType != CanOpenDataType.Unsigned8)
+                Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
+            if (!array.SubObjects.ContainsKey(1))
+                Add(index, 1, FdMandatory, "Missing first array entry.");
+            Highest(index, array, 1, maximum);
+            foreach (var (key, entry) in array.SubObjects)
+            {
+                if (key is 0 or 0xFF)
+                    continue;
+                if (key > maximum)
+                    Add(index, key, FdReserved, FormattableString.Invariant($"Array entries end at sub-index {maximum:X2}h."));
+                else if (entry.DataType != type)
+                    Add(index, key, FdType, FormattableString.Invariant($"Expected array element of data type 0x{type:X2}."));
+            }
+        }
+
         // CiA 1311-1 Tables 10 and 27. The XML template distinguishes
         // explicitly supplied zeroes from omitted optional numeric fields.
         var identity = fd.Source == null ? null : Body(fd.Source, Device).Element(Ns + "DeviceIdentity");
@@ -420,7 +496,11 @@ internal static class CanOpenFdValidator
                     required = UsdoAccess.ReadOnly;
                     variable = index is not (0x1018 or 0x1042) && !(index == 0x1030 && key == 1);
                     break;
-                case 0x1006 or 0x1007 or 0x1012:
+                case 0x1016 when key == 0:
+                    required = UsdoAccess.ReadOnly;
+                    variable = false;
+                    break;
+                case 0x1006 or 0x1007 or 0x1012 or 0x1016:
                     required = UsdoAccess.ReadWrite;
                     variable = true;
                     break;
