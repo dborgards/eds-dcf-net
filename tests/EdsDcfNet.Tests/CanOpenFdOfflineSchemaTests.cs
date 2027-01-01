@@ -38,6 +38,20 @@ public sealed class CanOpenFdOfflineSchemaTests : IDisposable
             """);
 
     [Fact]
+    public void MixedBatch_StrictFdOptionsLeaveClassicInputAlone()
+    {
+        var classic = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sample_device.xdd"));
+        var options = new CanOpenFdReadOptions
+        {
+            ApplyToFdOnly = true, StrictParsing = true, Schema = CanOpenFdSchema.Load(_directory)
+        };
+        CanOpenFile.Xdd.ReadString(classic, options).DeviceInfo.Fd.Should().BeNull();
+        CanOpenFile.Xdc.ReadString(Probe, options).DeviceInfo.Fd.Should().NotBeNull();
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(Probe.Replace("baseClock=", "clockVal="), options));
+        CanOpenFile.Xdd.ReadString(classic, new CanOpenFdReadOptions()).DeviceInfo.Fd.Should().BeNull();
+    }
+
+    [Fact]
     public async Task ReadWriteAndUpdate_CheckTheRequestedDocumentAndRestoreTheScope()
     {
         var schema = CanOpenFdSchema.Load(_directory);

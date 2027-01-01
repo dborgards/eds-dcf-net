@@ -19,6 +19,14 @@ over stdin/stdout. The assistant passes file paths on the local machine; every t
 | `get_object` | Everything the file defines for one object or sub-index (`0x1018`, `0x1018:01`). |
 | `explain_pdo_mapping` | For each RPDO/TPDO: COB-ID and CAN identifier (`$NODEID` resolved), enabled flag, transmission type, inhibit time, event timer and the mapped objects with bit offset and length. Reports unknown or non-mappable objects, length mismatches, wrong access direction, undeclared dummies and frames over 64 bits for classic CAN. CANopen FD uses the shared mapping checks up to 512 bits and independent PDO permissions. |
 
+For strict FD XML input call `validate_file` with
+`{"path":"Probe.xdc","fdStrict":true}`. For Annex A validation of the
+original document, the server operator must set `CIA1311_DIR` to a trusted
+directory with the five local XSD files. Pass `"fdSchema":true` to enable it.
+This implies strict mode. Invalid schema setup is a tool error. A rejected
+input is a `LIB002` finding. Both options conflict with `fdCompatibility`.
+Classic formats keep their default parsing behavior.
+
 For older CANopen FD XDD/XDC files, call `validate_file` with
 `{"path":"legacy.xdc","fdCompatibility":true}`. This opt-in mirrors
 `edsdcf-check --fd-compatibility`. It accepts blank limit placeholders,

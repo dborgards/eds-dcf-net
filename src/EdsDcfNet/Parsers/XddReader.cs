@@ -158,9 +158,14 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         var root = doc.Root;
         if (root == null)
             throw new EdsParseException("XDD document has no root element.");
-        FileEncodingScope.CurrentReadSchema?.Check(doc);
-        if (root.Name.NamespaceName == XddParsingPrimitives.FdNamespace)
+        var fd = root.Name.NamespaceName == XddParsingPrimitives.FdNamespace;
+        var options = FileEncodingScope.CurrentFdOptions;
+        if (fd || options?.ApplyToFdOnly != true)
+            options?.Schema?.Check(doc);
+        if (fd)
             return CanOpenFdReader.Parse(doc, includeActualValues);
+
+        using var classic = options?.ApplyToFdOnly == true ? StrictParsingScope.Enter(false) : null;
 
         var profiles = root.Elements()
             .Where(e => e.Name.LocalName == "ISO15745Profile")

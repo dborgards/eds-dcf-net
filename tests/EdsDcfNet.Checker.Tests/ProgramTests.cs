@@ -45,6 +45,31 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
+    public void CanOpenFd_StrictReadingAndOfflineSchemaAreOptIn()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var bad = Write("header.xdc", File.ReadAllText(path).Replace("<ProfileName>Counter</ProfileName>", ""));
+        Run(bad).ExitCode.Should().Be(0);
+        Run("--fd-strict", path).ExitCode.Should().Be(0);
+        Run("--fd-strict", bad).Stdout.Should().Contain("LIB002").And.Contain("ProfileName");
+        Run("--fd-strict", "--severity", "LIB002=none", bad).ExitCode.Should().Be(0);
+        Run("--fd-strict", "--fd-compatibility", path).ExitCode.Should().Be(2);
+        Run("--fd-schema", _dir, path).ExitCode.Should().Be(2);
+        Run("--fd-schema", " ", path).ExitCode.Should().Be(2);
+        Run("--fd-schema").ExitCode.Should().Be(2);
+        foreach (var name in new[] { "CommonElements", "ISO15745ProfileContainer", "ProfileBody_Device_CANopenFD",
+            "ProfileBody_Network_CANopenFD", "CANopenFD_Base" })
+        {
+            var rule = name == "CANopenFD_Base" ? "<xs:element name='ISO15745ProfileContainer' type='xs:string'/>" : "";
+            Write(name + ".xsd", $"<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' targetNamespace='http://www.canopenfd.org/xml/1.0'>{rule}</xs:schema>");
+        }
+        Run("--fd-schema", _dir, path).Stdout.Should().Contain("LIB002").And.Contain("schema validation failed");
+        Run("--fd-schema", _dir, Write("classic.eds", CleanEds)).ExitCode.Should().Be(0);
+        if (Environment.GetEnvironmentVariable("CIA1311_DIR") is { Length: > 0 } directory)
+            Run("--fd-schema", directory, path).ExitCode.Should().Be(0);
+    }
+
+    [Fact]
     public void CanOpenFd_IoProfile()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Inputs.xdc");

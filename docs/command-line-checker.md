@@ -18,6 +18,8 @@ By default the checker scans the INI source, collects reader diagnostics and val
 ```bash
 edsdcf-check --json Probe.xdc
 edsdcf-check --fd-compatibility legacy.xdc
+edsdcf-check --fd-strict Probe.xdc
+edsdcf-check --fd-schema /trusted/annex-a Probe.xdc
 edsdcf-check --profiles 1234ABCD_Probe.xdd
 edsdcf-check compatibility --baseline old.xdd --candidate new.xdd --configuration Probe.xdc
 edsdcf-check pdo-test Probe.xdc --tests Probe.pdotests.json
@@ -36,6 +38,14 @@ Declare additional communication roles with `--fd-roles sync-consumer,time`.
 Accepted names are `sync-consumer`, `sync-producer`, `time`, `emcy-producer`
 and `nmt-manager`. These [object requirements](reading-and-writing-xdd-xdc-files.md#file-level-conformance-and-communication-roles)
 apply to FD files in both modes.
+
+Use `--fd-strict` to reject incomplete headers and legacy syntax before
+model validation. `--fd-schema <directory>` implies strict mode and checks
+the original FD XML against the five local CiA 1311-1 Annex A files.
+Choose a trusted directory. No schema is downloaded. A schema setup
+failure returns 2, while a rejected document reports `LIB002` (exit 1 by
+default). Both switches leave classic files unchanged and conflict with
+`--fd-compatibility`.
 
 Add `--fd-compatibility` to validate older FD XML exports. This accepts empty
 limit placeholders and checks node-relative UNSIGNED32 defaults. Reserved
