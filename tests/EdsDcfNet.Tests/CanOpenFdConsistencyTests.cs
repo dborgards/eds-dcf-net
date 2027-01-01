@@ -1,5 +1,6 @@
 namespace EdsDcfNet.Tests;
 
+using EdsDcfNet.Exceptions;
 using EdsDcfNet.Validation;
 using static CanOpenFdReaderTests;
 using static EdsDcfNet.Validation.ValidationIssueCodes;
@@ -19,6 +20,7 @@ public class CanOpenFdConsistencyTests
         device.DeviceInfo.RevisionNumber = 1;
         CanOpenFile.Validate(device, options).Should().BeEmpty();
         entries[1].DefaultValue = "0";
+        entries[0].DefaultValue = "3";
         entries[2] = new() { DataType = 7, DefaultValue = "010", ParameterValue = "8" };
         entries[3] = new() { DataType = 7, DefaultValue = "2" };
         CanOpenFile.Validate(device, options).Where(i => i.Code == FdValue).Select(i => i.Path)
@@ -36,6 +38,7 @@ public class CanOpenFdConsistencyTests
     {
         var eds = CanOpenFile.Xdd.ReadString(present
             ? Description.Replace("</vendorID>", "</vendorID><productCode>0x00000000</productCode>") : Description);
+        eds.ObjectDictionary.Objects[0x1018].SubObjects[0].DefaultValue = "2";
         eds.ObjectDictionary.Objects[0x1018].SubObjects[2] = new() { DataType = 7, DefaultValue = "8" };
         CanOpenFile.Validate(eds).Any(i => i.Code == FdValue).Should().Be(present);
     }
@@ -62,7 +65,13 @@ public class CanOpenFdConsistencyTests
         CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(without)).Should().ContainSingle()
             .Which.Code.Should().Be(FdMandatory);
         var zero = Probe.Replace("0x1234ABCD", "0x00000000");
-        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(zero)).Should().BeEmpty();
+        var model = CanOpenFile.Xdc.ReadString(zero);
+        var issue = CanOpenFile.Validate(model, CanOpenValidationOptions.Strict).Should().ContainSingle().Which;
+        issue.Code.Should().Be(FdValue);
+        issue.Severity.Should().Be(ValidationSeverity.Error);
+        issue.Path.Should().Be("0x1018:01");
+        CanOpenFile.Validate(model, new() { FdCompatibility = true }).Should().ContainSingle()
+            .Which.Severity.Should().Be(ValidationSeverity.Warning);
         CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(Probe.Replace(">0x1234ABCD<", ">0<")))
             .Should().ContainSingle().Which.Path.Should().Be("0x1018:01");
     }
@@ -72,10 +81,10 @@ public class CanOpenFdConsistencyTests
     {
         var device = CanOpenFile.Xdc.ReadString(Probe.Replace("0x1234ABCD", "0x00000000"));
         device.DeviceInfo.Fd!.Source = null;
-        CanOpenFile.Validate(device).Should().BeEmpty();
-        var xml = CanOpenFile.Xdc.WriteToString(device, new() { ValidateBeforeWrite = true });
+        Assert.Throws<ModelValidationException>(() => CanOpenFile.Xdc.WriteToString(device, CanOpenWriteOptions.Validated));
+        var xml = CanOpenFile.Xdc.WriteToString(device);
         xml.Should().Contain("<vendorID>0x00000000</vendorID>");
-        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(xml)).Should().BeEmpty();
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(xml)).Should().ContainSingle().Which.Code.Should().Be(FdValue);
         device.ObjectDictionary.Objects[0x1018].SubObjects[1].DefaultValue = "42";
         CanOpenFile.Validate(device).Should().ContainSingle().Which.Path.Should().Be("0x1018:01");
     }

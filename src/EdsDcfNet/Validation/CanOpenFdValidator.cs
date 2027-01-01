@@ -36,12 +36,43 @@ internal static class CanOpenFdValidator
             {
                 if (!item.SubObjects.TryGetValue(0, out var count) || count.DataType != 5)
                     Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
-                if (index == 0x1018 && !item.SubObjects.ContainsKey(1))
-                    Add(index, 1, FdMandatory, "Missing identity vendor ID.");
+                // Tables 168, 193 and 204. The active error count at 1032h
+                // is independent of the number of entries in the file.
+                if (index != 0x1000 && !item.SubObjects.ContainsKey(1))
+                    Add(index, 1, FdMandatory, "Missing mandatory communication entry.");
+                if (index is 0x1018 or 0x1030)
+                    Highest(index, item, 1, index == 0x1018 ? 4 : 254);
+                if (index == 0x1018)
+                    foreach (var key in item.SubObjects.Keys)
+                        if (key is > 4 and < 0xFF)
+                            Add(index, key, FdReserved, "Identity entries end at sub-index 04h.");
                 foreach (var (key, entry) in item.SubObjects)
                     if (key is not (0 or 0xFF) && (code == 8 || key <= 4) && entry.DataType != 7)
                         Add(index, key, FdType, "Expected an UNSIGNED32 entry.");
             }
+        }
+
+        // CiA 1301 Table 126. A configured value cannot hide a bad default.
+        if (objects.TryGetValue(0x1001, out var errorRegister) &&
+            ((Value(errorRegister.DefaultValue, null).GetValueOrDefault() |
+              Value(null, errorRegister.ParameterValue).GetValueOrDefault()) & 0x40) != 0)
+            Add(0x1001, null, ValidationIssueCodes.FdValue, "Error register bit 6 is reserved and must be zero.");
+
+        void Highest(ushort index, CanOpenObject record, int minimum, int maximum)
+        {
+            if (!record.SubObjects.TryGetValue(0, out var count))
+                return;
+            var highest = record.SubObjects.Keys.Where(k => k <= maximum && (index < 0x1400 || k != 4)).Max();
+            bool Invalid(uint? value) => value is uint n &&
+                (n < minimum || n > maximum || n != highest);
+            // 1030h:00 is variable. A constant count must be known, including
+            // XDCs that supply it only as an actual value.
+            if (index != 0x1030 && string.IsNullOrWhiteSpace(count.DefaultValue) &&
+                (node == null || string.IsNullOrWhiteSpace(count.ParameterValue)))
+                Add(index, 0, FdMandatory, "Missing highest supported sub-index value.");
+            else if (Invalid(Value(count.DefaultValue, null)) || Invalid(Value(null, count.ParameterValue)))
+                Add(index, 0, ValidationIssueCodes.FdValue, FormattableString.Invariant(
+                    $"Highest supported sub-index must be {minimum} to {maximum} and match the last implemented entry (0x{highest:X2})."));
         }
 
         // CiA 1301 §§9.6.6–7, 9.6.15, 9.6.17 and 9.6.48.
@@ -95,20 +126,24 @@ internal static class CanOpenFdValidator
             Identity(1, "vendorID", info.VendorNumber);
             Identity(2, "productCode", info.ProductNumber);
             Identity(3, "revisionNumber", info.RevisionNumber);
+            Identity(4, "serial number", 0);
 
             void Identity(byte key, string name, uint expected)
             {
-                if (expected == 0 && !(newIdentity && key == 1) && identity?.Element(Ns + name) == null)
-                    return;
+                var compare = key != 4 && (expected != 0 || newIdentity && key == 1 || identity?.Element(Ns + name) != null);
                 if (!record.SubObjects.TryGetValue(key, out var entry))
                     return;
                 // A node-relative factory value is monotonic. Matching a fixed
                 // identity for every legal ID requires both endpoints to agree.
                 var factory = LogicalValue(entry.DefaultValue, null, firstId);
                 var actual = node == null ? null : CanOpenFdPdoLayout.Number(entry.ParameterValue);
-                if (factory.HasValue && (factory != expected || LogicalValue(entry.DefaultValue, null, lastId) != expected)
-                    || actual.HasValue && actual != expected)
+                if (compare && (factory.HasValue && (factory != expected || LogicalValue(entry.DefaultValue, null, lastId) != expected)
+                    || actual.HasValue && actual != expected))
                     Add(0x1018, key, ValidationIssueCodes.FdValue, "Identity entry disagrees with DeviceIdentity/" + name + ".");
+                else if (factory == 0 || actual == 0 || key == 1 && compare && expected == 0)
+                    Add(0x1018, key, ValidationIssueCodes.FdValue,
+                        "Zero is " + (key == 1 ? "invalid for vendorID" : "reserved for " + name) + " (CiA 1301 §9.6.21).",
+                        options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error);
             }
         }
 
@@ -274,6 +309,8 @@ internal static class CanOpenFdValidator
         void CheckAttributes(ushort index, byte? key, bool domainPayload, CanOpenFdAccess? access,
             uint flags, string? initial, string? actual, string? limit, string? reference)
         {
+            if (access != null)
+                CheckCommunicationAccess(index, key, access);
             if (access?.Modification == null)
                 Add(index, key, FdAttribute, "Missing modification attribute.");
             if (access?.Usdo == null)
@@ -290,6 +327,62 @@ internal static class CanOpenFdValidator
             }
             else if (access?.Pdo == null)
                 Add(index, key, FdAttribute, "Missing accessPDO attribute.");
+        }
+
+        // CiA 1301 Tables 125, 128, 133, 135, 154, 159, 166, 168, 193, 204, 212 and 236.
+        // Missing mandatory attributes are diagnosed separately in CheckAttributes.
+        void CheckCommunicationAccess(ushort index, byte? key, CanOpenFdAccess access)
+        {
+            if (key == 0xFF)
+                return;
+            bool? variable;
+            UsdoAccess? required;
+            switch (index)
+            {
+                case 0x1000 or 0x1001 or 0x1018 or 0x1030 or 0x1032 or 0x1042:
+                    required = UsdoAccess.ReadOnly;
+                    variable = index is not (0x1018 or 0x1042) && !(index == 0x1030 && key == 1);
+                    break;
+                case 0x1006 or 0x1012:
+                    required = UsdoAccess.ReadWrite;
+                    variable = true;
+                    break;
+                // Tables 217 and 227 require a constant highest sub-index.
+                case >= 0x1400 and <= 0x1BFF when (index & 0x200) == 0 && key == 0:
+                    required = UsdoAccess.ReadOnly;
+                    variable = false;
+                    break;
+                case >= 0x1400 and <= 0x1BFF: // Includes mapping entries (Tables 222 and 232).
+                case 0x1005 or 0x1014 or 0x1017 or 0x1F80:
+                    required = null;
+                    variable = null;
+                    break;
+                default:
+                    return;
+            }
+
+            if (access.Usdo is UsdoAccess usdo && (required is UsdoAccess exact
+                ? usdo != exact : usdo is not (UsdoAccess.ReadOnly or UsdoAccess.ReadWrite)))
+                Add(index, key, FdAttribute, required switch
+                {
+                    UsdoAccess.ReadOnly => "Expected accessUSDO=ro.",
+                    UsdoAccess.ReadWrite => "Expected accessUSDO=rw.",
+                    _ => "Expected accessUSDO=ro or rw."
+                });
+            if (access.Srdo is not (null or ProcessDataAccess.None))
+                Add(index, key, FdAttribute, "Expected accessSRDO=no when specified.");
+
+            var legacy = options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error;
+            var expected = index == 0x1001 ? ProcessDataAccess.Transmit : ProcessDataAccess.None;
+            if (access.Pdo is ProcessDataAccess pdo && pdo != expected)
+                Add(index, key, FdAttribute, index == 0x1001 ? "Expected accessPDO=t." : "Expected accessPDO=no.",
+                    pdo == ProcessDataAccess.None ? legacy : ValidationSeverity.Error);
+            if (variable is bool flag && access.Modification is bool actual && actual != flag)
+                Add(index, key, FdAttribute, flag ? "Expected modification=true." : "Expected modification=false.", legacy);
+            // Tables 59 and 60. A variable may change internally despite read-only
+            // access. For entries offering either mode, rw conflicts with constancy.
+            else if (variable == null && access.Modification == false && access.Usdo == UsdoAccess.ReadWrite)
+                Add(index, key, FdAttribute, "Expected modification=true for accessUSDO=rw or accessUSDO=ro for a constant.", legacy);
         }
 
         void CheckValue(ushort index, byte? key, ushort? type, CanOpenFdAccess? access, string? initial, string? actual, string? low, string? high)
@@ -361,7 +454,8 @@ internal static class CanOpenFdValidator
                         if (CobProblem(offset + id, index < 0x1800) is not { } reason)
                             continue;
                         Add(index, key, FdPdoParameter, FormattableString.Invariant(
-                            $"Invalid default PDO COB-ID for node-ID {id}. {reason}"));
+                            $"Invalid default PDO COB-ID for node-ID {id}. {reason}"),
+                            LegacyTpdoTemplate(index, offset) ? ValidationSeverity.Warning : ValidationSeverity.Error);
                         break;
                     }
                 }
@@ -396,6 +490,14 @@ internal static class CanOpenFdValidator
         uint? Value(string? initial, string? actual) => CanOpenFdPdoLayout.Number(Utilities.FdValue.Resolve(node == null ? null : actual, initial, CanOpenDataType.Unsigned32));
         uint? Entry(CanOpenObject obj, byte key) => obj.SubObjects.TryGetValue(key, out var s)
             ? Value(s.DefaultValue, s.ParameterValue) : null;
+
+        // Observed in PEAK and NXP XDDs. The four predefined offsets cannot produce
+        // a restricted identifier for any legal node ID. This is not a v1.0 conformance rule.
+        bool LegacyTpdoTemplate(ushort index, uint offset) =>
+            node == null && index is >= 0x1800 and <= 0x1803 &&
+            (offset & 0x7FFFFFFFu) == 0x40000180u + (uint)(index - 0x1800) * 0x100u &&
+            objects.TryGetValue(0x1030, out var versions) && Entry(versions, 0) is >= 1 and <= 254 &&
+            Entry(versions, 1) == 0x51500100u;
 
         static bool Relative(string? value) => value != null && Utilities.FdValue.NodeIdOffset(value).HasValue;
 
@@ -637,20 +739,37 @@ internal static class CanOpenFdValidator
             }
             if (mapping)
             {
+                foreach (var key in obj.SubObjects.Keys)
+                    if (key is > 0x40 and < 0xFF)
+                        Add(index, key, FdReserved, "PDO mapping entries end at 40h.");
+
                 var layout = CanOpenFdPdoLayout.Read(dictionary, index, node != null);
+                var firstReported = layout.InvalidEntry == 1;
                 if (layout.Problem != null)
                     Add(index, layout.InvalidEntry, FdMapping, layout.Problem);
+                if (node != null && info.Granularity == 0 && Entry(obj, 0) is uint active)
+                {
+                    // Only compare declared defaults, including the count. Inactive slots do not remap a PDO.
+                    foreach (var (slot, item) in obj.SubObjects)
+                        if (slot <= 64 && slot <= active && Value(null, item.ParameterValue) is uint actual &&
+                            Value(item.DefaultValue, null) is uint original && actual != original)
+                            Add(index, slot, FdMapping, "A granularity of zero forbids PDO remapping.");
+                }
                 if (node != null && obj.SubObjects.TryGetValue(0, out var zero) && zero.DefaultValue != null
                     && obj.SubObjects.Values.Any(s => s.ParameterValue != null))
                 {
                     var factory = CanOpenFdPdoLayout.Read(dictionary, index, false);
-                    if (factory.Problem != null && factory.Problem != layout.Problem)
+                    firstReported |= factory.InvalidEntry == 1;
+                    if (factory.Problem != null && (factory.Problem != layout.Problem || factory.InvalidEntry != layout.InvalidEntry))
                         Add(index, factory.InvalidEntry, FdMapping, "Default mapping. " + factory.Problem);
                 }
+                if (!firstReported && !obj.SubObjects.ContainsKey(1))
+                    Add(index, 1, FdMandatory, "Missing first PDO mapping entry.");
                 return;
             }
 
             var receive = index < 0x1800;
+            Highest(index, obj, 2, receive ? 5 : 6);
             for (byte key = 0; key <= 2; key++)
                 if (!obj.SubObjects.ContainsKey(key))
                     Add(index, key, FdPdoParameter, "Missing mandatory PDO communication entry.");

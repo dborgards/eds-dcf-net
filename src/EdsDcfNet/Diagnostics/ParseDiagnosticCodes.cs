@@ -41,6 +41,15 @@ public static class ParseDiagnosticCodes
     /// </summary>
     public const string InvalidEncodedBytes = "INVALID_ENCODED_BYTES";
 
+    /// <summary>The forced decoder conflicts with the FD XML UTF-8 requirement.</summary>
+    public const string XddFdEncodingOverride = "XDD_FD_ENCODING_OVERRIDE";
+
+    /// <summary>The byte signature indicates a non-UTF-8 CANopen FD XML document.</summary>
+    public const string XddFdEncodingSignature = "XDD_FD_ENCODING_SIGNATURE";
+
+    /// <summary>The CANopen FD XML declaration specifies an encoding other than UTF-8.</summary>
+    public const string XddFdEncodingDeclaration = "XDD_FD_ENCODING_DECLARATION";
+
     /// <summary>Invalid <c>DummyUsage</c> key in an INI file; the entry is ignored.</summary>
     public const string IniInvalidDummyUsageKey = "INI_INVALID_DUMMY_USAGE_KEY";
 

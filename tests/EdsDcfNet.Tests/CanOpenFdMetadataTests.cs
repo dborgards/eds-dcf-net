@@ -25,7 +25,7 @@ public class CanOpenFdMetadataTests
         model.ObjectDictionary.Objects[0x1F80] = new()
         {
             Index = 0x1F80, ParameterName = "NMT startup", DataType = 7, DefaultValue = "1",
-            FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None, Modification: false)
+            FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None, Modification: true)
         };
         fd.MasterCapable = true;
         fd.MaxParallelSessionsUsdo = ushort.MaxValue;

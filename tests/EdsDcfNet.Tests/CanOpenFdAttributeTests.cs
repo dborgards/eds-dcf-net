@@ -26,7 +26,7 @@ public class CanOpenFdAttributeTests
         CanOpenFile.Validate(copy).Should().ContainSingle(i => i.Code == FdAttribute);
         Assert.Throws<ModelValidationException>(() =>
             CanOpenFile.Xdd.WriteToString(model, new() { ValidateBeforeWrite = true }));
-        model.ObjectDictionary.Objects[0x1017].FdAccess = new(UsdoAccess.None, ProcessDataAccess.None, Modification: false);
+        model.ObjectDictionary.Objects[0x1017].FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: false);
         CanOpenFile.Validate(model).Should().BeEmpty();
     }
 

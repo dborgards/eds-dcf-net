@@ -73,6 +73,12 @@ public sealed class ServerTests : IAsyncLifetime
             }, cancellationToken: TestContext.Current.CancellationToken);
 
         (await Validate(bad)).StructuredContent!.Value.GetProperty("valid").GetBoolean().Should().BeTrue();
+        var wide = files.Write("wide.xdc", "");
+        File.WriteAllText(wide, File.ReadAllText(path), System.Text.Encoding.Unicode);
+        (await Validate(wide)).StructuredContent!.Value.GetProperty("valid").GetBoolean().Should().BeTrue();
+        var encoding = (await Validate(wide, strict: true)).StructuredContent!.Value.GetProperty("findings")[0];
+        encoding.GetProperty("code").GetString().Should().Be("LIB002");
+        encoding.GetProperty("message").GetString().Should().Contain("UTF-8");
         var strictResult = (await Validate(path, strict: true)).StructuredContent!.Value;
         strictResult.GetProperty("valid").GetBoolean().Should().BeTrue();
         strictResult.GetProperty("note").GetString().Should().Contain("applied to FD XML");

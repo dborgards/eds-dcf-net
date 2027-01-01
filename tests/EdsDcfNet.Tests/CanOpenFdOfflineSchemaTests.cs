@@ -100,6 +100,9 @@ public sealed class CanOpenFdOfflineSchemaTests : IDisposable
 
         Schema("ISO15745ProfileContainer", Root.Replace("2", "3"));
         var reject = CanOpenFdSchema.Load(_directory);
+        var strict = CanOpenFile.Xdc.ExportStrictString(Probe, "Probe.xdc", reject);
+        strict.Xml.Should().BeNull();
+        strict.Blockers.Should().ContainSingle().Which.Stage.Should().Be(EdsDcfNet.Diagnostics.CanOpenFdExportStage.Schema);
         var blocked = new CanOpenFdWriteOptions { Schema = reject };
         await Assert.ThrowsAsync<EdsParseException>(() => CanOpenFile.Xdc.ReadFileAsync(path, new CanOpenFdReadOptions { Schema = reject }));
         await Assert.ThrowsAsync<XdcWriteException>(() => CanOpenFile.Xdc.WriteFileAsync(node, path, blocked));

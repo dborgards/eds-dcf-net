@@ -486,7 +486,15 @@ catch (FileNotFoundException ex)
 The FD reader selects the CiA 1311-1 namespace and the two qualified profile types.
 For a new device, set `DeviceInfo.Fd`, its bitrate combinations, the file creation
 date and a file name such as `1234ABCD_Probe.xdd` for vendor 0x1234ABCD.
-Use UTF-8 for byte output. Set `DeviceCommissioning.FdBitrateIndex` for a configured
+Use UTF-8 for byte output. Strict or schema-checked FD file and stream input
+requires UTF-8 with or without a BOM and a matching encoding declaration
+when present. Tolerant import and classic decoding are unchanged.
+`ReadString` accepts decoded text and cannot verify its original bytes.
+On successfully decoded input, `EdsParseException.Code` distinguishes a
+forced non-UTF-8 decoder (`XDD_FD_ENCODING_OVERRIDE`), a conflicting byte
+signature (`XDD_FD_ENCODING_SIGNATURE`) and an incompatible XML declaration
+(`XDD_FD_ENCODING_DECLARATION`). Invalid byte sequences still fail earlier
+with `INVALID_ENCODED_BYTES`. Set `DeviceCommissioning.FdBitrateIndex` for a configured
 node. Code `21` selects the base combination 500/2000 kbit/s. A profile can override it.
 
 To commission an FD XDD, read the description directly into the XDC model.
@@ -614,6 +622,31 @@ A document can pass Annex A and still require
 a tolerant reader or have communication profile errors. Check the resulting
 `Xml` separately against the local schemas and validate the model.
 
+### Strict FD export
+
+Use `ExportStrictString` on Xdd or Xdc to check the canonical candidate before
+saving. The operation imports into a private model and returns XML only if
+strict re-import, model validation and the optional offline schema check pass.
+The schema parameter is optional. Profile rules and extra communication roles
+remain separate. No reference is opened or node-relative value substituted.
+
+```csharp
+var result = CanOpenFile.Xdc.ExportStrictString(editedXml, "Device.xdc", schema);
+foreach (var blocker in result.Blockers)
+    Console.WriteLine($"{blocker.Stage} {blocker.Code} {blocker.Path} {blocker.Message}");
+if (result.Xml is string xml && result.Losses.Count == 0)
+    File.WriteAllText("Device.xdc", xml, new UTF8Encoding(false));
+```
+
+A failure at import or canonicalization stops the operation. For malformed XML,
+the import blocker includes the XML parser's reason and the line and position
+when available. Once a candidate
+exists, the result retains its losses and the original import diagnostics even
+when `Xml` is null. A syntax failure triggers a tolerant diagnostic read to
+collect model errors with their paths. Check the blocker stage to distinguish
+these errors from the first strict reader or schema failure. Review losses
+before accepting an export, even when there are no blockers.
+
 ### Importing older CANopen FD exports
 
 The default XDD and XDC readers accept several conventions used by older FD
@@ -726,7 +759,9 @@ Compatibility mode also evaluates recognized UNSIGNED32 `$NODEID+0x…`
 defaults against their limits. An XDC uses its valid node ID. For XDDs and
 unassigned nodes, the checks cover IDs 1 through 127. PDO communication
 COB-IDs are checked even when an actual value overrides a factory default.
-Bit 30 must be clear for TPDOs. RPDOs ignore that bit. Formulas in limits
+CiA 1301 v1.1.0 requires bit 30 to be clear for TPDOs. The observed legacy
+templates below produce a warning instead of an error in compatibility mode.
+RPDOs ignore that bit. Formulas in limits
 and actual values remain invalid.
 
 ```csharp
@@ -742,6 +777,7 @@ source types intact. Reader diagnostics are separate from validation results.
 |---|---|---|
 | Type 0001h on a Boolean entry | Error | Warning, with an error for an invalid value |
 | Unassigned XDC node ID 0 | Error | Warning |
+| Zero identity entry (1018h:01–04) | Error | Warning unless identity fields disagree |
 | Node ID above 127 | Error | Error |
 | Reserved object index | Error | Error |
 | Recognized node-relative default | Syntax error in model validation | Validate the resolved values |
@@ -750,7 +786,8 @@ source types intact. Reader diagnostics are separate from validation results.
 | Non-ASCII VISIBLE_STRING such as `Gerät` or `22 °C` | Error | Warning for XML text without control characters |
 | Otherwise valid OCTET_STRING or DOMAIN file reference with spaces or printable non-ASCII characters, e.g. `file:my file.bin` or `file:Gerät.bin` | Error | Warning |
 | Control characters, malformed escapes, invisible formatting characters in file references and invalid hex values | Error | Error |
-| Invalid PDO COB-ID | Error for a numeric identifier | Error for a numeric or resolved identifier |
+| Invalid PDO COB-ID | Error for a numeric identifier | Error except for [observed v1.0 TPDO templates](canopen-fd-conformance.md#audit-of-the-23-legacy-communication-findings), which warn |
+| Communication modification flag mismatch or 1001h accessPDO=no | Error | Warning |
 
 A warning about an unassigned node does not make the file ready for
 commissioning. Assign a valid node ID before using the configuration.
@@ -759,7 +796,7 @@ commissioning. Assign a valid node ID before using the configuration.
 device slots, reserved types and indices, configured bitrate, PDO record pairs,
 11-bit identifiers, transmission types and fixed-width mapping permissions.
 For FD XML, `FD_ATTRIBUTE` reports missing `modification`, `accessUSDO` or
-`accessPDO` on a data element. Explicit `false` and `no` are valid.
+`accessPDO` on a data element. Explicit `false` and `no` count as present. Their validity depends on the object.
 The DOMAIN payload omits `accessPDO`, units, limits and values. Its optional
 `FFh` structure entry follows the UNSIGNED32 rules. Only bits 0 to 2
 of `objFlags` can be set. These checks run in model validation, in the
@@ -806,6 +843,27 @@ establish roles. 1028h is optional. Runtime behaviour is outside this check.
 
 Table 193's version example
 differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
+The identity, version and active error records require sub-index 01h.
+Declared highest sub-indices must match the last implemented entry for
+1018h (1–4) and 1030h (1–254), ignoring reserved and structure slots.
+1018h:00 needs a value. An XDC may supply only its actual value. The
+variable count at 1030h:00 may omit both values. CiA 1301 §9.6.21 rejects
+vendor ID zero and reserves zero at 1018h:02–04. Explicit zero values are
+model errors or compatibility warnings. Conflicting identity values remain errors.
+Both factory and configured values are checked. Error register bit 6 is reserved.
+PDO communication records must declare their highest implemented sub-index
+(02h to 05h on receive, 02h to 06h on transmit). Mapping slots run from
+01h to 40h. FFh is never a mapping target. Zero granularity forbids changes
+to the declared count and active defaults. See the [legacy TPDO warning](canopen-fd-conformance.md#audit-of-the-23-legacy-communication-findings).
+
+Communication entries must declare the specified USDO and PDO rights,
+modification flag and, if supplied, no SRDO access. This includes role-specific
+objects when present. Compatibility warns about conflicting modification
+flags and accessPDO=no on 1001h. For entries permitting both access modes,
+the validator treats `modification="false"` with `accessUSDO="rw"` as a
+conflict under CiA 1301 Tables 59 and 60 (compatibility warning). A variable
+may still be read-only. Other rights conflicts remain errors.
+
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
 

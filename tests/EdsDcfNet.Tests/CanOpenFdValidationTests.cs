@@ -259,7 +259,7 @@ public class CanOpenFdValidationTests
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
         var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
-        slots[2] = new() { DataType = 7, DefaultValue = "1", FdAccess = ReadOnlyAccess };
+        slots[2] = new() { DataType = 7, DefaultValue = "1", FdAccess = slots[1].FdAccess };
         slots[3] = new() { DataType = 7, DefaultValue = "402" };
         slots[0].DefaultValue = "2";
         CanOpenFile.Validate(device).Should().NotContain(i => i.Code == FdLogicalDevice);
@@ -431,8 +431,8 @@ public class CanOpenFdValidationTests
         CanOpenFdIoTests.DeclareProfiles(device.ObjectDictionary);
         var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
         slots[0].DefaultValue = "2";
-        slots[2] = new() { DataType = 7, DefaultValue = "1", FdAccess = ReadOnlyAccess };
-        slots[3] = new() { DataType = 7, DefaultValue = "0x00010196", FdAccess = ReadOnlyAccess };
+        slots[2] = new() { DataType = 7, DefaultValue = "1", FdAccess = slots[1].FdAccess };
+        slots[3] = new() { DataType = 7, DefaultValue = "0x00010196", FdAccess = slots[1].FdAccess };
         CanOpenFile.Validate(device).Should().BeEmpty();
         var issues = CanOpenFile.Validate(device, new() { CheckFdProfiles = true });
         issues.Should().Contain(i => i.Code == FdProfile && i.Path == "0x7004");

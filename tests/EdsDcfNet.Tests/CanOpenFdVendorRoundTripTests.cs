@@ -128,6 +128,18 @@ public class CanOpenFdVendorRoundTripTests
         void CheckExport(string text)
         {
             var export = Export(text);
+            var result = configured ? CanOpenFile.Xdc.ExportStrictString(text, fileName, schema)
+                : CanOpenFile.Xdd.ExportStrictString(text, fileName, schema);
+            result.ImportDiagnostics.Should().BeEquivalentTo(export.ImportDiagnostics);
+            result.Losses.Should().BeEquivalentTo(export.Losses);
+            result.Blockers.Should().NotContain(b => b.Stage == CanOpenFdExportStage.Schema);
+            if (objects.HasValue)
+            {
+                result.Xml.Should().BeNull();
+                result.Blockers.Should().Contain(b => b.Stage == CanOpenFdExportStage.Model);
+            }
+            else if (result.Xml != null)
+                Read(result.Xml, new CanOpenFdReadOptions { StrictParsing = true, Schema = schema });
             export.ImportDiagnostics.Should().NotBeEmpty();
             export.Losses.Select(loss => loss.Path).Should().BeEquivalentTo(expectedLosses);
             // A missing element and an explicitly unset one produce the same model.
