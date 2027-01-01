@@ -1,0 +1,146 @@
+name: Coverage Status Relay
+
+permissions:
+  contents: read
+
+# Posts coverage/threshold for pull requests from forks.
+#
+# On a pull_request run from a fork, GITHUB_TOKEN is read-only, so the build
+# job in build.yml cannot post the required coverage/threshold status (HTTP
+# 403). For those runs it uploads the result as the artifact
+# coverage-threshold-status instead. When Build and Test completes, this
+# workflow runs in the base repository with statuses: write and posts the
+# status on the pull request head commit.
+#
+# This is a separate workflow rather than another job in build.yml: the
+# workflow_run trigger of build.yml is limited to Semantic Release, and
+# relay-release-status resolves release commits from that workflow's branch.
+# Listening to Build and Test there would start relay-release-status for every
+# build run.
+#
+# The artifact comes from a workflow run that may execute a fork's workflow
+# file, so its content is untrusted. It is validated strictly, and nothing
+# from the run is checked out or executed. Like every workflow_run workflow,
+# this file only takes effect from the default branch (main).
+
+on:
+  workflow_run:
+    workflows: ["Build and Test"]
+    types: [completed]
+
+jobs:
+  relay-fork-coverage-status:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+
+    steps:
+    # A missing artifact is normal: the gate was skipped after an earlier
+    # failure, or the run predates the upload step. Nothing is posted then,
+    # matching the direct post, which posts nothing when the gate was skipped.
+    - name: Find coverage status artifact
+      id: artifact
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        REPOSITORY: ${{ github.repository }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+      run: |
+        count=$(gh api "repos/${REPOSITORY}/actions/runs/${RUN_ID}/artifacts" \
+          --jq '[.artifacts[] | select(.name == "coverage-threshold-status" and (.expired | not))] | length')
+        if [[ "$count" == "0" ]]; then
+          echo "No coverage-threshold-status artifact in run ${RUN_ID}; nothing to post."
+          echo "found=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Download coverage status artifact
+      if: steps.artifact.outputs.found == 'true'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: coverage-threshold-status
+        path: ${{ runner.temp }}/coverage-threshold-status
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+        repository: ${{ github.repository }}
+        run-id: ${{ github.event.workflow_run.id }}
+
+    - name: Validate coverage status artifact
+      id: validate
+      if: steps.artifact.outputs.found == 'true'
+      env:
+        ARTIFACT_DIR: ${{ runner.temp }}/coverage-threshold-status
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        set -euo pipefail
+        reject() {
+          echo "::error::coverage-threshold-status artifact rejected: $1"
+          exit 1
+        }
+
+        file="${ARTIFACT_DIR}/coverage-threshold-status.json"
+        entries=$(find "$ARTIFACT_DIR" -mindepth 1 | wc -l)
+        if [[ "$entries" -ne 1 || ! -f "$file" || -L "$file" ]]; then
+          reject "expected exactly one regular file coverage-threshold-status.json"
+        fi
+        size=$(stat -c %s "$file")
+        if [[ "$size" -gt 4096 ]]; then
+          reject "file is larger than 4096 bytes"
+        fi
+        if ! jq -e 'type == "object"' "$file" > /dev/null 2>&1; then
+          reject "content is not a JSON object"
+        fi
+
+        state=$(jq -r 'if (.state | type) == "string" then .state else empty end' "$file")
+        if [[ "$state" != "success" && "$state" != "failure" ]]; then
+          reject "state must be success or failure"
+        fi
+
+        head_sha=$(jq -r 'if (.head_sha | type) == "string" then .head_sha else empty end' "$file")
+        if [[ ! "$head_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          reject "head_sha is not a 40-character lowercase hex SHA"
+        fi
+        if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ || "$head_sha" != "$HEAD_SHA" ]]; then
+          reject "head_sha does not match the head commit of the triggering run"
+        fi
+
+        pr_number=$(jq -r 'if (.pr_number | type) == "number" then (.pr_number | tostring) else empty end' "$file")
+        if [[ ! "$pr_number" =~ ^[1-9][0-9]{0,9}$ ]]; then
+          reject "pr_number is not a positive integer"
+        fi
+
+        if ! jq -e '(.description | type) == "string"' "$file" > /dev/null 2>&1; then
+          reject "description is not a string"
+        fi
+        # Printable ASCII only, at most 140 characters (the status API limit).
+        description=$(jq -j '.description' "$file" | LC_ALL=C tr -cd '\040-\176' | cut -c1-140)
+        if [[ -z "$description" ]]; then
+          description="Coverage threshold result relayed from fork pull request #${pr_number}"
+        fi
+
+        {
+          echo "state=${state}"
+          echo "head_sha=${head_sha}"
+          echo "description=${description}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Post coverage/threshold status for fork pull request
+      if: steps.artifact.outputs.found == 'true' && steps.validate.outputs.head_sha != ''
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        REPOSITORY: ${{ github.repository }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+        STATE: ${{ steps.validate.outputs.state }}
+        HEAD_SHA: ${{ steps.validate.outputs.head_sha }}
+        DESCRIPTION: ${{ steps.validate.outputs.description }}
+      run: |
+        gh api "repos/${REPOSITORY}/statuses/${HEAD_SHA}" \
+          --method POST \
+          -f state="${STATE}" \
+          -f context="coverage/threshold" \
+          -f description="${DESCRIPTION}" \
+          -f target_url="https://github.com/${REPOSITORY}/actions/runs/${RUN_ID}"
