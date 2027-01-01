@@ -273,7 +273,7 @@ and a zero module count.
 | FD-40, 1301 Tables 162–164 | Services, change configured producer to own node 7 or set factory timeout to zero for producer 1 | Model error `FD_VALUE` at 0x1016:01 |
 | FD-41, 1301 §9.6.31 and Table 184 | Services, configure one module with no entry 01h | Model error `FD_MANDATORY` at 0x1027:01 |
 | FD-42, CiA 1311-1 data element unit | Services, change ms to s | Both files valid. Comparison `CMP021` with impact Review at 0x1017, attribute unit |
-| FD-43, CiA 1311-1 §5.4.2 and Annex A | Probe, edit vendorID readOnly to false and re-import. Substitute maybe in the negative variant | XML Schema error at DeviceIdentity/vendorID/@readOnly. No model code expected. The built-in XML boolean check runs without licensed files |
+| FD-43, CiA 1311-1 §5.4.2 and Annex A | Probe, edit vendorID readOnly to false and re-import. Substitute maybe in the negative variant | Strict reading succeeds and the model has no findings. GetIdentityReadOnly throws EdsParseException without external schemas. Annex A separately rejects DeviceIdentity/vendorID/@readOnly |
 | FD-44, 401-F Tables B.9–B.10 | Joystick2D, duplicate group 1 instead of group 4. Joystick3D, repeat X instead of Z | Profile error `FD_PROFILE` at 0x1A00:03 for either change |
 | FD-45, 408-F Table A.2 and 406-F Table A.1 | Valve, change 6044h to ro. Encoder, change 6000h to ro | Strict export succeeds. Profile error `FD_PROFILE` at 0x6044 or 0x6000 |
 | FD-46, deferred in #957 | Inputs, select gateway 463 in XDC and derived XDD | Profile warning `FD_PROFILE_UNSUPPORTED` at 0x1000:01. This tests the boundary only |
