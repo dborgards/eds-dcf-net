@@ -101,6 +101,7 @@ public class CanOpenFdPdoConstraintTests
     }
 
     [Theory]
+    [InlineData("0x51500100", "2", "$NODEID+0x40000180", false)]
     [InlineData("0x51500100", "1", "$NODEID+0x40000180", true)]
     [InlineData("0x51500100", "1", "$NODEID+0xC0000180", true)]
     [InlineData("0x51500100", "1", "$NODEID+0x40000280", false)]
@@ -121,5 +122,60 @@ public class CanOpenFdPdoConstraintTests
         issues.Should().ContainSingle(i => i.Code == FdPdoParameter).Which.Severity
             .Should().Be(warn ? ValidationSeverity.Warning : ValidationSeverity.Error);
         CanOpenFile.Validate(model).Should().Contain(i => i.Path == "0x1800:01" && i.Severity == ValidationSeverity.Error);
+    }
+
+    [Fact]
+    public void AmbiguousEdition_NeverDowngradesBit30()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var objects = model.ObjectDictionary.Objects;
+        objects[0x1800].SubObjects[1].DefaultValue = "$NODEID+0x40000180";
+        var array = objects[0x1030];
+        var entries = array.SubObjects;
+        entries[1].DefaultValue = "0x51500100";
+        entries[0xFF] = new();
+        void Expect(bool warning = false)
+        {
+            var issue = CanOpenFile.Validate(model, new() { FdCompatibility = true })
+                .Should().ContainSingle(i => i.Code == FdPdoParameter).Which;
+            issue.Severity.Should().Be(warning ? ValidationSeverity.Warning : ValidationSeverity.Error);
+            issue.Message.Contains("unverified").Should().Be(warning);
+        }
+
+        Expect(true);
+        entries[2] = new() { DataType = 7, DefaultValue = "0x19100300" };
+        Expect();
+        entries[0].DefaultValue = "2";
+        Expect(true);
+        entries[2].DefaultValue = "0x51500110";
+        Expect();
+        entries[2].DefaultValue = "0x51500100";
+        Expect();
+        entries[2].DefaultValue = null;
+        Expect(true);
+        entries.Remove(2);
+        entries[0].DefaultValue = "1";
+        entries[1].DefaultValue = null;
+        Expect();
+        entries[1].DefaultValue = "0x51500100";
+        entries[1].ParameterValue = "0x51500110";
+        Expect();
+        entries[1].ParameterValue = null;
+        entries[1].DataType = 6;
+        Expect();
+        entries.Remove(1);
+        Expect();
+        entries[0].DefaultValue = null;
+        Expect();
+        entries[0].DataType = 6;
+        Expect();
+        entries.Remove(0);
+        Expect();
+        array.DataType = 6;
+        Expect();
+        array.ObjectType = 9;
+        Expect();
+        objects.Remove(0x1030);
+        Expect();
     }
 }

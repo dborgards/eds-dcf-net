@@ -73,6 +73,29 @@ reports the findings without rewriting the files. Only XDD templates with
 bit 31) get a warning. This is observed generator behavior, not proof of
 the v1.0 rule. Numeric and XDC COB-IDs remain subject to the 1.1.0 checks.
 
+### Evidence for historical editions
+
+* **Reference rules.** The 20 `FD_PDO_PARAMETER` warnings name CiA 1301
+  v1.1.0 Table 223 and the observed template. The three `FD_RESERVED`
+  errors name v1.1.0 Table A.1. Neither XDC identifies a usable edition
+  (1030h:01 is zero). Default validation does not opt into this policy.
+* **Declaration integrity.** The warning requires a projected UNSIGNED32
+  array with an UNSIGNED8 count matching the highest implemented entry
+  except FFh. An actual value, a mistyped entry or a second declaration
+  of 1301 in that array disqualifies the template. Missing values for
+  unrelated optional profiles supply no evidence of another edition.
+* **Historical evidence.** CiA 1301 v1.0.0 was unavailable for this audit.
+  CiA 1310-1 v1.0.0 §2 references that edition. Its §7.11.1 Table 179
+  (CT_2.2.1-1, step 4) treats the bit as reserved while expecting a
+  parameter write to succeed. That does not settle allowed file defaults.
+* **Limits of corroboration.** The [PEAK Digital 1 manual, Appendix F](https://www.peak-system.com/produktcd/Pdf/English/PCAN-MicroMod-FD-DR-CANopen-Digital1_UserMan_eng.pdf#page=41)
+  matches the identity and four defaults in a combined EDS/XDD report.
+  The [device test report](https://blog.esacademy.com/2022/03/25/canopen-fd-conformance-test-passed/)
+  does not certify the file. All eight inputs share a generator family.
+  The additional [NXP examples recorded in #931](https://github.com/dborgards/eds-dcf-net/issues/931)
+  duplicate models and do not add independent evidence. Revisit this
+  policy with the historical text or independent generator output.
+
 ## Access and base edition audit
 
 Read these checks together with the [conditional objects and PDO matrix](reading-and-writing-xdd-xdc-files.md#fd-profile-rules-by-declaration).
