@@ -617,6 +617,29 @@ A document can pass Annex A and still require
 a tolerant reader or have communication profile errors. Check the resulting
 `Xml` separately against the local schemas and validate the model.
 
+### Strict FD export
+
+Use `ExportStrictString` on Xdd or Xdc to check the canonical candidate before
+saving. The operation imports into a private model and returns XML only if
+strict re-import, model validation and the optional offline schema check pass.
+The schema parameter is optional. Profile rules and extra communication roles
+remain separate. No reference is opened or node-relative value substituted.
+
+```csharp
+var result = CanOpenFile.Xdc.ExportStrictString(editedXml, "Device.xdc", schema);
+foreach (var blocker in result.Blockers)
+    Console.WriteLine($"{blocker.Stage} {blocker.Code} {blocker.Path} {blocker.Message}");
+if (result.Xml is string xml && result.Losses.Count == 0)
+    File.WriteAllText("Device.xdc", xml, new UTF8Encoding(false));
+```
+
+A failure at import or canonicalization stops the operation. Once a candidate
+exists, the result retains its losses and the original import diagnostics even
+when `Xml` is null. A syntax failure triggers a tolerant diagnostic read to
+collect model errors with their paths. Check the blocker stage to distinguish
+these errors from the first strict reader or schema failure. Review losses
+before accepting an export, even when there are no blockers.
+
 ### Importing older CANopen FD exports
 
 The default XDD and XDC readers accept several conventions used by older FD
@@ -729,7 +752,9 @@ Compatibility mode also evaluates recognized UNSIGNED32 `$NODEID+0x…`
 defaults against their limits. An XDC uses its valid node ID. For XDDs and
 unassigned nodes, the checks cover IDs 1 through 127. PDO communication
 COB-IDs are checked even when an actual value overrides a factory default.
-Bit 30 must be clear for TPDOs. RPDOs ignore that bit. Formulas in limits
+CiA 1301 v1.1.0 requires bit 30 to be clear for TPDOs. The observed legacy
+templates below produce a warning instead of an error in compatibility mode.
+RPDOs ignore that bit. Formulas in limits
 and actual values remain invalid.
 
 ```csharp
@@ -753,7 +778,8 @@ source types intact. Reader diagnostics are separate from validation results.
 | Non-ASCII VISIBLE_STRING such as `Gerät` or `22 °C` | Error | Warning for XML text without control characters |
 | Otherwise valid OCTET_STRING or DOMAIN file reference with spaces or printable non-ASCII characters, e.g. `file:my file.bin` or `file:Gerät.bin` | Error | Warning |
 | Control characters, malformed escapes, invisible formatting characters in file references and invalid hex values | Error | Error |
-| Invalid PDO COB-ID | Error for a numeric identifier | Error for a numeric or resolved identifier |
+| Invalid PDO COB-ID | Error for a numeric identifier | Error except for [observed v1.0 TPDO templates](canopen-fd-conformance.md#audit-of-the-23-legacy-communication-findings), which warn |
+| Communication modification flag mismatch or 1001h accessPDO=no | Error | Warning |
 
 A warning about an unassigned node does not make the file ready for
 commissioning. Assign a valid node ID before using the configuration.
@@ -762,7 +788,7 @@ commissioning. Assign a valid node ID before using the configuration.
 device slots, reserved types and indices, configured bitrate, PDO record pairs,
 11-bit identifiers, transmission types and fixed-width mapping permissions.
 For FD XML, `FD_ATTRIBUTE` reports missing `modification`, `accessUSDO` or
-`accessPDO` on a data element. Explicit `false` and `no` are valid.
+`accessPDO` on a data element. Explicit `false` and `no` count as present. Their validity depends on the object.
 The DOMAIN payload omits `accessPDO`, units, limits and values. Its optional
 `FFh` structure entry follows the UNSIGNED32 rules. Only bits 0 to 2
 of `objFlags` can be set. These checks run in model validation, in the

@@ -76,7 +76,7 @@ public class CanOpenFdSyntaxTests
         }
     }
 
-    private static string AddLiteral(string source, ushort type, string field, string value)
+    internal static string AddLiteral(string source, ushort type, string field, string value)
     {
         var doc = XDocument.Parse(source);
         var ns = doc.Root!.Name.Namespace;

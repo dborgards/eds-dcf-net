@@ -4,11 +4,59 @@ using System.Xml.Linq;
 using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
+using EdsDcfNet.Validation;
 using static EdsDcfNet.Parsers.CanOpenFdReader;
 
 /// <summary>Normalizes only the private model and template read for this export.</summary>
 internal static class CanOpenFdExportWriter
 {
+    internal static CanOpenFdStrictExport ExportStrict<T>(Func<CanOpenReadResult<T>> import,
+        Func<CanOpenReadResult<T>, CanOpenFdExport> canonicalize, Func<string, CanOpenFileOptions?, T> read,
+        Func<T, CanOpenValidationOptions, IReadOnlyList<ValidationIssue>> validate, CanOpenFdSchema? schema)
+    {
+        var blockers = new List<CanOpenFdExportBlocker>();
+        CanOpenReadResult<T> input;
+        try { input = import(); }
+        catch (EdsParseException ex)
+        {
+            Report(CanOpenFdExportStage.Import, ex);
+            return new(null, Array.Empty<ParseDiagnostic>(), Array.Empty<WriteDiagnostic>(), blockers.AsReadOnly());
+        }
+
+        CanOpenFdExport candidate;
+        try { candidate = canonicalize(input); }
+        catch (WriteException ex)
+        {
+            blockers.Add(new(CanOpenFdExportStage.Canonicalization, ex.Message));
+            return new(null, input.Diagnostics, Array.Empty<WriteDiagnostic>(), blockers.AsReadOnly());
+        }
+
+        // Check the emitted text independently so schema failures cannot hide syntax errors.
+        try { schema?.Validate(candidate.Xml); }
+        catch (EdsParseException ex) { Report(CanOpenFdExportStage.Schema, ex); }
+
+        T model;
+        try { model = read(candidate.Xml, new() { StrictParsing = true }); }
+        catch (EdsParseException ex)
+        {
+            Report(CanOpenFdExportStage.Syntax, ex);
+            // Recover paths for all invalid values, even when strict reading stopped at the first one.
+            try { model = read(candidate.Xml, null); }
+            catch (EdsParseException) { return Result(); }
+        }
+
+        foreach (var issue in validate(model, CanOpenValidationOptions.Strict))
+            if (issue.Severity == ValidationSeverity.Error)
+                blockers.Add(new(CanOpenFdExportStage.Model, issue.Message, issue.Path, issue.Code));
+        return Result();
+
+        CanOpenFdStrictExport Result() => new(blockers.Count == 0 ? candidate.Xml : null,
+            candidate.ImportDiagnostics, candidate.Losses, blockers.AsReadOnly());
+
+        void Report(CanOpenFdExportStage stage, EdsParseException error) =>
+            blockers.Add(new(stage, error.Message, error.SectionName, error.Code));
+    }
+
     internal static CanOpenFdExport Export<T>(CanOpenReadResult<T> input, string fileName,
         Func<T, string> write, Func<string, WriteException> failure) where T : ICanOpenFileModel
     {
