@@ -24,7 +24,13 @@ public class CanOpenFdVendorValidationTests
                 ? CanOpenFile.Validate(CanOpenFile.Xdc.ReadFile(file), options)
                 : CanOpenFile.Validate(CanOpenFile.Xdd.ReadFile(file), options);
 
+        // The two CANopen Magic configurations set all four identity entries to zero.
+        var zeroEntries = name.StartsWith("CANopenMagic/", StringComparison.Ordinal) ? 4 : 0;
         var strict = Check(CanOpenValidationOptions.Strict);
+        strict.Count(i => i.Code == ValidationIssueCodes.FdValue && i.Path.StartsWith("0x1018:", StringComparison.Ordinal))
+            .Should().Be(zeroEntries);
+        errors += zeroEntries;
+        warnings += zeroEntries;
         // All eight originals use a legacy internal file name. Keep the
         // earlier semantic counts separate from this additional finding.
         strict.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Error);

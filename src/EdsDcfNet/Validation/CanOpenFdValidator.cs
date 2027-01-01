@@ -36,12 +36,43 @@ internal static class CanOpenFdValidator
             {
                 if (!item.SubObjects.TryGetValue(0, out var count) || count.DataType != 5)
                     Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
-                if (index == 0x1018 && !item.SubObjects.ContainsKey(1))
-                    Add(index, 1, FdMandatory, "Missing identity vendor ID.");
+                // Tables 168, 193 and 204. The active error count at 1032h
+                // is independent of the number of entries in the file.
+                if (index != 0x1000 && !item.SubObjects.ContainsKey(1))
+                    Add(index, 1, FdMandatory, "Missing mandatory communication entry.");
+                if (index is 0x1018 or 0x1030)
+                    Highest(index, item, 1, index == 0x1018 ? 4 : 254);
+                if (index == 0x1018)
+                    foreach (var key in item.SubObjects.Keys)
+                        if (key is > 4 and < 0xFF)
+                            Add(index, key, FdReserved, "Identity entries end at sub-index 04h.");
                 foreach (var (key, entry) in item.SubObjects)
                     if (key is not (0 or 0xFF) && (code == 8 || key <= 4) && entry.DataType != 7)
                         Add(index, key, FdType, "Expected an UNSIGNED32 entry.");
             }
+        }
+
+        // CiA 1301 Table 126. A configured value cannot hide a bad default.
+        if (objects.TryGetValue(0x1001, out var errorRegister) &&
+            ((Value(errorRegister.DefaultValue, null).GetValueOrDefault() |
+              Value(null, errorRegister.ParameterValue).GetValueOrDefault()) & 0x40) != 0)
+            Add(0x1001, null, ValidationIssueCodes.FdValue, "Error register bit 6 is reserved and must be zero.");
+
+        void Highest(ushort index, CanOpenObject record, int minimum, int maximum)
+        {
+            if (!record.SubObjects.TryGetValue(0, out var count))
+                return;
+            var highest = record.SubObjects.Keys.Where(k => k <= maximum).Max();
+            bool Invalid(uint? value) => value is uint n &&
+                (n < minimum || n > maximum || n != highest);
+            // 1030h:00 is variable. A constant count must be known, including
+            // XDCs that supply it only as an actual value.
+            if (index != 0x1030 && string.IsNullOrWhiteSpace(count.DefaultValue) &&
+                (node == null || string.IsNullOrWhiteSpace(count.ParameterValue)))
+                Add(index, 0, FdMandatory, "Missing highest supported sub-index value.");
+            else if (Invalid(Value(count.DefaultValue, null)) || Invalid(Value(null, count.ParameterValue)))
+                Add(index, 0, ValidationIssueCodes.FdValue, FormattableString.Invariant(
+                    $"Highest supported sub-index must be {minimum} to {maximum} and match the last implemented entry (0x{highest:X2})."));
         }
 
         // CiA 1301 §§9.6.6–7, 9.6.15, 9.6.17 and 9.6.48.
@@ -95,20 +126,24 @@ internal static class CanOpenFdValidator
             Identity(1, "vendorID", info.VendorNumber);
             Identity(2, "productCode", info.ProductNumber);
             Identity(3, "revisionNumber", info.RevisionNumber);
+            Identity(4, "serial number", 0);
 
             void Identity(byte key, string name, uint expected)
             {
-                if (expected == 0 && !(newIdentity && key == 1) && identity?.Element(Ns + name) == null)
-                    return;
+                var compare = key != 4 && (expected != 0 || newIdentity && key == 1 || identity?.Element(Ns + name) != null);
                 if (!record.SubObjects.TryGetValue(key, out var entry))
                     return;
                 // A node-relative factory value is monotonic. Matching a fixed
                 // identity for every legal ID requires both endpoints to agree.
                 var factory = LogicalValue(entry.DefaultValue, null, firstId);
                 var actual = node == null ? null : CanOpenFdPdoLayout.Number(entry.ParameterValue);
-                if (factory.HasValue && (factory != expected || LogicalValue(entry.DefaultValue, null, lastId) != expected)
-                    || actual.HasValue && actual != expected)
+                if (compare && (factory.HasValue && (factory != expected || LogicalValue(entry.DefaultValue, null, lastId) != expected)
+                    || actual.HasValue && actual != expected))
                     Add(0x1018, key, ValidationIssueCodes.FdValue, "Identity entry disagrees with DeviceIdentity/" + name + ".");
+                else if (factory == 0 || actual == 0 || key == 1 && compare && expected == 0)
+                    Add(0x1018, key, ValidationIssueCodes.FdValue,
+                        "Zero is " + (key == 1 ? "invalid for vendorID" : "reserved for " + name) + " (CiA 1301 §9.6.21).",
+                        options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error);
             }
         }
 
