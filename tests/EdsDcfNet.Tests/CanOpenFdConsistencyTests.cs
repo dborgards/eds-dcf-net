@@ -40,6 +40,21 @@ public class CanOpenFdConsistencyTests
         CanOpenFile.Validate(eds).Any(i => i.Code == FdValue).Should().Be(present);
     }
 
+    [Theory]
+    [InlineData(7, "0x1234ABC6", false)]
+    [InlineData(7, "0x0", true)]
+    [InlineData(0, "0x1234ABCC", true)]
+    public void Identity_ResolvesFactoryFormulaDespiteMatchingOverride(byte nodeId, string offset, bool mismatch)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.DeviceCommissioning.NodeId = nodeId;
+        var vendor = device.ObjectDictionary.Objects[0x1018].SubObjects[1];
+        vendor.ParameterValue = vendor.DefaultValue;
+        vendor.DefaultValue = "$NODEID+" + offset;
+        CanOpenFile.Validate(device, new() { FdCompatibility = true })
+            .Any(i => i.Code == FdValue && i.Path == "0x1018:01").Should().Be(mismatch);
+    }
+
     [Fact]
     public void MissingManagement_DoesNotDeclareZeroCapacity()
     {

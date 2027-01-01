@@ -96,9 +96,12 @@ internal static class CanOpenFdValidator
                     return;
                 if (!record.SubObjects.TryGetValue(key, out var entry))
                     return;
-                var factory = CanOpenFdPdoLayout.Number(entry.DefaultValue);
+                // A node-relative factory value is monotonic. Matching a fixed
+                // identity for every legal ID requires both endpoints to agree.
+                var factory = LogicalValue(entry.DefaultValue, null, firstId);
                 var actual = node == null ? null : CanOpenFdPdoLayout.Number(entry.ParameterValue);
-                if (factory.HasValue && factory != expected || actual.HasValue && actual != expected)
+                if (factory.HasValue && (factory != expected || LogicalValue(entry.DefaultValue, null, lastId) != expected)
+                    || actual.HasValue && actual != expected)
                     Add(0x1018, key, ValidationIssueCodes.FdValue, "Identity entry disagrees with DeviceIdentity/" + name + ".");
             }
         }
