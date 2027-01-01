@@ -210,6 +210,24 @@ public class CanOpenFdTranslationTests
     }
 
     [Fact]
+    public void Conversion_RebasesTranslationsWhenTheWriterCreatesAVendorLabel()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        SetText(eds.DeviceInfo, Vendor, 0, new("de", "Info", true));
+        eds.DeviceInfo.VendorName = "Pending";
+        var device = CanOpenFdConverter.Commission(eds, "Unit.xdc", 7, 21);
+        SetText(device.DeviceInfo, Vendor, 1, null);
+        GetTexts(device.DeviceInfo, Vendor).Should().Equal(new CanOpenFdText("de", "Info", true));
+        eds.DeviceInfo.VendorName.Should().Be("Pending");
+
+        device.DeviceInfo.VendorName = "New";
+        var copy = CanOpenFdConverter.ToDescription(device, "1234ABCD_Device.xdd", true);
+        SetText(copy.DeviceInfo, Vendor, 1, null);
+        GetTexts(copy.DeviceInfo, Vendor).Should().Equal(new CanOpenFdText("de", "Info", true));
+        device.DeviceInfo.VendorName.Should().Be("New");
+    }
+
+    [Fact]
     public void PendingVendorName_IsMaterializedBeforeAddingDescriptions()
     {
         var model = CanOpenFile.Xdd.ReadString(Description);
