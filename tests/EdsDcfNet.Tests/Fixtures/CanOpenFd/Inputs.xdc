@@ -72,7 +72,7 @@
             <CANopenFDDataElement subIndex="01" name="Application layer" dataType="07"
                 modification="false" accessUSDO="ro" accessPDO="no" defaultValue="0x51500110"/>
             <CANopenFDDataElement subIndex="02" name="I/O profile" dataType="07"
-                modification="false" accessUSDO="ro" accessPDO="no" defaultValue="0x19140100"/>
+                modification="true" accessUSDO="ro" accessPDO="no" defaultValue="0x19140100"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="1032" name="Active errors" objectType="8" dataType="07">
             <CANopenFDDataElement subIndex="00" name="Count" dataType="05"

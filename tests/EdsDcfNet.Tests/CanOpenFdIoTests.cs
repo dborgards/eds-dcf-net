@@ -13,8 +13,8 @@ public class CanOpenFdIoTests
     {
         var versions = dictionary.Objects[0x1030].SubObjects;
         versions[0].DefaultValue = "3";
-        versions[2] = new() { DataType = 7, DefaultValue = "0x19640110", FdAccess = versions[1].FdAccess };
-        versions[3] = new() { DataType = 7, DefaultValue = "0x19A40110", FdAccess = versions[1].FdAccess };
+        versions[2] = new() { DataType = 7, DefaultValue = "0x19640110", FdAccess = versions[0].FdAccess };
+        versions[3] = new() { DataType = 7, DefaultValue = "0x19A40110", FdAccess = versions[0].FdAccess };
     }
 
     [Fact]

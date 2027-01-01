@@ -21,14 +21,15 @@ defines exact file names and directory layout. Obtain these resources separately
 
 | Directory | Source | Files | Objects | Elements | Strict model errors | Compatibility errors |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 167 | 16 |
-| NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 21 | 4 |
-| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 12 | 3 |
-| Total | | 8 | 332 | 1017 | 200 | 23 |
+| PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 190 | 16 |
+| NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 28 | 4 |
+| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 24 | 3 |
+| Total | | 8 | 332 | 1017 | 242 | 23 |
 
 Counts use the tolerantly imported models with optional profiles off.
-The 200 errors include eight file name findings in addition to the original
-192. Each XDD name lacks its eight-digit vendor ID and each XDC name contains
+The 242 errors include 42 access and modification findings and eight file
+name findings in addition to the original 192. Compatibility warns about
+legacy modification flags and disabled error register PDO access. Each XDD name lacks its eight-digit vendor ID and each XDC name contains
 a space. Compatibility reports each legacy name as one warning per document.
 Compatibility leaves 20 PDO identifier errors in the six XDDs and 3 reserved
 object indices (1003h, 1F50h and 1F51h) in Basic FD.xdc. Enabling profile
