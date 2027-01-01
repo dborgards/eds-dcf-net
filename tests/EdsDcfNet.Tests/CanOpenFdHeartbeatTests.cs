@@ -96,6 +96,23 @@ public class CanOpenFdHeartbeatTests
     }
 
     [Fact]
+    public void FactoryDuplicateForOneNodeCannotHideConfiguredDuplicateForAnother()
+    {
+        var config = CanOpenFile.Xdc.ReadString(Probe);
+        config.DeviceCommissioning.NodeId = 0;
+        var array = config.ObjectDictionary.Objects[0x1016] = Consumers("$NODEID+0x5FFFE", "0x50002");
+        array.SubObjects[1].ParameterValue = "0x50001";
+        var options = new CanOpenValidationOptions { FdCompatibility = true };
+
+        // Node 1 already has a factory collision. For node 3 only the override collides.
+        AssertSources(CanOpenFile.Validate(config, options), "0x1016:7F", true, true);
+        config.DeviceCommissioning.NodeId = 1;
+        AssertSources(CanOpenFile.Validate(config, options), "0x1016:7F", true, false);
+        config.DeviceCommissioning.NodeId = 3;
+        AssertSources(CanOpenFile.Validate(config, options), "0x1016:7F", false, true);
+    }
+
+    [Fact]
     public void RelativeTimeoutChecksAllNodesWithoutAssumingSelf()
     {
         var model = CanOpenFile.Xdd.ReadString(Description);
