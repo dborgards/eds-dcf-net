@@ -62,7 +62,7 @@ internal static class CanOpenFdValidator
         {
             if (!record.SubObjects.TryGetValue(0, out var count))
                 return;
-            var highest = record.SubObjects.Keys.Where(k => k <= maximum).Max();
+            var highest = record.SubObjects.Keys.Where(k => k <= maximum && (index < 0x1400 || k != 4)).Max();
             bool Invalid(uint? value) => value is uint n &&
                 (n < minimum || n > maximum || n != highest);
             // 1030h:00 is variable. A constant count must be known, including
@@ -739,13 +739,12 @@ internal static class CanOpenFdValidator
             }
             if (mapping)
             {
-                if (!obj.SubObjects.ContainsKey(1))
-                    Add(index, 1, FdMandatory, "Missing first PDO mapping entry.");
                 foreach (var key in obj.SubObjects.Keys)
                     if (key is > 0x40 and < 0xFF)
                         Add(index, key, FdReserved, "PDO mapping entries end at 40h.");
 
                 var layout = CanOpenFdPdoLayout.Read(dictionary, index, node != null);
+                var firstReported = layout.InvalidEntry == 1;
                 if (layout.Problem != null)
                     Add(index, layout.InvalidEntry, FdMapping, layout.Problem);
                 if (node != null && info.Granularity == 0 && Entry(obj, 0) is uint active)
@@ -760,9 +759,12 @@ internal static class CanOpenFdValidator
                     && obj.SubObjects.Values.Any(s => s.ParameterValue != null))
                 {
                     var factory = CanOpenFdPdoLayout.Read(dictionary, index, false);
+                    firstReported |= factory.InvalidEntry == 1;
                     if (factory.Problem != null && (factory.Problem != layout.Problem || factory.InvalidEntry != layout.InvalidEntry))
                         Add(index, factory.InvalidEntry, FdMapping, "Default mapping. " + factory.Problem);
                 }
+                if (!firstReported && !obj.SubObjects.ContainsKey(1))
+                    Add(index, 1, FdMandatory, "Missing first PDO mapping entry.");
                 return;
             }
 

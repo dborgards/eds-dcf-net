@@ -25,6 +25,44 @@ public class CanOpenFdPdoConstraintTests
         CanOpenFile.Validate(model).Count(i => i.Path == path).Should().Be(3);
     }
 
+    [Theory]
+    [InlineData(0x1400, 6)]
+    [InlineData(0x1800, 7)]
+    [InlineData(0x1800, 4)]
+    public void Communication_RequiresCountAndIgnoresReservedSlots(ushort index, byte reserved)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = model.ObjectDictionary.Objects;
+        var entries = (objects[index] = objects[0x1800]).SubObjects;
+        var path = $"0x{index:X4}:00";
+        entries[0].DefaultValue = null;
+        CanOpenFile.Validate(model, CanOpenValidationOptions.Strict)
+            .Should().ContainSingle(i => i.Code == FdMandatory && i.Path == path);
+        entries[0].ParameterValue = "2";
+        entries[reserved] = entries[2];
+        var issues = CanOpenFile.Validate(model);
+        issues.Should().NotContain(i => i.Path == path);
+        issues.Should().Contain(i => i.Code == FdPdoParameter && i.Path == $"0x{index:X4}:{reserved:X2}");
+    }
+
+    [Theory]
+    [InlineData("0", null, FdMandatory)]
+    [InlineData("1", null, FdMapping)]
+    [InlineData("1", "0", FdMapping)]
+    [InlineData("0", "1", FdMapping)]
+    [InlineData("1", "1", FdMapping)]
+    public void MissingFirstMapping_IsReportedOnceAcrossViews(string initial, string? actual, string code)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        model.DeviceInfo.Granularity = 8;
+        var entries = model.ObjectDictionary.Objects[0x1A00].SubObjects;
+        entries.Remove(1);
+        entries[0].DefaultValue = initial;
+        entries[0].ParameterValue = actual;
+        CanOpenFile.Validate(model).Should().ContainSingle(i => i.Path == "0x1A00:01")
+            .Which.Code.Should().Be(code);
+    }
+
     [Fact]
     public void Mapping_SlotsAndTargetsHaveDistinctBounds()
     {
