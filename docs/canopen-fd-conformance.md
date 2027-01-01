@@ -10,7 +10,7 @@ Schema validity, strict parsing and model validation are separate results.
 | Strict input | Reject all eight legacy originals. Check the original document against locally supplied schemas. | [Schema tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdSchemaTests.cs) |
 | Canonical export | All eight exports pass Annex A. Review the loss list for label choices, reserved dummy entries and legacy clock metadata. Strict parsing can still reject retained node-relative defaults and legacy literals such as REAL32 `0`, non-ASCII visible text or file references with unescaped spaces or non-ASCII characters, even with no export losses. | [Roundtrip tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdVendorRoundTripTests.cs) |
 | Semantic validation | Strict and compatibility rules, declared roles and PDO checks. Legacy exceptions require explicit opt-in. | [Validation](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdVendorValidationTests.cs) and [clause coverage](reading-and-writing-xdd-xdc-files.md#file-level-conformance-and-communication-roles) |
-| Profiles | Opt-in checks for 401-F 1.0, 406-F and 410-F 1.1. No dedicated 402-6 or 408-F checks. | [Scope](reading-and-writing-xdd-xdc-files.md#versioned-xml-profile-checks) and [I/O tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdIoTests.cs) |
+| Profiles | Opt-in checks for 401-F 1.0, 402-6 1.0, 406-F 1.1, 408-B 1.0 with 408-F 1.1 and 410-F 1.1. | [Scope](reading-and-writing-xdd-xdc-files.md#versioned-xml-profile-checks) and [I/O tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdIoTests.cs) |
 | XDD ↔ XDC | Explicit commissioning, identity preservation, loss review before dropping actual values | [Conversion tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdConversionTests.cs) |
 | EDS/DCF | CiA 306 remains available for classic devices. FD models cannot be written to classic INI. | [Format guards](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdModelTests.cs) |
 
@@ -75,7 +75,7 @@ use CiA 401-F 1.0 Table 2 and Tables 10, 14, 18 and 22.
 
 | Condition | Expected behavior |
 | --- | --- |
-| Edition in explicit 1030h array | Check matching part F within the declared range. Use 1.0 for 401-F and 1.1 for 406-F and 410-F. |
+| Edition in explicit 1030h array | Check the applicable part and subpart within the declared range. See the [edition and mapping table](reading-and-writing-xdd-xdc-files.md#fd-profile-rules-by-declaration). |
 | Missing, conflicting or unsupported edition | Report unsupported coverage for the affected slot. Keep general PDO checks active. |
 | Explicit 401-F default map selected | Check factory sub-index 00h and every entry from 1 through that count. Digital I/O uses 1–64 eight-bit entries, analog I/O 1–32 sixteen-bit entries. Apply the logical device offset. |
 | Missing active entry or extra inactive slot | Report a missing active entry. Ignore trailing slots for the factory pattern. |
@@ -86,6 +86,33 @@ The synthetic tests isolate each of `clockValActual` and
 `bitratesIndexActualInfo` in the repository's Probe XDC. A compatible edit
 changes only the heartbeat. Canonical export reports exactly one omission
 at the original commissioning attribute and a second export reports none.
+
+## Synthetic conformance pairs
+
+[CanOpenFdConformanceTests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdConformanceTests.cs)
+runs in the regular test project. Each row starts with a repository-owned
+synthetic file in `Fixtures/CanOpenFd`. Negative variants are generated in
+memory from the named source. No licensed schemas or manufacturer files
+are needed for the CI pairs. Every semantic pair starts with strict input,
+an exact unchanged update and a validated roundtrip of the positive file.
+
+| Stage and requirement | Fixture and mutation | Expected diagnostic or evidence |
+| --- | --- | --- |
+| Legacy commissioning | Probe, inject clockValActual or bitratesIndexActualInfo | XDD_LEGACY_ATTRIBUTE on deviceCommissioning/field, strict rejection, isolated 1017h edit, one Omitted loss on that field, stable second export |
+| Strict structure | Probe XDC and derived XDD, remove ProfileSource | Parsing fails at ProfileHeader with missing ProfileSource |
+| XML language | Languages, change en to not_a_language | Built-in structure still passes. XML language datatype rejects the attribute. Full Annex A confirms rejection when installed. |
+| 1301 mapping width | Probe, change 64 bits to 32 | FD_MAPPING at 0x1A00:01, while Annex A accepts this structure |
+| 1301 identifier | Probe, set bit 30 | FD_PDO_PARAMETER at 0x1800:01 |
+| 401-F | Inputs, map group 2 | FD_PROFILE at 0x1A00:01 |
+| 402-6 | Inverter, exchange actual and demand target. Axes, duplicate first target position | FD_PROFILE at 0x1A00:03 and 0x1601:04 respectively |
+| 406-F and 410-F | Encoder, substitute resolution. Slope, duplicate longitudinal measurement | FD_PROFILE at 0x1A01:01 and 0x1A00:02 respectively |
+| 408-F | Valve and HydraulicDrive, reverse process direction | FD_PROFILE at 0x1600:02 and 0x1A00:02 respectively |
+
+With `CIA1311_DIR` set, the Annex A test checks the nine positive XDCs,
+the derived XDD, a schema-valid semantic error and the malformed language.
+The nine XDC inputs also passed a separate local libxml2 validation.
+The licensed schema test is skipped when the schemas are absent. The
+synthetic language assertion alone does not establish Annex A compliance.
 
 ## Evidence still needed
 
