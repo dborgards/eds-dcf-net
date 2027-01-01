@@ -1,12 +1,83 @@
 namespace EdsDcfNet.Tests;
 
 using System.Xml;
+using System.Xml.Linq;
+using EdsDcfNet.Exceptions;
+using EdsDcfNet.Validation;
 using EdsDcfNet.Tests.Infrastructure;
 using static CanOpenFdReaderTests;
 
 public class CanOpenFdSchemaTests
 {
     private static string Thermal => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "00ABC123_Thermal.xdd"));
+
+    [Fact]
+    public void StrictRead_AllowsAbsentNetworkManagementAndUsesBuiltInChecksWithoutSchema()
+    {
+        var doc = XDocument.Parse(Description);
+        doc.Descendants(doc.Root!.Name.Namespace + "NetworkManagement").Remove();
+        var input = doc.ToString();
+        var eds = CanOpenFile.Xdd.ReadString(input, new CanOpenFdReadOptions { StrictParsing = true });
+        eds.DeviceInfo.Fd.Should().NotBeNull();
+        var original = CanOpenFile.Xdd.ReadString(Description);
+        var write = new CanOpenFdWriteOptions { ValidateBeforeWrite = true };
+        CanOpenFile.Xdd.WriteToString(original, write).Should().Contain("ProfileHeader");
+    }
+
+    [Theory]
+    [InlineData("ProfileHeader")]
+    [InlineData("ProfileTechnology")]
+    [InlineData("DeviceFunction")]
+    [InlineData("capabilities")]
+    [InlineData("supportedBitrates")]
+    public void MissingElement_FailsStrictReadBeforeProjection(string field)
+    {
+        var doc = XDocument.Parse(Probe);
+        doc.Descendants(doc.Root!.Name.Namespace + field).Remove();
+        var input = doc.ToString();
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(input, new() { StrictParsing = true }))
+            .Message.Should().Contain(field);
+        if (field == "supportedBitrates")
+            return;
+        var model = CanOpenFile.Xdc.ReadString(input);
+        CanOpenFile.Xdc.WriteToString(model).Should().NotBeEmpty();
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.UpdateString(input, model, CanOpenWriteOptions.Validated));
+    }
+
+    [Theory]
+    [InlineData("master")]
+    [InlineData("nodeName")]
+    [InlineData("networkName")]
+    [InlineData("actualBitrates")]
+    [InlineData("nodeID")]
+    [InlineData("networkID")]
+    [InlineData("fileCreator")]
+    public void MissingAttribute_FailsStrictReadBeforeDefaults(string field)
+    {
+        var doc = XDocument.Parse(Probe);
+        doc.Descendants().Attributes(field).Remove();
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(doc.ToString(), new() { StrictParsing = true }))
+            .Message.Should().Contain(field);
+    }
+
+    [Fact]
+    public void StrictRead_RejectsWrongOrderAndEmptyCapabilities()
+    {
+        var strict = new CanOpenFileOptions { StrictParsing = true };
+        var xml = Description.Replace("</deviceName>", "</deviceName><productCode>0x1</productCode>");
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(xml, strict));
+        var doc = XDocument.Parse(Description);
+        var ns = doc.Root!.Name.Namespace;
+        doc.Descendants(ns + "capabilities").Single().RemoveNodes();
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(doc.ToString(), strict));
+        doc = XDocument.Parse(Description);
+        var header = doc.Descendants(ns + "ProfileHeader").First();
+        var parent = header.Parent!;
+        header.Remove();
+        parent.Add(header);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(doc.ToString(), strict));
+    }
 
     [Fact]
     public void PrefixedDescription_RoundTripsAsDescriptionAndConfiguration()
@@ -39,6 +110,21 @@ public class CanOpenFdSchemaTests
     {
         var directory = Environment.GetEnvironmentVariable("CIA1311_DIR");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(directory), "Set CIA1311_DIR to the local CiA 1311-1 Annex A schema directory.");
+        var offline = CanOpenFdSchema.Load(directory!);
+        var read = new CanOpenFdReadOptions { Schema = offline };
+        var write = new CanOpenFdWriteOptions { Schema = offline, ValidateBeforeWrite = true };
+        foreach (var xml in Documents())
+            offline.Validate(xml);
+        var eds = CanOpenFile.Xdd.ReadString(Thermal, read);
+        offline.Validate(CanOpenFile.Xdd.WriteToString(eds, write));
+        var node = CanOpenFile.Xdc.ReadString(Probe, read);
+        offline.Validate(CanOpenFile.Xdc.WriteToString(node, write));
+        var legacy = Probe.Replace("networkName=", "netName=");
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(legacy, read));
+        var imported = CanOpenFile.Xdc.ReadString(legacy);
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.UpdateString(legacy, imported, write));
+        var unknown = Probe.Replace("nodeName=", "bad='1' nodeName=");
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(CanOpenFile.Xdc.ReadString(unknown), write));
         var schemas = XmlSchemaFixture.Compile(directory!, "CANopenFD_Base.xsd");
         foreach (var xml in Documents())
             Validate(xml).Should().BeEmpty();

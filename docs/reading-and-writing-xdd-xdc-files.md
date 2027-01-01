@@ -517,6 +517,30 @@ Full writes retain the original profile as a template. Use `UpdateString` for ta
 changes that should also retain formatting. Switching protocols in an update or
 writing a configured value to an FD XDD raises a write exception.
 
+### Structural and schema checks
+
+`StrictParsing` checks mandatory FD profile headers, device functions, rates and
+commissioning attributes before model defaults can hide missing fields.
+`CanOpenWriteOptions.Validated` also checks the output structure, including the
+actual text returned by `UpdateString`. These built-in checks cover common
+structural errors. For full XSD validation supply the five local Annex A files.
+
+```csharp
+var schema = EdsDcfNet.Validation.CanOpenFdSchema.Load(schemaDirectory);
+var read = new CanOpenFdReadOptions { Schema = schema, StrictParsing = true };
+var write = new CanOpenFdWriteOptions { Schema = schema, ValidateBeforeWrite = true };
+var config = CanOpenFile.Xdc.ReadFile("Probe.xdc", read);
+CanOpenFile.Xdc.WriteFile(config, "Probe.xdc", write);
+schema.Validate(normalizedXml);
+```
+
+The compiled schema is reusable. The loader reads only the five expected files
+from a trusted directory and never follows external schema locations. Schema
+validation runs on the input before legacy normalization and on output before
+writing. It can be enabled independently of strict parsing and model validation.
+Omit the schema for tolerant legacy imports and validate the exported XML instead.
+Standalone validation uses the library's default XML size and nesting limits.
+
 For local schema checks use a separate licensed copy of the five Annex A schemas
 with `xmllint --nonet --noout --schema "$CIA1311_DIR/CANopenFD_Base.xsd" file.xdc`.
 To exercise generated and updated XDD and XDC documents against the same

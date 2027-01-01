@@ -200,8 +200,15 @@ public class XddWriter
 
     private XDocument BuildDocumentCore(ElectronicDataSheet eds, DeviceCommissioning? commissioning)
     {
+        var validation = Parsers.FileEncodingScope.CurrentWriteValidation;
         if (eds.DeviceInfo?.Fd != null)
-            return CanOpenFdWriter.Build(eds, commissioning);
+        {
+            var doc = CanOpenFdWriter.Build(eds, commissioning);
+            Validation.CanOpenFdStructure.CheckOutput(doc, validation);
+            return doc;
+        }
+        if (validation is CanOpenFdWriteOptions { Schema: not null })
+            throw new XddWriteException("CANopen FD schema requires an FD model.");
 
         // The resolver is ambient so protected virtual object builders keep their
         // signatures and can still see whether uniqueIDRef's parameter exists.

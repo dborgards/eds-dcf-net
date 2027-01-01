@@ -9,11 +9,11 @@ using System.Text;
 /// </summary>
 /// <remarks>
 /// This type intentionally holds only cross-format write concerns. Format-specific
-/// options are introduced as derived per-format option types (unsealing this type
-/// on demand) rather than as additional properties here — see the
+/// options are introduced as derived types such as
+/// <see cref="CanOpenFdWriteOptions"/>. See the
 /// "Options extension pattern" section in the README.
 /// </remarks>
-public sealed class CanOpenWriteOptions
+public class CanOpenWriteOptions
 {
     /// <summary>
     /// Gets a default options instance with validation disabled.
@@ -21,14 +21,17 @@ public sealed class CanOpenWriteOptions
     public static CanOpenWriteOptions Default { get; } = new();
 
     /// <summary>
-    /// Gets an options instance that validates the model before writing.
+    /// Gets an instance with <see cref="ValidateBeforeWrite"/> enabled, including FD XML structure checks.
     /// </summary>
     public static CanOpenWriteOptions Validated { get; } = new() { ValidateBeforeWrite = true };
 
     /// <summary>
-    /// When <see langword="true"/>, write methods validate the model and throw
-    /// <see cref="Exceptions.ModelValidationException"/> when validation issues are found.
-    /// Default is <see langword="false"/> for backward compatibility.
+    /// When <see langword="true"/>, blocking model issues cause a
+    /// <see cref="Exceptions.ModelValidationException"/>. CANopen FD writes and updates also
+    /// check the output XML structure. Structural errors throw <see cref="Exceptions.XddWriteException"/>
+    /// or <see cref="Exceptions.XdcWriteException"/> regardless of <see cref="ValidationOptions"/>
+    /// and <see cref="AllowWarnings"/>. Default is <see langword="false"/>.
+    /// An explicit <see cref="CanOpenFdWriteOptions.Schema"/> is checked independently.
     /// </summary>
     public bool ValidateBeforeWrite { get; init; }
 

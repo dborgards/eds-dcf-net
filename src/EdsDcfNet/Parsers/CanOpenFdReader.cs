@@ -44,6 +44,8 @@ internal static class CanOpenFdReader
             if ((string?)body.Attribute("formatVersion") is not (null or "1.0"))
                 throw Error(body, "unsupported formatVersion");
 
+        if (StrictParsingScope.IsEnabled)
+            Validation.CanOpenFdStructure.Check(doc);
         var identity = Required(device, "DeviceIdentity");
         CheckSingletons(identity, "vendorID", "vendorInfo", "productCode", "revisionNumber",
             "deviceName", "deviceType", "versionInfo", "buildDate");
