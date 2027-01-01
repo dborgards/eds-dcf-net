@@ -80,6 +80,40 @@ internal static class DeviceInfoCompatibility
         Number("DynamicChannelsSupported", before.DynamicChannelsSupported, after.DynamicChannelsSupported, CompatibilityRules.FeatureChanged);
         Number("CompactPDO", before.CompactPdo, after.CompactPdo, CompatibilityRules.FeatureChanged);
 
+        // A start index identifies a channel in a valid file. Keep duplicates
+        // visible and deterministic even if an input has overlapping ranges.
+        if (before.Fd != null && after.Fd != null)
+        {
+            var oldChannels = before.Fd.Channels.ToLookup(c => c.StartIndex, DescribeChannel);
+            var newChannels = after.Fd.Channels.ToLookup(c => c.StartIndex, DescribeChannel);
+            foreach (var start in oldChannels.Select(g => g.Key).Union(newChannels.Select(g => g.Key)).OrderBy(i => i))
+                Different("networkVariableChannel_" + start.ToString("X4", CultureInfo.InvariantCulture),
+                    Group(oldChannels[start]), Group(newChannels[start]), CompatibilityRules.FeatureChanged);
+        }
+
+        static string Group(IEnumerable<string> channels) => string.Join(" | ", channels.OrderBy(c => c, StringComparer.Ordinal));
+
+        static string DescribeChannel(CanOpenFdChannel c)
+        {
+            string usdo = c.Access.Usdo switch
+            {
+                UsdoAccess.ReadOnly => "ro", UsdoAccess.ReadWrite => "rw", UsdoAccess.WriteOnly => "wo",
+                UsdoAccess.None => "no", _ => c.Access.Usdo.ToString()!
+            };
+            var range = FormattableString.Invariant($"{c.StartIndex:X4}-{c.EndIndex:X4} dataType={c.DataType:X4}");
+            var layout = FormattableString.Invariant($"maxNumber={c.MaxNumber} addressOffset={c.AddressOffset:X8} byteAlignment={c.ByteAlignment}");
+            return $"{range} {layout} accessUSDO={usdo} accessPDO={Direction(c.Access.Pdo, false)} accessSRDO={Direction(c.Access.Srdo, true)}";
+
+            static string Direction(ProcessDataAccess? access, bool safety) => access switch
+            {
+                ProcessDataAccess.Transmit => safety ? "tx" : "t",
+                ProcessDataAccess.Receive => safety ? "rx" : "r",
+                ProcessDataAccess.Both => safety ? "trx" : "tr",
+                ProcessDataAccess.None => "no",
+                _ => access.ToString()!
+            };
+        }
+
         void Text(string name, string? first, string? second)
             => Different(name, first?.Trim() ?? string.Empty, second?.Trim() ?? string.Empty, CompatibilityRules.TextChanged);
 
