@@ -34,8 +34,8 @@ public static class DeviceTools
         "Use explain_rule for the meaning of a code.")]
     public static ValidationReport ValidateFileWithXmlOptions(
         [Description("Path to a .eds, .dcf, .xdd or .xdc file.")] string path,
-        [Description("Also check the device profile (CiA 401, 402, 404, 406, 408, 410, 450). FD XML supports CiA 401-F 1.0, 402-6 1.0, 406-F 1.1 and 410-F 1.1 with matching 1030h versions.")] bool profiles = false,
-        [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 401-F 1.0, 402-6 1.0, 406-F 1.1 and 410-F 1.1 with matching 1030h versions.")] int? profile = null,
+        [Description("Also check the device profile (CiA 401, 402, 404, 406, 408, 410, 450). FD XML supports CiA 401-F 1.0, 402-6 1.0, 406-F 1.1, 408-B 1.0 with 408-F 1.1 and 410-F 1.1 with matching 1030h versions.")] bool profiles = false,
+        [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 401-F 1.0, 402-6 1.0, 406-F 1.1, 408-B 1.0 with 408-F 1.1 and 410-F 1.1 with matching 1030h versions.")] int? profile = null,
         [Description("Accept legacy CANopen FD XML conventions. Keep reader diagnostics and check PDO identifiers.")] bool fdCompatibility = false,
         [Description("Extra CANopen FD roles separated by commas: sync-consumer, sync-producer, time, emcy-producer, nmt-manager.")] string? fdRoles = null,
         [Description("Reject legacy syntax and incomplete CANopen FD XML.")] bool fdStrict = false,

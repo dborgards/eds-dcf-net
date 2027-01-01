@@ -95,7 +95,7 @@ public class CanOpenFdIoTests
         entry.DefaultValue = "0x64010110";
         CanOpenFile.Validate(model, Profiles).Should().NotContain(i => i.Code == FdProfile);
         CanOpenFile.Validate(model, new() { FdProfileOverride = 408 }).Should()
-            .ContainSingle(i => i.Code == FdProfileUnsupported).Which.Message.Should().NotContain("1030h");
+            .ContainSingle(i => i.Code == FdProfileUnsupported).Which.Message.Should().Contain("1030h");
     }
 
     [Theory]

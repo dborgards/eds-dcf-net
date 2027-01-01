@@ -40,6 +40,7 @@ CiA 402-6 1.0 covers single and multi-axis PDOs and declared mode support.
 CiA 401-F 1.0 covers digital and analog I/O selection, reserved bits and
 I/O array counts, access rights, required PDO pairs and factory mapping values. CiA 406-F and 410-F 1.1 cover device
 types, required objects, scalar types and factory TPDO layouts at each logical device offset.
+CiA 408-B 1.0 with 408-F 1.1 checks hydraulic functions, modes, core objects and recognized factory mappings.
 An unknown, conflicting or missing edition produces a coverage warning.
 
 Use `--fd-strict` to reject incomplete headers and legacy syntax before
@@ -292,7 +293,7 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FD_MAPPING | error | Invalid mapping, payload size or PDO permission |
 | FD_BITRATE | error | Missing or unsupported FD bitrate selection |
 | FD_CHANNEL | error | Invalid network variable channel |
-| FD_PROFILE | error | Invalid CiA 401-F, 402-6, 406-F or 410-F device profile |
+| FD_PROFILE | error | Invalid CiA 401-F, 402-6, 406-F, 408-F or 410-F device profile |
 | FD_PROFILE_UNSUPPORTED | warning | No FD checks for the declared profile or version |
 
 ## Check a configured network

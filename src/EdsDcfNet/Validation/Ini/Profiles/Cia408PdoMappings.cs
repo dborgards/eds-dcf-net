@@ -25,7 +25,7 @@ internal static class Cia408PdoMappings
     }
 
     // CiA 408 v2.2.0 Tables 13 and 32. Mapping 1 consists of the first word only.
-    private static uint[] Layout(int mode, bool wide, int offset, bool transmit)
+    internal static uint[] Layout(int mode, bool wide, int offset, bool transmit)
     {
         var direction = transmit ? 1 : 0;
         var width = wide ? 32u : 16u;

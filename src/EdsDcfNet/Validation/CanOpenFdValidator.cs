@@ -448,6 +448,7 @@ internal static class CanOpenFdValidator
             if (highest is not (>= 2 and <= 0xFE))
                 return false;
             var found = false;
+            var hydraulicBase = false;
             foreach (var (key, entry) in versions.SubObjects)
             {
                 if (key < 2 || key > highest.Value || entry.DataType != CanOpenDataType.Unsigned32)
@@ -459,6 +460,12 @@ internal static class CanOpenFdValidator
                 // declaration is recommended, but cannot contradict that edition.
                 if (profile == 401 && word >> 16 == 0x1912 && (word & 0xFFF0) != 0x100)
                     return false;
+                if (profile == 408 && word >> 16 == 0x1982)
+                {
+                    if ((word & 0xFFF0) != 0x100)
+                        return false;
+                    hydraulicBase = true;
+                }
                 // CiA 402-6 uses the old-template part 1, subpart 6 (Table 191).
                 if (word >> 16 != ((profile << 4) | (profile == 402 ? 1u : 4u)))
                     continue;
@@ -468,7 +475,7 @@ internal static class CanOpenFdValidator
                     return false;
                 found = true;
             }
-            return found;
+            return found && (profile != 408 || hydraulicBase);
         }
 
         void Profile(byte slot, uint? declaration, bool defaults, byte id, bool variableProfile,
@@ -479,7 +486,7 @@ internal static class CanOpenFdValidator
             var profile = options.FdProfileOverride ?? (word & 0xFFF);
             if (profile == 0)
                 return;
-            var supported = profile is 401 or 402 or 406 or 410;
+            var supported = profile is 401 or 402 or 406 or 408 or 410;
             if (!supported || !SupportsVersion(profile, defaults))
             {
                 // Use a stable message per slot while still checking supported profiles at later IDs.
@@ -506,6 +513,12 @@ internal static class CanOpenFdValidator
             if (profile == 402)
             {
                 pdo.Drive(flags, Read);
+                return;
+            }
+
+            if (profile == 408)
+            {
+                pdo.Hydraulic(flags, Read, defaults || node == null, fd.DeviceClass?.Trim() == "modular");
                 return;
             }
 

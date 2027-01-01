@@ -72,6 +72,8 @@ public sealed class ProgramTests : IDisposable
     [Theory]
     [InlineData("Encoder.xdc", "0x60040020", "0x65010020", "0x1A00:01")]
     [InlineData("Slope.xdc", "0x60200010", "0x60100010", "0x1A00:02")]
+    [InlineData("Valve.xdc", "0x63000110", "0x63010110", "0x1600:02")]
+    [InlineData("HydraulicDrive.xdc", "0x65000120", "0x65010120", "0x1600:02")]
     [InlineData("Axes.xdc", "0x68400010", "0x60400010", "0x1600:02")]
     [InlineData("Inverter.xdc", "0x60440010", "0x60430010", "0x1A00:03")]
     public void CanOpenFd_ProfileMapping(string file, string original, string wrong, string location)
