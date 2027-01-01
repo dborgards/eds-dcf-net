@@ -46,6 +46,28 @@ internal static class FileEncodingScope
         return new Restorer<string?>(WriteNewLine, previous);
     }
 
+    // Carry validation alongside the other per-call settings through async and
+    // synchronous delegates without changing public constructor signatures.
+    private static readonly AsyncLocal<CanOpenFdReadOptions?> FdOptions = new();
+    private static readonly AsyncLocal<CanOpenWriteOptions?> WriteValidation = new();
+
+    internal static CanOpenFdReadOptions? CurrentFdOptions => FdOptions.Value;
+    internal static CanOpenWriteOptions? CurrentWriteValidation => WriteValidation.Value;
+
+    internal static IDisposable EnterReadSchema(CanOpenFileOptions? options)
+    {
+        var previous = FdOptions.Value;
+        FdOptions.Value = options as CanOpenFdReadOptions;
+        return new Restorer<CanOpenFdReadOptions?>(FdOptions, previous);
+    }
+
+    internal static IDisposable EnterWriteValidation(CanOpenWriteOptions? options)
+    {
+        var previous = WriteValidation.Value;
+        WriteValidation.Value = options;
+        return new Restorer<CanOpenWriteOptions?>(WriteValidation, previous);
+    }
+
     private sealed class Restorer<T> : IDisposable
     {
         private readonly AsyncLocal<T> _slot;

@@ -1,0 +1,118 @@
+namespace EdsDcfNet.Tests;
+
+using System.Xml;
+using System.Xml.Schema;
+using EdsDcfNet.Diagnostics;
+using EdsDcfNet.Exceptions;
+using EdsDcfNet.Validation;
+using static CanOpenFdReaderTests;
+using static EdsDcfNet.Validation.ValidationIssueCodes;
+
+/// <summary>Each named counterexample is derived from one redistributable positive fixture.</summary>
+public class CanOpenFdConformanceTests
+{
+    private static readonly CanOpenValidationOptions Profiles = new() { CheckFdProfiles = true };
+    private static readonly CanOpenFileOptions Strict = new() { StrictParsing = true };
+    private static string Fixture(string name) =>
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", name + ".xdc"));
+
+    [Theory]
+    [InlineData("Probe", "0x20000040", "0x20000020", FdMapping, "0x1A00:01")]
+    [InlineData("Probe", "0x187", "0x40000187", FdPdoParameter, "0x1800:01")]
+    [InlineData("Inputs", "0x60000108", "0x60000208", FdProfile, "0x1A00:01")]
+    [InlineData("Inverter", "0x60440010", "0x60430010", FdProfile, "0x1A00:03")]
+    [InlineData("Axes", "0x687A0020", "0x607A0020", FdProfile, "0x1601:04")]
+    [InlineData("Encoder", "0x60040020", "0x65010020", FdProfile, "0x1A01:01")]
+    [InlineData("Slope", "0x60200010", "0x60100010", FdProfile, "0x1A00:02")]
+    [InlineData("Valve", "0x63000110", "0x63010110", FdProfile, "0x1600:02")]
+    [InlineData("HydraulicDrive", "0x65010120", "0x65000120", FdProfile, "0x1A00:02")]
+    public void SemanticPair(string name, string original, string wrong, string code, string path)
+    {
+        var xml = Fixture(name);
+        var positive = CanOpenFile.Xdc.ReadString(xml, Strict);
+        CanOpenFile.Validate(positive, Profiles).Should().BeEmpty();
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, positive).Should().Be(xml);
+        var output = CanOpenFile.Xdc.WriteToString(positive, CanOpenWriteOptions.Validated);
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(output, Strict), Profiles).Should().BeEmpty();
+        var negative = CanOpenFile.Xdc.ReadString(xml.Replace(original, wrong), Strict);
+        CanOpenFile.Validate(negative, Profiles).Should().ContainSingle(i =>
+            i.Code == code && i.Path == path && i.Severity == ValidationSeverity.Error);
+        if (code == FdProfile)
+            CanOpenFile.Validate(negative).Should().NotContain(i => i.Code == FdProfile);
+    }
+
+    [Theory]
+    [InlineData("clockValActual", "40")]
+    [InlineData("bitratesIndexActualInfo", "diagnostic")]
+    public void LegacyCommissioning(string field, string value)
+    {
+        var xml = Probe.Replace("actualBitrates=", $"{field}='{value}' actualBitrates=");
+        var path = "deviceCommissioning/" + field;
+        var read = CanOpenFile.Xdc.ReadStringWithDiagnostics(xml);
+        read.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(ParseDiagnosticCodes.XddLegacyAttribute);
+        read.Diagnostics.Single().Path.Should().EndWith("/" + path);
+        var failure = Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(xml, Strict));
+        failure.Code.Should().Be(ParseDiagnosticCodes.XddLegacyAttribute);
+        failure.Message.Should().Contain(path);
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, read.Model).Should().Be(xml);
+        read.Model.ObjectDictionary.Objects[0x1017].ParameterValue = "251";
+        var edited = CanOpenFile.Xdc.UpdateCompatibleString(xml, read.Model);
+        edited.Should().Be(xml.Replace("actualValue=\"250\"", "actualValue=\"251\""));
+        var exported = CanOpenFile.Xdc.ExportCanonicalString(edited, "Probe.xdc");
+        var loss = exported.Losses.Should().ContainSingle().Which;
+        loss.Path.Should().Be(path);
+        loss.Kind.Should().Be(WriteDiagnosticKind.Omitted);
+        CanOpenFile.Xdc.ReadString(exported.Xml, Strict).ObjectDictionary.Objects[0x1017].ParameterValue.Should().Be("251");
+        var again = CanOpenFile.Xdc.ExportCanonicalString(exported.Xml, "Probe.xdc");
+        again.Losses.Should().BeEmpty();
+        again.Xml.Should().Be(exported.Xml);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HeaderPair(bool configured)
+    {
+        var xml = configured ? Probe : Description;
+        var missing = xml.Replace("<ProfileSource>EdsDcfNet</ProfileSource>", "");
+        void Read(string input)
+        {
+            if (configured)
+                CanOpenFile.Xdc.ReadString(input, Strict);
+            else
+                CanOpenFile.Xdd.ReadString(input, Strict);
+        }
+        Read(xml);
+        Assert.Throws<EdsParseException>(() => Read(missing)).Message.Should().Contain("ProfileHeader").And.Contain("ProfileSource");
+    }
+
+    [Fact]
+    public void LanguagePair_SeparatesBuiltInStructureFromXmlSchema()
+    {
+        // Independent, synthetic XSD language check for CI. Full Annex A is tested separately.
+        var language = XmlSchemaType.GetBuiltInSimpleType(new XmlQualifiedName("language", XmlSchema.Namespace))!.Datatype!;
+        string Read(string xml)
+        {
+            var device = CanOpenFile.Xdc.ReadString(xml, Strict);
+            return CanOpenFdMetadata.GetTexts(device.DeviceInfo, CanOpenFdTextGroup.Capabilities)[0].Language;
+        }
+        var text = Fixture("Languages");
+        language.ParseValue(Read(text), new NameTable(), null).Should().Be("en");
+        var invalid = Read(text.Replace("lang=\"en\"", "lang=\"not_a_language\""));
+        Assert.Throws<XmlSchemaException>(() => language.ParseValue(invalid, new NameTable(), null));
+    }
+
+    [Fact]
+    public void AnnexA_IndependentOfSemanticErrors()
+    {
+        var directory = Environment.GetEnvironmentVariable("CIA1311_DIR");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(directory), "Supply the Annex A schemas for this integration test.");
+        var schema = CanOpenFdSchema.Load(directory!);
+        foreach (var name in new[] { "Probe", "Inputs", "Inverter", "Axes", "Encoder", "Slope", "Valve", "HydraulicDrive", "Languages" })
+            schema.Validate(Fixture(name));
+        schema.Validate(Description);
+        schema.Validate(Probe.Replace("0x20000040", "0x20000020"));
+        Assert.Throws<EdsParseException>(() => schema.Validate(Fixture("Languages").Replace("lang=\"en\"", "lang=\"not_a_language\"")))
+            .Message.Should().Contain("lang");
+    }
+}

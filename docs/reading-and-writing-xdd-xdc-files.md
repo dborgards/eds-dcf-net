@@ -517,6 +517,37 @@ Full writes retain the original profile as a template. Use `UpdateString` for ta
 changes that should also retain formatting. Switching protocols in an update or
 writing a configured value to an FD XDD raises a write exception.
 
+### Structural and schema checks
+
+`StrictParsing` checks mandatory FD profile headers, device functions, rates and
+commissioning attributes before model defaults can hide missing fields.
+`CanOpenWriteOptions.Validated` also checks the output structure, including the
+actual text returned by `UpdateString`. These built-in checks cover common
+structural errors. For full XSD validation supply the five local Annex A files.
+
+```csharp
+var schema = EdsDcfNet.Validation.CanOpenFdSchema.Load(schemaDirectory);
+var read = new CanOpenFdReadOptions { Schema = schema, StrictParsing = true };
+var write = new CanOpenFdWriteOptions { Schema = schema, ValidateBeforeWrite = true };
+var config = CanOpenFile.Xdc.ReadFile("Probe.xdc", read);
+CanOpenFile.Xdc.WriteFile(config, "Probe.xdc", write);
+schema.Validate(normalizedXml);
+```
+
+For mixed classic and FD batches, set `CanOpenFdReadOptions.ApplyToFdOnly`
+to true to limit strict parsing and schema validation to FD XML. The checker
+uses this option for `--fd-strict` and `--fd-schema <directory>`. MCP
+`validate_file` accepts `fdStrict` and `fdSchema`, using the server's
+`CIA1311_DIR` for the latter. In both tools schema selection implies strict
+mode and cannot be combined with FD compatibility.
+
+The compiled schema is reusable. The loader reads only the five expected files
+from a trusted directory and never follows external schema locations. Schema
+validation runs on the input before legacy normalization and on output before
+writing. It can be enabled independently of strict parsing and model validation.
+Omit the schema for tolerant legacy imports and validate the exported XML instead.
+Standalone validation uses the library's default XML size and nesting limits.
+
 For local schema checks use a separate licensed copy of the five Annex A schemas
 with `xmllint --nonet --noout --schema "$CIA1311_DIR/CANopenFD_Base.xsd" file.xdc`.
 To exercise generated and updated XDD and XDC documents against the same
@@ -536,6 +567,52 @@ The informative Annex B example differs in identity element order, uses
 `clockVal` in place of `baseClock`, and includes odd-width hex values.
 The tests use synthetic data. The schemas and specifications are excluded from
 the repository pending verification of redistribution rights.
+
+### Editing an older FD file in place
+
+Use `UpdateCompatibleString` on Xdd or Xdc with a model read from the same
+source. It verifies the edited XML by reading it back. Existing nonstandard
+file names, missing creation dates, legacy Dummy0001 declarations and objects
+with all 256 subindices can survive an unrelated edit. Introducing these
+conditions or removing a valid creation date still fails. This operation
+preserves the source dialect and does not certify conformance.
+
+```csharp
+var node = CanOpenFile.Xdc.ReadString(original);
+node.ObjectDictionary.Objects[0x1017].ParameterValue = "500";
+var edited = CanOpenFile.Xdc.UpdateCompatibleString(original, node);
+```
+
+### Exporting an older FD file
+
+Use `ExportCanonicalString` on Xdd or Xdc with the source XML and a new
+embedded file name. The method reads a private model. It normalizes legacy
+attribute names and identity order and sets the name on both profile bodies.
+Inspect `ImportDiagnostics` for reader repairs and `Losses` for reductions
+before saving. These include flattening device name labels, removing a
+reserved Dummy0001 declaration and dropping the old commissioning hints
+`clockValActual` and `bitratesIndexActualInfo`. When an unset commissioning
+element would be omitted, `Losses` lists `deviceCommissioning` for the whole
+element, including any vendor attributes and children. Comments and
+processing instructions inside `deviceName` move in front of it, so they never
+become part of the name. Comments from an empty dummy list move to its parent.
+Mixed device name content
+and additional content on Dummy0001 block export.
+
+```csharp
+var result = CanOpenFile.Xdd.ExportCanonicalString(editedXml, "1234ABCD_Device.xdd");
+foreach (var loss in result.Losses)
+    Console.WriteLine($"{loss.Path} {loss.Message}");
+```
+
+The exporter preserves PDO mappings, node-relative defaults such as `$NODEID+0x200`
+and the spelling of values and limits. For example, a REAL32 default of `0`
+is retained. Even with an empty `Losses` list, strict reading rejects it
+because the decimal point is missing. Legacy visible text and file references
+with unescaped spaces or non-ASCII characters can also prevent strict re-import.
+A document can pass Annex A and still require
+a tolerant reader or have communication profile errors. Check the resulting
+`Xml` separately against the local schemas and validate the model.
 
 ### Importing older CANopen FD exports
 
@@ -574,18 +651,109 @@ var description = CanOpenFile.Xdd.ReadFile(path, strict);
 
 Reading an export does not certify conformance. Validation can still report
 reserved types, node ID zero or nonstandard values. A file may need corrections
-before it can be written. The writer does not reproduce the legacy dialect.
+before it can be written. Use `UpdateCompatibleString` for targeted edits
+and `ExportCanonicalString` to normalize supported legacy spellings.
 
 The optional eight-file import test uses `EDS_DCF_FD_SAMPLES` as the root
 of the `PEAK/`, `NXP-SDK/` and `CANopenMagic/` directories. Exact filenames
-are listed in `CanOpenFdVendorImportTests`. The files are external. Without
-the variable the eight cases skip and the synthetic regression tests still run.
+are listed in `CanOpenFdVendorImportTests.Samples`. The files are external.
+Without the variable the vendor cases skip and synthetic regression tests still run.
+Set both variables to run the full roundtrip checks with the licensed schemas.
 
-```sh
-dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdVendorImportTests
+```bash
+export EDS_DCF_FD_SAMPLES=/path/to/samples
+export CIA1311_DIR=/path/to/annex-a
+dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdVendor
 ```
 
+The six XDD and two XDC inputs exercise import, strict rejection, semantic
+validation, no-op updates and an edit of 1017h. Tests compare all characters
+outside the changed value. They export both the original and the edit, verify
+device information, objects, subobjects, commissioning and retained errors,
+then require a second export to reproduce the first. With `CIA1311_DIR` set,
+the tests also require the original to fail Annex A and both exports to pass.
+These XDC examples are independent of the six XDD files. See the
+[conformance matrix](canopen-fd-conformance.md) for the separate PEAK
+commissioning experiment, sources and independent XML checks.
+
+### Commission an FD description
+
+```csharp
+var eds = CanOpenFile.Xdd.ReadString(xml);
+var device = CanOpenFdConverter.Commission(eds, "Station.xdc", nodeId: 7,
+    bitrateIndex: 21, networkId: 1);
+device.ObjectDictionary.Objects[0x1017].ParameterValue = "250";
+var xdc = CanOpenFile.Xdc.WriteToString(device);
+var losses = CanOpenFdConverter.GetDescriptionLosses(device);
+// After reviewing losses and keeping the XDC, explicitly discard configuration.
+var restored = CanOpenFdConverter.ToDescription(device,
+    $"{device.DeviceInfo.VendorNumber:X8}_Station.xdd", discardConfiguration: true);
+```
+
+CiA 1311-1 Table 29 limits node names to 246 XML characters, network names
+to 243 and both reference designators to 249. Supplementary characters count
+once. Both validation modes report `FD_ATTRIBUTE` for violations or a network
+ID outside 0–255. Empty names and absent optional references are permitted.
+
+Choose node 1–127 and an advertised index. Label `21` means decimal 21,
+a label such as `AF` means 175. The index is independent of classic baudrate.
+The converter copies device identity and 1018h, defaults and permissions.
+Review the model with `CanOpenFile.Validate` before deployment. Commissioning
+does not assign a physical serial number or derive actual values from defaults.
+
+The loss list covers the whole commissioning block including retained XML,
+and each configured value, denotation and reference by address. Even an empty
+actual value counts. Conversion refuses any such loss by default. Keep the
+original file for source formatting, legacy spellings and extension data.
+Legacy inputs with unsupported dummy entries may require `ExportCanonicalString`
+first. Review its losses, read the exported XML and supply any missing required
+metadata such as a creation date before commissioning. Invalid names raise
+argument exceptions. A model that cannot be projected raises `XdcWriteException`
+for commissioning or `XddWriteException` for the reverse conversion.
+FD models cannot be written as CiA 306 EDS or DCF or commissioned via
+`CanOpenFile.Eds.ConvertToDcf`.
+
 ### FD semantic validation
+
+Validation defaults to conformance checks, independently of `StrictParsing`.
+For older exports, pass `new CanOpenValidationOptions { FdCompatibility = true }`
+to `CanOpenFile.Validate`. Empty or whitespace-only limit placeholders on
+nonnumeric entries are treated as absent. Populated limits still fail, as do
+forbidden attributes on a DOMAIN payload. Validation leaves the XML values
+and the behavior of `CanOpenWriteOptions.Validated` unchanged.
+
+Compatibility mode also evaluates recognized UNSIGNED32 `$NODEID+0x…`
+defaults against their limits. An XDC uses its valid node ID. For XDDs and
+unassigned nodes, the checks cover IDs 1 through 127. PDO communication
+COB-IDs are checked even when an actual value overrides a factory default.
+Bit 30 must be clear for TPDOs. RPDOs ignore that bit. Formulas in limits
+and actual values remain invalid.
+
+```csharp
+var model = CanOpenFile.Xdc.ReadFile("legacy.xdc");
+var issues = CanOpenFile.Validate(model, new CanOpenValidationOptions { FdCompatibility = true });
+```
+
+The same mode is available through `edsdcf-check --fd-compatibility` and
+the `fdCompatibility` argument of MCP `validate_file`. All three keep the
+source types intact. Reader diagnostics are separate from validation results.
+
+| Finding | Default and Strict | FD compatibility |
+|---|---|---|
+| Type 0001h on a Boolean entry | Error | Warning, with an error for an invalid value |
+| Unassigned XDC node ID 0 | Error | Warning |
+| Node ID above 127 | Error | Error |
+| Reserved object index | Error | Error |
+| Recognized node-relative default | Syntax error in model validation | Validate the resolved values |
+| Representable legacy numeric spelling in a value or limit (e.g. REAL32 `1e3` or UNSIGNED16 `0XFF`) | Error | Warning, range checks still apply |
+| Malformed or out-of-range numbers | Error | Error |
+| Non-ASCII VISIBLE_STRING such as `Gerät` or `22 °C` | Error | Warning for XML text without control characters |
+| Otherwise valid OCTET_STRING or DOMAIN file reference with spaces or printable non-ASCII characters, e.g. `file:my file.bin` or `file:Gerät.bin` | Error | Warning |
+| Control characters, malformed escapes, invisible formatting characters in file references and invalid hex values | Error | Error |
+| Invalid PDO COB-ID | Error for a numeric identifier | Error for a numeric or resolved identifier |
+
+A warning about an unassigned node does not make the file ready for
+commissioning. Assign a valid node ID before using the configuration.
 
 `CanOpenFile.Validate` checks the six mandatory communication objects, logical
 device slots, reserved types and indices, configured bitrate, PDO record pairs,
@@ -616,10 +784,162 @@ Subobjects use their own `FdAccess`. Boolean reads and typed writes accept
 only 0 and 1. Raw byte reads and `GetParameterValueAsObject` keep the
 underlying byte available for diagnostics.
 
-A valid report does not certify the complete device. SYNC start is checked
-on TPDOs. The validator does not infer a SYNC producer, TIME service,
-EMCY producer/consumer or NMT manager from optional entries. It does not
-require conditional objects for these roles. Table 193's version example
+### File-level conformance and communication roles
+
+| Provision | Scope | Regression tests |
+| --- | --- | --- |
+| CiA 1310-1 §6.4.1 | Check original bytes and CiA 1311 Annex A grammar separately from model validation | [Offline schema](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdOfflineSchemaTests.cs) |
+| §6.4.2.1 to §6.4.2.3 | Required communication objects, limits and typed default values | [Validation](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdValidationTests.cs) |
+| §6.4.2.4 | PDO targets, direction and dummy entries | [PDO](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdPdoTests.cs) |
+| CiA 1301 §§9.6.6–7, 9.6.15, 9.6.17 and 9.6.48 | Conditional VAR UNSIGNED32 objects | [Roles](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdRoleTests.cs) |
+
+Set `CanOpenValidationOptions.FdRoles` to a combination such as
+`CanOpenFdRoles.SyncConsumer | CanOpenFdRoles.Time`. Both validation modes
+require 1005h for SYNC, 1006h additionally for producers, 1012h for TIME,
+1014h for EMCY production and 1F80h for NMT managers. Missing objects give
+`FD_MANDATORY`, incorrect shapes give `FD_TYPE`. Bit 30 of a 1005h default
+or configured value declares SYNC production. Explicit `masterCapable` or
+a commissioned manager declares NMT management. The prose and schema
+disagree about the default for master capability, so omission supplies no
+evidence. Startup capability, timestamps and inhibit times alone do not
+establish roles. 1028h is optional. Runtime behaviour is outside this check.
+
+Table 193's version example
 differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
+
+### Annex C syntax
+
+Strict reading checks the internal `fileName` in both profile bodies. XDD
+names must include the eight-digit vendor ID and XDC names must have the
+correct extension. The model validator reports a single `FD_ATTRIBUTE` for
+a nonconforming document name, downgraded to a warning in compatibility
+mode. Local paths are independent of these fields. A targeted compatible
+edit may retain a legacy name. A full write repairs an invalid network profile
+name with the valid device file name, including on validated writes. Input
+validation identifies an isolated network name issue at `NetworkProfile.FileName`.
+Assigning `FileInfo.FileName` even to its current valid value explicitly
+repairs the network name in the model and in a compatible update. An
+ordinary update also repairs it. Valid independent names are preserved.
+
+Strict parsing and model validation check numeric literals, including limits.
+Decimal integers use ASCII digits and signed types permit a sign. Hexadecimal
+integers use `0x`. Real numbers need digits on both sides of the decimal
+point and may have an exponent. VISIBLE_STRING uses printable ISO 646
+characters, while UNICODE_STRING uses hexadecimal words. Binary file
+references are data only. For strict input, percent-encode spaces and
+non-ASCII characters using UTF-8, e.g. `file:Ger%C3%A4t%201.bin` for
+`file:Gerät 1.bin`. Compatible reads and writes preserve the original
+spelling and existing escapes. No file is opened.
+An ordinary read keeps representable legacy values for diagnostics and edits.
+With `FdCompatibility` and `AllowWarnings` enabled, a validated write can retain
+the legacy spellings listed in the compatibility table. Actual DOMAIN objects
+still forbid default and actual values. Canonical export preserves value text,
+so check strict readability separately even when no loss is reported.
+Both string and typed `SetParameterValue` overloads reject unrepresentable
+FD visible text and malformed FD file references with an `ArgumentException`
+wrapping a `FormatException`. Raw numeric text and formulas remain editable.
+
+### Identity and capacity checks
+
+CiA 1311-1 Tables 10 and 27 link XML metadata to dictionary entries.
+Available vendor, product and revision values in 1018h:01–03 must agree
+with the corresponding DeviceIdentity fields, including configured XDC
+values. Table 10 requires the vendor ID even though the XSD
+permits omission. A missing vendor ID produces `FD_MANDATORY`.
+An explicit XML zero participates in comparison. A missing optional
+identity field imposes no constraint.
+
+CiA 1311-1 Table 27 and Annex A give `networkVariableChannelNumber` a
+default of zero. Omitting it declares no dynamic channels. A reader can
+accept this XML, but any channel definitions then cause `FD_CHANNEL` in
+both validation modes. When building or editing a model, keep
+`DeviceInfo.DynamicChannelsSupported` equal to `DeviceInfo.Fd.Channels.Count`
+(0–255) before a validated write. Each channel counts once regardless of
+its `maxNumber`.
+
+Declared RPDO and TPDO capacities
+must cover their communication records, including disabled PDOs, and may
+not exceed 512 per direction (CiA 1301 Table 44). An omitted capacity does
+not limit a sparse dictionary.
+
+### Versioned XML profile checks
+
+Enable `CheckFdProfiles`, checker `--profiles` or MCP `profiles`. For each
+implemented slot of 1000h, match the profile number to 1030h:02h–FEh
+(CiA 1301 Figure 59). A profile override changes the number only.
+Part F requires part 4, subpart 0. The class nibble is independent of the
+edition. Missing, unsupported and conflicting versions produce a single
+`FD_PROFILE_UNSUPPORTED` warning per selection. For example, 19100300h
+does not identify the FD mapping in 19140100h. Factory and configured
+declarations are checked separately.
+
+| Document assessed | File checks and limits |
+| --- | --- |
+| CiA 401-F draft 1.0.0, Table 2 and §8.2 | At least one I/O function, reserved bits and generic mapping requirements. Digital inputs require 1800h/1A00h and 6000h, outputs 1400h/1600h and 6200h. Analog inputs use 1801h/1A01h and 6401h, outputs 1401h/1601h and 6411h. Each further logical device adds 40h to the PDO indices (CiA 1301 Table 44) and 800h to application targets. Active factory entries must map successive subindices at 8 bits for digital or 16 bits for analog I/O. Configured remaps remain possible. Bit 23 selects manufacturer mapping. See the I/O rules below. |
+| CiA 406-F and 410-F 1.1.0 | Encoder capabilities and inclinometer classes, required objects and scalar types. Factory PDO checks are detailed below. |
+| CiA 402-6 1.0.0 | See the drive rules below. The profile number alone does not select a layout. |
+| CiA 408-F 1.1.0 | The hydraulic profile checks use both 408-B and 408-F. See the mode and factory mapping rules below. |
+
+The synthetic `Inputs.xdc` and `CanOpenFdIoTests` exercise the digital input
+case, all four directions and invalid or missing declarations. No classic
+INI profile switch changes the FD XML rules.
+
+## FD profile rules by declaration
+
+The checks below use explicit FD XML data elements. CiA 306 compact
+entries are an INI feature. They are never synthesized for FD XML. Only
+active 1030h entries select editions. A missing required edition or a
+conflict produces `FD_PROFILE_UNSUPPORTED` instead of profile errors.
+Generic CiA 1301 checks remain independent. For a slot without a factory
+device type, its actual value is the sole declaration for factory checks.
+In that case a declared factory count or edition in 1030h still takes
+precedence over the configured value during the factory check. Only
+missing declarations use the corresponding actual value.
+
+| Profile and clauses | Selection and application data | Active factory entries | Configured values |
+| --- | --- | --- | --- |
+| 401-B 1.0 §§6.2–6.6 and 401-F 1.0 §§8.1–8.2, Annex A | F 1.0 references B 1.0. An explicit B must agree. Each selected function needs its array even with manufacturer mapping. Subindex zero is read-only U8 without PDO access. Check 1–254 contiguous groups of eight digital lines (U8) or individual analog channels (I16), inputs ro/t and outputs rw/r. Analog input also requires 64A3h under B §6.6.24. | Generic maps use consecutive groups/channels within the declared count, up to 64/32 per 512-bit payload. A shorter map is allowed. Ignore inactive mapping entries. | Validate both declared counts. A configured remap need not match the generic default. |
+| 402-6 1.0 Table 1, §§7, 8.3–8.5 and 402-2 §9.4.12 | Old-template part 1, subpart 6 (19216100h). Without both bits 21 and 22 the layout is unchecked (402-6 §7.1). Bits 16–23 select converter (61h), servo (62h), stepper (64h) or multi-axis (66h). Reject reserved modes 5 and 17–127. Require UNSIGNED32 variable 6502h per axis. Check modes 1–4 and 6–16 against its mask when both values are known (402-2 5.0 Tables 59 and 60). | Single-axis RPDO/TPDO 1 use 3/4 or 8/7 entries including permitted placeholders. Multi-axis PDO 1 needs 1–8 words. Consecutive slots declaring the same 66h drive share the first PDO set. A different implemented type starts a new range. Optional PDOs 2 and 3 need complete position or velocity pairs, advancing by 800h per axis. Ignore trailing slots. | Check both mode selections. Single-axis entries are fixed. Generic PDO rules apply to configured multi-axis maps. No mode or axis layout is inferred from names. |
+| 406-F 1.1 §7.3, Tables 9, 13, 17 | Require TPDOs 1 and 2 even with manufacturer mappings. Type 11 also requires TPDO 3. Check required pairs for both configured and factory types. | One active position per default TPDO, 6004:00 or multi-sensor 6020:01 (32 bits). TPDO 3 carries 6008 (64 bits). Accept Table 17’s :01 and Annex A’s scalar :00 in the profile check. | Remapping allowed. Generic direction, type and subindex checks still apply. |
+| 410-F 1.1 §6.3, Tables 7–10, 14–16, 20 | Classes 1/2 use 16 bits, 3/4 use 32. Default wide mapping accepts TPDO 2 or Table 9’s TPDO 1. Selection 7 requires the TPDO 1 pair (Tables 11 and 13) but leaves its contents open. We do not infer a second TPDO from Tables 17 and 19 for that selection. | One longitudinal slope, plus lateral for even classes. Special 1 prefixes temperature. Special 2 follows Table 16. For special 1 outside C1/C2 or special 2 outside C3/C4, require TPDO 1 and warn with `FD_PROFILE_UNSUPPORTED` instead of assuming a layout. Use the actual class-dependent entries for the count. | Only active defaults are constrained by the profile. Configured remaps use generic checks. |
+| 408-B 1.0 §6.3 and process records, 408-F 1.1 §§6.2–6.4, Tables 2, 5 and 24 | Require both 19820100h and 19840110h (§6.2.9). Check control/status words, device mode, declared functions, resolution and mode-dependent process values. For each additional logical device, shift complex types 0084h/0085h by 40h (CiA 1301 Table 53). Scalar types stay fixed. No mode is assumed for an absent 6043h. | Recognize the control/status word alone or complete predefined process families by active count, independent of PDO ordinal. Check order, direction, width and subindex. Modular TPDOs and custom layouts remain manufacturer-defined. | Validate selected modes and objects in both views. Remaps use generic checks. |
+
+For the draft's inconsistent 1600h count and last 1A01h entry we use
+the listed 64 digital entries and consecutive analog indices. The check
+covers generic functions. It does not infer a physical line count inside
+the final group or test joystick-specific operation.
+
+## Editing translated CANopen FD text
+
+For imported XDD and XDC files, address a translation by its group and
+zero-based position. Duplicate language tags therefore remain distinct.
+`occurrence` selects a capabilities element in document order across
+device functions. The supported language list is a separate declaration.
+
+```csharp
+var model = CanOpenFile.Xdc.ReadString(xml);
+var info = model.DeviceInfo;
+var group = CanOpenFdTextGroup.Capabilities;
+var entries = CanOpenFdMetadata.GetTexts(info, group);
+CanOpenFdMetadata.SetText(info, group, entries.Count,
+    new CanOpenFdText("de", "Zähler", IsDescription: true, Uri: "urn:counter"));
+info.Fd!.SupportedLanguages = "en de";
+var result = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+```
+
+Replace an existing entry at its index or remove it with a null value.
+Read the snapshot again after removal. Language tags follow XML
+`language`. Only descriptions can have a URI. The last capability text,
+the last legacy name, and removal of annotated entries are protected.
+A pending vendor name appears as an English label if no label exists yet.
+Adding a description at that position inserts it before the pending label.
+The first vendor and device name labels track `VendorName` and
+`ProductName`. `Fd.Capabilities` lists capability labels only.
+
+Use `LegacyDeviceName` on an existing translated name. Existing descriptions
+can be edited or removed. New legacy entries must be labels. Save with
+`UpdateCompatibleString`. A full write of edited name translations is
+blocked. For a standard scalar name, pass the updated XML to
+`ExportCanonicalString` and review the `DeviceIdentity/deviceName` loss.

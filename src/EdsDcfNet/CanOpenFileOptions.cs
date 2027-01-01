@@ -12,10 +12,10 @@ using EdsDcfNet.Parsers;
 /// operation classes (for example <see cref="EdsCanOpenOperations"/>) that accept
 /// this type. This type intentionally holds only cross-format read concerns;
 /// format-specific options are introduced as derived per-format option types
-/// (unsealing this type on demand) — see the "Options extension pattern" section
+/// as in <see cref="CanOpenFdReadOptions"/>. See the "Options extension pattern" section
 /// in the README.
 /// </remarks>
-public sealed class CanOpenFileOptions
+public class CanOpenFileOptions
 {
     /// <summary>
     /// Gets the default options (10 MiB input limit).
@@ -47,6 +47,12 @@ public sealed class CanOpenFileOptions
     /// <item><description>Malformed INI section headers such as <c>[2000</c> or text after the closing bracket other than a <c>;</c> comment (default: ignore the header and the keys that follow it up to the next valid header)</description></item>
     /// <item><description>INI lines without <c>=</c> or with an empty key (default: ignore the line). A line starting with <c>#</c> without <c>=</c> is ignored in both modes</description></item>
     /// <item><description>Duplicate INI section headers (default: merge the keys into the earlier section)</description></item>
+    /// <item><description>CANopen FD XDD/XDC legacy spellings and structural errors, including
+    /// missing profile headers, missing <c>DeviceFunction</c> or supported bitrates, incorrect
+    /// <c>DeviceIdentity</c> element order and missing required commissioning attributes.
+    /// Strict FD parsing also checks the <c>fileName</c> of both profile bodies and
+    /// value and limit syntax, including numeric literals, visible text and file references.
+    /// For complete Annex A checks, supply <see cref="CanOpenFdReadOptions.Schema"/>.</description></item>
     /// <item><description>Unknown XDD/XDC baud-rate strings on <c>supportedBaudRate</c> and <c>baudRate/@defaultValue</c>; the CiA 311 values <c>100 Kbps</c> and <c>auto-baudRate</c> are known (default: treat as 0 / ignore)</description></item>
     /// <item><description>Unknown boolean tokens in <c>ValueConverter.ParseBoolean</c> (default: treat as <see langword="false"/>).
     /// EDS/DCF diagnostics carry the section, key and line (for example <c>DeviceInfo.BaudRate_10</c>)</description></item>

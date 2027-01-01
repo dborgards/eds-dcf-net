@@ -44,6 +44,8 @@ internal static class CanOpenFdReader
             if ((string?)body.Attribute("formatVersion") is not (null or "1.0"))
                 throw Error(body, "unsupported formatVersion");
 
+        if (StrictParsingScope.IsEnabled)
+            Validation.CanOpenFdStructure.Check(doc);
         var identity = Required(device, "DeviceIdentity");
         CheckSingletons(identity, "vendorID", "vendorInfo", "productCode", "revisionNumber",
             "deviceName", "deviceType", "versionInfo", "buildDate");
@@ -73,7 +75,14 @@ internal static class CanOpenFdReader
             ProductName = (string?)deviceName?.Element(Ns + "label") ?? (string?)deviceName ?? "",
             VendorName = (string?)identity.Element(Ns + "vendorInfo")?.Element(Ns + "label") ?? ""
         };
+        if (StrictParsingScope.IsEnabled)
+            foreach (var body in new[] { device, network })
+                if (!CanOpenFdWriter.IsValidFileName((string?)body.Attribute("fileName"), info, configured))
+                    throw Error(body, "invalid CANopen FD fileName for the selected format or vendor");
+
         var model = new ElectronicDataSheet { DeviceInfo = info, FileInfo = XddDeviceProfileParser.ParseFileInfo(device) };
+        model.FileInfo.RetainInvalidFdNetworkName =
+            !CanOpenFdWriter.IsValidFileName((string?)network.Attribute("fileName"), info, configured);
         var layers = Required(network, "ApplicationLayers");
         CheckSingletons(layers, "networkVariableChannels", "dummyUsage");
         if (identity.Element(Ns + "vendorInfo")?.Elements(Ns + "label").Any(e => e.Attribute("lang") == null) == true)
@@ -261,14 +270,20 @@ internal static class CanOpenFdReader
     private static string? Value(XElement element, string name, ushort type)
     {
         var value = (string?)element.Attribute(name);
-        if (name == "defaultValue" && type == CanOpenDataType.Unsigned32 && value != null && FdValue.IsNodeIdDefault(value))
+        if (name == "defaultValue" && type == CanOpenDataType.Unsigned32 && value != null && FdValue.NodeIdOffset(value).HasValue)
         {
             CanOpenFdLegacy.Warn(element, name, value, value, "Preserved a node-relative default.");
             return value;
         }
         if (value is { Length: > 0 } && !(FdValue.IsNumeric(type) && string.IsNullOrWhiteSpace(value)))
         {
-            try { FdValue.Parse(value, type); }
+            try
+            {
+                if (StrictParsingScope.IsEnabled)
+                    FdValue.ParseChecked(value, type);
+                else
+                    FdValue.Parse(value, type);
+            }
             catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
             {
                 throw Error(element, "invalid " + name);

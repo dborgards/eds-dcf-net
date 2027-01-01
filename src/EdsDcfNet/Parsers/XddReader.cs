@@ -144,8 +144,15 @@ public class XddReader : IFileReader<ElectronicDataSheet>
     internal static ElectronicDataSheet ReadString(string content, long maxInputSize, out XDocument document)
     {
         document = SecureXmlParser.ParseDocument(content, "XDD", "Failed to parse XDD XML content.", maxInputSize);
+        using var classic = ClassicParsingScope(document);
         return ParseDocument(document, includeActualValues: false).Model;
     }
+
+    // Keep this scope around the entire read, including XDC commissioning.
+    internal static IDisposable? ClassicParsingScope(XDocument document)
+        => FileEncodingScope.CurrentFdOptions?.ApplyToFdOnly == true
+            && document.Root is { } root && root.Name.NamespaceName != XddParsingPrimitives.FdNamespace
+            ? StrictParsingScope.Enter(false) : null;
 
     /// <summary>
     /// Parses an XDocument into an ElectronicDataSheet.
@@ -158,7 +165,16 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         var root = doc.Root;
         if (root == null)
             throw new EdsParseException("XDD document has no root element.");
-        if (root.Name.NamespaceName == XddParsingPrimitives.FdNamespace)
+        var fd = root.Name.NamespaceName == XddParsingPrimitives.FdNamespace;
+        var options = FileEncodingScope.CurrentFdOptions;
+        if (fd || options?.ApplyToFdOnly != true)
+        {
+            if (options?.Schema is { } schema)
+                schema.Check(doc);
+            else if (options?.DeferredSchema is { } deferred)
+                (deferred.Value ?? throw new InvalidOperationException("The FD schema loader returned null.")).Check(doc);
+        }
+        if (fd)
             return CanOpenFdReader.Parse(doc, includeActualValues);
 
         var profiles = root.Elements()

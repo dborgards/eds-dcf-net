@@ -1,5 +1,23 @@
 namespace EdsDcfNet.Validation;
 
+/// <summary>CANopen FD services declared by the caller, independent of XML syntax.</summary>
+[Flags]
+public enum CanOpenFdRoles
+{
+    /// <summary>No additional roles.</summary>
+    None = 0,
+    /// <summary>Consumes SYNC.</summary>
+    SyncConsumer = 1,
+    /// <summary>Generates SYNC.</summary>
+    SyncProducer = 2,
+    /// <summary>Implements the TIME write service.</summary>
+    Time = 4,
+    /// <summary>Produces EMCY messages.</summary>
+    EmcyProducer = 8,
+    /// <summary>Implements the NMT manager state machine.</summary>
+    NmtManager = 16
+}
+
 /// <summary>
 /// Options that control which optional rule sets <see cref="CanOpenModelValidator"/> applies.
 /// </summary>
@@ -15,6 +33,44 @@ public sealed class CanOpenValidationOptions
     /// Gets the default options (no opt-in rule sets enabled).
     /// </summary>
     public static CanOpenValidationOptions Default { get; } = new();
+
+    // Validate the projected names during output, the source names on inspection.
+    internal bool WritingXml { get; init; }
+
+    /// <summary>
+    /// Accept blank limits and node-relative UNSIGNED32 defaults in legacy FD XML.
+    /// Report reserved Boolean type 0001h, unassigned node-ID zero, readable legacy numbers,
+    /// non-ASCII visible text and unescaped spaces or non-ASCII characters in file references as warnings.
+    /// The default is false. Parsing and validated writes remain independent.
+    /// </summary>
+    public bool FdCompatibility { get; init; }
+
+    /// <summary>Additional declared FD roles to check in both conformance and compatibility mode.</summary>
+    public CanOpenFdRoles FdRoles { get; init; }
+
+    /// <summary>Parses the comma-separated FD role names accepted by the checker and MCP.</summary>
+    public static bool TryParseFdRoles(string? text, out CanOpenFdRoles roles)
+    {
+        roles = CanOpenFdRoles.None;
+        var parsed = CanOpenFdRoles.None;
+        foreach (var token in (text ?? "").Split(','))
+        {
+            var role = token.Trim().ToLowerInvariant() switch
+            {
+                "sync-consumer" => CanOpenFdRoles.SyncConsumer,
+                "sync-producer" => CanOpenFdRoles.SyncProducer,
+                "time" => CanOpenFdRoles.Time,
+                "emcy-producer" => CanOpenFdRoles.EmcyProducer,
+                "nmt-manager" => CanOpenFdRoles.NmtManager,
+                _ => CanOpenFdRoles.None
+            };
+            if (role == CanOpenFdRoles.None)
+                return false;
+            parsed |= role;
+        }
+        roles = parsed;
+        return true;
+    }
 
     /// <summary>Check known CANopen FD logical device profiles and report missing coverage.</summary>
     public bool CheckFdProfiles { get; init; }

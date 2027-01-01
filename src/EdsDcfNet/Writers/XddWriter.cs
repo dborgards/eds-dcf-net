@@ -200,8 +200,15 @@ public class XddWriter
 
     private XDocument BuildDocumentCore(ElectronicDataSheet eds, DeviceCommissioning? commissioning)
     {
+        var validation = Parsers.FileEncodingScope.CurrentWriteValidation;
         if (eds.DeviceInfo?.Fd != null)
-            return CanOpenFdWriter.Build(eds, commissioning);
+        {
+            var doc = CanOpenFdWriter.Build(eds, commissioning);
+            Validation.CanOpenFdStructure.CheckOutput(doc, validation);
+            return doc;
+        }
+        if (validation is CanOpenFdWriteOptions { Schema: not null })
+            throw new XddWriteException("CANopen FD schema requires an FD model.");
 
         // The resolver is ambient so protected virtual object builders keep their
         // signatures and can still see whether uniqueIDRef's parameter exists.
@@ -698,7 +705,7 @@ public class XddWriter
 
     // ── Serialization helpers ──────────────────────────────────────────────────
 
-    private static T WriteContext<T>(string sectionName, Func<T> writeAction)
+    internal static T WriteContext<T>(string sectionName, Func<T> writeAction)
     {
         try
         {
@@ -745,7 +752,7 @@ public class XddWriter
     }
 
     /// <summary>String route (<see cref="GenerateString(ElectronicDataSheet)"/>): the declaration follows <see cref="TextFileIo.GetOutputEncoding"/>.</summary>
-    private static string SerializeDocument(XDocument doc)
+    internal static string SerializeDocument(XDocument doc)
     {
         using var sb = new StringBuilderWriter();
         using (var writer = XmlWriter.Create(sb, CreateWriterSettings(async: false)))

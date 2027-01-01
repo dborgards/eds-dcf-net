@@ -33,6 +33,68 @@ public sealed class ProgramTests : IDisposable
         stdout.Should().Contain("Usage:").And.Contain("edsdcf-check [options]");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CanOpenFd_DeclaredRoles(bool compatible)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var result = compatible ? Run("--fd-compatibility", "--fd-roles", "time", path) : Run("--fd-roles", "time", path);
+        result.Stdout.Should().Contain("FD_MANDATORY").And.Contain("0x1012");
+        Run("--fd-roles", "1", path).ExitCode.Should().Be(2);
+    }
+
+    [Fact]
+    public void CanOpenFd_StrictReadingAndOfflineSchemaAreOptIn()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var bad = Write("header.xdc", File.ReadAllText(path).Replace("<ProfileName>Counter</ProfileName>", ""));
+        Run(bad).ExitCode.Should().Be(0);
+        Run("--fd-strict", path).ExitCode.Should().Be(0);
+        Run("--fd-strict", bad).Stdout.Should().Contain("LIB002").And.Contain("ProfileName");
+        Run("--fd-strict", "--severity", "LIB002=none", bad).ExitCode.Should().Be(0);
+        Run("--fd-strict", "--fd-compatibility", path).ExitCode.Should().Be(2);
+        Run("--fd-schema", _dir, path).ExitCode.Should().Be(2);
+        Run("--fd-schema", " ", path).ExitCode.Should().Be(2);
+        Run("--fd-schema").ExitCode.Should().Be(2);
+        foreach (var name in new[] { "CommonElements", "ISO15745ProfileContainer", "ProfileBody_Device_CANopenFD",
+            "ProfileBody_Network_CANopenFD", "CANopenFD_Base" })
+        {
+            var rule = name == "CANopenFD_Base" ? "<xs:element name='ISO15745ProfileContainer' type='xs:string'/>" : "";
+            Write(name + ".xsd", $"<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' targetNamespace='http://www.canopenfd.org/xml/1.0'>{rule}</xs:schema>");
+        }
+        Run("--fd-schema", _dir, path).Stdout.Should().Contain("LIB002").And.Contain("schema validation failed");
+        Run("--fd-schema", _dir, Write("classic.eds", CleanEds)).ExitCode.Should().Be(0);
+        if (Environment.GetEnvironmentVariable("CIA1311_DIR") is { Length: > 0 } directory)
+            Run("--fd-schema", directory, path).ExitCode.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("Encoder.xdc", "0x60040020", "0x65010020", "0x1A00:01")]
+    [InlineData("Slope.xdc", "0x60200010", "0x60100010", "0x1A00:02")]
+    [InlineData("Valve.xdc", "0x63000110", "0x63010110", "0x1600:02")]
+    [InlineData("HydraulicDrive.xdc", "0x65000120", "0x65010120", "0x1600:02")]
+    [InlineData("Axes.xdc", "0x68400010", "0x60400010", "0x1600:02")]
+    [InlineData("Inverter.xdc", "0x60440010", "0x60430010", "0x1A00:03")]
+    public void CanOpenFd_ProfileMapping(string file, string original, string wrong, string location)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", file);
+        Run("--profiles", path).ExitCode.Should().Be(0);
+        var broken = Write("broken.xdc", File.ReadAllText(path).Replace(original, wrong));
+        Run("--profiles", broken).Stdout.Should().Contain("error FD_PROFILE").And.Contain(location);
+    }
+
+    [Fact]
+    public void CanOpenFd_IoProfile()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Inputs.xdc");
+        Run("--profiles", path).ExitCode.Should().Be(0);
+        var xml = File.ReadAllText(path);
+        var start = xml.IndexOf("Inputs 1 to 8", StringComparison.Ordinal);
+        var invalid = Write("broken.xdc", xml[..start] + xml[start..].Replace("accessUSDO=\"ro\"", "accessUSDO=\"rw\""));
+        Run("--profiles", invalid).Stdout.Should().Contain("error FD_PROFILE").And.Contain("0x6000:01");
+    }
+
     [Fact]
     public void Main_NoInputs_ReturnsTwo()
     {
@@ -185,6 +247,23 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
+    public void CanOpenFd_CompatibilityIsOptInAndPreservesOverrides()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var xml = File.ReadAllText(path).Replace("nodeID=\"7\"", "nodeID=\"0\"")
+            .Replace("actualValue=\"0x187\"", "defaultValue=\"$NODEID+0x180\"");
+        var input = Write("legacy.xdc", xml);
+        Run(input).ExitCode.Should().Be(1);
+        var result = Run("--fd-compatibility", input);
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Should().Contain("warning FD_VALUE").And.Contain("XDD_LEGACY_ATTRIBUTE");
+        Run("--fd-compatibility", "--warnings-as-errors", input).ExitCode.Should().Be(1);
+        Run("--fd-compatibility", "--severity", "FD_VALUE=error", input).ExitCode.Should().Be(1);
+        var broken = Write("bad.xdc", xml.Replace("$NODEID+0x180", "$NODEID+0x40000180"));
+        Run("--fd-compatibility", broken).Stdout.Should().Contain("error FD_PDO_PARAMETER");
+    }
+
+    [Fact]
     public void CanOpenFd_MissingPermissionReportsTheXmlRule()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
@@ -256,7 +335,7 @@ public sealed class ProgramTests : IDisposable
         result.Stdout.Should().Contain("FD_PDO_PARAMETER");
         Run("--format", "sarif", invalid).Stdout.Should().Contain("FD_PDO_PARAMETER");
         Run("--severity", "FD_PDO_PARAMETER=none", invalid).ExitCode.Should().Be(0);
-        Run("--profile", "406", path).ExitCode.Should().Be(1);
+        Run("--profile", "406", path).Stdout.Should().Contain("FD_PROFILE_UNSUPPORTED");
         Run("--profile", "402", path).Stdout.Should().Contain("FD_PROFILE_UNSUPPORTED");
         var broken = Write("broken.xdd", "<xml");
         Run(broken).ExitCode.Should().Be(1);

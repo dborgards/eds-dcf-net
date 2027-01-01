@@ -172,4 +172,27 @@ public sealed class XdcCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     public string UpdateString(string originalText, DeviceConfigurationFile xdc, CanOpenWriteOptions? options)
         => UpdateXmlText(this, originalText, xdc, options, nameof(xdc), XdcReader.ReadString,
             static (message, inner) => new XdcWriteException(message, inner!));
+
+    /// <summary>
+    /// Imports a CANopen FD XDC and emits normalized XML with an explicit embedded file name.
+    /// Inspect the returned losses before saving. This does not resolve node-relative values
+    /// or validate the communication profile.
+    /// </summary>
+    /// <param name="originalText">Source FD XML, including supported legacy conventions.</param>
+    /// <param name="fileName">A conforming XDC file name without a directory.</param>
+    public CanOpenFdExport ExportCanonicalString(string originalText, string fileName)
+        => CanOpenFdExportWriter.Export(ReadStringWithDiagnostics(originalText), fileName,
+            model => WriteToString(model), static message => new XdcWriteException(message));
+
+    /// <summary>
+    /// Applies targeted edits to a CANopen FD XDC while retaining existing legacy names,
+    /// dummy declarations, absent creation dates, 256-entry objects and untouched source text.
+    /// The result can still be non-conformant.
+    /// </summary>
+    /// <param name="originalText">The unmodified XML.</param>
+    /// <param name="xdc">The edited model read from that XML.</param>
+    /// <exception cref="XdcWriteException">The document is not FD or the edit cannot be verified.</exception>
+    public string UpdateCompatibleString(string originalText, DeviceConfigurationFile xdc)
+        => UpdateXmlText(this, originalText, xdc, null, nameof(xdc), XdcReader.ReadString,
+            static (message, inner) => new XdcWriteException(message, inner!), compatibleFd: true);
 }

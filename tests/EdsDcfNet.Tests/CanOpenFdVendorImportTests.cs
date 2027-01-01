@@ -10,15 +10,20 @@ using EdsDcfNet.Models;
 /// <summary>Optional local corpus. Vendor files are not redistributed with this project.</summary>
 public class CanOpenFdVendorImportTests
 {
+    public static TheoryData<string, int, int> Samples => new()
+    {
+        { "PEAK/Digital1_DR_CiA401.xdd", 53, 150 },
+        { "PEAK/PCAN-MicroMod-FD-Analog1_CiA401.xdd", 54, 181 },
+        { "PEAK/PCAN-MicroMod-FD-Digital1-2_CiA401.xdd", 61, 190 },
+        { "PEAK/PCAN-MicroMod-FD-Evaluation-Board_CiA401.xdd", 59, 188 },
+        { "NXP-SDK/CANopenFDNXPSDK_Mgr.xdd", 34, 122 },
+        { "NXP-SDK/CANopenFD_NXP_SDK_CiA401-BF.xdd", 38, 115 },
+        { "CANopenMagic/Basic FD.xdc", 27, 58 },
+        { "CANopenMagic/Minimal FD.xdc", 6, 13 },
+    };
+
     [Theory]
-    [InlineData("PEAK/Digital1_DR_CiA401.xdd", 53, 150)]
-    [InlineData("PEAK/PCAN-MicroMod-FD-Analog1_CiA401.xdd", 54, 181)]
-    [InlineData("PEAK/PCAN-MicroMod-FD-Digital1-2_CiA401.xdd", 61, 190)]
-    [InlineData("PEAK/PCAN-MicroMod-FD-Evaluation-Board_CiA401.xdd", 59, 188)]
-    [InlineData("NXP-SDK/CANopenFDNXPSDK_Mgr.xdd", 34, 122)]
-    [InlineData("NXP-SDK/CANopenFD_NXP_SDK_CiA401-BF.xdd", 38, 115)]
-    [InlineData("CANopenMagic/Basic FD.xdc", 27, 58)]
-    [InlineData("CANopenMagic/Minimal FD.xdc", 6, 13)]
+    [MemberData(nameof(Samples))]
     public void ReadFile_ImportsAllAddressesAndValues_StrictRejectsLegacyFormat(string name, int objects, int entries)
     {
         var root = Environment.GetEnvironmentVariable("EDS_DCF_FD_SAMPLES");

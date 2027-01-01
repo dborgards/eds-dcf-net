@@ -45,6 +45,10 @@ public static class Program
           -q, --quiet                  Only report errors (hide warnings).
           --warnings-as-errors         Exit with code 1 when warnings are found.
           --no-library                 Skip the reader/model validation pass for INI files.
+          --fd-strict                  Reject legacy syntax and incomplete CANopen FD XML.
+          --fd-schema <directory>      Validate against local CiA 1311-1 schemas (implies --fd-strict).
+          --fd-roles <list>            Comma-separated sync-producer, sync-consumer, time, emcy-producer, nmt-manager.
+          --fd-compatibility           Accept legacy CANopen FD XDD/XDC conventions during validation.
           --profiles                   Check supported device profiles (CiA 401, 402, 404, 406, 408, 410 and 450).
           --profile <number>           Override profile number (1..65535); enables --profiles.
           --eds <file>                 Check every DCF against this EDS.
@@ -88,6 +92,10 @@ public static class Program
         var warningsAsErrors = false;
         var runLibrary = true;
         var profiles = false;
+        var fdCompatibility = false;
+        var fdStrict = false;
+        string? fdSchema = null;
+        var fdRoles = CanOpenFdRoles.None;
         ushort? profileNumber = null;
         string? edsPath = null;
         var lastEds = false;
@@ -99,7 +107,7 @@ public static class Program
             switch (arg)
             {
                 case "--json": format = "json"; break;
-                case "--format" or "-o" or "--output" or "--severity" or "--config" or "--profile" or "--eds":
+                case "--fd-schema" or "--fd-roles" or "--format" or "-o" or "--output" or "--severity" or "--config" or "--profile" or "--eds":
                     if (i + 1 >= args.Length)
                     {
                         return UsageError("Option '" + arg + "' needs a value.");
@@ -119,6 +127,17 @@ public static class Program
                         case "--severity": severities.Add(value); break;
                         case "--config": configPath = value; break;
                         case "--eds": edsPath = value; break;
+                        case "--fd-schema":
+                            if (string.IsNullOrWhiteSpace(value))
+                                return UsageError("Expected a local schema directory.");
+                            fdSchema = value;
+                            fdStrict = true;
+                            break;
+                        case "--fd-roles":
+                            if (!CanOpenValidationOptions.TryParseFdRoles(value, out var roles))
+                                return UsageError("Invalid --fd-roles list.");
+                            fdRoles |= roles;
+                            break;
                         case "--profile":
                             if (!ushort.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number == 0)
                                 return UsageError("Profile number must be a decimal integer in 1..65535.");
@@ -133,6 +152,8 @@ public static class Program
                 case "--warnings-as-errors": warningsAsErrors = true; break;
                 case "--no-library": runLibrary = false; break;
                 case "--profiles": profiles = true; break;
+                case "--fd-strict": fdStrict = true; break;
+                case "--fd-compatibility": fdCompatibility = true; break;
                 case "--last-eds": lastEds = true; break;
                 case "--version":
                     Console.WriteLine(Reports.ToolVersion);
@@ -165,6 +186,26 @@ public static class Program
         if (edsPath is not null && lastEds)
         {
             return UsageError("Use either --eds or --last-eds.");
+        }
+
+        if (fdStrict && fdCompatibility)
+            return UsageError("Cannot combine --fd-compatibility with --fd-strict or --fd-schema.");
+        CanOpenFdReadOptions? read = null;
+        if (fdStrict)
+        {
+            try
+            {
+                read = new()
+                {
+                    StrictParsing = true, ApplyToFdOnly = true,
+                    Schema = fdSchema == null ? null : CanOpenFdSchema.Load(fdSchema)
+                };
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                or System.Xml.XmlException or System.Xml.Schema.XmlSchemaException or NotSupportedException)
+            {
+                return UsageError("Cannot load FD schema. " + ex.Message);
+            }
         }
 
         CheckerConfig config;
@@ -249,7 +290,7 @@ public static class Program
                     withoutEds += isIncomplete ? 1 : 0;
                 }
 
-                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary, profiles, profileNumber, dataSheet))));
+                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary, profiles, profileNumber, dataSheet), fdCompatibility, fdRoles, read)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -384,20 +425,25 @@ public static class Program
         });
 
     public static List<Finding> CheckFile(string file, CanOpenIniValidationOptions options) =>
-        IsXml(file) ? CheckXml(file, options) : CanOpenIniValidator.ValidateFile(
+        CheckFile(file, options, false, CanOpenFdRoles.None, null);
+
+    private static List<Finding> CheckFile(string file, CanOpenIniValidationOptions options, bool fdCompatibility, CanOpenFdRoles roles, CanOpenFdReadOptions? read) =>
+        IsXml(file) ? CheckXml(file, options, fdCompatibility, roles, read) : CanOpenIniValidator.ValidateFile(
             file,
             IsDcf(file) ? CanOpenIniFormat.Dcf : CanOpenIniFormat.Eds,
             options).ToList();
 
     private static bool IsXml(string file) => Path.GetExtension(file).ToLowerInvariant() is ".xdd" or ".xdc";
 
-    private static List<Finding> CheckXml(string file, CanOpenIniValidationOptions options)
+    private static List<Finding> CheckXml(string file, CanOpenIniValidationOptions options, bool fdCompatibility, CanOpenFdRoles roles, CanOpenFdReadOptions? read)
     {
         var overrides = new Dictionary<string, Severity?>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in options.SeverityOverrides)
             overrides[pair.Key] = pair.Value;
         var validation = new CanOpenValidationOptions
         {
+            FdRoles = roles,
+            FdCompatibility = fdCompatibility,
             CheckFdProfiles = options.IncludeProfileValidation,
             FdProfileOverride = options.ProfileNumberOverride
         };
@@ -406,8 +452,8 @@ public static class Program
         try
         {
             issues = file.EndsWith(".xdc", StringComparison.OrdinalIgnoreCase)
-                ? CanOpenFile.Validate(WithDiagnostics(CanOpenFile.Xdc.ReadFileWithDiagnostics(file)), validation)
-                : CanOpenFile.Validate(WithDiagnostics(CanOpenFile.Xdd.ReadFileWithDiagnostics(file)), validation);
+                ? CanOpenFile.Validate(WithDiagnostics(CanOpenFile.Xdc.ReadFileWithDiagnostics(file, read)), validation)
+                : CanOpenFile.Validate(WithDiagnostics(CanOpenFile.Xdd.ReadFileWithDiagnostics(file, read)), validation);
         }
         catch (Exceptions.EdsParseException ex)
         {

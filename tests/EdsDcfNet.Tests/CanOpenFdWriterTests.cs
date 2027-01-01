@@ -8,6 +8,40 @@ using static CanOpenFdReaderTests;
 
 public class CanOpenFdWriterTests
 {
+    [Theory]
+    [InlineData("<!--note-->Counter", "<!--note-->")]
+    [InlineData("Coun<!--note-->ter", "<!--note-->")]
+    [InlineData("Counter<?note x?>", "<?note x?>")]
+    [InlineData("<label lang='en'>Counter<!--note--></label>", "<!--note-->")]
+    public void DeviceName_KeepsAnnotationsOutsideTheText(string content, string note)
+    {
+        // Indentation around a comment inside deviceName must not leak into the product name (#890).
+        var xdd = Description.Replace("<deviceName>Counter</deviceName>", $"<deviceName>{content}</deviceName>");
+        var eds = CanOpenFile.Xdd.ReadString(xdd);
+        CanOpenFile.Xdd.UpdateString(xdd, eds).Should().Be(xdd);
+        foreach (var name in new[] { "Counter", "Encoder" })
+        {
+            eds.DeviceInfo.ProductName = name;
+            var edited = CanOpenFile.Xdd.UpdateString(xdd, eds);
+            foreach (var xml in new[] { edited, CanOpenFile.Xdd.UpdateCompatibleString(xdd, eds),
+                CanOpenFile.Xdd.WriteToString(eds), CanOpenFile.Xdd.WriteToString(eds, CanOpenWriteOptions.Validated),
+                CanOpenFile.Xdd.ExportCanonicalString(edited, "1234ABCD_Device.xdd").Xml })
+            {
+                xml.Should().Contain(note);
+                CanOpenFile.Xdd.ReadString(xml).DeviceInfo.ProductName.Should().Be(name);
+            }
+        }
+
+        var xdc = Probe.Replace("<deviceName>Counter</deviceName>", $"<deviceName>{content}</deviceName>");
+        var device = CanOpenFile.Xdc.ReadString(xdc);
+        device.DeviceInfo.ProductName = "Encoder";
+        foreach (var xml in new[] { CanOpenFile.Xdc.UpdateString(xdc, device), CanOpenFile.Xdc.WriteToString(device) })
+        {
+            xml.Should().Contain(note);
+            CanOpenFile.Xdc.ReadString(xml).DeviceInfo.ProductName.Should().Be("Encoder");
+        }
+    }
+
     [Fact]
     public void TargetedRemoval_KeepsExtensionsWithTheSameLocalNameAndId()
     {

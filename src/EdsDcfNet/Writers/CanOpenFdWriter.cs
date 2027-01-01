@@ -12,7 +12,19 @@ using static EdsDcfNet.Parsers.CanOpenFdReader;
 /// <summary>Projects the edited model onto a private copy of its FD document, preserving extensions.</summary>
 internal static class CanOpenFdWriter
 {
-    internal static XDocument Build(ElectronicDataSheet model, DeviceCommissioning? node)
+    internal static readonly string[] IdentityOrder =
+        { "vendorID", "vendorInfo", "productCode", "revisionNumber", "deviceName", "deviceType", "versionInfo", "buildDate" };
+
+    internal static bool IsValidFileName(string? fileName, DeviceInfo info, bool configured)
+    {
+        var pattern = !configured
+            ? @"\A(?:[A-Za-z0-9][A-Za-z0-9-]*_)?" + Code(info.VendorNumber, "X8") + @"(?:_[A-Za-z0-9-]*[A-Za-z0-9])?\.xdd\z"
+            : @"\A[A-Za-z0-9][A-Za-z0-9_-]*\.xdc\z";
+        return Regex.IsMatch(fileName ?? "", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    internal static XDocument Build(ICanOpenFileModel model, DeviceCommissioning? node,
+        ICanOpenFileModel? editSource = null, bool preserveSourceName = false)
     {
         var info = model.DeviceInfo;
         var fd = info.Fd!;
@@ -20,10 +32,10 @@ internal static class CanOpenFdWriter
             throw new XddWriteException("CANopen FD requires UTF-8.");
         if (model.ObjectDictionary.Objects.Count == 0 || fd.Bitrates.Count == 0)
             throw new XddWriteException("CANopen FD requires objects and supported bitrates.");
-        var pattern = node == null
-            ? @"\A(?:[A-Za-z0-9][A-Za-z0-9-]*_)?" + Code(info.VendorNumber, "X8") + @"(?:_[A-Za-z0-9-]*[A-Za-z0-9])?\.xdd\z"
-            : @"\A[A-Za-z0-9][A-Za-z0-9_-]*\.xdc\z";
-        if (!Regex.IsMatch(model.FileInfo.FileName ?? "", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        // An edit can retain an existing non-standard name, never introduce one.
+        if ((editSource == null || model.FileInfo.FileName != editSource.FileInfo.FileName
+            || (node == null && info.VendorNumber != editSource.DeviceInfo.VendorNumber))
+            && !IsValidFileName(model.FileInfo.FileName, info, node != null))
             throw new XddWriteException("Invalid CANopen FD fileName. XDD names require the eight-digit vendor ID.");
 
         var doc = fd.Source == null ? Create() : new XDocument(fd.Source);
@@ -39,9 +51,14 @@ internal static class CanOpenFdWriter
         }
         var device = Body(doc, Device);
         var network = Body(doc, Network);
+        // Preserve valid independent names and the original spelling on compatible edits.
+        if (!preserveSourceName && (editSource == null || !model.FileInfo.RetainInvalidFdNetworkName)
+            && !IsValidFileName((string?)network.Attribute("fileName"), info, node != null))
+            network.SetAttributeValue("fileName", model.FileInfo.FileName);
         var metadata = new XElement("metadata");
         XddProfileBuilder.AddFileInfoAttributes(metadata, model.FileInfo);
-        if (metadata.Attribute("fileCreationDate") == null)
+        if (metadata.Attribute("fileCreationDate") == null &&
+            (editSource == null || model.FileInfo.CreationDate != editSource.FileInfo.CreationDate))
             throw new XddWriteException("CANopen FD requires a file creation date.");
         // FileInfo models the device body. Only deliberate edits apply to both profiles.
         var baseline = new XElement("metadata");
@@ -61,22 +78,42 @@ internal static class CanOpenFdWriter
         device.SetAttributeValue("deviceClass", fd.DeviceClass);
         device.SetAttributeValue("supportedLanguages", fd.SupportedLanguages);
         var identity = Child(device, "DeviceIdentity");
-        IdentityNumber(identity, "vendorID", info.VendorNumber);
+        IdentityNumber(identity, "vendorID", info.VendorNumber, required: fd.Source == null);
         if (info.VendorName.Length != 0 || identity.Element(Ns + "vendorInfo")?.Element(Ns + "label") != null)
             Label(Child(identity, "vendorInfo"), info.VendorName);
         IdentityNumber(identity, "productCode", info.ProductNumber);
         IdentityNumber(identity, "revisionNumber", info.RevisionNumber);
-        if (info.ProductName.Length != 0 || identity.Element(Ns + "deviceName") != null)
-            Child(identity, "deviceName").Value = info.ProductName;
+        if (editSource != null && identity.Element(Ns + "deviceName")?.Element(Ns + "label") is { } primary)
+            SetLabelText(primary, info.ProductName);
+        else if (fd.EditedLegacyNames)
+            throw new XddWriteException("Use UpdateCompatibleString for translated device names, then ExportCanonicalString to review losses.");
+        else if (info.ProductName.Length != 0 || identity.Element(Ns + "deviceName") != null)
+        {
+            // Keep annotations next to the name. Inside it, indentation would become
+            // part of the text and prevent targeted edits.
+            var name = Child(identity, "deviceName");
+            foreach (var note in name.DescendantNodes().Where(n => n is XComment or XProcessingInstruction).ToArray())
+            {
+                note.Remove();
+                name.AddBeforeSelf(note);
+            }
+            name.Value = info.ProductName;
+        }
         OptionalIdentity(identity, "deviceType", fd.DeviceType);
         OptionalIdentity(identity, "versionInfo", fd.VersionInfo);
         OptionalIdentity(identity, "buildDate", fd.BuildDate);
         if (fd.Source == null)
             Label(Child(Child(device, "DeviceFunction"), "capabilities"), info.ProductName);
 
+        // Put the indented XML writer into mixed-content mode before a leading
+        // annotation or extension. Otherwise it inserts whitespace into the translated value.
+        foreach (var text in device.Descendants().Where(e => e.Name == Ns + "label" || e.Name == Ns + "description"))
+            if (text.FirstNode is XElement or XComment or XProcessingInstruction)
+                text.AddFirst(new XText(string.Empty));
+
         var app = Child(network, "ApplicationLayers");
-        Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null);
-        Channels(app, model.ObjectDictionary, fd);
+        Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null, editSource?.ObjectDictionary);
+        Channels(app, model.ObjectDictionary, fd, editSource);
         var rates = Child(Child(Child(network, "TransportLayers"), "PhysicalLayer"), "Bitrates");
         var supported = Detach(rates, "supportedBitrates");
         foreach (var rate in fd.Bitrates)
@@ -94,7 +131,7 @@ internal static class CanOpenFdWriter
         return doc;
     }
 
-    private static void Objects(XElement list, ObjectDictionary dictionary, bool configured)
+    private static void Objects(XElement list, ObjectDictionary dictionary, bool configured, ObjectDictionary? original)
     {
         var objects = list.Elements(Ns + "CANopenFDDataObject").ToDictionary(e => (ushort)Hex(e, "index", 4));
         foreach (var pair in objects)
@@ -118,7 +155,10 @@ internal static class CanOpenFdWriter
                 Write(0, obj.FdAccess?.ElementName ?? obj.ParameterName, obj.DataType.Value, obj.FdAccess, obj.DefaultValue,
                     obj.ParameterValue, obj.LowLimit, obj.HighLimit, obj.ObjFlags, obj.Denotation, obj.ParamRefd);
             }
-            else if (obj.SubObjects.Count is 0 or > 255)
+            // Only a compatible edit may retain a source object covering all
+            // byte addresses. Never create an oversized object in a new export.
+            else if (obj.SubObjects.Count == 0 || (obj.SubObjects.Count > 255 &&
+                (original == null || !original.Objects.TryGetValue(index, out var previous) || previous.SubObjects.Count != 256)))
                 throw new XddWriteException("Expected 1 to 255 CANopen FD data elements.");
 
             foreach (var (key, s) in obj.SubObjects)
@@ -190,13 +230,15 @@ internal static class CanOpenFdWriter
         return element;
     }
 
-    private static void Channels(XElement app, ObjectDictionary dictionary, CanOpenFdProfile fd)
+    private static void Channels(XElement app, ObjectDictionary dictionary, CanOpenFdProfile fd, ICanOpenFileModel? editSource)
     {
         var usage = Child(app, "dummyUsage");
         var dummies = Detach(usage, "dummy");
         foreach (var (index, enabled) in dictionary.DummyUsage)
         {
-            if (index is < 2 or > 7)
+            var retained = index == 1 && editSource != null &&
+                editSource.ObjectDictionary.DummyUsage.TryGetValue(index, out var original) && original == enabled;
+            if (!retained && index is < 2 or > 7)
                 throw new XddWriteException("CANopen FD dummyUsage supports only Dummy0002 through Dummy0007.");
             var prefix = "Dummy" + Code(index, "X4") + "=";
             var dummy = Take(dummies, "dummy", e => Attr(e, "entry").StartsWith(prefix, StringComparison.Ordinal));
@@ -204,7 +246,8 @@ internal static class CanOpenFdWriter
             usage.Add(dummy);
         }
         if (dictionary.DummyUsage.Count == 0 && !usage.HasElements && !usage.HasAttributes)
-            usage.Remove();
+            // The empty container is invalid, but its comments can stay in ApplicationLayers.
+            usage.ReplaceWith(usage.Nodes().OfType<XComment>().ToArray());
         var container = Child(app, "networkVariableChannels");
         var channels = Detach(container, "networkVariableChannel");
         foreach (var c in fd.Channels)
@@ -224,6 +267,10 @@ internal static class CanOpenFdWriter
         if (fd.Channels.Count == 0 && !container.HasElements && !container.HasAttributes)
             container.Remove();
     }
+
+    internal static bool OmitsCommissioning([System.Diagnostics.CodeAnalysis.NotNullWhen(false)] DeviceCommissioning? c)
+        => c == null || (c.FdBitrateIndex == null && c.NodeId == 0 && c.NetNumber == 0 &&
+            c.NodeName.Length == 0 && c.NetworkName.Length == 0 && c.NodeRefd == null && c.NetRefd == null && !c.CANopenManager);
 
     private static void Management(XElement m, DeviceInfo info, DeviceCommissioning? c)
     {
@@ -246,8 +293,7 @@ internal static class CanOpenFdWriter
             Optional(master, "configurationManager", info.ConfigurationManager);
             Optional(master, "layerSettingServiceMaster", info.LayerSettingServiceMaster);
         }
-        if (c == null || (c.FdBitrateIndex == null && c.NodeId == 0 && c.NetNumber == 0 &&
-            c.NodeName.Length == 0 && c.NetworkName.Length == 0 && c.NodeRefd == null && c.NetRefd == null && !c.CANopenManager))
+        if (OmitsCommissioning(c))
         {
             m.Element(Ns + "deviceCommissioning")?.Remove();
             return;
@@ -277,7 +323,7 @@ internal static class CanOpenFdWriter
         return hex.Length % 2 == 0 ? hex : "0" + hex;
     }
 
-    private static XElement Child(XElement parent, string name)
+    internal static XElement Child(XElement parent, string name)
     {
         if (parent.Element(Ns + name) is { } existing)
             return existing;
@@ -287,7 +333,7 @@ internal static class CanOpenFdWriter
         {
             "ProfileBody" => new[] { "ApplicationLayers", "TransportLayers", "NetworkManagement" },
             "ApplicationLayers" => new[] { "CANopenFDObjectList", "dummyUsage", "networkVariableChannels" },
-            "DeviceIdentity" => new[] { "vendorID", "vendorInfo", "productCode", "revisionNumber", "deviceName", "deviceType", "versionInfo", "buildDate" },
+            "DeviceIdentity" => IdentityOrder,
             "NetworkManagement" => new[] { "CANopenFDGeneralProperties", "CANopenFDMasterFeatures", "deviceCommissioning" },
             _ => Array.Empty<string>()
         };
@@ -308,9 +354,9 @@ internal static class CanOpenFdWriter
             Child(identity, name).Value = text;
     }
 
-    private static void IdentityNumber(XElement identity, string name, uint number)
+    private static void IdentityNumber(XElement identity, string name, uint number, bool required = false)
     {
-        if (number != 0 || identity.Element(Ns + name) != null)
+        if (required || number != 0 || identity.Element(Ns + name) != null)
             Child(identity, name).Value = "0x" + Code(number, "X8");
     }
 
@@ -319,7 +365,25 @@ internal static class CanOpenFdWriter
         var label = Child(parent, "label");
         if (label.Attribute("lang") == null)
             label.SetAttributeValue("lang", "en");
-        label.Value = text;
+        SetLabelText(label, text);
+    }
+
+    internal static void SetLabelText(XElement label, string text)
+    {
+        if (label.Value == text)
+            return;
+        if (label.HasElements)
+            throw new XddWriteException("Cannot replace mixed label content.");
+        // Match XmlTextUpdater: retain the first text slot and its CDATA
+        // representation, leaving all intervening annotations in place.
+        var parts = label.Nodes().OfType<XText>().ToList();
+        if (parts.Count == 0)
+            label.Add(new XText(text));
+        else
+        {
+            parts[0].Value = text;
+            parts.Skip(1).Remove();
+        }
     }
 
     private static XDocument Create()

@@ -47,6 +47,126 @@ public sealed class ServerTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CanOpenFd_DeclaredRoles(bool compatible)
+    {
+        var result = await Client.CallToolAsync("validate_file", new Dictionary<string, object?>
+        {
+            ["path"] = TestFiles.Fixture("CanOpenFd/Probe.xdc"), ["fdCompatibility"] = compatible,
+            ["fdRoles"] = "time,emcy-producer,sync-producer,nmt-manager"
+        }, cancellationToken: TestContext.Current.CancellationToken);
+        result.StructuredContent!.Value.GetProperty("errors").GetInt32().Should().Be(5);
+    }
+
+    [Fact]
+    public async Task CanOpenFd_StrictReaderAndSchemaAreOptIn()
+    {
+        using var files = new TestFiles();
+        var path = TestFiles.Fixture("CanOpenFd/Probe.xdc");
+        var bad = files.Write("header.xdc", File.ReadAllText(path).Replace("<ProfileName>Counter</ProfileName>", ""));
+        async Task<CallToolResult> Validate(string input, bool strict = false, bool schema = false, bool compatible = false)
+            => await Client.CallToolAsync("validate_file", new Dictionary<string, object?>
+            {
+                ["path"] = input, ["fdStrict"] = strict, ["fdSchema"] = schema, ["fdCompatibility"] = compatible
+            }, cancellationToken: TestContext.Current.CancellationToken);
+
+        (await Validate(bad)).StructuredContent!.Value.GetProperty("valid").GetBoolean().Should().BeTrue();
+        var strictResult = (await Validate(path, strict: true)).StructuredContent!.Value;
+        strictResult.GetProperty("valid").GetBoolean().Should().BeTrue();
+        strictResult.GetProperty("note").GetString().Should().Contain("applied to FD XML");
+        var failure = (await Validate(bad, strict: true)).StructuredContent!.Value.GetProperty("findings")[0];
+        failure.GetProperty("code").GetString().Should().Be("LIB002");
+        failure.GetProperty("message").GetString().Should().Contain("ProfileName");
+        (await Validate(path, strict: true, compatible: true)).IsError.Should().BeTrue();
+
+        var previous = Environment.GetEnvironmentVariable("CIA1311_DIR");
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(previous))
+                (await Validate(path, schema: true)).StructuredContent!.Value.GetProperty("valid").GetBoolean().Should().BeTrue();
+            Environment.SetEnvironmentVariable("CIA1311_DIR", null);
+            foreach (var classic in new[] { "sample_device.eds", "full_features.dcf", "sample_device.xdd", "minimal.xdc" })
+            {
+                var file = TestFiles.Fixture(classic);
+                var baseline = (await Validate(file)).StructuredContent!.Value;
+                foreach (var response in new[] { await Validate(file, strict: true), await Validate(file, schema: true) })
+                {
+                    response.IsError.Should().NotBeTrue();
+                    var report = response.StructuredContent!.Value;
+                    report.GetProperty("note").GetString().Should().Contain("skipped for classic input");
+                    report.GetProperty("findings").GetRawText().Should().Be(baseline.GetProperty("findings").GetRawText());
+                }
+            }
+            (await Validate(path, schema: true)).IsError.Should().BeTrue();
+            Environment.SetEnvironmentVariable("CIA1311_DIR", Path.GetDirectoryName(bad));
+            (await Validate(path, schema: true)).IsError.Should().BeTrue();
+            foreach (var name in new[] { "CommonElements", "ISO15745ProfileContainer", "ProfileBody_Device_CANopenFD",
+                "ProfileBody_Network_CANopenFD", "CANopenFD_Base" })
+            {
+                var rule = name == "CANopenFD_Base" ? "<xs:element name='ISO15745ProfileContainer' type='xs:string'/>" : "";
+                files.Write(name + ".xsd", $"<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' targetNamespace='http://www.canopenfd.org/xml/1.0'>{rule}</xs:schema>");
+            }
+            var failed = (await Validate(path, schema: true)).StructuredContent!.Value;
+            failed.GetProperty("note").GetString().Should().Contain("requested for FD XML");
+            var item = failed.GetProperty("findings")[0];
+            item.GetProperty("code").GetString().Should().Be("LIB002");
+            item.GetProperty("message").GetString().Should().Contain("schema validation failed");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CIA1311_DIR", previous);
+        }
+    }
+
+    [Theory]
+    [InlineData("Encoder.xdc", "0x60040020", "0x65010020", "0x1A00:01")]
+    [InlineData("Slope.xdc", "0x60200010", "0x60100010", "0x1A00:02")]
+    [InlineData("Valve.xdc", "0x63000110", "0x63010110", "0x1600:02")]
+    [InlineData("HydraulicDrive.xdc", "0x65000120", "0x65010120", "0x1600:02")]
+    [InlineData("Axes.xdc", "0x68400010", "0x60400010", "0x1600:02")]
+    [InlineData("Inverter.xdc", "0x60440010", "0x60430010", "0x1A00:03")]
+    public async Task CanOpenFd_ProfileMapping(string file, string original, string wrong, string location)
+    {
+        using var files = new TestFiles();
+        var path = TestFiles.Fixture("CanOpenFd/" + file);
+        var broken = files.Write("broken.xdc", File.ReadAllText(path).Replace(original, wrong));
+        foreach (var input in new[] { path, broken })
+        {
+            var result = await Client.CallToolAsync("validate_file", new Dictionary<string, object?>
+            {
+                ["path"] = input, ["profiles"] = true
+            }, cancellationToken: TestContext.Current.CancellationToken);
+            var report = result.StructuredContent!.Value;
+            if (input == path)
+                report.GetProperty("errors").GetInt32().Should().Be(0);
+            else
+                report.GetProperty("findings").GetRawText().Should().Contain("FD_PROFILE").And.Contain(location);
+        }
+    }
+
+    [Fact]
+    public async Task CanOpenFd_IoProfile()
+    {
+        using var files = new TestFiles();
+        var path = TestFiles.Fixture("CanOpenFd/Inputs.xdc");
+        var xml = File.ReadAllText(path);
+        var start = xml.IndexOf("Inputs 1 to 8", StringComparison.Ordinal);
+        var invalid = files.Write("broken.xdc", xml[..start] + xml[start..].Replace("accessUSDO=\"ro\"", "accessUSDO=\"rw\""));
+        foreach (var input in new[] { path, invalid })
+        {
+            var result = await Client.CallToolAsync("validate_file", new Dictionary<string, object?>
+            {
+                ["path"] = input, ["profiles"] = true
+            }, cancellationToken: TestContext.Current.CancellationToken);
+            var report = result.StructuredContent!.Value;
+            report.GetProperty("errors").GetInt32().Should().Be(input == path ? 0 : 1);
+            if (input == invalid)
+                report.GetProperty("findings")[0].GetProperty("code").GetString().Should().Be("FD_PROFILE");
+        }
+    }
+
     [Fact]
     public void Initialize_AnnouncesNameAndInstructions()
     {
@@ -98,6 +218,26 @@ public sealed class ServerTests : IAsyncLifetime
 
         result.IsError.Should().NotBe(true, result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text);
         result.StructuredContent.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 2)]
+    public async Task ValidateFile_ExposesFdCompatibilityWithoutSuppressingDiagnostics(bool compatible, int errors)
+    {
+        using var files = new TestFiles();
+        var xml = File.ReadAllText(TestFiles.Fixture("CanOpenFd/Probe.xdc")).Replace("nodeID=\"7\"", "nodeID=\"0\"")
+            .Replace("actualValue=\"0x187\"", "defaultValue=\"$NODEID+0x180\"");
+        var path = files.Write("legacy.xdc", xml);
+        var result = await Client.CallToolAsync(
+            "validate_file", new Dictionary<string, object?> { ["path"] = path, ["fdCompatibility"] = compatible },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var report = result.StructuredContent!.Value;
+        report.GetProperty("errors").GetInt32().Should().Be(errors);
+        report.GetProperty("valid").GetBoolean().Should().Be(compatible);
+        report.GetProperty("findings").EnumerateArray().Should().Contain(f =>
+            f.GetProperty("code").GetString() == "XDD_LEGACY_ATTRIBUTE" && f.GetProperty("severity").GetString() == "warning");
     }
 
     [Fact]

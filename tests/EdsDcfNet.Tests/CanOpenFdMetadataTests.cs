@@ -3,6 +3,7 @@ namespace EdsDcfNet.Tests;
 using System.Xml.Linq;
 using EdsDcfNet.Compatibility;
 using EdsDcfNet.Exceptions;
+using EdsDcfNet.Models;
 using EdsDcfNet.Utilities;
 using static CanOpenFdReaderTests;
 
@@ -21,6 +22,11 @@ public class CanOpenFdMetadataTests
         fd.DeviceType = "Counter";
         fd.VersionInfo = "";
         fd.BuildDate = "2024-02-29+03:00";
+        model.ObjectDictionary.Objects[0x1F80] = new()
+        {
+            Index = 0x1F80, ParameterName = "NMT startup", DataType = 7, DefaultValue = "1",
+            FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None, Modification: false)
+        };
         fd.MasterCapable = true;
         fd.MaxParallelSessionsUsdo = ushort.MaxValue;
         var clone = ModelCloner.CloneDeviceInfo(model.DeviceInfo);

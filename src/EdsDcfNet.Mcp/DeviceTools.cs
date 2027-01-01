@@ -13,17 +13,39 @@ using ModelContextProtocol.Server;
 [McpServerToolType]
 public static class DeviceTools
 {
+    /// <summary>Validate using the original conformance defaults.</summary>
+    public static ValidationReport ValidateFile(string path, bool profiles = false, int? profile = null) =>
+        ValidateFileWithOptions(path, profiles, profile);
+
+    /// <summary>Validate with the original compatibility switch and no additional service roles.</summary>
+    public static ValidationReport ValidateFileWithOptions(string path, bool profiles = false, int? profile = null, bool fdCompatibility = false)
+        => ValidateFileWithRoles(path, profiles, profile, fdCompatibility);
+
+    /// <summary>Validate with additional declared FD roles and the default XML reader.</summary>
+    public static ValidationReport ValidateFileWithRoles(string path, bool profiles = false, int? profile = null,
+        bool fdCompatibility = false, string? fdRoles = null)
+        => ValidateFileWithXmlOptions(path, profiles, profile, fdCompatibility, fdRoles);
+
     [McpServerTool(Name = "validate_file", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
     [Description(
         "Validates a CANopen device file and lists every problem with rule code, message and, for EDS/DCF, " +
         "the source line, section and key. EDS/DCF use the edsdcf-check rule engine (raw INI pass plus " +
         "reader and model validation); XDD/XDC include XML reader diagnostics and model validation. " +
         "Use explain_rule for the meaning of a code.")]
-    public static ValidationReport ValidateFile(
+    public static ValidationReport ValidateFileWithXmlOptions(
         [Description("Path to a .eds, .dcf, .xdd or .xdc file.")] string path,
-        [Description("Also check the device profile (CiA 401, 402, 404, 406, 408, 410, 450). FD XML supports CiA 406-F and 410-F.")] bool profiles = false,
-        [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 406-F and 410-F.")] int? profile = null)
+        [Description("Also check the device profile (CiA 401, 402, 404, 406, 408, 410, 450). FD XML supports CiA 401-F 1.0, 402-6 1.0, 406-F 1.1, 408-B 1.0 with 408-F 1.1 and 410-F 1.1 with matching 1030h versions.")] bool profiles = false,
+        [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 401-F 1.0, 402-6 1.0, 406-F 1.1, 408-B 1.0 with 408-F 1.1 and 410-F 1.1 with matching 1030h versions.")] int? profile = null,
+        [Description("Accept legacy CANopen FD XML conventions. Keep reader diagnostics and check PDO identifiers.")] bool fdCompatibility = false,
+        [Description("Extra CANopen FD roles separated by commas: sync-consumer, sync-producer, time, emcy-producer, nmt-manager.")] string? fdRoles = null,
+        [Description("Reject legacy syntax and incomplete CANopen FD XML.")] bool fdStrict = false,
+        [Description("Require validation against the server's local CIA1311_DIR schemas. Implies fdStrict.")] bool fdSchema = false)
     {
+        if (fdCompatibility && (fdStrict || fdSchema))
+            throw new McpException("Cannot combine fdCompatibility with fdStrict or fdSchema.");
+        var roles = CanOpenFdRoles.None;
+        if (fdRoles != null && !CanOpenValidationOptions.TryParseFdRoles(fdRoles, out roles))
+            throw new McpException("Invalid fdRoles list.");
         var full = DeviceFile.ResolveExisting(path);
         var format = DeviceFile.DetectFormat(full);
         if (profile is not null and (< 1 or > 65535))
@@ -33,6 +55,7 @@ public static class DeviceTools
 
         List<FindingInfo> findings;
         string note;
+        var fdStatus = "skipped for classic input.";
         if (format is DeviceFileFormat.Eds or DeviceFileFormat.Dcf)
         {
             var options = new CanOpenIniValidationOptions
@@ -61,24 +84,43 @@ public static class DeviceTools
         }
         else
         {
+            var schema = fdSchema ? new Lazy<CanOpenFdSchema>(LoadSchema) : null;
+            var read = new CanOpenFdReadOptions
+            {
+                ApplyToFdOnly = true, StrictParsing = fdStrict || fdSchema,
+                DeferredSchema = schema
+            };
             try
             {
                 var diagnostics = new List<ParseDiagnostic>();
-                var device = DeviceFile.Load(full, diagnostics);
+                var device = DeviceFile.Load(full, diagnostics, read);
+                if (device.DeviceInfo.Fd != null)
+                    fdStatus = "applied to FD XML.";
                 findings = diagnostics.Select(ToFinding).ToList();
                 findings.AddRange(device.ValidateModel(new()
                 {
+                    FdRoles = roles,
+                    FdCompatibility = fdCompatibility,
                     CheckFdProfiles = profiles,
                     FdProfileOverride = (ushort?)profile
                 }).Select(ToFinding));
             }
             catch (McpException ex) when (ex.InnerException is { } inner and not (IOException or UnauthorizedAccessException))
             {
+                fdStatus = schema?.IsValueCreated == true
+                    ? "requested for FD XML. Schema or strict parsing failed."
+                    : "requested. XML reading aborted.";
                 // The reader aborted: report it as a finding (LIB002, as in edsdcf-check), not as a tool error.
                 findings = [ToFinding(new ValidationIssue("File", inner.Message, "LIB002"))];
             }
 
             note = "XDD/XDC findings include XML reader diagnostics and checks from the EdsDcfNet model validator.";
+        }
+
+        if (fdStrict || fdSchema)
+        {
+            var checks = fdSchema ? "FD schema and strict parsing" : "Strict FD parsing";
+            note += $" {checks} {fdStatus}";
         }
 
         findings = findings
@@ -88,6 +130,24 @@ public static class DeviceTools
         var errors = findings.Count(f => f.Severity == "error");
         return new ValidationReport(
             full, FormatName(format), errors == 0, errors, findings.Count - errors, findings, note);
+    }
+
+    private static CanOpenFdSchema LoadSchema()
+    {
+        // Only the server operator can choose the trusted directory.
+        var directory = Environment.GetEnvironmentVariable("CIA1311_DIR");
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new McpException("Set CIA1311_DIR on the MCP server to enable FD schema validation.");
+        try
+        {
+            return CanOpenFdSchema.Load(directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+            or System.Xml.XmlException or System.Xml.Schema.XmlSchemaException or NotSupportedException)
+        {
+            // Configuration errors are tool failures, never XML reader diagnostics.
+            throw new McpException("Cannot load FD schemas from CIA1311_DIR.");
+        }
     }
 
     [McpServerTool(Name = "explain_rule", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]

@@ -80,7 +80,7 @@ public sealed record DeviceFile(
     /// <summary>Reads a device file. Reader errors are reported as <see cref="McpException"/>.</summary>
     public static DeviceFile Load(string path) => Load(path, null);
 
-    internal static DeviceFile Load(string path, List<ParseDiagnostic>? xmlDiagnostics)
+    internal static DeviceFile Load(string path, List<ParseDiagnostic>? xmlDiagnostics, CanOpenFdReadOptions? read = null)
     {
         var full = ResolveExisting(path);
         var format = DetectFormat(full);
@@ -90,10 +90,10 @@ public sealed record DeviceFile(
             {
                 case DeviceFileFormat.Eds:
                 case DeviceFileFormat.Xdd:
-                    var eds = format == DeviceFileFormat.Eds ? CanOpenFile.Eds.ReadFile(full) : ReadXml(CanOpenFile.Xdd.ReadFileWithDiagnostics(full));
+                    var eds = format == DeviceFileFormat.Eds ? CanOpenFile.Eds.ReadFile(full) : ReadXml(CanOpenFile.Xdd.ReadFileWithDiagnostics(full, read));
                     return new DeviceFile(full, format, eds.DeviceInfo, eds.ObjectDictionary, null, eds);
                 default:
-                    var dcf = format == DeviceFileFormat.Dcf ? CanOpenFile.Dcf.ReadFile(full) : ReadXml(CanOpenFile.Xdc.ReadFileWithDiagnostics(full));
+                    var dcf = format == DeviceFileFormat.Dcf ? CanOpenFile.Dcf.ReadFile(full) : ReadXml(CanOpenFile.Xdc.ReadFileWithDiagnostics(full, read));
                     return new DeviceFile(full, format, dcf.DeviceInfo, dcf.ObjectDictionary, dcf.DeviceCommissioning, dcf);
             }
         }

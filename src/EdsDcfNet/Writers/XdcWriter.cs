@@ -197,7 +197,7 @@ public class XdcWriter : XddWriter
         }
     }
 
-    private static XdcWriteException ToXdcException(XddWriteException ex)
+    internal static XdcWriteException ToXdcException(XddWriteException ex)
         => new(ex.Message, ex.InnerException ?? ex)
         {
             SectionName = ex.SectionName

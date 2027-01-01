@@ -5,6 +5,7 @@ using System.Globalization;
 using EdsDcfNet.Models;
 using EdsDcfNet.PdoTesting;
 using EdsDcfNet.Utilities;
+using static EdsDcfNet.Parsers.CanOpenFdReader;
 using static ValidationIssueCodes;
 
 /// <summary>CiA 1301 communication profile checks, independent of the XML grammar.</summary>
@@ -15,11 +16,16 @@ internal static class CanOpenFdValidator
         (0x1000, 8, 7), (0x1001, 7, 5), (0x1017, 7, 6), (0x1018, 9, 0x23), (0x1030, 8, 7), (0x1032, 8, 7)
     };
 
-    internal static ReadOnlyCollection<ValidationIssue> Validate(ObjectDictionary dictionary, CanOpenFdProfile fd,
+    internal static ReadOnlyCollection<ValidationIssue> Validate(ICanOpenFileModel model, CanOpenFdProfile fd,
         DeviceCommissioning? node, CanOpenValidationOptions options, CancellationToken token)
     {
         var issues = new List<ValidationIssue>();
+        var dictionary = model.ObjectDictionary;
+        var info = model.DeviceInfo;
         var objects = dictionary.Objects;
+        var assignedId = node?.NodeId ?? 0;
+        var (firstId, lastId) = CanOpenNodeId.IsInRange(assignedId)
+            ? (assignedId, assignedId) : (CanOpenNodeId.MinValue, CanOpenNodeId.MaxValue);
         foreach (var (index, code, type) in Required)
         {
             if (!objects.TryGetValue(index, out var item))
@@ -38,13 +44,142 @@ internal static class CanOpenFdValidator
             }
         }
 
+        // CiA 1301 §§9.6.6–7, 9.6.15, 9.6.17 and 9.6.48.
+        // Bit 30 of 1005h declares generation independently of the current
+        // valid bit. Check the factory setting even when the XDC overrides it.
+        var roles = options.FdRoles;
+        if (fd.MasterCapable || node?.CANopenManager == true)
+            roles |= CanOpenFdRoles.NmtManager;
+        if (objects.TryGetValue(0x1005, out var sync) && sync.DataType == CanOpenDataType.Unsigned32)
+        {
+            var end = options.FdCompatibility && Relative(sync.DefaultValue) ? lastId : firstId;
+            for (var id = firstId; id <= end; id++)
+            {
+                var factory = LogicalValue(sync.DefaultValue, null, id);
+                if (((factory.GetValueOrDefault() | Value(null, sync.ParameterValue).GetValueOrDefault()) & 0x40000000) != 0)
+                {
+                    roles |= CanOpenFdRoles.SyncProducer;
+                    break;
+                }
+            }
+        }
+        Conditional(0x1005, CanOpenFdRoles.SyncProducer | CanOpenFdRoles.SyncConsumer, "SYNC");
+        Conditional(0x1006, CanOpenFdRoles.SyncProducer, "SYNC producer");
+        Conditional(0x1012, CanOpenFdRoles.Time, "TIME");
+        Conditional(0x1014, CanOpenFdRoles.EmcyProducer, "EMCY producer");
+        Conditional(0x1F80, CanOpenFdRoles.NmtManager, "NMT manager");
+
+        void Conditional(ushort index, CanOpenFdRoles mask, string service)
+        {
+            if ((roles & mask) == 0)
+                return;
+            if (!objects.TryGetValue(index, out var obj))
+                Add(index, null, FdMandatory, "Missing required object for " + service + ".");
+            else if (obj.ObjectType != CanOpenObjectType.Var || obj.DataType != CanOpenDataType.Unsigned32)
+                Add(index, null, FdType, "Expected VAR UNSIGNED32 for " + service + ".");
+        }
+
+        // CiA 1311-1 Tables 10 and 27. The XML template distinguishes
+        // explicitly supplied zeroes from omitted optional numeric fields.
+        var identity = fd.Source == null ? null : Body(fd.Source, Device).Element(Ns + "DeviceIdentity");
+        var general = fd.Source == null ? null : Body(fd.Source, Network)
+            .Element(Ns + "NetworkManagement")?.Element(Ns + "CANopenFDGeneralProperties");
+        // Table 10 calls vendorID required even though Annex A permits
+        // omission. Do not equate omission with an explicitly declared zero.
+        // A model without an XML template writes the required field even for zero.
+        var newIdentity = fd.Source == null;
+        if (!newIdentity && info.VendorNumber == 0 && identity?.Element(Ns + "vendorID") == null)
+            issues.Add(new("DeviceInfo.VendorNumber", "Missing DeviceIdentity/vendorID.", FdMandatory));
+        if (objects.TryGetValue(0x1018, out var record))
+        {
+            Identity(1, "vendorID", info.VendorNumber);
+            Identity(2, "productCode", info.ProductNumber);
+            Identity(3, "revisionNumber", info.RevisionNumber);
+
+            void Identity(byte key, string name, uint expected)
+            {
+                if (expected == 0 && !(newIdentity && key == 1) && identity?.Element(Ns + name) == null)
+                    return;
+                if (!record.SubObjects.TryGetValue(key, out var entry))
+                    return;
+                // A node-relative factory value is monotonic. Matching a fixed
+                // identity for every legal ID requires both endpoints to agree.
+                var factory = LogicalValue(entry.DefaultValue, null, firstId);
+                var actual = node == null ? null : CanOpenFdPdoLayout.Number(entry.ParameterValue);
+                if (factory.HasValue && (factory != expected || LogicalValue(entry.DefaultValue, null, lastId) != expected)
+                    || actual.HasValue && actual != expected)
+                    Add(0x1018, key, ValidationIssueCodes.FdValue, "Identity entry disagrees with DeviceIdentity/" + name + ".");
+            }
+        }
+
+        if (info.DynamicChannelsSupported != fd.Channels.Count)
+            issues.Add(new("DeviceInfo.DynamicChannelsSupported", "networkVariableChannelNumber defaults to zero and must match the number of channel definitions (CiA 1311-1, Table 27).", FdChannel));
+        CheckCapacity("nrOfRxPDO", nameof(info.NrOfRxPdo), info.NrOfRxPdo, 0x1400);
+        CheckCapacity("nrOfTxPDO", nameof(info.NrOfTxPdo), info.NrOfTxPdo, 0x1800);
+
+        void CheckCapacity(string attribute, string property, ushort capacity, int first)
+        {
+            // CiA 1301 Table 44. Count communication records, including disabled
+            // ones. A sparse dictionary need not list every supported PDO.
+            if (capacity == 0 && general?.Attribute(attribute) == null)
+                return;
+            if (capacity > 512 || capacity < objects.Keys.Count(k => k >= first && k < first + 512))
+                issues.Add(new("DeviceInfo." + property, attribute + " must cover the declared PDOs and cannot exceed 512.", FdAttribute));
+        }
+
+        var name = model.FileInfo.FileName;
+        if (!Writers.CanOpenFdWriter.IsValidFileName(name, info, node != null))
+            issues.Add(new("FileInfo.FileName", node == null
+                ? "Expected an XDD fileName containing the eight-digit vendor ID."
+                : "Expected a valid XDC fileName.",
+                FdAttribute, options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error));
+
+        else if (!options.WritingXml && model.FileInfo.RetainInvalidFdNetworkName && fd.Source != null)
+            issues.Add(new("NetworkProfile.FileName", "Invalid communication network profile fileName. A full write uses FileInfo.FileName.",
+                FdAttribute, options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error));
+
         if (fd.InvalidMetadata() is { } field)
             issues.Add(new("DeviceInfo.Fd." + char.ToUpperInvariant(field[0]) + field[1..], "Invalid XML " + field + " value.", FdAttribute));
         if (fd.Bitrates.Count == 0)
             issues.Add(new("DeviceInfo.Fd.Bitrates", "Declare at least one FD bitrate combination.", FdBitrate));
         if (node != null && (node.FdBitrateIndex != null || !DeviceCommissioningSemantics.IsOmitted(node))
             && !CanOpenNodeId.IsInRange(node.NodeId))
-            issues.Add(new("DeviceCommissioning.NodeId", "Configured CANopen FD node-ID must be in 1..127.", ValidationIssueCodes.FdValue));
+        {
+            if (options.FdCompatibility && node.NodeId == 0)
+                issues.Add(new("DeviceCommissioning.NodeId", "Unassigned node-ID 0. Assign 1..127 before commissioning.",
+                    ValidationIssueCodes.FdValue, ValidationSeverity.Warning));
+            else
+                issues.Add(new("DeviceCommissioning.NodeId", "Configured CANopen FD node-ID must be in 1..127.", ValidationIssueCodes.FdValue));
+        }
+        if (node != null)
+        {
+            // CiA 1311-1 Table 29 limits XML characters, not UTF-16 code units.
+            CheckText(node.NodeName, nameof(node.NodeName), CanOpenValidationRules.MaxNodeNameLength);
+            CheckText(node.NetworkName, nameof(node.NetworkName), CanOpenValidationRules.MaxNetworkNameLength);
+            CheckText(node.NodeRefd, nameof(node.NodeRefd), CanOpenValidationRules.MaxReferenceNameLength);
+            CheckText(node.NetRefd, nameof(node.NetRefd), CanOpenValidationRules.MaxReferenceNameLength);
+            if (node.NetNumber > byte.MaxValue)
+                issues.Add(new("DeviceCommissioning.NetNumber", "networkID must be in 0..255.", FdAttribute));
+        }
+
+        void CheckText(string? value, string name, int maximum)
+        {
+            if (value == null || value.Length <= maximum)
+                return;
+            var count = 0;
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (++count > maximum)
+                {
+                    issues.Add(new("DeviceCommissioning." + name,
+                        FormattableString.Invariant($"Maximum length is {maximum} XML characters."), FdAttribute));
+                    return;
+                }
+                if (char.IsSurrogatePair(value, i))
+                    i++;
+            }
+        }
+
         if (node?.FdBitrateIndex is { } selected)
         {
             if (!fd.Bitrates.Any(r => CanOpenFdBitrate.Matches(r.Index, selected)))
@@ -82,20 +217,45 @@ internal static class CanOpenFdValidator
             }
             if (index == 0x1000)
             {
-                LogicalDevices(obj, false);
-                if (node != null && obj.SubObjects.Values.Any(s => s.ParameterValue != null && s.DefaultValue != null))
-                    LogicalDevices(obj, true);
-                if (options.CheckFdProfiles || options.FdProfileOverride.HasValue)
+                var profiles = options.CheckFdProfiles || options.FdProfileOverride.HasValue;
+                var relative = options.FdCompatibility && (obj.SubObjects.Values.Any(s => Relative(s.DefaultValue))
+                    || profiles && objects.Values.Any(o => Relative(o.DefaultValue)));
+                var checkDefaults = node != null && obj.SubObjects.Values.Any(s => s.ParameterValue != null && s.DefaultValue != null);
+                var reported = new HashSet<(ushort Index, byte? Sub, string Message)>();
+                var endId = relative ? lastId : firstId;
+                for (var id = firstId; id <= endId; id++)
                 {
-                    var reported = new HashSet<(ushort Index, byte? Sub, string Message)>();
+                    LogicalDevices(obj, false, id, reported);
+                    if (checkDefaults)
+                        LogicalDevices(obj, true, id, reported);
+                }
+
+                if (profiles)
+                {
+                    // Deduplication must prefer a configured finding at any possible node ID
+                    // over the same finding from an earlier factory default.
+                    CheckProfiles(false);
+                    if (node != null)
+                        CheckProfiles(true);
+                }
+
+                void CheckProfiles(bool defaults)
+                {
                     foreach (var (slot, entry) in obj.SubObjects)
                     {
                         if (slot is < 1 or > 8)
                             continue;
-                        Profile(slot, Entry(obj, slot), false, reported);
-                        // Capability objects can be overridden even when the device type is unchanged.
-                        if (node != null)
-                            Profile(slot, CanOpenFdPdoLayout.Number(entry.DefaultValue), true, reported);
+                        // An actual-only type identifies the device in both passes.
+                        // Still read the factory mode and layout in the default pass.
+                        var factoryType = defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue);
+                        var actual = node == null || factoryType ? null : entry.ParameterValue;
+                        var variableProfile = firstId != endId && !options.FdProfileOverride.HasValue &&
+                            Relative(Utilities.FdValue.Resolve(actual, entry.DefaultValue, CanOpenDataType.Unsigned32));
+                        for (var id = firstId; id <= endId; id++)
+                        {
+                            var declaration = LogicalValue(entry.DefaultValue, actual, id);
+                            Profile(slot, declaration, defaults, factoryType, id, variableProfile, reported);
+                        }
                     }
                 }
             }
@@ -136,27 +296,48 @@ internal static class CanOpenFdValidator
         {
             if (key == 0xFF && type != CanOpenDataType.Unsigned32)
                 Add(index, key, FdType, "Structure element FFh requires UNSIGNED32.");
-            if (type == 1)
-                Add(index, key, FdReserved, "Type 0001h is reserved. Use UNSIGNED8 for Boolean data.");
-            if (access?.IsBoolean == true && type != 5)
+            var legacyBoolean = type == CanOpenDataType.Boolean && options.FdCompatibility;
+            if (type == CanOpenDataType.Boolean)
+                Add(index, key, FdReserved, "Type 0001h is reserved. Use UNSIGNED8 for Boolean data.",
+                    legacyBoolean ? ValidationSeverity.Warning : ValidationSeverity.Error);
+            if (access?.IsBoolean == true && type != 5 && !legacyBoolean)
                 Add(index, key, ValidationIssueCodes.FdValue, "A Boolean requires UNSIGNED8.");
             if (type == null)
                 return;
             var numeric = CanOpenDataType.IsSigned(type.Value) || CanOpenDataType.IsUnsigned(type.Value)
                 || type is CanOpenDataType.Real32 or CanOpenDataType.Real64;
             // CiA 1310-1 6.4.2 restricts lowLimit and highLimit to numeric types.
-            if (!numeric && (low != null || high != null))
+            // Legacy exporters include empty placeholders (CiA 1311-1 Table 16).
+            // DOMAIN attribute presence is checked separately by CheckAttributes.
+            bool HasLimit(string? value) => options.FdCompatibility ? !string.IsNullOrWhiteSpace(value) : value != null;
+            if (!numeric && (HasLimit(low) || HasLimit(high)))
                 Add(index, key, ValidationIssueCodes.FdValue, "Only numeric FD data elements support limits.");
             var minimum = Bound(low);
             var maximum = Bound(high);
             if (minimum != null && maximum != null && minimum.CompareTo(maximum) > 0)
                 Add(index, key, ValidationIssueCodes.FdValue, "LowLimit exceeds HighLimit.");
 
+            object? ParseLiteral(string literal)
+            {
+                try { return Utilities.FdValue.ParseChecked(literal, type.Value); }
+                catch (FormatException) when (options.FdCompatibility &&
+                    (numeric || Utilities.FdValue.IsLegacyText(literal, type.Value)))
+                {
+                    // The ordinary reader still enforces the declared type and range.
+                    var parsed = Utilities.FdValue.Parse(literal, type.Value);
+                    var message = numeric ? "Legacy numeric spelling outside CiA 1311-1 Annex C."
+                        : type == CanOpenDataType.VisibleString ? "Legacy VISIBLE_STRING contains non-ASCII text."
+                        : "Legacy file reference contains unescaped spaces or non-ASCII characters.";
+                    Add(index, key, ValidationIssueCodes.FdValue, message, ValidationSeverity.Warning);
+                    return parsed;
+                }
+            }
+
             IComparable? Bound(string? text)
             {
-                if (!numeric || text is not { Length: > 0 })
+                if (!numeric || string.IsNullOrWhiteSpace(text))
                     return null;
-                try { return Utilities.FdValue.Parse(text, type.Value) as IComparable; }
+                try { return ParseLiteral(text!) as IComparable; }
                 catch (Exception ex) when (ex is OverflowException or FormatException or ArgumentException)
                 {
                     Add(index, key, ValidationIssueCodes.FdValue, "Invalid FD numeric limit.");
@@ -164,13 +345,42 @@ internal static class CanOpenFdValidator
                 }
             }
 
+            if (options.FdCompatibility && type == CanOpenDataType.Unsigned32 && initial != null
+                && Utilities.FdValue.NodeIdOffset(initial) is { } offset)
+            {
+                // Addition is monotonic. The shared parser bounds the offset for every legal ID.
+                if (minimum?.CompareTo(offset + firstId) > 0 || maximum?.CompareTo(offset + lastId) < 0)
+                    Add(index, key, ValidationIssueCodes.FdValue, "Node-relative default outside the declared FD limits.");
+
+                // Restricted identifiers are discontinuous. Check every possible ID for a template,
+                // even when an actualValue overrides the factory default.
+                if (key == 1 && index is >= 0x1400 and <= 0x15FF or >= 0x1800 and <= 0x19FF)
+                {
+                    for (var id = firstId; id <= lastId; id++)
+                    {
+                        if (CobProblem(offset + id, index < 0x1800) is not { } reason)
+                            continue;
+                        Add(index, key, FdPdoParameter, FormattableString.Invariant(
+                            $"Invalid default PDO COB-ID for node-ID {id}. {reason}"));
+                        break;
+                    }
+                }
+                initial = null;
+            }
+
             foreach (var text in new[] { initial, actual })
             {
-                if (text is not { Length: > 0 } || numeric && string.IsNullOrWhiteSpace(text))
+                if (text is not { Length: > 0 } || (numeric || legacyBoolean) && string.IsNullOrWhiteSpace(text))
                     continue;
+                if (legacyBoolean)
+                {
+                    if (!bool.TryParse(text, out _) && CanOpenFdPdoLayout.Number(text) is not (0 or 1))
+                        Add(index, key, ValidationIssueCodes.FdValue, "Expected a legacy Boolean value of 0, 1, false or true.");
+                    continue;
+                }
                 try
                 {
-                    var parsed = Utilities.FdValue.Parse(text, type.Value);
+                    var parsed = ParseLiteral(text);
                     if (minimum?.CompareTo(parsed) > 0 || maximum?.CompareTo(parsed) < 0)
                         Add(index, key, ValidationIssueCodes.FdValue, "Value outside the declared FD limits.");
                     if (access?.IsBoolean == true && type == 5 && CanOpenFdPdoLayout.Number(text) is not (0 or 1))
@@ -187,34 +397,96 @@ internal static class CanOpenFdValidator
         uint? Entry(CanOpenObject obj, byte key) => obj.SubObjects.TryGetValue(key, out var s)
             ? Value(s.DefaultValue, s.ParameterValue) : null;
 
-        void LogicalDevices(CanOpenObject obj, bool defaults)
+        static bool Relative(string? value) => value != null && Utilities.FdValue.NodeIdOffset(value).HasValue;
+
+        uint? LogicalValue(string? initial, string? actual, byte id)
         {
-            uint? Slot(byte key) => defaults && obj.SubObjects.TryGetValue(key, out var item)
-                ? CanOpenFdPdoLayout.Number(item.DefaultValue) : Entry(obj, key);
+            if (options.FdCompatibility && (node == null || string.IsNullOrWhiteSpace(actual))
+                && initial != null && Utilities.FdValue.NodeIdOffset(initial) is { } offset)
+                return offset + id;
+            return Value(initial, actual);
+        }
+
+        void LogicalDevices(CanOpenObject obj, bool defaults, byte id,
+            HashSet<(ushort Index, byte? Sub, string Message)> reported)
+        {
+            uint? Slot(byte key) => obj.SubObjects.TryGetValue(key, out var item)
+                ? LogicalValue(item.DefaultValue, defaults ? null : item.ParameterValue, id) : null;
+            void Report(byte key, string message)
+            {
+                if (reported.Add((0x1000, key, message)))
+                    Add(0x1000, key, FdLogicalDevice, message);
+            }
             var count = Slot(0);
             if ((!defaults || count.HasValue) && (count is not (>= 1 and <= 8) || !obj.SubObjects.ContainsKey(1)))
-                Add(0x1000, 0, FdLogicalDevice, "Declare 1 to 8 logical devices including slot 1.");
+                Report(0, "Declare 1 to 8 logical devices including slot 1.");
             var implemented = 0;
             var known = true;
             foreach (var key in obj.SubObjects.Keys.Where(k => k is not (0 or 0xFF)))
             {
                 if (key > 8)
-                    Add(0x1000, key, FdLogicalDevice, "Only slots 1 to 8 are available.");
+                    Report(key, "Only slots 1 to 8 are available.");
                 if (Slot(key) is not { } word)
                 {
                     known = false;
                     continue;
                 }
                 if ((word & 0xF000) != 0 || (word & 0xFFF) < 2 && !(key == 1 ? word == 0 : word == 1))
-                    Add(0x1000, key, FdLogicalDevice, "Invalid special device type or reserved function bits.");
+                    Report(key, "Invalid special device type or reserved function bits.");
                 if (word != 1)
                     implemented++;
             }
             if (known && count is >= 1 and <= 8 && implemented != count)
-                Add(0x1000, 0, FdLogicalDevice, "Count implemented logical devices only, excluding gaps.");
+                Report(0, "Count implemented logical devices only, excluding gaps.");
         }
 
-        void Profile(byte slot, uint? declaration, bool defaults,
+        // CiA 1301 Figure 59. Part B and earlier unpartitioned editions are
+        // independent declarations. Conflicting editions of part F are ambiguous.
+        bool SupportsVersion(uint profile, bool defaults, bool factoryType)
+        {
+            // An actual-only device may also declare its edition only once.
+            // Never let an override displace a declared factory count or edition.
+            uint? Version(CanOpenSubObject entry) => Value(entry.DefaultValue,
+                factoryType || defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue) ? null : entry.ParameterValue);
+
+            if (!objects.TryGetValue(0x1030, out var versions) || versions.ObjectType != CanOpenObjectType.Array
+                || versions.DataType != CanOpenDataType.Unsigned32 || !versions.SubObjects.TryGetValue(0, out var count))
+                return false;
+            var highest = Version(count);
+            if (highest is not (>= 2 and <= 0xFE))
+                return false;
+            var found = false;
+            var hydraulicBase = false;
+            foreach (var (key, entry) in versions.SubObjects)
+            {
+                if (key < 2 || key > highest.Value || entry.DataType != CanOpenDataType.Unsigned32)
+                    continue;
+                var value = Version(entry);
+                if (value is not { } word)
+                    continue;
+                // 401-F 1.0 names 401-B 1.0 as its normative base. A separate B
+                // declaration is recommended, but cannot contradict that edition.
+                if (profile == 401 && word >> 16 == 0x1912 && (word & 0xFFF0) != 0x100)
+                    return false;
+                if (profile == 408 && word >> 16 == 0x1982)
+                {
+                    if ((word & 0xFFF0) != 0x100)
+                        return false;
+                    hydraulicBase = true;
+                }
+                // CiA 402-6 uses the old-template part 1, subpart 6 (Table 191).
+                if (word >> 16 != ((profile << 4) | (profile == 402 ? 1u : 4u)))
+                    continue;
+                if (profile == 402 && (word & 0xF000) != 0x6000)
+                    continue;
+                if ((word & 0xFFF0) != (profile switch { 401 => 0x100u, 402 => 0x6100u, _ => 0x110u }))
+                    return false;
+                found = true;
+            }
+            return found && (profile != 408 || hydraulicBase);
+        }
+
+        void Profile(byte slot, uint? declaration, bool defaults, bool factoryType, byte id, bool variableProfile,
             HashSet<(ushort Index, byte? Sub, string Message)> reported)
         {
             if (declaration is not { } word || word == 1)
@@ -222,19 +494,84 @@ internal static class CanOpenFdValidator
             var profile = options.FdProfileOverride ?? (word & 0xFFF);
             if (profile == 0)
                 return;
-            if (profile is not (406 or 410))
+            var supported = profile is 401 or 402 or 406 or 408 or 410;
+            if (!supported || !SupportsVersion(profile, defaults, factoryType))
             {
-                Report(0x1000, slot, FdProfileUnsupported,
-                    FormattableString.Invariant($"CiA {profile} has no FD XML profile checks."), ValidationSeverity.Warning);
+                // Use a stable message per slot while still checking supported profiles at later IDs.
+                var message = variableProfile
+                    ? "The node-relative device type selects unsupported FD XML profiles for some node IDs."
+                    : supported
+                        ? FormattableString.Invariant($"CiA {profile} has no FD XML checks for the declared or missing version in 1030h.")
+                        : FormattableString.Invariant($"CiA {profile} has no FD XML profile checks.");
+                Report(0x1000, slot, FdProfileUnsupported, message, ValidationSeverity.Warning);
                 return;
             }
 
             var offset = (slot - 1) * 0x800;
             var flags = word >> 16;
+            var factory = defaults || node == null;
+            if (profile == 401)
+            {
+                Cia401Fd.Check(flags, slot, objects, factory,
+                    entry => LogicalValue(entry.DefaultValue,
+                        defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue) ? null : entry.ParameterValue, id),
+                    (index, sub, message) => Report(index, sub, FdProfile, message));
+                return;
+            }
+
+            var pdo = new FdProfilePdo(objects, slot, (index, sub, message) => Report(index, sub, FdProfile, message));
+            if (profile == 402)
+            {
+                // 402-6 §7.1 also permits the short 402-3/402-5 layouts on FD.
+                if ((flags & 0x60) != 0x60)
+                {
+                    Report(0x1000, slot, FdProfileUnsupported, "CiA 402-6 PDO mapping is not selected.", ValidationSeverity.Warning);
+                    return;
+                }
+                // Adjacent multi-axis declarations share the first slot's PDOs.
+                // A gap ends the explicit group. A later drive starts its own set.
+                var lastAxis = slot;
+                if ((flags & 255) == 0x66)
+                {
+                    if (slot > 1 && SameDrive((byte)(slot - 1)))
+                        return;
+                    while (lastAxis < 8 && SameDrive((byte)(lastAxis + 1)))
+                        lastAxis++;
+                }
+                // Selecting a single-axis layout does not remove other axes
+                // described by a supported multi-axis factory declaration.
+                var checkExtraModes = !factory && (flags & 255) != 0x66
+                    && (LogicalValue(objects[0x1000].SubObjects[slot].DefaultValue, null, id) & 0x00FF0FFFu) == 0x00660192
+                    && SupportsVersion(402, true, true);
+                pdo.Drive(flags, Read, factory, checkExtraModes, lastAxis, OtherDevice, node == null ? null : ReportOverride);
+
+                uint? DeviceType(byte key) => objects[0x1000].SubObjects.TryGetValue(key, out var other)
+                    ? LogicalValue(other.DefaultValue,
+                        defaults && !string.IsNullOrWhiteSpace(other.DefaultValue) ? null : other.ParameterValue, id) : 1;
+                bool SameDrive(byte key) => (DeviceType(key) & 0x00FF0FFFu) == (word & 0x00FF0FFFu);
+                bool OtherDevice(byte key) => DeviceType(key) != 1;
+
+                void ReportOverride(ushort index, byte key, string message)
+                {
+                    if (reported.Add((index, key, message)))
+                        Add(index, key, FdProfile, message);
+                }
+                return;
+            }
+
+            if (profile == 408)
+            {
+                pdo.Hydraulic(flags, Read, factory, fd.DeviceClass?.Trim() == "modular");
+                return;
+            }
+
             if (profile == 410)
             {
                 if (!Cia410Requirements.ValidDeviceType(flags, true))
                     Report(0x1000, slot, FdProfile, "Invalid CiA 410-F device type or reserved class or mapping bits.");
+                else
+                    pdo.Inclinometer(flags, factory, message =>
+                        Report(0x1000, slot, FdProfileUnsupported, message, ValidationSeverity.Warning));
                 foreach (var required in Cia410Requirements.RequiredObjects(flags, true, Has))
                 {
                     var address = (ushort)(required + offset);
@@ -250,6 +587,8 @@ internal static class CanOpenFdValidator
             var caps = Read(0x650E);
             if (!Cia406Requirements.ValidDeviceType(flags, true))
                 Report(0x1000, slot, FdProfile, "Invalid CiA 406-F device type or reserved capability bits.");
+            else
+                pdo.Encoder(flags, factory);
             if (caps is { } value)
             {
                 if (Cia406Profile.Problem(0x650E, value, type is >= 1 and <= 5 or 11) is { } problem)
@@ -269,7 +608,7 @@ internal static class CanOpenFdValidator
 
             bool Has(int index) => objects.ContainsKey((ushort)(index + offset));
             uint? Read(int index) => objects.TryGetValue((ushort)(index + offset), out var item)
-                ? Value(item.DefaultValue, defaults ? null : item.ParameterValue) : null;
+                ? LogicalValue(item.DefaultValue, defaults ? null : item.ParameterValue, id) : null;
 
             void Report(ushort index, byte? sub, string code, string message, ValidationSeverity severity = ValidationSeverity.Error)
             {
@@ -330,22 +669,39 @@ internal static class CanOpenFdValidator
                 return values;
             }
 
-            foreach (var cob in Values(1))
+            if (obj.SubObjects.TryGetValue(1, out var identifier))
             {
-                // In Table 213 bit 30 is ignored for RPDOs. Table 223 requires zero for TPDOs.
-                var extended = (cob & 0x20000000) != 0;
-                var id = cob & 0x1FFFFFFF;
-                var restricted = id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
-                    or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
-                // A disabled PDO uses no identifier, but the frame format still has to be valid.
-                if ((!receive && (cob & 0x40000000) != 0) || (!extended && id > 0x7FF)
-                    || (cob & 0x80000000) == 0 && restricted)
-                    Add(index, 1, FdPdoParameter, "Restricted CAN-ID or malformed PDO COB-ID.");
+                var factory = CanOpenFdPdoLayout.Number(identifier.DefaultValue);
+                var configured = node == null ? null : CanOpenFdPdoLayout.Number(identifier.ParameterValue);
+                if (factory is { } initial && CobProblem(initial, receive) is { } reason)
+                    Add(index, 1, FdPdoParameter, (configured == initial ? "Default and configured value. " : "Default value. ") + reason);
+                if (configured is { } actual && actual != factory && CobProblem(actual, receive) is { } problem)
+                    Add(index, 1, FdPdoParameter, "Configured value. " + problem);
             }
             if (Values(2).Any(t => t is >= 0xF1 and <= 0xFD or > 0xFF))
                 Add(index, 2, FdPdoParameter, "Expected an 8-bit PDO transmission type outside the reserved range F1h–FDh.");
             if (!receive && Values(6).Any(t => t > 240))
                 Add(index, 6, FdPdoParameter, "TPDO SYNC start must be 0 to 240.");
+        }
+
+        static string? CobProblem(uint cob, bool receive)
+        {
+            // CiA 1301 Tables 213 and 223 ignore bit 30 for RPDOs and require zero for TPDOs.
+            var extended = (cob & 0x20000000) != 0;
+            var id = cob & 0x1FFFFFFF;
+            var restricted = id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
+                or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
+            // A disabled PDO uses no identifier, but the frame format still has to be valid.
+            string? reason = null;
+            if (!receive && (cob & 0x40000000) != 0)
+                reason = "TPDO COB-ID bit 30 is reserved and must be zero (CiA 1301 v1.1.0, Table 223).";
+            if (!extended && id > 0x7FF)
+                Append("PDO COB-ID exceeds the selected 11-bit frame format.");
+            if ((cob & 0x80000000) == 0 && restricted)
+                Append("Restricted CAN-ID for an enabled PDO (CiA 1301 v1.1.0, Table 51).");
+            return reason;
+
+            void Append(string detail) => reason = reason == null ? detail : reason + " " + detail;
         }
 
         void Add(ushort index, byte? sub, string code, string message, ValidationSeverity severity = ValidationSeverity.Error)

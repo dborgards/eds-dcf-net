@@ -10,6 +10,23 @@ using static CanOpenFdReader;
 /// <summary>Compatibility with early CANopen Architect FD exports. Never match vendor extensions by local name.</summary>
 internal static class CanOpenFdLegacy
 {
+    // A changed bitrate key replaces a whole element during text updates.
+    // Remember the spelling on the source, never in the canonical projection.
+    private sealed class LegacyClock;
+
+    internal static XNode ForInsertion(XContainer source, XNode node)
+    {
+        if (source.Annotation<LegacyClock>() == null || node is not XElement rate
+            || rate.Name != Ns + "supportedBitrates" || rate.Attribute("baseClock") is not { } clock)
+            return node;
+        var copy = new XElement(rate);
+        // Keep the original attribute slot so re-reading the inserted fragment
+        // reproduces the writer projection even when bitratesIndexInfo follows.
+        copy.ReplaceAttributes(rate.Attributes().Select(a =>
+            a == clock ? new XAttribute("clockVal", a.Value) : new XAttribute(a)).ToArray());
+        return copy;
+    }
+
     private static readonly (string Old, string? Current)[] CommissioningFields =
     [
         ("bitratesIndexActual", "actualBitrates"), ("netNumber", "networkID"),
@@ -36,6 +53,8 @@ internal static class CanOpenFdLegacy
     {
         foreach (var rate in Rates(network))
         {
+            if (rate.Attribute("clockVal") != null && rate.Parent!.Annotation<LegacyClock>() == null)
+                rate.Parent.AddAnnotation(new LegacyClock());
             Rename(rate, "clockVal", "baseClock");
             var code = Attr(rate, "bitratesIndex").Trim();
             if (code.Length == 1)

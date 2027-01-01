@@ -414,6 +414,7 @@ public class FormatCanOpenOperations<TModel>
     {
         _ensureValidForWrite(model, options);
         // Only the line ending applies to a string: the encoding is a byte-output concern.
+        using (Parsers.FileEncodingScope.EnterWriteValidation(options))
         using (Parsers.FileEncodingScope.EnterWriteNewLine(CanOpenWriteOptions.ResolveNewLine(options)))
             return _writeToString(model);
     }
@@ -481,7 +482,8 @@ public class FormatCanOpenOperations<TModel>
         CanOpenWriteOptions? options,
         string modelParameterName,
         XmlReadWithDocument<T> read,
-        Func<string, Exception?, WriteException> createWriteException)
+        Func<string, Exception?, WriteException> createWriteException,
+        bool compatibleFd = false)
         where T : class, Models.ICanOpenFileModel
     {
         ThrowIfNull(originalText, nameof(originalText));
@@ -498,11 +500,50 @@ public class FormatCanOpenOperations<TModel>
 
         // A writer projection can hide an edit even when the canonical texts are equal.
         // Reuse the already parsed source in that case and the verification read otherwise.
+        string Project(T value)
+        {
+            // The before image must retain a broken network name. Normalizing
+            // both projections would hide the repair from the text updater.
+            var preserveSourceName = ReferenceEquals(value, original) && value.FileInfo.RetainInvalidFdNetworkName;
+            if (!compatibleFd && !preserveSourceName)
+                return format.WriteToString(value);
+            if (value.DeviceInfo.Fd == null)
+                throw createWriteException("Compatible edits require CANopen FD XML.", null);
+            try
+            {
+                var node = (value as Models.DeviceConfigurationFile)?.DeviceCommissioning;
+                return Writers.XddWriter.WriteContext("Document", () =>
+                    Writers.XddWriter.SerializeDocument(Writers.CanOpenFdWriter.Build(value, node, compatibleFd ? original : null, preserveSourceName)));
+            }
+            catch (Exceptions.XddWriteException ex)
+            {
+                throw createWriteException(ex.Message, ex);
+            }
+        }
+
         var actual = original;
         var result = Writers.XmlTextUpdater.UpdateAndVerify(
-            originalText, format.WriteToString(original), format.WriteToString(target), options?.NewLine ?? Environment.NewLine,
-            updated => format.WriteToString(actual = format.ReadString(updated)), createWriteException, document);
+            originalText, Project(original), Project(target), options?.NewLine ?? Environment.NewLine,
+            updated => Project(actual = format.ReadString(updated)), createWriteException, document, compatibleFd, target.DeviceInfo.Fd?.Translations);
         Writers.XmlUpdateRules.Verify(original, model, actual, createWriteException);
+        // Verify the actual text, even for no-op updates. A writer projection may
+        // supply defaults for fields missing from the original XML.
+        if ((options?.ValidateBeforeWrite == true && model.DeviceInfo.Fd != null)
+            || options is CanOpenFdWriteOptions { Schema: not null })
+        {
+            try
+            {
+                Validation.CanOpenFdStructure.CheckOutput(
+                    Parsers.SecureXmlParser.ParseDocument(result, "XDD/XDC", "Invalid updated XML."), options);
+            }
+            catch (EdsParseException ex)
+            {
+                throw createWriteException(ex.Message, ex);
+            }
+        }
+        // The verified FD read always owns its imported XML template.
+        if (model.DeviceInfo.Fd is { } profile)
+            CanOpenFdMetadata.RememberTranslations(profile, actual.DeviceInfo.Fd!.Source!);
         return result;
     }
 
@@ -522,12 +563,14 @@ public class FormatCanOpenOperations<TModel>
     private sealed class ReadScopes : IDisposable
     {
         private readonly IDisposable _encoding;
+        private readonly IDisposable _schema;
         private readonly IDisposable _strict;
         private readonly IDisposable _domainDataType;
 
         internal ReadScopes(CanOpenFileOptions? options)
         {
             _encoding = Parsers.FileEncodingScope.EnterRead(CanOpenFileOptions.ResolveEncoding(options));
+            _schema = Parsers.FileEncodingScope.EnterReadSchema(options);
             _strict = Parsers.StrictParsingScope.Enter(CanOpenFileOptions.ResolveStrictParsing(options));
             _domainDataType = Parsers.DomainDataTypeDefaultScope.Enter(
                 CanOpenFileOptions.ResolveApplyDomainDataTypeDefault(options));
@@ -537,6 +580,7 @@ public class FormatCanOpenOperations<TModel>
         {
             _domainDataType.Dispose();
             _strict.Dispose();
+            _schema.Dispose();
             _encoding.Dispose();
         }
     }
@@ -544,17 +588,20 @@ public class FormatCanOpenOperations<TModel>
     private sealed class WriteScope : IDisposable
     {
         private readonly IDisposable _encoding;
+        private readonly IDisposable _validation;
         private readonly IDisposable _newLine;
 
         internal WriteScope(CanOpenWriteOptions? options)
         {
             _encoding = Parsers.FileEncodingScope.EnterWrite(CanOpenWriteOptions.ResolveEncoding(options));
+            _validation = Parsers.FileEncodingScope.EnterWriteValidation(options);
             _newLine = Parsers.FileEncodingScope.EnterWriteNewLine(CanOpenWriteOptions.ResolveNewLine(options));
         }
 
         public void Dispose()
         {
             _newLine.Dispose();
+            _validation.Dispose();
             _encoding.Dispose();
         }
     }

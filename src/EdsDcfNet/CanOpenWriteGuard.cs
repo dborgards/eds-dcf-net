@@ -72,13 +72,16 @@ internal static class CanOpenWriteGuard
     internal static bool ShouldValidateBeforeWrite(CanOpenWriteOptions? options) =>
         options?.ValidateBeforeWrite == true;
 
-    private static CanOpenValidationOptions? XmlValidationOptions(CanOpenValidationOptions? options)
+    internal static CanOpenValidationOptions? XmlValidationOptions(CanOpenValidationOptions? options)
     {
-        if (options is null)
-            return null;
-
+        options ??= CanOpenValidationOptions.Default;
         return new CanOpenValidationOptions
         {
+            WritingXml = true,
+            FdRoles = options.FdRoles,
+            FdCompatibility = options.FdCompatibility,
+            CheckFdProfiles = options.CheckFdProfiles,
+            FdProfileOverride = options.FdProfileOverride,
             CheckSubNumberCount = options.CheckSubNumberCount,
             CheckValueRanges = options.CheckValueRanges,
             RequireMandatoryEntries = options.RequireMandatoryEntries,

@@ -17,6 +17,9 @@ By default the checker scans the INI source, collects reader diagnostics and val
 
 ```bash
 edsdcf-check --json Probe.xdc
+edsdcf-check --fd-compatibility legacy.xdc
+edsdcf-check --fd-strict Probe.xdc
+edsdcf-check --fd-schema /trusted/annex-a Probe.xdc
 edsdcf-check --profiles 1234ABCD_Probe.xdd
 edsdcf-check compatibility --baseline old.xdd --candidate new.xdd --configuration Probe.xdc
 edsdcf-check pdo-test Probe.xdc --tests Probe.pdotests.json
@@ -24,10 +27,35 @@ edsdcf-check pdo-test Probe.xdc --tests Probe.pdotests.json
 
 The XML reader detects the protocol from the profile. XML validation reports
 model paths without INI line numbers. `--no-library` applies to INI input.
-FD profiles are opt-in. The checker shares CiA 406-F encoder and CiA 410-F
-inclinometer type and required-object checks with the INI checker and checks required scalar
-types at each logical device offset. Other declared FD profiles produce a
-coverage warning. Profile-specific factory mappings are outside this XML check.
+Use `--profiles` for FD XML. The checker uses 1000h logical devices and
+1030h version information. Even `--profile` requires a matching edition.
+CiA 402-6 1.0 covers single and multi-axis PDOs and declared mode support.
+CiA 401-F 1.0 covers digital and analog I/O selection, reserved bits and
+I/O array counts, access rights, required PDO pairs and factory mapping values. CiA 406-F and 410-F 1.1 cover device
+types, required objects, scalar types and factory TPDO layouts at each logical device offset.
+CiA 408-B 1.0 with 408-F 1.1 checks hydraulic functions, modes, core objects and recognized factory mappings.
+An unknown, conflicting or missing edition produces a coverage warning.
+
+Declare additional communication roles with `--fd-roles sync-consumer,time`.
+Accepted names are `sync-consumer`, `sync-producer`, `time`, `emcy-producer`
+and `nmt-manager`. These [object requirements](reading-and-writing-xdd-xdc-files.md#file-level-conformance-and-communication-roles)
+apply to FD files in both modes.
+
+Use `--fd-strict` to reject incomplete headers and legacy syntax before
+model validation. `--fd-schema <directory>` implies strict mode and checks
+the original FD XML against the five local CiA 1311-1 Annex A files.
+Choose a trusted directory. No schema is downloaded. A schema setup
+failure returns 2, while a rejected document reports `LIB002` (exit 1 by
+default). Both switches leave classic files unchanged and conflict with
+`--fd-compatibility`.
+
+Add `--fd-compatibility` to validate older FD XML exports. This accepts empty
+limit placeholders and checks node-relative UNSIGNED32 defaults. Reserved
+Boolean type 0001h and unassigned node-ID zero become warnings. Invalid values,
+reserved indices, invalid PDO identifiers and reader diagnostics remain visible.
+Use `--warnings-as-errors` to fail on warnings. The `--fd-compatibility` flag
+has no effect on classic files. The separate `compatibility` comparison
+command rejects this flag with exit code 2.
 
 The synthetic Probe case in the test fixtures maps ten bytes in a twelve-byte
 frame. The text report shows offsets 0 and 64. The last two bytes are padding.
@@ -280,5 +308,5 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FD_MAPPING | error | Invalid mapping, payload size or PDO permission |
 | FD_BITRATE | error | Missing or unsupported FD bitrate selection |
 | FD_CHANNEL | error | Invalid network variable channel |
-| FD_PROFILE | error | Invalid CiA 406-F or 410-F device profile |
-| FD_PROFILE_UNSUPPORTED | warning | No FD checks for the declared profile |
+| FD_PROFILE | error | Invalid CiA 401-F, 402-6, 406-F, 408-F or 410-F device profile |
+| FD_PROFILE_UNSUPPORTED | warning | No FD checks for the declared profile or version |

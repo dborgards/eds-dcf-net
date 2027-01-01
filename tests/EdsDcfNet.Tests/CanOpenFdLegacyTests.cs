@@ -12,6 +12,167 @@ public class CanOpenFdLegacyTests
     private static readonly CanOpenFileOptions Strict = new() { StrictParsing = true };
     private static readonly XNamespace Ns = "http://www.canopenfd.org/xml/1.0";
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void BitrateWithInfo_PreservesClockSlotOnInsertionAndReplacement(bool compatible, bool add)
+    {
+        var input = Description.Replace("baseClock=\"40\"", "clockVal=\"40\" bitratesIndexInfo=\"x\"");
+        var model = CanOpenFile.Xdd.ReadString(input);
+        var rates = model.DeviceInfo.Fd!.Bitrates;
+        if (add)
+            rates.Add(new("33", 40, "5M"));
+        else
+            rates[0] = rates[0] with { BaseClock = 80 };
+
+        var result = compatible ? CanOpenFile.Xdd.UpdateCompatibleString(input, model) : CanOpenFile.Xdd.UpdateString(input, model);
+        result.Should().Contain(add ? "clockVal=\"40\" bitratesIndexInfo=\"5M\"" : "clockVal=\"80\" bitratesIndexInfo=\"x\"");
+        CanOpenFile.Xdd.ReadString(result).DeviceInfo.Fd!.Bitrates.Should().Equal(rates);
+    }
+
+    [Theory]
+    [InlineData("clockValActual", "40")]
+    [InlineData("bitratesIndexActualInfo", "A &amp; B")]
+    public void SingleLegacyAttribute_PreservedByEditAndReportedOnceOnExport(string name, string value)
+    {
+        var input = Probe.Replace("actualBitrates=", $"{name}='{value}' actualBitrates=");
+        var read = CanOpenFile.Xdc.ReadStringWithDiagnostics(input);
+        read.Diagnostics.Should().ContainSingle(d => d.Path.EndsWith("/" + name, StringComparison.Ordinal));
+        CanOpenFile.Xdc.UpdateCompatibleString(input, read.Model).Should().Be(input);
+        read.Model.ObjectDictionary.Objects[0x1017].ParameterValue = "501";
+        var edited = CanOpenFile.Xdc.UpdateCompatibleString(input, read.Model);
+        edited.Should().Be(input.Replace("actualValue=\"250\"", "actualValue=\"501\""));
+
+        var export = CanOpenFile.Xdc.ExportCanonicalString(edited, "Edited.xdc");
+        var loss = export.Losses.Should().ContainSingle().Which;
+        loss.Kind.Should().Be(WriteDiagnosticKind.Omitted);
+        loss.Path.Should().Be("deviceCommissioning/" + name);
+        export.Xml.Should().NotContain(name + "=");
+        CanOpenFile.Xdc.ReadString(export.Xml, Strict).ObjectDictionary.Objects[0x1017].ParameterValue.Should().Be("501");
+        CanOpenFile.Xdc.ExportCanonicalString(export.Xml, "Edited.xdc").Losses.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void CompatibleEdit_MayRetainButNotRemoveCreationDate()
+    {
+        var input = Probe.Replace(" fileCreationDate=\"2026-12-31\"", "");
+        var node = CanOpenFile.Xdc.ReadString(input);
+        CanOpenFile.Xdc.UpdateCompatibleString(input, node).Should().Be(input);
+        node.ObjectDictionary.Objects[0x1017].ParameterValue = "501";
+        CanOpenFile.Xdc.UpdateCompatibleString(input, node).Should().Be(input.Replace("actualValue=\"250\"", "actualValue=\"501\""));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(node));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.UpdateString(input, node));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.UpdateCompatibleString(Probe, node));
+    }
+
+    [Fact]
+    public void CompatibleEdit_OnlyRetainsExistingFullSubindexRange()
+    {
+        var doc = XDocument.Parse(Description);
+        var array = doc.Descendants(Ns + "CANopenFDDataObject").First();
+        var template = array.Elements().Last();
+        for (int i = 2; i <= byte.MaxValue; i++)
+        {
+            var entry = new XElement(template);
+            entry.SetAttributeValue("subIndex", $"{i:X2}");
+            array.Add(entry);
+        }
+        var input = doc.ToString();
+        var eds = CanOpenFile.Xdd.ReadString(input);
+        CanOpenFile.Xdd.UpdateCompatibleString(input, eds).Should().Be(input);
+        eds.ObjectDictionary.Objects[0x1017].DefaultValue = "501";
+        var edited = CanOpenFile.Xdd.UpdateCompatibleString(input, eds);
+        edited.Replace("defaultValue=\"501\"", "defaultValue=\"0\"").Should().Be(input);
+        var copy = CanOpenFile.Xdd.ReadString(edited);
+        copy.ObjectDictionary.Objects[0x1000].SubObjects.Should().HaveCount(256);
+        copy.ObjectDictionary.Objects[0x1017].DefaultValue.Should().Be("501");
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.WriteToString(eds));
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(Description, eds));
+        array.Remove();
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(doc.ToString(), eds));
+    }
+
+    [Fact]
+    public void ClockAlias_IsScopedToNewQualifiedRatesInALegacyBitratesContainer()
+    {
+        var source = CanOpenFile.Xdd.ReadString(Description.Replace("baseClock=", "clockVal="));
+        var rates = source.DeviceInfo.Fd!.Source!.Descendants(Ns + "Bitrates").Single();
+        XNode[] untouched =
+        [
+            new XComment("vendor hint"),
+            new XElement(XName.Get("supportedBitrates", "urn:vendor"), new XAttribute("baseClock", 80)),
+            new XElement(Ns + "supportedBitrates", new XAttribute("clockVal", 80))
+        ];
+        foreach (var node in untouched)
+            EdsDcfNet.Parsers.CanOpenFdLegacy.ForInsertion(rates, node).Should().BeSameAs(node);
+    }
+
+    [Fact]
+    public void CompatibleEdit_ChangingVendorDoesNotInvalidateRetainedConfigurationName()
+    {
+        var input = Probe.Replace("Probe.xdc", "Old device.xdc");
+        var node = CanOpenFile.Xdc.ReadString(input);
+        node.DeviceInfo.VendorNumber = 0xDEADBEEF;
+        CanOpenFile.Xdc.UpdateCompatibleString(input, node).Should().Be(input.Replace(">0x1234ABCD<", ">0xDEADBEEF<"));
+        var description = CanOpenFile.Xdd.ReadString(Description);
+        description.DeviceInfo.VendorNumber = 42;
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(Description, description));
+    }
+
+    [Fact]
+    public void CompatibleEdit_ChangingEveryBitrateKeepsLegacyDummyReadable()
+    {
+        var input = Description.Replace("baseClock=", "clockVal=")
+            .Replace("</ApplicationLayers>", "<dummyUsage><dummy entry='Dummy0001=1'/></dummyUsage></ApplicationLayers>");
+        var model = CanOpenFile.Xdd.ReadString(input);
+        var rates = model.DeviceInfo.Fd!.Bitrates;
+        for (var i = 0; i < rates.Count; ++i)
+            rates[i] = rates[i] with { BaseClock = 80 };
+        var xml = CanOpenFile.Xdd.UpdateCompatibleString(input, model);
+        xml.Should().Contain("clockVal=\"80\"").And.NotContain("baseClock").And.Contain("entry='Dummy0001=1'");
+        CanOpenFile.Xdd.ReadString(xml).DeviceInfo.Fd!.Bitrates.Should().Equal(rates);
+    }
+
+    [Fact]
+    public void CompatibleEdit_RejectsClassicXml()
+    {
+        var input = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sample_device.xdd"));
+        var model = CanOpenFile.Xdd.ReadString(input);
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(input, model));
+    }
+
+    [Fact]
+    public void CompatibleEdit_RetainsExistingLegacyFieldsOnly()
+    {
+        var input = Description.Replace("1234ABCD_Probe.xdd", "Old device.xdd")
+            .Replace("baseClock=", "clockVal=")
+            .Replace("</ApplicationLayers>", "<!--keep--><dummyUsage><dummy entry='Dummy0001=1'/></dummyUsage></ApplicationLayers>");
+        var eds = CanOpenFile.Xdd.ReadString(input);
+        CanOpenFile.Xdd.UpdateCompatibleString(input, eds).Should().Be(input);
+        eds.ObjectDictionary.Objects[0x1017].DefaultValue = "500";
+        var edited = CanOpenFile.Xdd.UpdateCompatibleString(input, eds);
+        edited.Replace("defaultValue=\"500\"", "defaultValue=\"0\"").Should().Be(input);
+        CanOpenFile.Xdd.ReadString(edited).ObjectDictionary.Objects[0x1017].DefaultValue.Should().Be("500");
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateString(input, eds));
+        eds.ObjectDictionary.DummyUsage[1] = false;
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(input, eds));
+        eds.FileInfo.FileName = "another bad name";
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.UpdateCompatibleString(input, eds));
+    }
+
+    [Fact]
+    public void CompatibleEdit_UpdatesOnlyRequestedConfiguredValue()
+    {
+        var input = Probe.Replace("Probe.xdc", "Old device.xdc").Replace("networkID=", "netNumber=")
+            .Replace("actualValue=\"250\"", "actualValue='250' ext:extra='keep' xmlns:ext='urn:test'");
+        var model = CanOpenFile.Xdc.ReadString(input);
+        model.ObjectDictionary.Objects[0x1017].ParameterValue = "501";
+        CanOpenFile.Xdc.UpdateCompatibleString(input, model).Should().Be(input.Replace("actualValue='250'", "actualValue='501'"));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.UpdateString(input, model));
+    }
+
     [Fact]
     public void Read_CurrentNamesRemainValidInStrictModeAndVendorExtensionsAreIgnored()
     {
