@@ -859,7 +859,7 @@ optional object alone. See CiA 1301 v1.1.0 §9.6.
 | 1027h | §9.6.31 permits zero modules without entry 01h despite Table 184. Either nonzero count requires entries from 01h through that count. A missing count is an error | No topology discovery |
 | 1028h, 1029h | Emergency consumer flags and identifier, error behavior outside reserved 03h–7Fh | Manufacturer values 80h–FFh opaque |
 | 1031h | History RECORD and member types, status capacity, commands and reserved processing bits. Table 201 requires `rw` for 05h and permits both constant and variable processing | Opaque history DOMAIN and runtime state. A complete historical XDD with type 00h retains its type and gets a compatibility warning |
-| 1040h, 1041h | Network and node IDs 1–127 or FFh, port position and reserved byte | No routing reachability claim |
+| 1040h, 1041h | Slots 01h–7Fh in both arrays (Tables 207 and 210), network and node IDs 1–127 or FFh, port position and reserved byte | No routing reachability claim |
 | 1042h | Maximum payload VAR UNSIGNED16, 32–64 bytes | Independent of physical bus configuration |
 
 Heartbeat consumers (1016h) use an ARRAY of UNSIGNED32. The constant
