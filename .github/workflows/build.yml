@@ -258,7 +258,9 @@ jobs:
             --arg description "$description" \
             --arg head_sha "$COMMIT_SHA" \
             --arg pr_number "$PR_NUMBER" \
-            '{state: $state, description: $description, head_sha: $head_sha, pr_number: ($pr_number | tonumber)}' \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{state: $state, description: $description, head_sha: $head_sha, pr_number: ($pr_number | tonumber), run_id: ($run_id | tonumber), run_attempt: ($run_attempt | tonumber)}' \
             > "${RUNNER_TEMP}/coverage-threshold-status.json"
           echo "relay=true" >> "$GITHUB_OUTPUT"
           echo "Fork pull request: saved coverage/threshold result (${state}) for the relay workflow."

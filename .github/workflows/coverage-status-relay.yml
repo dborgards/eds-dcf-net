@@ -22,17 +22,33 @@ permissions:
 # file, so its content is untrusted. It is validated strictly, and nothing
 # from the run is checked out or executed. Like every workflow_run workflow,
 # this file only takes effect from the default branch (main).
+#
+# The artifact also records the run id and attempt that wrote it. A re-run
+# replaces the artifact of its run, so a relay for an earlier attempt that
+# runs late sees a different attempt and does not post. Before posting, the
+# relay also skips when a later Build and Test run for the same head commit
+# uploaded a result of its own. Relays for the same head commit are queued by
+# the concurrency group below, so this check and the post are not interleaved
+# with another relay for that commit.
 
 on:
   workflow_run:
     workflows: ["Build and Test"]
     types: [completed]
 
+concurrency:
+  group: coverage-status-relay-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
 jobs:
   relay-fork-coverage-status:
+    # The workflow name alone is not enough: a fork pull request can add
+    # another workflow with the same name. Only the Build and Test workflow
+    # file itself is accepted.
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name != github.repository
+      github.event.workflow_run.head_repository.full_name != github.repository &&
+      github.event.workflow_run.path == '.github/workflows/build.yml'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -75,6 +91,8 @@ jobs:
       env:
         ARTIFACT_DIR: ${{ runner.temp }}/coverage-threshold-status
         HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+        RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
       run: |
         set -euo pipefail
         reject() {
@@ -113,6 +131,20 @@ jobs:
           reject "pr_number is not a positive integer"
         fi
 
+        run_id=$(jq -r 'if (.run_id | type) == "number" then (.run_id | tostring) else empty end' "$file")
+        if [[ ! "$RUN_ID" =~ ^[1-9][0-9]{0,19}$ || "$run_id" != "$RUN_ID" ]]; then
+          reject "run_id does not match the triggering run"
+        fi
+
+        run_attempt=$(jq -r 'if (.run_attempt | type) == "number" then (.run_attempt | tostring) else empty end' "$file")
+        if [[ ! "$run_attempt" =~ ^[1-9][0-9]{0,5}$ || ! "$RUN_ATTEMPT" =~ ^[1-9][0-9]{0,5}$ ]]; then
+          reject "run_attempt is not a positive integer"
+        fi
+        if [[ "$run_attempt" != "$RUN_ATTEMPT" ]]; then
+          echo "The artifact was written by attempt ${run_attempt} of run ${RUN_ID}, not by attempt ${RUN_ATTEMPT}; a later attempt replaced it. Not posting."
+          exit 0
+        fi
+
         if ! jq -e '(.description | type) == "string"' "$file" > /dev/null 2>&1; then
           reject "description is not a string"
         fi
@@ -128,8 +160,34 @@ jobs:
           echo "description=${description}"
         } >> "$GITHUB_OUTPUT"
 
-    - name: Post coverage/threshold status for fork pull request
+    # A later run for the same head commit that uploaded its own result is
+    # relayed by its own relay run. Posting this older result afterwards
+    # would overwrite it.
+    - name: Check for a newer result for the same head commit
+      id: freshness
       if: steps.artifact.outputs.found == 'true' && steps.validate.outputs.head_sha != ''
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        REPOSITORY: ${{ github.repository }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+        HEAD_SHA: ${{ steps.validate.outputs.head_sha }}
+      run: |
+        set -euo pipefail
+        later_runs=$(gh api --paginate "repos/${REPOSITORY}/actions/workflows/build.yml/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
+          --jq ".workflow_runs[] | select(.id > ${RUN_ID}) | .id")
+        for run in $later_runs; do
+          count=$(gh api "repos/${REPOSITORY}/actions/runs/${run}/artifacts" \
+            --jq '[.artifacts[] | select(.name == "coverage-threshold-status")] | length')
+          if [[ "$count" != "0" ]]; then
+            echo "Later Build and Test run ${run} for ${HEAD_SHA} uploaded its own result; not posting the older one."
+            echo "fresh=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+        done
+        echo "fresh=true" >> "$GITHUB_OUTPUT"
+
+    - name: Post coverage/threshold status for fork pull request
+      if: steps.artifact.outputs.found == 'true' && steps.validate.outputs.head_sha != '' && steps.freshness.outputs.fresh == 'true'
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         REPOSITORY: ${{ github.repository }}
