@@ -54,6 +54,7 @@ public static class CanOpenFdMetadata
         positions.TryGetValue(key, out var saved);
         var original = saved?.Original ?? entries.Select(e => new XElement(e)).ToArray();
         var slots = saved?.Slots.ToList() ?? Enumerable.Range(0, entries.Count).ToList();
+        var next = saved?.Next ?? entries.Count;
 
         if (group == CanOpenFdTextGroup.Vendor && parent.Element(Ns + "label") == null && device.VendorName.Length != 0)
         {
@@ -66,10 +67,10 @@ public static class CanOpenFdMetadata
                 var description = new XElement(Ns + "description");
                 pending.AddBeforeSelf(description);
                 entries.Add(description);
-                slots.Add(-1);
+                slots.Add(next++);
             }
             entries.Add(pending);
-            slots.Add(-1);
+            slots.Add(next++);
         }
 
         if (index < 0 || index > entries.Count || index == entries.Count && value == null)
@@ -121,7 +122,7 @@ public static class CanOpenFdMetadata
             if (existing == null)
             {
                 parent.Add(entry);
-                slots.Add(-1);
+                slots.Add(next++);
             }
         }
 
@@ -135,30 +136,47 @@ public static class CanOpenFdMetadata
         }
         else
             fd.Capabilities = Groups(Body(doc, Device)).Elements(Ns + "label").Select(e => e.Value).ToArray();
-        positions[key] = new(original, slots.ToArray());
+        positions[key] = new(original, slots.ToArray(), next) { LastSave = saved?.LastSave };
         doc.AddAnnotation(positions);
         fd.Source = doc;
     }
 
-    // A translated entry keeps its original ordinal through deletions and
-    // language edits. Appended entries have no source slot. These annotations
-    // stay on the private template and never enter serialized XML.
-    private sealed record TranslationGroup(XElement[] Original, int[] Slots);
+    // Stable identifiers survive deletions, appends and language changes.
+    // Keep only the imported and last successful save baselines per edited group.
+    private sealed record SavedGroup(XElement[] Entries, Dictionary<int, int> Ordinals);
+    private sealed record TranslationGroup(XElement[] Original, int[] Slots, int Next)
+    {
+        internal SavedGroup? LastSave { get; set; }
+    }
+
     private sealed class TranslationPositions : Dictionary<(CanOpenFdTextGroup Group, int Occurrence), TranslationGroup> { }
+
+    internal static void RememberTranslations(XDocument template, XDocument saved)
+    {
+        if (template.Annotation<TranslationPositions>() is not { } positions)
+            return;
+        foreach (var pair in positions)
+        {
+            var parent = Parent(saved, pair.Key.Group, pair.Key.Occurrence, false);
+            if (parent == null)
+                continue;
+            var group = pair.Value;
+            var ordinals = new Dictionary<int, int>();
+            for (var i = 0; i < group.Slots.Length; i++)
+                ordinals.Add(group.Slots[i], i);
+            group.LastSave = new(Entries(parent).Select(e => new XElement(e)).ToArray(), ordinals);
+        }
+    }
 
     internal static int[]? TranslationSlots(XContainer before, XContainer after)
     {
         if (after.Annotation<TranslationGroup>() is not { } group)
             return null;
 
-        // A second save can use the previous output as its baseline. Original
-        // ordinals are only meaningful against the imported group. Otherwise
-        // match by position for equal shapes, by language for structural edits.
         var entries = Entries((XElement)before).ToArray();
-        if (entries.SequenceEqual(group.Original, XNode.EqualityComparer))
-            return group.Slots;
-        return entries.Select(e => e.Name).SequenceEqual(Entries((XElement)after).Select(e => e.Name))
-            ? Enumerable.Range(0, entries.Length).ToArray() : null;
+        if (group.LastSave is { } saved && entries.SequenceEqual(saved.Entries, XNode.EqualityComparer))
+            return group.Slots.Select(id => saved.Ordinals.TryGetValue(id, out var ordinal) ? ordinal : -1).ToArray();
+        return entries.SequenceEqual(group.Original, XNode.EqualityComparer) ? group.Slots : null;
     }
 
     internal static void MarkTranslations(XDocument? template, XDocument target)

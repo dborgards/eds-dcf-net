@@ -269,6 +269,15 @@ public class CanOpenFdTranslationTests
     }
 
     [Fact]
+    public void UnrelatedBaseline_MatchesByLanguageWithoutReusingOldPositions()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Xml);
+        SetText(model.DeviceInfo, Capabilities, 2, new("de", "Uhr"));
+        var changed = Xml.Replace("Zähler", "Extern");
+        CanOpenFile.Xdc.UpdateCompatibleString(changed, model).Should().Be(Xml.Replace("Zähler", "Uhr"));
+    }
+
+    [Fact]
     public void SubsequentSave_AfterRemoval_PreservesTheSavedSpelling()
     {
         var model = CanOpenFile.Xdc.ReadString(Xml);
@@ -282,6 +291,31 @@ public class CanOpenFdTranslationTests
         SetText(info, Capabilities, 0, null);
         CanOpenFile.Xdc.UpdateCompatibleString(edited, model).Should().Be(edited.Replace(
             "<description lang=\"en\">One TPDO carries ten bytes of process data.</description>", ""));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SubsequentSave_PreservesTheSurvivingDuplicate(bool append)
+    {
+        const string first = "<label lang='en'>First</label>";
+        const string second = "<label lang='en'><!--keep--><![CDATA[Second]]></label>";
+        var xml = Xml.Replace("<label lang=\"en\">Status</label>", first + second);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        var info = model.DeviceInfo;
+        SetText(info, Capabilities, 0, new("en", "Changed"), 1);
+        var saved = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+        SetText(info, Capabilities, 0, null, 1);
+        SetText(info, Capabilities, 0, new("de", "Zwei"), 1);
+        if (append)
+            SetText(info, Capabilities, 1, new("de", "Third"), 1);
+        var edited = CanOpenFile.Xdc.UpdateCompatibleString(saved, model);
+        edited.Should().Contain("<label lang='de'><!--keep--><![CDATA[Zwei]]></label>").And.NotContain("Changed");
+        if (append)
+        {
+            SetText(info, Capabilities, 1, new("de", "Drei"), 1);
+            CanOpenFile.Xdc.UpdateCompatibleString(edited, model).Should().Be(edited.Replace("Third", "Drei"));
+        }
     }
 
     [Fact]

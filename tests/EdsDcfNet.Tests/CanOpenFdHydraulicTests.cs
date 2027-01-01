@@ -90,8 +90,8 @@ public class CanOpenFdHydraulicTests
         objects[0x1000].SubObjects[0].DefaultValue = "2";
         objects[0x1000].SubObjects[slot] = source[0x1000].SubObjects[1];
         var offset = (slot - 1) * 0x800;
-        foreach (var (index, item) in source.Where(p => p.Key >= 0x6000))
-            objects[(ushort)(index + offset)] = item;
+        foreach (var pair in source.Where(p => p.Key >= 0x6000))
+            objects[(ushort)(pair.Key + offset)] = pair.Value;
         var path = $"0x{process + offset:X4}";
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == path);
         source[process].DataType = source[(ushort)(process + 1)].DataType = expected;
