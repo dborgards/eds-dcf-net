@@ -35,7 +35,8 @@ internal sealed class XmlTextUpdater
     internal static string UpdateAndVerify(
         string text, string before, string after, string fallback,
         Func<string, string> canonicalize, Func<string, Exception?, WriteException> failure,
-        XDocument? parsedText = null, bool compatibleFd = false, XDocument? template = null)
+        XDocument? parsedText = null, bool compatibleFd = false,
+        CanOpenFdMetadata.TranslationPositions? translations = null)
     {
         if (before == after)
             return text;
@@ -52,7 +53,7 @@ internal sealed class XmlTextUpdater
 
             var updater = new XmlTextUpdater(text, spans, fallback);
             var target = Parse(after);
-            CanOpenFdMetadata.MarkTranslations(template, target);
+            CanOpenFdMetadata.MarkTranslations(translations, target);
             var result = updater.Update(source, Parse(before), target);
             var verified = canonicalize(result);
             if (updater._preservedCounts ? !XNode.DeepEquals(Parse(verified), target) : verified != after)
@@ -201,7 +202,7 @@ internal sealed class XmlTextUpdater
 
     private void UpdateChildren(XContainer source, XContainer before, XContainer after)
     {
-        var positions = CanOpenFdMetadata.TranslationSlots(before, after);
+        var positions = CanOpenFdMetadata.TranslationSlots(source, after);
         var byPosition = positions != null;
         var actual = new Dictionary<Key, XNode>();
         foreach (var (key, node) in Children(source, byPosition))

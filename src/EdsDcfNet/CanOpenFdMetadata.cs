@@ -47,7 +47,7 @@ public static class CanOpenFdMetadata
         var parent = Parent(doc, group, occurrence, true)!;
         var entries = Entries(parent).ToList();
         var positions = new TranslationPositions();
-        if (source.Annotation<TranslationPositions>() is { } previous)
+        if (device.Fd!.Translations is { } previous)
             foreach (var pair in previous)
                 positions.Add(pair.Key, pair.Value);
         var key = (group, occurrence);
@@ -137,51 +137,61 @@ public static class CanOpenFdMetadata
         else
             fd.Capabilities = Groups(Body(doc, Device)).Elements(Ns + "label").Select(e => e.Value).ToArray();
         positions[key] = new(original, slots.ToArray(), next) { LastSave = saved?.LastSave };
-        doc.AddAnnotation(positions);
+        fd.Translations = positions;
         fd.Source = doc;
     }
 
     // Stable identifiers survive deletions, appends and language changes.
     // Keep only the imported and last successful save baselines per edited group.
-    private sealed record SavedGroup(XElement[] Entries, Dictionary<int, int> Ordinals);
-    private sealed record TranslationGroup(XElement[] Original, int[] Slots, int Next)
+    internal sealed record SavedGroup(XElement[] Entries, Dictionary<int, int> Ordinals);
+    internal sealed record TranslationGroup(XElement[] Original, int[] Slots, int Next)
     {
-        internal SavedGroup? LastSave { get; set; }
+        internal SavedGroup? LastSave { get; init; }
     }
 
-    private sealed class TranslationPositions : Dictionary<(CanOpenFdTextGroup Group, int Occurrence), TranslationGroup> { }
+    internal sealed class TranslationPositions : Dictionary<(CanOpenFdTextGroup Group, int Occurrence), TranslationGroup> { }
 
-    internal static void RememberTranslations(XDocument template, XDocument saved)
+    internal static void RememberTranslations(CanOpenFdProfile profile, XDocument saved)
     {
-        if (template.Annotation<TranslationPositions>() is not { } positions)
+        if (profile.Translations is not { } positions)
             return;
+        // A cloned profile may share its immutable snapshots. Publish the
+        // new baseline only on the model whose update was verified.
+        var updated = new TranslationPositions();
         foreach (var pair in positions)
         {
+            var group = pair.Value;
             var parent = Parent(saved, pair.Key.Group, pair.Key.Occurrence, false);
             if (parent == null)
+            {
+                updated.Add(pair.Key, group);
                 continue;
-            var group = pair.Value;
+            }
             var ordinals = new Dictionary<int, int>();
             for (var i = 0; i < group.Slots.Length; i++)
                 ordinals.Add(group.Slots[i], i);
-            group.LastSave = new(Entries(parent).Select(e => new XElement(e)).ToArray(), ordinals);
+            updated.Add(pair.Key, group with
+            {
+                LastSave = new(Entries(parent).Select(e => new XElement(e)).ToArray(), ordinals)
+            });
         }
+        profile.Translations = updated;
     }
 
-    internal static int[]? TranslationSlots(XContainer before, XContainer after)
+    internal static int[]? TranslationSlots(XContainer source, XContainer after)
     {
         if (after.Annotation<TranslationGroup>() is not { } group)
             return null;
 
-        var entries = Entries((XElement)before).ToArray();
+        var entries = Entries((XElement)source).ToArray();
         if (group.LastSave is { } saved && entries.SequenceEqual(saved.Entries, XNode.EqualityComparer))
             return group.Slots.Select(id => saved.Ordinals.TryGetValue(id, out var ordinal) ? ordinal : -1).ToArray();
         return entries.SequenceEqual(group.Original, XNode.EqualityComparer) ? group.Slots : null;
     }
 
-    internal static void MarkTranslations(XDocument? template, XDocument target)
+    internal static void MarkTranslations(TranslationPositions? positions, XDocument target)
     {
-        if (template?.Annotation<TranslationPositions>() is not { } positions)
+        if (positions == null)
             return;
         foreach (var pair in positions)
         {

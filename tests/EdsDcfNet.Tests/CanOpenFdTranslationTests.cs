@@ -269,6 +269,35 @@ public class CanOpenFdTranslationTests
     }
 
     [Fact]
+    public void DuplicateLabels_WithRedundantNamespace_UseRawSourcePositions()
+    {
+        const string first = "<label lang='en'>First</label>";
+        const string second = "<label xmlns='http://www.canopenfd.org/xml/1.0' lang='en'><!--keep-->Second</label>";
+        var xml = Xml.Replace("<label lang=\"en\">Status</label>", first + second);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        SetText(model.DeviceInfo, Capabilities, 0, null, 1);
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml.Replace(first, ""));
+    }
+
+    [Fact]
+    public void SavingAClone_DoesNotChangeTheOriginalVendorBaseline()
+    {
+        const string first = "<label lang=\"en\">Example</label>";
+        const string second = "<label lang='en'><!--keep-->Other</label>";
+        var xml = Xml.Replace("<label lang=\"de\">Beispiel</label>", second);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        SetText(model.DeviceInfo, Vendor, 0, new("en", "Edited"));
+        var saved = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+        var clone = CanOpenFile.Xdc.ReadString(saved);
+        clone.DeviceInfo = ModelCloner.CloneDeviceInfo(model.DeviceInfo);
+        clone.DeviceInfo.VendorName = "Clone";
+        SetText(clone.DeviceInfo, Capabilities, 0, new("en", "Different"));
+        CanOpenFile.Xdc.UpdateCompatibleString(saved, clone).Should().Contain(">Clone</label>");
+        SetText(model.DeviceInfo, Vendor, 0, null);
+        CanOpenFile.Xdc.UpdateCompatibleString(saved, model).Should().Be(xml.Replace(first, ""));
+    }
+
+    [Fact]
     public void UnrelatedBaseline_MatchesByLanguageWithoutReusingOldPositions()
     {
         var model = CanOpenFile.Xdc.ReadString(Xml);
