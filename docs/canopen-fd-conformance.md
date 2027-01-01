@@ -22,18 +22,23 @@ defines exact file names and directory layout. Obtain these resources separately
 
 | Directory | Source | Files | Objects | Elements | Strict model errors | Compatibility errors |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 190 | 0 |
-| NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 32 | 0 |
-| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 33 | 3 |
-| Total | | 8 | 332 | 1017 | 255 | 3 |
+| PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 209 | 0 |
+| NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 44 | 2 |
+| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 44 | 7 |
+| Total | | 8 | 332 | 1017 | 297 | 9 |
 
 Counts use the tolerantly imported models with optional profiles off.
-The 255 errors include two reserved NXP SYNC counter defaults, eight zero identity entries, 45 access and modification findings and eight file
+The 297 errors include six placeholder history types, two reserved NXP SYNC counter defaults, eight zero identity entries, 81 access and modification findings and eight file
 name findings in addition to the original 192. Compatibility warns about
 zero identity entries, legacy modification flags and disabled error register PDO access. Each XDD name lacks its eight-digit vendor ID and each XDC name contains
 a space. Compatibility reports each legacy name as one warning per document.
 Compatibility reports 20 PDO identifier warnings in the six XDDs and errors for 3 reserved
-object indices (1003h, 1F50h and 1F51h) in Basic FD.xdc. Enabling profile
+object indices (1003h, 1F50h and 1F51h) in Basic FD.xdc. Six additional errors
+concern read-only declarations where v1.1.0 expects rw (1011h:01–04 in
+Basic FD.xdc and 1015h in both NXP XDDs). The six XDDs use type 00h
+for an otherwise complete 1031h record. This yields a warning in
+compatibility mode with consistent 51500100h evidence. The two NXP
+counter defaults at 1019h also warn. Enabling profile
 checks adds six coverage warnings for unconfirmed CiA 401-F versions.
 No additional model errors appear.
 The two sample configurations have node ID zero and unknown vendor.
@@ -52,13 +57,13 @@ to replay the per-file assertions and verify the checksums.
 
 | Sample | Strict model | Compatibility | TPDO warnings | Additional unsupported profile warnings |
 | --- | ---: | ---: | ---: | ---: |
-| Digital1 DR | 53 | 0 | 4 | 1 |
-| Analog1 | 29 | 0 | 4 | 1 |
-| Digital1-2 | 54 | 0 | 4 | 1 |
-| Evaluation Board | 54 | 0 | 4 | 1 |
-| NXP manager | 16 | 0 | 2 | 0 |
-| NXP CiA401-BF | 16 | 0 | 2 | 1 |
-| Basic FD | 21 | 3 | 0 | 1 |
+| Digital1 DR | 57 | 0 | 4 | 1 |
+| Analog1 | 34 | 0 | 4 | 1 |
+| Digital1-2 | 59 | 0 | 4 | 1 |
+| Evaluation Board | 59 | 0 | 4 | 1 |
+| NXP manager | 21 | 1 | 2 | 0 |
+| NXP CiA401-BF | 23 | 1 | 2 | 1 |
+| Basic FD | 32 | 7 | 0 | 1 |
 | Minimal FD | 12 | 0 | 0 | 0 |
 
 ## Audit of the 23 legacy communication findings

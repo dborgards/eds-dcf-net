@@ -96,8 +96,13 @@ public class CanOpenFdRoleTests
     public void OptionalObjects_DoNotDeclareServices()
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
-        foreach (ushort index in new ushort[] { 0x1013, 0x1015, 0x1028, 0x1005 })
+        foreach (ushort index in new ushort[] { 0x1013, 0x1015, 0x1005 })
             eds.ObjectDictionary.Objects[index] = new() { ObjectType = 7, DataType = 7, DefaultValue = "128" };
+        eds.ObjectDictionary.Objects[0x1028] = new()
+        {
+            ObjectType = 8, DataType = 7,
+            SubObjects = { [0] = new() { DataType = 5, DefaultValue = "1" }, [1] = new() { DataType = 7 } }
+        };
         var options = new CanOpenValidationOptions { FdRoles = CanOpenFdRoles.SyncConsumer };
         CanOpenFile.Validate(eds, options).Should().NotContain(i => i.Code == FdMandatory);
         eds.ObjectDictionary.Objects[0x1005].DataType = null;

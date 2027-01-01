@@ -82,7 +82,7 @@ internal static class CanOpenFdValidator
         if (fd.MasterCapable || info.FlyingMaster || node?.CANopenManager == true)
             roles |= CanOpenFdRoles.NmtManager;
         // A node-relative template may violate the same rule for many node IDs.
-        var serviceFindings = new HashSet<(ushort Index, string Message)>();
+        var serviceFindings = new HashSet<(ushort Index, byte? Key, string Message)>();
         ServiceValues(0x1005, (value, source) =>
         {
             if ((value & 0x40000000) != 0)
@@ -98,7 +98,7 @@ internal static class CanOpenFdValidator
             ServiceIssue(0x1019,
                 source + "SYNC counter overflow must be 1 to 240 (CiA 1301 v1.1.0, Table 169)." +
                 (legacy ? " Historical XDD 51500100h, v1.0.0 rule unverified." : ""),
-                legacy ? ValidationSeverity.Warning : ValidationSeverity.Error);
+                severity: legacy ? ValidationSeverity.Warning : ValidationSeverity.Error);
         }, CanOpenDataType.Unsigned8);
         ServiceValues(0x1012, (value, source) =>
         {
@@ -144,19 +144,19 @@ internal static class CanOpenFdValidator
                 check(actual, "Configured value. ");
         }
 
-        void ServiceIssue(ushort index, string message, ValidationSeverity severity = ValidationSeverity.Error)
+        void ServiceIssue(ushort index, string message, byte? key = null, ValidationSeverity severity = ValidationSeverity.Error)
         {
-            if (serviceFindings.Add((index, message)))
-                Add(index, null, ValidationIssueCodes.FdValue, message, severity);
+            if (serviceFindings.Add((index, key, message)))
+                Add(index, key, ValidationIssueCodes.FdValue, message, severity);
         }
 
-        void CheckIdentifier(ushort index, uint cob, string source)
+        void CheckIdentifier(ushort index, uint cob, string source, byte? key = null)
         {
             var id = cob & 0x1FFFFFFF;
             if ((cob & 0x20000000) == 0 && id > 0x7FF)
-                ServiceIssue(index, source + "COB-ID exceeds the selected 11-bit frame format.");
+                ServiceIssue(index, source + "COB-ID exceeds the selected 11-bit frame format.", key);
             if (Restricted(id))
-                ServiceIssue(index, source + "Restricted CAN-ID (CiA 1301 Table 51).");
+                ServiceIssue(index, source + "Restricted CAN-ID (CiA 1301 Table 51).", key);
         }
 
         // CiA 1301 Tables 162–164. A commissioned override can introduce a
@@ -214,7 +214,10 @@ internal static class CanOpenFdValidator
                 Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
             if (!array.SubObjects.ContainsKey(1))
                 Add(index, 1, FdMandatory, "Missing first array entry.");
-            Highest(index, array, 1, maximum);
+            if (index != 0x1027)
+                Highest(index, array, index is 0x1020 or 0x1026 ? 2 : 1, maximum);
+            else if (count != null && Value(count.DefaultValue, count.ParameterValue) == null)
+                Add(index, 0, FdMandatory, "Missing connected module count.");
             foreach (var (key, entry) in array.SubObjects)
             {
                 if (key is 0 or 0xFF)
@@ -223,6 +226,81 @@ internal static class CanOpenFdValidator
                     Add(index, key, FdReserved, FormattableString.Invariant($"Array entries end at sub-index {maximum:X2}h."));
                 else if (entry.DataType != type)
                     Add(index, key, FdType, FormattableString.Invariant($"Expected array element of data type 0x{type:X2}."));
+            }
+        }
+
+        void CheckOptional(ushort index, CanOpenObject obj)
+        {
+            if (CanOpenFdOptional.Variables.TryGetValue(index, out var type))
+            {
+                if (obj.ObjectType != CanOpenObjectType.Var || obj.DataType != type)
+                    Add(index, null, FdType, FormattableString.Invariant($"Expected VAR of data type 0x{type:X2}."));
+                return;
+            }
+            if (CanOpenFdOptional.Arrays.TryGetValue(index, out var array))
+            {
+                CheckArray(index, obj, array.Type, array.Maximum);
+                if (index is 0x1020 or 0x1026 && !obj.SubObjects.ContainsKey(2))
+                    Add(index, 2, FdMandatory, "Missing mandatory second entry.");
+            }
+            else if (CanOpenFdOptional.Records.TryGetValue(index, out var record))
+            {
+                if (obj.ObjectType != CanOpenObjectType.Record || obj.DataType != record.Type)
+                {
+                    bool placeholder = index == 0x1031 && options.FdCompatibility && node == null &&
+                        obj.ObjectType == CanOpenObjectType.Record && obj.DataType == 0 &&
+                        objects.TryGetValue(0x1030, out var versions) && LegacyXddEdition(versions) &&
+                        record.Members.Select((type, slot) => obj.SubObjects.TryGetValue((byte)slot, out var entry)
+                            && entry.DataType == type).All(matches => matches);
+                    Add(index, null, FdType, FormattableString.Invariant($"Expected RECORD of data type 0x{record.Type:X2}.") +
+                        (placeholder ? " Historical XDD 51500100h uses type 00h, v1.0.0 rule unverified." : ""),
+                        placeholder ? ValidationSeverity.Warning : ValidationSeverity.Error);
+                }
+                int last = record.Members.Length - 1;
+                Highest(index, obj, last, last);
+                for (byte key = 0; key <= last; key++)
+                {
+                    if (!obj.SubObjects.TryGetValue(key, out var entry))
+                        Add(index, key, FdMandatory, "Missing mandatory record entry.");
+                    else if (entry.DataType != record.Members[key])
+                        Add(index, key, FdType, FormattableString.Invariant($"Expected data type 0x{record.Members[key]:X2}."));
+                }
+                foreach (var key in obj.SubObjects.Keys)
+                    if (key > last && key != 0xFF)
+                        Add(index, key, FdReserved, "Entry beyond the defined record.");
+            }
+            else
+                return;
+
+            foreach (var (key, entry) in obj.SubObjects)
+            {
+                if (key == 0xFF || (key == 0 && index != 0x1027))
+                    continue;
+                var end = options.FdCompatibility && Relative(entry.DefaultValue) ? lastId : firstId;
+                for (var id = firstId; id <= end; id++)
+                    if (LogicalValue(entry.DefaultValue, null, id) is uint factory)
+                        Inspect(factory, false);
+                if (Value(null, entry.ParameterValue) is uint actual)
+                    Inspect(actual, true);
+
+                void Inspect(uint value, bool configured)
+                {
+                    string source = configured ? "Configured value. " : "Default value. ";
+                    if (index == 0x1027 && key == 0)
+                    {
+                        // §9.6.31 permits no modules, even though Table 184 starts at one.
+                        for (int slot = 1; slot <= value; slot++)
+                            if (slot > 254 || !obj.SubObjects.ContainsKey((byte)slot))
+                            {
+                                ServiceIssue(index, source + "Module count requires consecutive entries 01h through FEh.", key);
+                                break;
+                            }
+                    }
+                    if (index == 0x1028)
+                        CheckIdentifier(index, value, source, key);
+                    if (CanOpenFdOptional.ValueProblem(index, key, value, configured) is string problem)
+                        ServiceIssue(index, source + problem, key);
+                }
             }
         }
 
@@ -391,6 +469,7 @@ internal static class CanOpenFdValidator
                     sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);
             }
+            CheckOptional(index, obj);
             if (index == 0x1000)
             {
                 var profiles = options.CheckFdProfiles || options.FdProfileOverride.HasValue;
@@ -503,24 +582,51 @@ internal static class CanOpenFdValidator
                     variable = null;
                     break;
                 default:
-                    return;
+                    if (CanOpenFdOptional.Access(index, key) is not { } optional)
+                        return;
+                    (required, variable) = optional;
+                    break;
             }
 
-            if (access.Usdo is UsdoAccess usdo && (required is UsdoAccess exact
+            if (index == 0x1013)
+            {
+                if (access.Usdo == UsdoAccess.None)
+                    Add(index, key, FdAttribute, "Expected accessUSDO=ro, rw or wo.");
+            }
+            else if (index is 0x1023 or 0x1025 && key == 1)
+            {
+                if (access.Usdo is UsdoAccess.None or UsdoAccess.ReadOnly)
+                    Add(index, key, FdAttribute, "Expected accessUSDO=rw or wo.");
+            }
+            else if (access.Usdo is UsdoAccess usdo && (required is UsdoAccess exact
                 ? usdo != exact : usdo is not (UsdoAccess.ReadOnly or UsdoAccess.ReadWrite)))
                 Add(index, key, FdAttribute, required switch
                 {
                     UsdoAccess.ReadOnly => "Expected accessUSDO=ro.",
                     UsdoAccess.ReadWrite => "Expected accessUSDO=rw.",
+                    UsdoAccess.WriteOnly => "Expected accessUSDO=wo.",
                     _ => "Expected accessUSDO=ro or rw."
                 });
             if (access.Srdo is not (null or ProcessDataAccess.None))
                 Add(index, key, FdAttribute, "Expected accessSRDO=no when specified.");
 
             var legacy = options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error;
-            var expected = index == 0x1001 ? ProcessDataAccess.Transmit : ProcessDataAccess.None;
-            if (access.Pdo is ProcessDataAccess pdo && pdo != expected)
-                Add(index, key, FdAttribute, index == 0x1001 ? "Expected accessPDO=t." : "Expected accessPDO=no.",
+            var expected = (index, key) switch
+            {
+                (0x1001 or 0x1002, _) or (0x1026, 2 or 3) => ProcessDataAccess.Transmit,
+                (0x1026, 1) => ProcessDataAccess.Receive,
+                (0x1013, _) => ProcessDataAccess.Both,
+                _ => ProcessDataAccess.None
+            };
+            if (access.Pdo is ProcessDataAccess pdo && pdo != expected &&
+                !(index == 0x1013 && pdo is ProcessDataAccess.Transmit or ProcessDataAccess.Receive))
+                Add(index, key, FdAttribute, expected switch
+                {
+                    ProcessDataAccess.Transmit => "Expected accessPDO=t.",
+                    ProcessDataAccess.Receive => "Expected accessPDO=r.",
+                    ProcessDataAccess.Both => "Expected accessPDO=t, r or tr.",
+                    _ => "Expected accessPDO=no."
+                },
                     pdo == ProcessDataAccess.None ? legacy : ValidationSeverity.Error);
             if (variable is bool flag && access.Modification is bool actual && actual != flag)
                 Add(index, key, FdAttribute, flag ? "Expected modification=true." : "Expected modification=false.", legacy);
@@ -603,7 +709,7 @@ internal static class CanOpenFdValidator
                             reason += " Compatibility warning for an observed 51500100h XDD template. CiA 1301 v1.0.0 rule unverified.";
                         Add(index, key, FdPdoParameter, FormattableString.Invariant(
                             $"Invalid default PDO COB-ID for node-ID {id}. {reason}"),
-                            legacy ? ValidationSeverity.Warning : ValidationSeverity.Error);
+                            severity: legacy ? ValidationSeverity.Warning : ValidationSeverity.Error);
                         break;
                     }
                 }
