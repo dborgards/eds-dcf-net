@@ -877,7 +877,7 @@ declarations are checked separately.
 
 | Document assessed | File checks and limits |
 | --- | --- |
-| CiA 401-F draft 1.0.0, Table 2 and §8.2 | At least one I/O function, reserved bits and generic mapping requirements. Digital inputs require 1800h/1A00h and 6000h, outputs 1400h/1600h and 6200h. Analog inputs use 1801h/1A01h and 6401h, outputs 1401h/1601h and 6411h. Each further logical device adds 40h to the PDO indices (CiA 1301 Table 44) and 800h to application targets. Active factory entries must map successive subindices at 8 bits for digital or 16 bits for analog I/O. Configured remaps remain possible. Bit 23 selects manufacturer mapping. Exact channel counts, event behaviour and the complete 401-B object set remain unchecked. |
+| CiA 401-F draft 1.0.0, Table 2 and §8.2 | At least one I/O function, reserved bits and generic mapping requirements. Digital inputs require 1800h/1A00h and 6000h, outputs 1400h/1600h and 6200h. Analog inputs use 1801h/1A01h and 6401h, outputs 1401h/1601h and 6411h. Each further logical device adds 40h to the PDO indices (CiA 1301 Table 44) and 800h to application targets. Active factory entries must map successive subindices at 8 bits for digital or 16 bits for analog I/O. Configured remaps remain possible. Bit 23 selects manufacturer mapping. See the I/O rules below. |
 | CiA 406-F and 410-F 1.1.0 | Encoder capabilities and inclinometer classes, required objects and scalar types. Profile-specific default PDO layouts remain unchecked. |
 | CiA 402-6 1.0.0 | Drive mappings depend on mode and axis layout. The number 402 alone does not select a layout. Generic PDO checks only. |
 | CiA 408-F 1.1.0 | Hydraulic mappings depend on the 408-B device functions. Generic PDO checks only. |
@@ -885,3 +885,20 @@ declarations are checked separately.
 The synthetic `Inputs.xdc` and `CanOpenFdIoTests` exercise the digital input
 case, all four directions and invalid or missing declarations. No classic
 INI profile switch changes the FD XML rules.
+
+## FD profile rules by declaration
+
+The checks below use explicit FD XML data elements. CiA 306 compact
+entries are an INI feature. They are never synthesized for FD XML. Only
+active 1030h entries select editions. A missing required edition or a
+conflict produces `FD_PROFILE_UNSUPPORTED` instead of profile errors.
+Generic CiA 1301 checks remain independent.
+
+| Profile and clauses | Selection and application data | Active factory entries | Configured values |
+| --- | --- | --- | --- |
+| 401-B 1.0 §§6.2–6.6 and 401-F 1.0 §§8.1–8.2, Annex A | F 1.0 references B 1.0. An explicit B must agree. Each selected function needs its array even with manufacturer mapping. Subindex zero is read-only U8 without PDO access. Check 1–254 contiguous groups of eight digital lines (U8) or individual analog channels (I16), inputs ro/t and outputs rw/r. Analog input also requires 64A3h under B §6.6.24. | Generic maps use consecutive groups/channels within the declared count, up to 64/32 per 512-bit payload. A shorter map is allowed. Ignore inactive mapping entries. | Validate both declared counts. A configured remap need not match the generic default. |
+
+For the draft's inconsistent 1600h count and last 1A01h entry we use
+the listed 64 digital entries and consecutive analog indices. The check
+covers generic functions. It does not infer a physical line count inside
+the final group or test joystick-specific operation.

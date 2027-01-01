@@ -453,7 +453,13 @@ internal static class CanOpenFdValidator
                 if (key < 2 || key > highest.Value || entry.DataType != CanOpenDataType.Unsigned32)
                     continue;
                 var value = Value(entry.DefaultValue, defaults ? null : entry.ParameterValue);
-                if (value is not { } word || word >> 16 != ((profile << 4) | 4))
+                if (value is not { } word)
+                    continue;
+                // 401-F 1.0 names 401-B 1.0 as its normative base. A separate B
+                // declaration is recommended, but cannot contradict that edition.
+                if (profile == 401 && word >> 16 == 0x1912 && (word & 0xFFF0) != 0x100)
+                    return false;
+                if (word >> 16 != ((profile << 4) | 4))
                     continue;
                 if ((word & 0xFFF0) != (profile == 401 ? 0x100u : 0x110u))
                     return false;
@@ -487,51 +493,10 @@ internal static class CanOpenFdValidator
             var flags = word >> 16;
             if (profile == 401)
             {
-                // CiA 401-F 1.0, Table 2 and §§8.2.2–8.2.9. CiA 1301 Table 44
-                // assigns 64 profile PDOs per logical device, independently of
-                // the 0800h stride of application objects.
-                if ((flags & 15) == 0 || (flags & 0x70) != 0 || flags >> 8 is >= 8 and <= 128)
-                    Report(0x1000, slot, FdProfile, "Invalid CiA 401-F I/O selection or reserved function bits.");
-                if ((flags & 0x80) == 0)
-                {
-                    Io(1, 0x1800, 0x6000);
-                    Io(2, 0x1400, 0x6200);
-                    Io(4, 0x1801, 0x6401);
-                    Io(8, 0x1401, 0x6411);
-                }
+                Cia401Fd.Check(flags, slot, objects,
+                    entry => LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id),
+                    (index, sub, message) => Report(index, sub, FdProfile, message));
                 return;
-
-                void Io(uint mask, ushort communication, int target)
-                {
-                    if ((flags & mask) == 0)
-                        return;
-                    communication += (ushort)((slot - 1) * 0x40);
-                    if (!objects.ContainsKey(communication))
-                        Report(communication, null, FdProfile, "Missing CiA 401-F default PDO communication object.");
-                    var mapping = (ushort)(communication + 0x200);
-                    if (!objects.TryGetValue(mapping, out var map))
-                        Report(mapping, null, FdProfile, "Missing CiA 401-F default PDO mapping object.");
-                    else
-                    {
-                        // Only the factory map is fixed. A configured remap may use another target.
-                        var width = mask <= 2 ? 8u : 16u;
-                        var count = map.SubObjects.TryGetValue(0, out var length)
-                            ? CanOpenFdPdoLayout.Number(length.DefaultValue) : null;
-                        if (count is null or 0 || count > 512 / width)
-                            Report(mapping, 0, FdProfile, "Invalid CiA 401-F default mapping count.");
-                        else
-                        {
-                            for (byte key = 1; key <= count; key++)
-                            {
-                                var expected = ((uint)(target + offset) << 16) | ((uint)key << 8) | width;
-                                if (!map.SubObjects.TryGetValue(key, out var item) || CanOpenFdPdoLayout.Number(item.DefaultValue) != expected)
-                                    Report(mapping, key, FdProfile, FormattableString.Invariant($"Expected CiA 401-F default mapping 0x{expected:X8}."));
-                            }
-                        }
-                    }
-                    if (!Has(target))
-                        Report((ushort)(target + offset), null, FdProfile, "Missing CiA 401-F default I/O mapping target.");
-                }
             }
 
             if (profile == 410)

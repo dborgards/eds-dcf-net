@@ -30,6 +30,8 @@ public class CanOpenFdIoTests
         objects[0x1440] = new() { ObjectType = 9, DataType = 0x20 };
         objects[0x1640] = new() { ObjectType = 9, DataType = 0x21 };
         objects[0x6A00] = new() { ObjectType = 8, DataType = 5 };
+        objects[0x6A00].SubObjects[0] = objects[0x6000].SubObjects[0];
+        objects[0x6A00].SubObjects[1] = new() { DataType = 5, FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.Receive) };
         var map = objects[0x1640].SubObjects;
         map[0] = new() { DataType = 5, DefaultValue = "1" };
         map[1] = new() { DataType = 7, DefaultValue = "0x6A000108" };
@@ -85,12 +87,72 @@ public class CanOpenFdIoTests
     {
         var model = CanOpenFile.Xdc.ReadString(Inputs.Replace("0x00010191", "0x00040191")
             .Replace("1800", "1801").Replace("1A00", "1A01").Replace("6000", "6401"));
+        var array = model.ObjectDictionary.Objects[0x6401];
+        array.DataType = array.SubObjects[1].DataType = CanOpenDataType.Integer16;
+        model.ObjectDictionary.Objects[0x64A3] = new() { ObjectType = 7, DataType = 5 };
         var entry = model.ObjectDictionary.Objects[0x1A01].SubObjects[1];
         CanOpenFile.Validate(model, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A01:01");
         entry.DefaultValue = "0x64010110";
         CanOpenFile.Validate(model, Profiles).Should().NotContain(i => i.Code == FdProfile);
         CanOpenFile.Validate(model, new() { FdProfileOverride = 408 }).Should()
             .ContainSingle(i => i.Code == FdProfileUnsupported).Which.Message.Should().NotContain("1030h");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("0")]
+    [InlineData("255")]
+    public void ChannelCount_MustBePresentAndInRange(string? count)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Inputs);
+        var data = device.ObjectDictionary.Objects[0x6000].SubObjects;
+        if (count == null)
+            data.Remove(0);
+        else
+            data[0].DefaultValue = count;
+        CanOpenFile.Validate(device, Profiles).Should().Contain(i => i.Code == FdProfile && i.Path == "0x6000:00");
+    }
+
+    [Fact]
+    public void ChannelCount_ChecksAllElementsAndActiveTargets()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Inputs);
+        var objects = device.ObjectDictionary.Objects;
+        var data = objects[0x6000].SubObjects;
+        var map = objects[0x1A00].SubObjects;
+        map[0].DefaultValue = "2";
+        map[2] = new() { DataType = 7, DefaultValue = "0x60000208" };
+        CanOpenFile.Validate(device, Profiles).Should().Contain(i => i.Code == FdProfile && i.Path == "0x1A00:02");
+        data[0].DefaultValue = "254";
+        CanOpenFile.Validate(device, Profiles).Should().Contain(i => i.Code == FdProfile && i.Path == "0x6000:FE");
+        for (byte i = 2; i <= 254; i++)
+            data[i] = data[1];
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        data[0].ParameterValue = "1";
+        CanOpenFile.Validate(device, Profiles).Should().Contain(i => i.Code == FdProfile && i.Path == "0x6000:02");
+    }
+
+    [Fact]
+    public void AnalogOutput_ManufacturerMappingStillChecksDataAndBaseEdition()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Inputs.Replace("0x00010191", "0x00880191"));
+        var objects = device.ObjectDictionary.Objects;
+        var versions = objects[0x1030].SubObjects;
+        versions[0].DefaultValue = "3";
+        versions[3] = new() { DataType = 7, DefaultValue = "0x19120100" };
+        var output = objects[0x6411] = new() { DataType = 3, ObjectType = 8 };
+        output.SubObjects[0] = objects[0x6000].SubObjects[0];
+        var channel = output.SubObjects[1] = new() { DataType = 3, FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.Receive) };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile || i.Code == FdProfileUnsupported);
+        channel.FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.Transmit);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6411:01");
+        output.SubObjects[0].FdAccess = null;
+        channel.FdAccess = null;
+        output.ObjectType = 9;
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Should().HaveCount(3);
+        versions[3].DefaultValue = "0x19120110";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfileUnsupported);
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
     }
 
     [Fact]
@@ -105,7 +167,7 @@ public class CanOpenFdIoTests
         objects[0x1030].SubObjects[3].DefaultValue = null;
         objects[0x1000].SubObjects[1].ParameterValue = "0x000F0191";
         CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
-            .Should().BeEquivalentTo("0x1400", "0x1600", "0x6200", "0x1401", "0x1601", "0x6411", "0x1801", "0x1A01", "0x6401");
+            .Should().BeEquivalentTo("0x1400", "0x1600", "0x6200", "0x1401", "0x1601", "0x6411", "0x1801", "0x1A01", "0x6401", "0x64A3");
         objects[0x1030].SubObjects[2].ParameterValue = "0x19100300";
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
         objects.Remove(0x1030);
@@ -155,8 +217,8 @@ public class CanOpenFdIoTests
     [InlineData("0x00110191", true)]
     [InlineData("0x08010191", true)]
     [InlineData("0x80010191", true)]
-    [InlineData("0x818F0191", false)]
-    [InlineData("0x07820191", false)]
+    [InlineData("0x81810191", false)]
+    [InlineData("0x07810191", false)]
     public void IoSelection_RespectsManufacturerMappingAndReservedBits(string word, bool invalid)
     {
         var model = CanOpenFile.Xdc.ReadString(Inputs.Replace("0x00010191", word));

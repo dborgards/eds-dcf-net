@@ -37,7 +37,7 @@ model paths without INI line numbers. `--no-library` applies to INI input.
 Use `--profiles` for FD XML. The checker uses 1000h logical devices and
 1030h version information. Even `--profile` requires a matching part F version.
 CiA 401-F 1.0 covers digital and analog I/O selection, reserved bits and
-required PDO pairs and factory mapping values. CiA 406-F and 410-F 1.1 cover device
+I/O array counts, access rights, required PDO pairs and factory mapping values. CiA 406-F and 410-F 1.1 cover device
 types, required objects and scalar types at each logical device offset.
 An unknown, conflicting or missing edition produces a coverage warning.
 
