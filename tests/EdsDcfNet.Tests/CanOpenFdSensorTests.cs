@@ -124,13 +124,43 @@ public class CanOpenFdSensorTests
         Expect("0x1A01:00");
     }
 
+    [Theory]
+    [InlineData("0x000B0196")]
+    [InlineData("0x070B0196")]
+    public void ConfiguredHighResolutionEncoder_RequiresThirdPairButLeavesFactoryContentsAlone(string type)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Encoder"));
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1000].SubObjects[1].ParameterValue = type;
+        string[] ThirdPair() => CanOpenFile.Validate(device, Profiles)
+            .Where(i => i.Code == FdProfile && (i.Path.StartsWith("0x1802", StringComparison.Ordinal) || i.Path.StartsWith("0x1A02", StringComparison.Ordinal)))
+            .Select(i => i.Path).ToArray();
+        ThirdPair().Should().BeEquivalentTo("0x1802", "0x1A02");
+        objects[0x1802] = objects[0x1801];
+        objects[0x1A02] = objects[0x1A01];
+        ThirdPair().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("0x0202019A")]
+    [InlineData("0x0103019A")]
+    public void Slope_UnspecifiedSpecialLayoutWarnsAndStillRequiresFirstPair(string type)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Slope"));
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1000].SubObjects[1].DefaultValue = type;
+        var issues = CanOpenFile.Validate(device, Profiles);
+        issues.Should().NotContain(i => i.Code == FdProfile && i.Path == "0x1000:01");
+        issues.Should().ContainSingle(i => i.Code == FdProfileUnsupported && i.Severity == ValidationSeverity.Warning);
+        objects.Remove(0x1A00);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00");
+    }
+
     [Fact]
-    public void Slope_RejectsWrongClassAndExemptsVendorLayouts()
+    public void Slope_ExemptsVendorContentsAndRequiresFirstPair()
     {
         var device = CanOpenFile.Xdc.ReadString(Xml("Slope"));
         var type = device.ObjectDictionary.Objects[0x1000].SubObjects[1];
-        type.DefaultValue = "0x0202019A";
-        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1000:01");
         type.DefaultValue = "0x0702019A";
         var objects = device.ObjectDictionary.Objects;
         objects[0x1A00].SubObjects[1].DefaultValue = "0x60200010";
