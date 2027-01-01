@@ -734,6 +734,8 @@ source types intact. Reader diagnostics are separate from validation results.
 | Node ID above 127 | Error | Error |
 | Reserved object index | Error | Error |
 | Recognized node-relative default | Syntax error in model validation | Validate the resolved values |
+| Representable legacy numeric spelling in a value or limit (e.g. REAL32 `1e3` or UNSIGNED16 `0XFF`) | Error | Warning, range checks still apply |
+| Malformed or out-of-range numbers | Error | Error |
 | Invalid PDO COB-ID | Error for a numeric identifier | Error for a numeric or resolved identifier |
 
 A warning about an unassigned node does not make the file ready for
@@ -800,7 +802,9 @@ names must include the eight-digit vendor ID and XDC names must have the
 correct extension. The model validator reports a single `FD_ATTRIBUTE` for
 a nonconforming document name, downgraded to a warning in compatibility
 mode. Local paths are independent of these fields. A targeted compatible
-edit may retain a legacy name. Use an explicit valid name for a new export.
+edit may retain a legacy name. A full write repairs an invalid network profile
+name with the valid device file name, including on validated writes. Input
+validation identifies an isolated network name issue at `NetworkProfile.FileName`.
 
 Strict parsing and model validation check numeric literals, including limits.
 Decimal integers use ASCII digits and signed types permit a sign. Hexadecimal

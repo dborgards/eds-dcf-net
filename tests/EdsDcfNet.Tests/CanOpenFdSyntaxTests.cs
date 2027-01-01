@@ -2,6 +2,7 @@ namespace EdsDcfNet.Tests;
 
 using System.Xml.Linq;
 using EdsDcfNet.Exceptions;
+using EdsDcfNet.Extensions;
 using EdsDcfNet.Utilities;
 using EdsDcfNet.Validation;
 using static CanOpenFdReaderTests;
@@ -40,6 +41,45 @@ public class CanOpenFdSyntaxTests
             i.Path == "0x2005" && i.Code == ValidationIssueCodes.FdValue);
     }
 
+    [Theory]
+    [InlineData(9, "ü")]
+    [InlineData(10, "file:%")]
+    public void TypedWrite_InvalidTextIsAnArgumentError(ushort type, string text)
+    {
+        var dictionary = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
+        dictionary.Objects[0x1017].DataType = type;
+        var error = Assert.Throws<ArgumentException>(() => dictionary.SetParameterValue(0x1017, (object)text));
+        error.ParamName.Should().Be("value");
+        error.InnerException.Should().BeOfType<FormatException>();
+        dictionary.Objects[0x1017].ParameterValue.Should().Be("250");
+    }
+
+    [Theory]
+    [InlineData(8, "0")]
+    [InlineData(8, "1")]
+    [InlineData(8, "1e3")]
+    [InlineData(8, ".5")]
+    [InlineData(6, "0XFF")]
+    [InlineData(6, "+5")]
+    public void Compatibility_WarnsOnlyForRepresentableNumbers(ushort type, string value)
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var entry = model.ObjectDictionary.Objects[0x2005] = new() { DataType = type, DefaultValue = value };
+        var options = new CanOpenValidationOptions { FdCompatibility = true };
+        CanOpenFile.Validate(model).Should().ContainSingle(i => i.Code == ValidationIssueCodes.FdValue)
+            .Which.Severity.Should().Be(ValidationSeverity.Error);
+        CanOpenFile.Validate(model, options).Should().ContainSingle(i => i.Code == ValidationIssueCodes.FdValue)
+            .Which.Severity.Should().Be(ValidationSeverity.Warning);
+        entry.LowLimit = type == 8 ? "2000" : "+500";
+        var issues = CanOpenFile.Validate(model, options).Where(i => i.Code == ValidationIssueCodes.FdValue).ToList();
+        issues.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(2);
+        issues.Should().ContainSingle(i => i.Severity == ValidationSeverity.Error);
+        entry.LowLimit = null;
+        entry.DefaultValue = "bogus";
+        CanOpenFile.Validate(model, options).Should().ContainSingle(i => i.Code == ValidationIssueCodes.FdValue)
+            .Which.Severity.Should().Be(ValidationSeverity.Error);
+    }
+
     [Fact]
     public void WhitespaceNumericLimits_AreAbsentLikeWhitespaceValues()
     {
@@ -64,8 +104,7 @@ public class CanOpenFdSyntaxTests
         FdValue.Format(1.5, 17).Should().Be("1.5");
         FdValue.Format(1e30, 17).Should().Be("1.0E+30");
         FdValue.Format(" Text~", 9).Should().Be(" Text~");
-        Assert.Throws<FormatException>(() => FdValue.Format("ü", 9));
-        Assert.Throws<FormatException>(() => FdValue.Format("file:%", 10));
+        FdValue.Format("file:sample", 10).Should().Be("file:sample");
         var device = CanOpenFile.Xdc.ReadString(Probe);
         device.ObjectDictionary.Objects[0x1017].LowLimit = "+1";
         CanOpenFile.Validate(device).Should().ContainSingle(i => i.Code == ValidationIssueCodes.FdValue);
@@ -81,7 +120,16 @@ public class CanOpenFdSyntaxTests
         var xml = doc.ToString();
         Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(xml, new() { StrictParsing = true }));
         var device = CanOpenFile.Xdc.ReadString(xml);
-        CanOpenFile.Validate(device).Should().ContainSingle().Which.Path.Should().Be("FileInfo.FileName");
+        CanOpenFile.Validate(device).Should().ContainSingle().Which.Path.Should().Be(body == 0 ? "FileInfo.FileName" : "NetworkProfile.FileName");
+        if (body == 1)
+        {
+            foreach (var options in new[] { CanOpenWriteOptions.Default, CanOpenWriteOptions.Validated })
+            {
+                var repaired = CanOpenFile.Xdc.WriteToString(device, options);
+                repaired.Should().NotContain("wrong name");
+                CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(repaired, new() { StrictParsing = true })).Should().BeEmpty();
+            }
+        }
         CanOpenFile.Validate(device, new() { FdCompatibility = true }).Should().ContainSingle()
             .Which.Severity.Should().Be(ValidationSeverity.Warning);
         CanOpenFile.Xdc.UpdateCompatibleString(xml, device).Should().Be(xml);
