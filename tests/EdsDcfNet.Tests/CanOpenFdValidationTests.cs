@@ -75,8 +75,7 @@ public class CanOpenFdValidationTests
         var slot = objects[0x1000].SubObjects[1];
         slot.DefaultValue = "0x00000196";
         slot.ParameterValue = "0x00010196";
-        foreach (var address in new ushort[] { 0x6000, 0x6500 })
-            objects[address] = new() { ObjectType = 7, DataType = 6, FdAccess = ReadOnlyAccess };
+        objects[0x6500] = new() { ObjectType = 7, DataType = 6, FdAccess = ReadOnlyAccess };
         foreach (var address in new ushort[] { 0x6501, 0x6502 })
             objects[address] = new() { ObjectType = 7, DataType = 7, FdAccess = ReadOnlyAccess };
         var options = new CanOpenValidationOptions { CheckFdProfiles = true };
