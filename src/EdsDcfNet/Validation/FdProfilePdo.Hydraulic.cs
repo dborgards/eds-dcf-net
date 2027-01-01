@@ -75,14 +75,14 @@ internal sealed partial class FdProfilePdo
         void Scalar(int index, ushort type)
         {
             var address = Address(index);
-            if (!objects.TryGetValue(address, out var item) || item.ObjectType != 7 || item.DataType != type)
+            if (!objects.TryGetValue(address, out var item) || item.ObjectType != 7 || item.DataType.GetValueOrDefault() != type)
                 report(address, null, "Missing or incorrectly typed CiA 408-B application variable.");
         }
 
         void Process(int index, bool wideValue)
         {
             var address = Address(index);
-            if (!objects.TryGetValue(address, out var item) || item.ObjectType != 9 || item.DataType != (wideValue ? 0x85 : 0x84))
+            if (!objects.TryGetValue(address, out var item) || item.ObjectType != 9 || item.DataType.GetValueOrDefault() != (wideValue ? 0x85 : 0x84))
                 report(address, null, "Missing or incorrectly typed CiA 408-B process record.");
             else if (!item.SubObjects.TryGetValue(1, out var value) || value.DataType != (wideValue ? 4 : 3))
                 report(address, 1, "Expected the CiA 408-B signed process value.");
@@ -102,7 +102,7 @@ internal sealed partial class FdProfilePdo
                 var seen = 0;
                 for (byte key = 1; key <= count; key++)
                     for (var i = 0; i < count; i++)
-                        if ((Number(map, key) & family) == (Adjust(expected[i]) & family))
+                        if ((Number(map, key).GetValueOrDefault() & family) == (Adjust(expected[i]) & family))
                             seen |= 1 << i;
                 if (seen == (1 << (int)count) - 1)
                     Factory(index, "CiA 408-F", count == 1 ? [expected[0]] : expected);

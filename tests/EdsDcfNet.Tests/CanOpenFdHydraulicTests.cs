@@ -62,6 +62,37 @@ public class CanOpenFdHydraulicTests
             .Should().Be(errors);
     }
 
+    [Theory]
+    [InlineData("0x20800198", "1")]
+    [InlineData("0x21000198", "3")]
+    [InlineData("0x42000198", "5")]
+    [InlineData("0x20800198", null)]
+    [InlineData("0x20800198", "-1")]
+    public void NoClosedLoopFeedback_IsInferredForOtherModes(string word, string? mode)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Valve").Replace("0x20800198", word));
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x6043].DefaultValue = mode;
+        objects.Remove(0x6301);
+        objects[0x6380] = objects[0x6300];
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+    }
+
+    [Fact]
+    public void InvalidObjects_ReportTheBrokenLevel()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Valve"));
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x6040].ObjectType = 9;
+        objects[0x6041].DataType = 4;
+        objects[0x6300].ObjectType = 7;
+        objects[0x6301].SubObjects.Remove(1);
+        objects[0x1600].SubObjects.Remove(0);
+        objects[0x1A00].SubObjects.Remove(2);
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x6040", "0x6041", "0x6300", "0x6301:01");
+    }
+
     [Fact]
     public void Map_UsesOnlyActiveFactoryFamilies()
     {

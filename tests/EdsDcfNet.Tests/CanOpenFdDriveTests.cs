@@ -64,6 +64,20 @@ public class CanOpenFdDriveTests
     }
 
     [Fact]
+    public void FixedLayout_RequiresFactoryCountButAcceptsMatchingOverrides()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Inverter"));
+        var objects = device.ObjectDictionary.Objects;
+        var entries = objects[0x1A00].SubObjects;
+        entries[0].ParameterValue = "4";
+        entries[1].ParameterValue = entries[1].DefaultValue;
+        objects.Remove(0x6502);
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        entries.Remove(0);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00:00");
+    }
+
+    [Fact]
     public void Converter_ChecksBothModesAndFixedEntries()
     {
         var device = CanOpenFile.Xdc.ReadString(Xml("Inverter"));
