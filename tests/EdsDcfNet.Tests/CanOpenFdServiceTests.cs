@@ -8,6 +8,8 @@ public class CanOpenFdServiceTests
 {
     [Theory]
     [InlineData("128", "0x20000800", 0)]
+    [InlineData("0x80000000", "0x80000180", 0)]
+    [InlineData("0x80000180", "0x180", 1)]
     [InlineData("0x180", "0x80000800", 2)]
     [InlineData("0x20000000", "0x7FF", 2)]
     public void SyncChecksBothIdentifiers(string factory, string actual, int count)
@@ -41,6 +43,8 @@ public class CanOpenFdServiceTests
 
     [Theory]
     [InlineData(0x1012, "0x80000100", "0x40000100", 0)]
+    [InlineData(0x1012, "0x80000180", "0x40000180", 2)]
+    [InlineData(0x1014, "0x80000000", "0x80000180", 0)]
     [InlineData(0x1012, "0xC0000100", "0x20000800", 1)]
     [InlineData(0x1012, "0x100", "0xC0000101", 2)]
     [InlineData(0x1014, "0x81", "0x800000FF", 0)]

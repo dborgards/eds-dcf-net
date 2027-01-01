@@ -56,6 +56,7 @@ public class CanOpenFdOptionalTests
     [Theory]
     [InlineData(0x1010, 7, "7", "0x65766173", "8")]
     [InlineData(0x1011, 7, "1", "0x64616F6C", "2")]
+    [InlineData(0x1028, 7, "0x80000000", "0x80000180", "0x180")]
     [InlineData(0x1028, 7, "0x81", "0x20000800", "0x40000081")]
     [InlineData(0x1029, 5, "2", "128", "3")]
     [InlineData(0x1029, 5, "255", "0", "127")]
