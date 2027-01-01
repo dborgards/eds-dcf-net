@@ -34,9 +34,13 @@ public sealed class CanOpenValidationOptions
     /// </summary>
     public static CanOpenValidationOptions Default { get; } = new();
 
+    // Validate the projected names during output, the source names on inspection.
+    internal bool WritingXml { get; init; }
+
     /// <summary>
     /// Accept blank limits and node-relative UNSIGNED32 defaults in legacy FD XML.
-    /// Report reserved Boolean type 0001h and unassigned node-ID zero as warnings.
+    /// Report reserved Boolean type 0001h, unassigned node-ID zero, readable legacy numbers,
+    /// non-ASCII visible text and unescaped spaces or non-ASCII characters in file references as warnings.
     /// The default is false. Parsing and validated writes remain independent.
     /// </summary>
     public bool FdCompatibility { get; init; }

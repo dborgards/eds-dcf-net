@@ -25,10 +25,14 @@ public class CanOpenFdVendorValidationTests
                 : CanOpenFile.Validate(CanOpenFile.Xdd.ReadFile(file), options);
 
         var strict = Check(CanOpenValidationOptions.Strict);
-        strict.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors);
+        // All eight originals use a legacy internal file name. Keep the
+        // earlier semantic counts separate from this additional finding.
+        strict.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Error);
+        strict.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors + 1);
         var compatible = Check(new() { FdCompatibility = true });
         compatible.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors - placeholders - formulas + invalidCobIds - warnings);
-        compatible.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(warnings);
+        compatible.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Warning);
+        compatible.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(warnings + 1);
         compatible.Should().NotContain(i => i.Severity == ValidationSeverity.Error &&
             i.Code != ValidationIssueCodes.FdReserved && i.Code != ValidationIssueCodes.FdPdoParameter);
         compatible.Count(i => i.Code == ValidationIssueCodes.FdPdoParameter).Should().Be(invalidCobIds);

@@ -24,7 +24,7 @@ internal static class CanOpenFdWriter
     }
 
     internal static XDocument Build(ICanOpenFileModel model, DeviceCommissioning? node,
-        ICanOpenFileModel? editSource = null)
+        ICanOpenFileModel? editSource = null, bool preserveSourceName = false)
     {
         var info = model.DeviceInfo;
         var fd = info.Fd!;
@@ -51,6 +51,10 @@ internal static class CanOpenFdWriter
         }
         var device = Body(doc, Device);
         var network = Body(doc, Network);
+        // Preserve valid independent names and the original spelling on compatible edits.
+        if (!preserveSourceName && (editSource == null || !model.FileInfo.RetainInvalidFdNetworkName)
+            && !IsValidFileName((string?)network.Attribute("fileName"), info, node != null))
+            network.SetAttributeValue("fileName", model.FileInfo.FileName);
         var metadata = new XElement("metadata");
         XddProfileBuilder.AddFileInfoAttributes(metadata, model.FileInfo);
         if (metadata.Attribute("fileCreationDate") == null &&

@@ -127,6 +127,17 @@ internal static class CanOpenFdValidator
                 issues.Add(new("DeviceInfo." + property, attribute + " must cover the declared PDOs and cannot exceed 512.", FdAttribute));
         }
 
+        var name = model.FileInfo.FileName;
+        if (!Writers.CanOpenFdWriter.IsValidFileName(name, info, node != null))
+            issues.Add(new("FileInfo.FileName", node == null
+                ? "Expected an XDD fileName containing the eight-digit vendor ID."
+                : "Expected a valid XDC fileName.",
+                FdAttribute, options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error));
+
+        else if (!options.WritingXml && model.FileInfo.RetainInvalidFdNetworkName && fd.Source != null)
+            issues.Add(new("NetworkProfile.FileName", "Invalid communication network profile fileName. A full write uses FileInfo.FileName.",
+                FdAttribute, options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error));
+
         if (fd.InvalidMetadata() is { } field)
             issues.Add(new("DeviceInfo.Fd." + char.ToUpperInvariant(field[0]) + field[1..], "Invalid XML " + field + " value.", FdAttribute));
         if (fd.Bitrates.Count == 0)
@@ -303,11 +314,27 @@ internal static class CanOpenFdValidator
             if (minimum != null && maximum != null && minimum.CompareTo(maximum) > 0)
                 Add(index, key, ValidationIssueCodes.FdValue, "LowLimit exceeds HighLimit.");
 
+            object? ParseLiteral(string literal)
+            {
+                try { return Utilities.FdValue.ParseChecked(literal, type.Value); }
+                catch (FormatException) when (options.FdCompatibility &&
+                    (numeric || Utilities.FdValue.IsLegacyText(literal, type.Value)))
+                {
+                    // The ordinary reader still enforces the declared type and range.
+                    var parsed = Utilities.FdValue.Parse(literal, type.Value);
+                    var message = numeric ? "Legacy numeric spelling outside CiA 1311-1 Annex C."
+                        : type == CanOpenDataType.VisibleString ? "Legacy VISIBLE_STRING contains non-ASCII text."
+                        : "Legacy file reference contains unescaped spaces or non-ASCII characters.";
+                    Add(index, key, ValidationIssueCodes.FdValue, message, ValidationSeverity.Warning);
+                    return parsed;
+                }
+            }
+
             IComparable? Bound(string? text)
             {
-                if (!numeric || text is not { Length: > 0 })
+                if (!numeric || string.IsNullOrWhiteSpace(text))
                     return null;
-                try { return Utilities.FdValue.Parse(text, type.Value) as IComparable; }
+                try { return ParseLiteral(text!) as IComparable; }
                 catch (Exception ex) when (ex is OverflowException or FormatException or ArgumentException)
                 {
                     Add(index, key, ValidationIssueCodes.FdValue, "Invalid FD numeric limit.");
@@ -350,7 +377,7 @@ internal static class CanOpenFdValidator
                 }
                 try
                 {
-                    var parsed = Utilities.FdValue.Parse(text, type.Value);
+                    var parsed = ParseLiteral(text);
                     if (minimum?.CompareTo(parsed) > 0 || maximum?.CompareTo(parsed) < 0)
                         Add(index, key, ValidationIssueCodes.FdValue, "Value outside the declared FD limits.");
                     if (access?.IsBoolean == true && type == 5 && CanOpenFdPdoLayout.Number(text) is not (0 or 1))

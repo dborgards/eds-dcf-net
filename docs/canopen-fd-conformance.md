@@ -8,7 +8,7 @@ Schema validity, strict parsing and model validation are separate results.
 | --- | --- | --- |
 | Legacy FD XDD/XDC | Import with diagnostics, unchanged update and isolated 1017h edit on all eight inputs | [Import](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdVendorImportTests.cs) and [roundtrip](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdVendorRoundTripTests.cs) |
 | Strict input | Reject all eight legacy originals. Check the original document against locally supplied schemas. | [Schema tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdSchemaTests.cs) |
-| Canonical export | All eight exports pass Annex A. Review the loss list for label choices, reserved dummy entries and legacy clock metadata. Retained node-relative defaults can still fail strict parsing. | [Roundtrip tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdVendorRoundTripTests.cs) |
+| Canonical export | All eight exports pass Annex A. Review the loss list for label choices, reserved dummy entries and legacy clock metadata. Strict parsing can still reject retained node-relative defaults and legacy literals such as REAL32 `0`, non-ASCII visible text or file references with unescaped spaces or non-ASCII characters, even with no export losses. | [Roundtrip tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdVendorRoundTripTests.cs) |
 | Semantic validation | Strict and compatibility rules, declared roles and PDO checks. Legacy exceptions require explicit opt-in. | [Validation](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdVendorValidationTests.cs) and [clause coverage](reading-and-writing-xdd-xdc-files.md#file-level-conformance-and-communication-roles) |
 | Profiles | Opt-in checks for 401-F 1.0, 406-F and 410-F 1.1. No dedicated 402-6 or 408-F checks. | [Scope](reading-and-writing-xdd-xdc-files.md#versioned-xml-profile-checks) and [I/O tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdIoTests.cs) |
 | XDD ↔ XDC | Explicit commissioning, identity preservation, loss review before dropping actual values | [Conversion tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdConversionTests.cs) |
@@ -21,12 +21,15 @@ defines exact file names and directory layout. Obtain these resources separately
 
 | Directory | Source | Files | Objects | Elements | Strict model errors | Compatibility errors |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 163 | 16 |
-| NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 19 | 4 |
-| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 10 | 3 |
-| Total | | 8 | 332 | 1017 | 192 | 23 |
+| PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 167 | 16 |
+| NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 21 | 4 |
+| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 12 | 3 |
+| Total | | 8 | 332 | 1017 | 200 | 23 |
 
 Counts use the tolerantly imported models with optional profiles off.
+The 200 errors include eight file name findings in addition to the original
+192. Each XDD name lacks its eight-digit vendor ID and each XDC name contains
+a space. Compatibility reports each legacy name as one warning per document.
 Compatibility leaves 20 PDO identifier errors in the six XDDs and 3 reserved
 object indices (1003h, 1F50h and 1F51h) in Basic FD.xdc. Enabling profile
 checks adds six coverage warnings for unconfirmed CiA 401-F versions.

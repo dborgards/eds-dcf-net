@@ -598,8 +598,12 @@ foreach (var loss in result.Losses)
     Console.WriteLine($"{loss.Path} {loss.Message}");
 ```
 
-The exporter preserves node-relative defaults such as `$NODEID+0x200` and
-does not change PDO mappings. A document can pass Annex A and still require
+The exporter preserves PDO mappings, node-relative defaults such as `$NODEID+0x200`
+and the spelling of values and limits. For example, a REAL32 default of `0`
+is retained. Even with an empty `Losses` list, strict reading rejects it
+because the decimal point is missing. Legacy visible text and file references
+with unescaped spaces or non-ASCII characters can also prevent strict re-import.
+A document can pass Annex A and still require
 a tolerant reader or have communication profile errors. Check the resulting
 `Xml` separately against the local schemas and validate the model.
 
@@ -734,6 +738,11 @@ source types intact. Reader diagnostics are separate from validation results.
 | Node ID above 127 | Error | Error |
 | Reserved object index | Error | Error |
 | Recognized node-relative default | Syntax error in model validation | Validate the resolved values |
+| Representable legacy numeric spelling in a value or limit (e.g. REAL32 `1e3` or UNSIGNED16 `0XFF`) | Error | Warning, range checks still apply |
+| Malformed or out-of-range numbers | Error | Error |
+| Non-ASCII VISIBLE_STRING such as `Gerät` or `22 °C` | Error | Warning for XML text without control characters |
+| Otherwise valid OCTET_STRING or DOMAIN file reference with spaces or printable non-ASCII characters, e.g. `file:my file.bin` or `file:Gerät.bin` | Error | Warning |
+| Control characters, malformed escapes, invisible formatting characters in file references and invalid hex values | Error | Error |
 | Invalid PDO COB-ID | Error for a numeric identifier | Error for a numeric or resolved identifier |
 
 A warning about an unassigned node does not make the file ready for
@@ -792,6 +801,38 @@ Table 193's version example
 differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
+
+### Annex C syntax
+
+Strict reading checks the internal `fileName` in both profile bodies. XDD
+names must include the eight-digit vendor ID and XDC names must have the
+correct extension. The model validator reports a single `FD_ATTRIBUTE` for
+a nonconforming document name, downgraded to a warning in compatibility
+mode. Local paths are independent of these fields. A targeted compatible
+edit may retain a legacy name. A full write repairs an invalid network profile
+name with the valid device file name, including on validated writes. Input
+validation identifies an isolated network name issue at `NetworkProfile.FileName`.
+Assigning `FileInfo.FileName` even to its current valid value explicitly
+repairs the network name in the model and in a compatible update. An
+ordinary update also repairs it. Valid independent names are preserved.
+
+Strict parsing and model validation check numeric literals, including limits.
+Decimal integers use ASCII digits and signed types permit a sign. Hexadecimal
+integers use `0x`. Real numbers need digits on both sides of the decimal
+point and may have an exponent. VISIBLE_STRING uses printable ISO 646
+characters, while UNICODE_STRING uses hexadecimal words. Binary file
+references are data only. For strict input, percent-encode spaces and
+non-ASCII characters using UTF-8, e.g. `file:Ger%C3%A4t%201.bin` for
+`file:Gerät 1.bin`. Compatible reads and writes preserve the original
+spelling and existing escapes. No file is opened.
+An ordinary read keeps representable legacy values for diagnostics and edits.
+With `FdCompatibility` and `AllowWarnings` enabled, a validated write can retain
+the legacy spellings listed in the compatibility table. Actual DOMAIN objects
+still forbid default and actual values. Canonical export preserves value text,
+so check strict readability separately even when no loss is reported.
+Both string and typed `SetParameterValue` overloads reject unrepresentable
+FD visible text and malformed FD file references with an `ArgumentException`
+wrapping a `FormatException`. Raw numeric text and formulas remain editable.
 
 ### Identity and capacity checks
 
