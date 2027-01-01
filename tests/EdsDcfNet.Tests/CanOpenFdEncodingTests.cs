@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Tests;
 
 using System.Text;
+using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Validation;
 using static CanOpenFdReaderTests;
@@ -30,7 +31,9 @@ public class CanOpenFdEncodingTests
         using var asyncStream = new ForwardOnly(Bytes(configuration));
         var error = await Assert.ThrowsAsync<EdsParseException>(() =>
             CanOpenFile.Xdc.ReadStreamAsync(asyncStream, Strict, TestContext.Current.CancellationToken));
-        error.Message.Should().Contain("UTF-8");
+        error.Message.Should().Contain("UTF-8").And.Contain(enc.WebName);
+        error.Code.Should().Be(name == "iso-8859-1"
+            ? ParseDiagnosticCodes.XddFdEncodingDeclaration : ParseDiagnosticCodes.XddFdEncodingSignature);
         var path = Path.GetTempFileName();
         try
         {
@@ -54,10 +57,16 @@ public class CanOpenFdEncodingTests
         using var plain = new ForwardOnly(Encoding.UTF8.GetBytes(Probe.Replace("utf-8", "UTF-8")));
         CanOpenFile.Xdc.ReadStream(plain, Strict).DeviceInfo.Fd.Should().NotBeNull();
         using var conflict = new ForwardOnly(bom.Concat(Encoding.UTF8.GetBytes(Probe.Replace("utf-8", "iso-8859-1"))).ToArray());
-        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadStream(conflict, Strict)).Message.Should().Contain("UTF-8");
+        var declaration = Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadStream(conflict, Strict));
+        declaration.Code.Should().Be(ParseDiagnosticCodes.XddFdEncodingDeclaration);
+        declaration.Message.Should().Contain("iso-8859-1").And.Contain("UTF-8");
+        using var explicitUtf8 = new ForwardOnly(Encoding.UTF8.GetBytes(Description));
+        CanOpenFile.Xdd.ReadStream(explicitUtf8, new() { StrictParsing = true, Encoding = Encoding.UTF8 }).DeviceInfo.Fd.Should().NotBeNull();
         using var forced = new ForwardOnly(Encoding.UTF8.GetBytes(Description));
-        var options = new CanOpenFileOptions { StrictParsing = true, Encoding = Encoding.GetEncoding("iso-8859-1") };
-        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadStream(forced, options)).Message.Should().Contain("UTF-8");
+        var options = new CanOpenFileOptions { StrictParsing = true, Encoding = Encoding.ASCII };
+        var forcedError = Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadStream(forced, options));
+        forcedError.Code.Should().Be(ParseDiagnosticCodes.XddFdEncodingOverride);
+        forcedError.Message.Should().Contain("CanOpenFileOptions.Encoding").And.Contain(Encoding.ASCII.WebName).And.Contain("UTF-8");
     }
 
     [Fact]

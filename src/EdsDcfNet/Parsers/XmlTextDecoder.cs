@@ -43,16 +43,17 @@ internal static class XmlTextDecoder
 
     private const string EncodingAttribute = "encoding";
 
-    internal static string Decode(byte[] bytes, string formatName, out bool utf8)
+    internal static string Decode(byte[] bytes, string formatName, out string? nonUtf8Signature)
     {
         var explicitEncoding = FileEncodingScope.CurrentRead;
-        utf8 = (explicitEncoding ?? StrictUtf8).CodePage == StrictUtf8.CodePage;
+        nonUtf8Signature = null;
         if (explicitEncoding != null)
             return IniTextDecoder.DecodeExplicit(bytes, explicitEncoding, formatName);
 
         if (TryDetectWide(bytes, out var wideEncoding, out var wideOffset))
         {
-            utf8 = wideEncoding.CodePage == StrictUtf8.CodePage;
+            if (wideEncoding.CodePage != StrictUtf8.CodePage)
+                nonUtf8Signature = wideEncoding.WebName;
             return DecodeStrict(wideEncoding, bytes, wideOffset, formatName, wideEncoding.WebName);
         }
 
@@ -101,7 +102,6 @@ internal static class XmlTextDecoder
                 ex);
         }
 
-        utf8 = encoding.CodePage == StrictUtf8.CodePage;
         return DecodeStrict(encoding, bytes, 0, formatName, declared);
     }
 

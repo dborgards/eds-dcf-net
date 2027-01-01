@@ -489,7 +489,12 @@ date and a file name such as `1234ABCD_Probe.xdd` for vendor 0x1234ABCD.
 Use UTF-8 for byte output. Strict or schema-checked FD file and stream input
 requires UTF-8 with or without a BOM and a matching encoding declaration
 when present. Tolerant import and classic decoding are unchanged.
-`ReadString` accepts decoded text and cannot verify its original bytes. Set `DeviceCommissioning.FdBitrateIndex` for a configured
+`ReadString` accepts decoded text and cannot verify its original bytes.
+On successfully decoded input, `EdsParseException.Code` distinguishes a
+forced non-UTF-8 decoder (`XDD_FD_ENCODING_OVERRIDE`), a conflicting byte
+signature (`XDD_FD_ENCODING_SIGNATURE`) and an incompatible XML declaration
+(`XDD_FD_ENCODING_DECLARATION`). Invalid byte sequences still fail earlier
+with `INVALID_ENCODED_BYTES`. Set `DeviceCommissioning.FdBitrateIndex` for a configured
 node. Code `21` selects the base combination 500/2000 kbit/s. A profile can override it.
 
 To commission an FD XDD, read the description directly into the XDC model.
@@ -837,7 +842,11 @@ Table 193's version example
 differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
 The identity, version and active error records require sub-index 01h.
 Declared highest sub-indices must match the last implemented entry for
-1018h (1–4) and 1030h (1–254), excluding the FFh structure element.
+1018h (1–4) and 1030h (1–254), ignoring reserved and structure slots.
+1018h:00 needs a value. An XDC may supply only its actual value. The
+variable count at 1030h:00 may omit both values. CiA 1301 §9.6.21 rejects
+vendor ID zero and reserves zero at 1018h:02–04. Explicit zero values are
+model errors or compatibility warnings. Conflicting identity values remain errors.
 Both factory and configured values are checked. Error register bit 6 is reserved.
 PDO communication records must declare their highest implemented sub-index
 (02h to 05h on receive, 02h to 06h on transmit). Mapping slots run from
@@ -847,7 +856,10 @@ to the declared count and active defaults. See the [legacy TPDO warning](canopen
 Communication entries must declare the specified USDO and PDO rights,
 modification flag and, if supplied, no SRDO access. This includes role-specific
 objects when present. Compatibility warns about conflicting modification
-flags and accessPDO=no on 1001h. Other rights conflicts remain errors.
+flags and accessPDO=no on 1001h. For entries permitting both access modes,
+the validator treats `modification="false"` with `accessUSDO="rw"` as a
+conflict under CiA 1301 Tables 59 and 60 (compatibility warning). A variable
+may still be read-only. Other rights conflicts remain errors.
 
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.

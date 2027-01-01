@@ -62,7 +62,7 @@
                 accessUSDO="ro" accessPDO="t" defaultValue="0"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="1017" name="Heartbeat" objectType="7" dataType="06">
-            <fd:CANopenFDDataElement subIndex="00" name="Interval" dataType="06" modification="false"
+            <fd:CANopenFDDataElement subIndex="00" name="Interval" dataType="06" modification="true"
                 accessUSDO="rw" accessPDO="no" defaultValue="0100" unit="ms" lowLimit="0" highLimit="65535"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="1018" name="Identity" objectType="9" dataType="23">
@@ -86,7 +86,7 @@
                 accessUSDO="ro" accessPDO="no"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="1F80" name="NMT startup" objectType="7" dataType="07">
-            <fd:CANopenFDDataElement subIndex="00" name="Startup" dataType="07" modification="false"
+            <fd:CANopenFDDataElement subIndex="00" name="Startup" dataType="07" modification="true"
                 accessUSDO="rw" accessPDO="no" defaultValue="1"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="2100" name="Sensor limit" objectType="7" dataType="03">
