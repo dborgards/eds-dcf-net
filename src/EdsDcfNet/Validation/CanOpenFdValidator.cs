@@ -62,7 +62,7 @@ internal static class CanOpenFdValidator
         {
             if (!record.SubObjects.TryGetValue(0, out var count))
                 return;
-            var highest = record.SubObjects.Keys.Where(k => k <= maximum).Max();
+            var highest = record.SubObjects.Keys.Where(k => k <= maximum && (index < 0x1400 || k != 4)).Max();
             bool Invalid(uint? value) => value is uint n &&
                 (n < minimum || n > maximum || n != highest);
             // 1030h:00 is variable. A constant count must be known, including
@@ -347,6 +347,12 @@ internal static class CanOpenFdValidator
                     required = UsdoAccess.ReadWrite;
                     variable = true;
                     break;
+                // Tables 217 and 227 require a constant highest sub-index.
+                case >= 0x1400 and <= 0x1BFF when (index & 0x200) == 0 && key == 0:
+                    required = UsdoAccess.ReadOnly;
+                    variable = false;
+                    break;
+                case >= 0x1400 and <= 0x1BFF: // Includes mapping entries (Tables 222 and 232).
                 case 0x1005 or 0x1014 or 0x1017 or 0x1F80:
                     required = null;
                     variable = null;
@@ -448,7 +454,8 @@ internal static class CanOpenFdValidator
                         if (CobProblem(offset + id, index < 0x1800) is not { } reason)
                             continue;
                         Add(index, key, FdPdoParameter, FormattableString.Invariant(
-                            $"Invalid default PDO COB-ID for node-ID {id}. {reason}"));
+                            $"Invalid default PDO COB-ID for node-ID {id}. {reason}"),
+                            LegacyTpdoTemplate(index, offset) ? ValidationSeverity.Warning : ValidationSeverity.Error);
                         break;
                     }
                 }
@@ -483,6 +490,14 @@ internal static class CanOpenFdValidator
         uint? Value(string? initial, string? actual) => CanOpenFdPdoLayout.Number(Utilities.FdValue.Resolve(node == null ? null : actual, initial, CanOpenDataType.Unsigned32));
         uint? Entry(CanOpenObject obj, byte key) => obj.SubObjects.TryGetValue(key, out var s)
             ? Value(s.DefaultValue, s.ParameterValue) : null;
+
+        // Observed in PEAK and NXP XDDs. The four predefined offsets cannot produce
+        // a restricted identifier for any legal node ID. This is not a v1.0 conformance rule.
+        bool LegacyTpdoTemplate(ushort index, uint offset) =>
+            node == null && index is >= 0x1800 and <= 0x1803 &&
+            (offset & 0x7FFFFFFFu) == 0x40000180u + (uint)(index - 0x1800) * 0x100u &&
+            objects.TryGetValue(0x1030, out var versions) && Entry(versions, 0) is >= 1 and <= 254 &&
+            Entry(versions, 1) == 0x51500100u;
 
         static bool Relative(string? value) => value != null && Utilities.FdValue.NodeIdOffset(value).HasValue;
 
@@ -724,20 +739,37 @@ internal static class CanOpenFdValidator
             }
             if (mapping)
             {
+                foreach (var key in obj.SubObjects.Keys)
+                    if (key is > 0x40 and < 0xFF)
+                        Add(index, key, FdReserved, "PDO mapping entries end at 40h.");
+
                 var layout = CanOpenFdPdoLayout.Read(dictionary, index, node != null);
+                var firstReported = layout.InvalidEntry == 1;
                 if (layout.Problem != null)
                     Add(index, layout.InvalidEntry, FdMapping, layout.Problem);
+                if (node != null && info.Granularity == 0 && Entry(obj, 0) is uint active)
+                {
+                    // Only compare declared defaults, including the count. Inactive slots do not remap a PDO.
+                    foreach (var (slot, item) in obj.SubObjects)
+                        if (slot <= 64 && slot <= active && Value(null, item.ParameterValue) is uint actual &&
+                            Value(item.DefaultValue, null) is uint original && actual != original)
+                            Add(index, slot, FdMapping, "A granularity of zero forbids PDO remapping.");
+                }
                 if (node != null && obj.SubObjects.TryGetValue(0, out var zero) && zero.DefaultValue != null
                     && obj.SubObjects.Values.Any(s => s.ParameterValue != null))
                 {
                     var factory = CanOpenFdPdoLayout.Read(dictionary, index, false);
-                    if (factory.Problem != null && factory.Problem != layout.Problem)
+                    firstReported |= factory.InvalidEntry == 1;
+                    if (factory.Problem != null && (factory.Problem != layout.Problem || factory.InvalidEntry != layout.InvalidEntry))
                         Add(index, factory.InvalidEntry, FdMapping, "Default mapping. " + factory.Problem);
                 }
+                if (!firstReported && !obj.SubObjects.ContainsKey(1))
+                    Add(index, 1, FdMandatory, "Missing first PDO mapping entry.");
                 return;
             }
 
             var receive = index < 0x1800;
+            Highest(index, obj, 2, receive ? 5 : 6);
             for (byte key = 0; key <= 2; key++)
                 if (!obj.SubObjects.ContainsKey(key))
                     Add(index, key, FdPdoParameter, "Missing mandatory PDO communication entry.");

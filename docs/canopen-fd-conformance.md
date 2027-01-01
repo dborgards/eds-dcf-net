@@ -21,17 +21,17 @@ defines exact file names and directory layout. Obtain these resources separately
 
 | Directory | Source | Files | Objects | Elements | Strict model errors | Compatibility errors |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 190 | 16 |
-| NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 28 | 4 |
+| PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 190 | 0 |
+| NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 30 | 0 |
 | CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 32 | 3 |
-| Total | | 8 | 332 | 1017 | 250 | 23 |
+| Total | | 8 | 332 | 1017 | 252 | 3 |
 
 Counts use the tolerantly imported models with optional profiles off.
-The 250 errors include eight zero identity entries, 42 access and modification findings and eight file
+The 252 errors include eight zero identity entries, 44 access and modification findings and eight file
 name findings in addition to the original 192. Compatibility warns about
 zero identity entries, legacy modification flags and disabled error register PDO access. Each XDD name lacks its eight-digit vendor ID and each XDC name contains
 a space. Compatibility reports each legacy name as one warning per document.
-Compatibility leaves 20 PDO identifier errors in the six XDDs and 3 reserved
+Compatibility reports 20 PDO identifier warnings in the six XDDs and errors for 3 reserved
 object indices (1003h, 1F50h and 1F51h) in Basic FD.xdc. Enabling profile
 checks adds six coverage warnings for unconfirmed CiA 401-F versions.
 No additional model errors appear.
@@ -41,7 +41,7 @@ available. No redistribution rights are assumed for any of the inputs or the
 licensed schemas. Follow each provider's terms. Only checksums, test code
 and synthetic fixtures are included here.
 
-## Audit of the 23 compatibility errors
+## Audit of the 23 legacy communication findings
 
 The Python driver checks the original declarations independently of the library.
 The following assessment uses CiA 1301 **1.1.0**. Under Table 191 the six XDDs
@@ -66,7 +66,11 @@ All 20 TPDO defaults add the node ID to 180h, 280h, 380h or 480h with
 Bit 30 stays set. Table 223 reserves that bit as zero even when bit 31
 disables the TPDO. RPDOs ignore bit 30 under Table 213. Table A.1 reserves
 1003h and 1C00h–1F7Fh. Compatibility mode preserves these declarations and
-reports the findings without rewriting the files.
+reports the findings without rewriting the files. Only XDD templates with
+1030h:01 = 51500100h, a count of 1–254 and a node-relative default at
+1800h–1803h matching that TPDO's predefined offset (plus bit 30, optionally
+bit 31) get a warning. This is observed generator behavior, not proof of
+the v1.0 rule. Numeric and XDC COB-IDs remain subject to the 1.1.0 checks.
 
 ## Profile rule matrix
 
