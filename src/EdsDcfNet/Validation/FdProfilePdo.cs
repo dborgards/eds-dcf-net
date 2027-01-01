@@ -53,7 +53,8 @@ internal sealed partial class FdProfilePdo(
         ? CanOpenFdPdoLayout.Number(sub.DefaultValue) : null;
 
     // CiA 402-6 1.0, Table 1 and §§8.5.2–8.5.4.
-    internal void Drive(uint flags, Func<int, uint?> read, bool factory, byte lastAxis, Func<byte, bool> otherDevice,
+    internal void Drive(uint flags, Func<int, uint?> read, bool factory, bool checkExtraModes,
+        byte lastAxis, Func<byte, bool> otherDevice,
         Action<ushort, byte, string>? reportOverride)
     {
         var kind = flags & 255;
@@ -64,7 +65,7 @@ internal sealed partial class FdProfilePdo(
         }
 
         var axisCount = 0;
-        if (kind == 0x66)
+        if (kind == 0x66 || checkExtraModes)
         {
             // Application modes exist independently of the active PDO entries.
             // Stop before a separate logical device owns the next application range.
