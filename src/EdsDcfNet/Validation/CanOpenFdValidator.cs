@@ -496,7 +496,7 @@ internal static class CanOpenFdValidator
             var flags = word >> 16;
             if (profile == 401)
             {
-                Cia401Fd.Check(flags, slot, objects,
+                Cia401Fd.Check(flags, slot, objects, defaults || node == null,
                     entry => LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id),
                     (index, sub, message) => Report(index, sub, FdProfile, message));
                 return;
@@ -505,7 +505,7 @@ internal static class CanOpenFdValidator
             var pdo = new FdProfilePdo(objects, slot, (index, sub, message) => Report(index, sub, FdProfile, message));
             if (profile == 402)
             {
-                pdo.Drive(flags, Read);
+                pdo.Drive(flags, Read, defaults || node == null);
                 return;
             }
 

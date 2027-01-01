@@ -41,6 +41,25 @@ public class CanOpenFdIoTests
     }
 
     [Fact]
+    public void ConfiguredGenericSelection_DoesNotConstrainTheVendorFactoryMap()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Inputs);
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x2000] = objects[0x6000];
+        var type = objects[0x1000].SubObjects[1];
+        type.DefaultValue = "0x00810191";
+        type.ParameterValue = "0x00010191";
+        var entry = objects[0x1A00].SubObjects[1];
+        entry.DefaultValue = "0x20000108";
+        entry.ParameterValue = "0x60000108";
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile || i.Code == FdMapping);
+        type.DefaultValue = type.ParameterValue;
+        type.ParameterValue = "0x00810191";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i =>
+            i.Code == FdProfile && i.Path == "0x1A00:01" && i.Message.Contains("Factory"));
+    }
+
+    [Fact]
     public void FactoryMap_RequiresProfileTargetEvenWhenConfiguredDifferently()
     {
         var device = CanOpenFile.Xdc.ReadString(Inputs);
