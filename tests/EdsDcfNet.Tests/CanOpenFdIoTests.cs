@@ -82,6 +82,45 @@ public class CanOpenFdIoTests
         issues.Should().NotContain(i => i.Code == FdMapping);
     }
 
+    [Theory]
+    [InlineData(7, null)]
+    [InlineData(7, 6)]
+    [InlineData(8, 5)]
+    public void AnalogEnable_RequiresUnsignedByteVariable(byte code, int? type)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Inputs.Replace("0x00010191", "0x00840191"));
+        model.ObjectDictionary.Objects[0x64A3] = new() { ObjectType = code, DataType = (ushort?)type };
+        CanOpenFile.Validate(model, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x64A3");
+    }
+
+    [Fact]
+    public void ArrayAndElementTypesAndCountPermissions_AreIndependent()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Inputs);
+        var array = device.ObjectDictionary.Objects[0x6000];
+        var count = array.SubObjects[0];
+        array.DataType = null;
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6000");
+        array.DataType = array.SubObjects[1].DataType = count.DataType = 6;
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x6000", "0x6000:00", "0x6000:01");
+
+        array.DataType = array.SubObjects[1].DataType = count.DataType = 5;
+        foreach (var access in new CanOpenFdAccess[]
+        {
+            new(UsdoAccess.ReadWrite, ProcessDataAccess.None),
+            new(UsdoAccess.ReadOnly, ProcessDataAccess.Transmit),
+            new(null, ProcessDataAccess.None),
+            new(UsdoAccess.ReadOnly, null)
+        })
+        {
+            count.FdAccess = access;
+            CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6000:00");
+        }
+        array.SubObjects[1].FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.Transmit);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6000:01");
+    }
+
     [Fact]
     public void AnalogInputs_Require16BitMapping()
     {
