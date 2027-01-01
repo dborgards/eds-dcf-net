@@ -269,6 +269,22 @@ public class CanOpenFdTranslationTests
     }
 
     [Fact]
+    public void SubsequentSave_AfterRemoval_PreservesTheSavedSpelling()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Xml);
+        var info = model.DeviceInfo;
+        SetText(info, Capabilities, 0, null);
+        var saved = CanOpenFile.Xdc.UpdateCompatibleString(Xml, model);
+        SetText(info, Capabilities, 1, GetTexts(info, Capabilities)[1] with { Text = "Uhr" });
+        var edited = CanOpenFile.Xdc.UpdateCompatibleString(saved, model);
+        edited.Should().Be(saved.Replace("Zähler", "Uhr"));
+        CanOpenFile.Xdc.UpdateCompatibleString(Xml, model).Should().Be(edited);
+        SetText(info, Capabilities, 0, null);
+        CanOpenFile.Xdc.UpdateCompatibleString(edited, model).Should().Be(edited.Replace(
+            "<description lang=\"en\">One TPDO carries ten bytes of process data.</description>", ""));
+    }
+
+    [Fact]
     public void DuplicateLanguages_KeepTheirSourceSlotsAcrossStructuralEdits()
     {
         const string first = "<label lang='en'>First</label>";
