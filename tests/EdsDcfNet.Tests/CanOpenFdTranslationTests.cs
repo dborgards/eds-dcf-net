@@ -111,6 +111,63 @@ public class CanOpenFdTranslationTests
         Assert.Throws<ArgumentOutOfRangeException>(() => SetText(info, Vendor, 3, new("en", "Text")));
     }
 
+    [Theory]
+    [InlineData("<!--before-->Zähler", "<!--before-->Uhr")]
+    [InlineData("<?note keep?>Zähler", "<?note keep?>Uhr")]
+    [InlineData("<![CDATA[Zähler]]>", "<![CDATA[Uhr]]>")]
+    [InlineData("Zäh<!--keep-->ler", "Uhr<!--keep-->")]
+    [InlineData("<!--only-->", "<!--only-->Uhr")]
+    public void AnnotatedText_RetainsTheFirstTextSlot(string content, string expected)
+    {
+        var xml = Xml.Replace("Zähler", content);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        SetText(model.DeviceInfo, Capabilities, 2, new("de", "Uhr"));
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(Xml.Replace("Zähler", expected));
+        CanOpenFile.Xdc.UpdateString(xml, model).Should().Be(Xml.Replace("Zähler", expected));
+        CanOpenFile.Xdc.WriteToString(model).Should().Contain(expected);
+    }
+
+    [Fact]
+    public void LegacyDescription_CanBeRemovedBesideTheLastName()
+    {
+        const string description = "<description lang='de'>Zusatz</description>";
+        var xml = Description.Replace(">Counter</deviceName>", "><label lang='en'>Counter</label>" + description + "</deviceName>");
+        var model = CanOpenFile.Xdd.ReadString(xml);
+        SetText(model.DeviceInfo, LegacyDeviceName, 1, null);
+        CanOpenFile.Xdd.UpdateCompatibleString(xml, model).Should().Be(xml.Replace(description, ""));
+    }
+
+    [Fact]
+    public void MissingMetadata_DoesNotInventTranslations()
+    {
+        Assert.Throws<ArgumentException>(() => GetTexts(null!, Vendor));
+        var input = Description.Replace("<deviceName>Counter</deviceName>", "<vendorInfo><description lang='de'>Firma</description></vendorInfo>");
+        var model = CanOpenFile.Xdd.ReadString(input);
+        GetTexts(model.DeviceInfo, LegacyDeviceName).Should().BeEmpty();
+        GetTexts(model.DeviceInfo, Vendor).Should().ContainSingle().Which.IsDescription.Should().BeTrue();
+        CanOpenFile.Xdd.UpdateCompatibleString(input, model).Should().Be(input);
+        var legacy = CanOpenFile.Xdc.ReadString(Xml.Replace("lang=\"de\">Zähler", ">Zähler"));
+        GetTexts(legacy.DeviceInfo, Capabilities)[2].Language.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("<vendorInfo xml:lang='de'><label lang='de'>Firma</label></vendorInfo>")]
+    [InlineData("<vendorInfo><label lang='de'>Firma</label><!--keep--></vendorInfo>")]
+    [InlineData("<vendorInfo>extra<label lang='de'>Firma</label></vendorInfo>")]
+    public void RemovingLastVendorEntry_ProtectsOtherMetadata(string vendor)
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description.Replace("<deviceName>", vendor + "<deviceName>"));
+        Assert.Throws<InvalidOperationException>(() => SetText(model.DeviceInfo, Vendor, 0, null));
+    }
+
+    [Fact]
+    public void MixedVendorName_CannotBeOverwrittenByScalarAlias()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Xml.Replace("Example</label>", "<extra xmlns='urn:lab'/>Example</label>"));
+        model.DeviceInfo.VendorName = "Changed";
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(model));
+    }
+
     [Fact]
     public void RejectedEdits_LeaveDocumentIntact()
     {

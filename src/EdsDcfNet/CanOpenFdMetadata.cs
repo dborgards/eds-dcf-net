@@ -58,7 +58,7 @@ public static class CanOpenFdMetadata
         {
             if (existing!.Nodes().Any(n => n is not XText) || existing.Attributes().Any(a => !a.IsNamespaceDeclaration && a.Name != "lang" && a.Name != "URI"))
                 throw new InvalidOperationException("Removing this translation would discard annotations.");
-            if (group == CanOpenFdTextGroup.LegacyDeviceName && parent.Elements(Ns + "label").Count() == 1)
+            if (group == CanOpenFdTextGroup.LegacyDeviceName && existing.Name == Ns + "label" && parent.Elements(Ns + "label").Count() == 1)
                 throw new InvalidOperationException("Keep at least one device name label.");
             existing.Remove();
             if (entries.Count == 1)

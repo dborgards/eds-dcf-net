@@ -105,6 +105,12 @@ internal static class CanOpenFdWriter
         if (fd.Source == null)
             Label(Child(Child(device, "DeviceFunction"), "capabilities"), info.ProductName);
 
+        // Put the indented XML writer into mixed-content mode before a leading
+        // annotation. Otherwise it inserts whitespace into the translated value.
+        foreach (var text in device.Descendants().Where(e => e.Name == Ns + "label" || e.Name == Ns + "description"))
+            if (text.FirstNode is XComment or XProcessingInstruction)
+                text.AddFirst(new XText(string.Empty));
+
         var app = Child(network, "ApplicationLayers");
         Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null, editSource?.ObjectDictionary);
         Channels(app, model.ObjectDictionary, fd, editSource);
@@ -368,8 +374,16 @@ internal static class CanOpenFdWriter
             return;
         if (label.HasElements)
             throw new XddWriteException("Cannot replace mixed label content.");
-        label.Nodes().OfType<XText>().Remove();
-        label.AddFirst(new XText(text));
+        // Match XmlTextUpdater: retain the first text slot and its CDATA
+        // representation, leaving all intervening annotations in place.
+        var parts = label.Nodes().OfType<XText>().ToList();
+        if (parts.Count == 0)
+            label.Add(new XText(text));
+        else
+        {
+            parts[0].Value = text;
+            parts.Skip(1).Remove();
+        }
     }
 
     private static XDocument Create()
