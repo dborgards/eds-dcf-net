@@ -814,6 +814,14 @@ variable count at 1030h:00 may omit both values. CiA 1301 §9.6.21 rejects
 vendor ID zero and reserves zero at 1018h:02–04. Explicit zero values are
 model errors or compatibility warnings. Conflicting identity values remain errors.
 Both factory and configured values are checked. Error register bit 6 is reserved.
+Communication entries must declare the specified USDO and PDO rights,
+modification flag and, if supplied, no SRDO access. This includes role-specific
+objects when present. Compatibility warns about conflicting modification
+flags and accessPDO=no on 1001h. For entries permitting both access modes,
+the validator treats `modification="false"` with `accessUSDO="rw"` as a
+conflict under CiA 1301 Tables 59 and 60 (compatibility warning). A variable
+may still be read-only. Other rights conflicts remain errors.
+
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
 

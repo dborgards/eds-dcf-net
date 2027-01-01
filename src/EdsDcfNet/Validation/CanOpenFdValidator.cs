@@ -309,6 +309,8 @@ internal static class CanOpenFdValidator
         void CheckAttributes(ushort index, byte? key, bool domainPayload, CanOpenFdAccess? access,
             uint flags, string? initial, string? actual, string? limit, string? reference)
         {
+            if (access != null)
+                CheckCommunicationAccess(index, key, access);
             if (access?.Modification == null)
                 Add(index, key, FdAttribute, "Missing modification attribute.");
             if (access?.Usdo == null)
@@ -325,6 +327,56 @@ internal static class CanOpenFdValidator
             }
             else if (access?.Pdo == null)
                 Add(index, key, FdAttribute, "Missing accessPDO attribute.");
+        }
+
+        // CiA 1301 Tables 125, 128, 133, 135, 154, 159, 166, 168, 193, 204, 212 and 236.
+        // Missing mandatory attributes are diagnosed separately in CheckAttributes.
+        void CheckCommunicationAccess(ushort index, byte? key, CanOpenFdAccess access)
+        {
+            if (key == 0xFF)
+                return;
+            bool? variable;
+            UsdoAccess? required;
+            switch (index)
+            {
+                case 0x1000 or 0x1001 or 0x1018 or 0x1030 or 0x1032 or 0x1042:
+                    required = UsdoAccess.ReadOnly;
+                    variable = index is not (0x1018 or 0x1042) && !(index == 0x1030 && key == 1);
+                    break;
+                case 0x1006 or 0x1012:
+                    required = UsdoAccess.ReadWrite;
+                    variable = true;
+                    break;
+                case 0x1005 or 0x1014 or 0x1017 or 0x1F80:
+                    required = null;
+                    variable = null;
+                    break;
+                default:
+                    return;
+            }
+
+            if (access.Usdo is UsdoAccess usdo && (required is UsdoAccess exact
+                ? usdo != exact : usdo is not (UsdoAccess.ReadOnly or UsdoAccess.ReadWrite)))
+                Add(index, key, FdAttribute, required switch
+                {
+                    UsdoAccess.ReadOnly => "Expected accessUSDO=ro.",
+                    UsdoAccess.ReadWrite => "Expected accessUSDO=rw.",
+                    _ => "Expected accessUSDO=ro or rw."
+                });
+            if (access.Srdo is not (null or ProcessDataAccess.None))
+                Add(index, key, FdAttribute, "Expected accessSRDO=no when specified.");
+
+            var legacy = options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error;
+            var expected = index == 0x1001 ? ProcessDataAccess.Transmit : ProcessDataAccess.None;
+            if (access.Pdo is ProcessDataAccess pdo && pdo != expected)
+                Add(index, key, FdAttribute, index == 0x1001 ? "Expected accessPDO=t." : "Expected accessPDO=no.",
+                    pdo == ProcessDataAccess.None ? legacy : ValidationSeverity.Error);
+            if (variable is bool flag && access.Modification is bool actual && actual != flag)
+                Add(index, key, FdAttribute, flag ? "Expected modification=true." : "Expected modification=false.", legacy);
+            // Tables 59 and 60. A variable may change internally despite read-only
+            // access. For entries offering either mode, rw conflicts with constancy.
+            else if (variable == null && access.Modification == false && access.Usdo == UsdoAccess.ReadWrite)
+                Add(index, key, FdAttribute, "Expected modification=true for accessUSDO=rw or accessUSDO=ro for a constant.", legacy);
         }
 
         void CheckValue(ushort index, byte? key, ushort? type, CanOpenFdAccess? access, string? initial, string? actual, string? low, string? high)
