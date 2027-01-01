@@ -71,7 +71,6 @@ public class CanOpenFdDriveTests
         var entries = objects[0x1A00].SubObjects;
         entries[0].ParameterValue = "4";
         entries[1].ParameterValue = entries[1].DefaultValue;
-        objects.Remove(0x6502);
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
         entries.Remove(0);
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00:00");
@@ -179,6 +178,54 @@ public class CanOpenFdDriveTests
         map.Remove(3);
         CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
             .Should().BeEquivalentTo("0x1600:02", "0x1600:03");
+    }
+
+    [Fact]
+    public void ContiguousAxes_ShareTheFirstPdoSetAndCheckEachMode()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Axes"));
+        var objects = device.ObjectDictionary.Objects;
+        var types = objects[0x1000].SubObjects;
+        types[0].DefaultValue = "2";
+        types[2] = new() { DataType = 7, DefaultValue = "0x00660192" };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        objects[0x6860] = new() { DataType = 2, DefaultValue = "5" };
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6860");
+        types[2].DefaultValue = "0x00610192";
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().Contain(["0x1600:00", "0x1640", "0x1A40"]);
+    }
+
+    [Theory]
+    [InlineData("Axes", 0x6502)]
+    [InlineData("Axes", 0x6D02)]
+    [InlineData("Inverter", 0x6502)]
+    public void SupportedModes_AreRequiredPerAxis(string fixture, ushort index)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml(fixture));
+        var objects = device.ObjectDictionary.Objects;
+        var path = $"0x{index:X4}";
+        objects.Remove(index);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == path);
+        objects[index] = new() { ObjectType = 7, DataType = 6 };
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == path);
+    }
+
+    [Fact]
+    public void EightDeclaredAxes_RequireEightModeMasksEvenWithShortMappings()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Axes"));
+        var objects = device.ObjectDictionary.Objects;
+        var types = objects[0x1000].SubObjects;
+        types[0].DefaultValue = "8";
+        for (byte key = 2; key <= 8; key++)
+        {
+            types[key] = new() { DataType = 7, DefaultValue = "0x00660192" };
+            objects[(ushort)(0x6502 + (key - 1) * 0x800)] = new() { ObjectType = 7, DataType = 7 };
+        }
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        objects[0x9D02].ObjectType = 9;
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x9D02");
     }
 
     [Fact]

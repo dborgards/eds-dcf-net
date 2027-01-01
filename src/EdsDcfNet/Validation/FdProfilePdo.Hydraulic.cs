@@ -82,7 +82,9 @@ internal sealed partial class FdProfilePdo
         void Process(int index, bool wideValue)
         {
             var address = Address(index);
-            if (!objects.TryGetValue(address, out var item) || item.ObjectType != 9 || item.DataType.GetValueOrDefault() != (wideValue ? 0x85 : 0x84))
+            // CiA 1301 Table 53 allocates complex types in 40h steps.
+            var type = Address(wideValue ? 0x85 : 0x84);
+            if (!objects.TryGetValue(address, out var item) || item.ObjectType != 9 || item.DataType.GetValueOrDefault() != type)
                 report(address, null, "Missing or incorrectly typed CiA 408-B process record.");
             else if (!item.SubObjects.TryGetValue(1, out var value) || value.DataType != (wideValue ? 4 : 3))
                 report(address, 1, "Expected the CiA 408-B signed process value.");

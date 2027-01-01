@@ -528,11 +528,23 @@ internal static class CanOpenFdValidator
                     Report(0x1000, slot, FdProfileUnsupported, "CiA 402-6 PDO mapping is not selected.", ValidationSeverity.Warning);
                     return;
                 }
-                pdo.Drive(flags, Read, factory, OtherDevice, node == null ? null : ReportOverride);
+                // Adjacent multi-axis declarations share the first slot's PDOs.
+                // A gap ends the explicit group. A later drive starts its own set.
+                var lastAxis = slot;
+                if ((flags & 255) == 0x66)
+                {
+                    if (slot > 1 && SameDrive((byte)(slot - 1)))
+                        return;
+                    while (lastAxis < 8 && SameDrive((byte)(lastAxis + 1)))
+                        lastAxis++;
+                }
+                pdo.Drive(flags, Read, factory, lastAxis, OtherDevice, node == null ? null : ReportOverride);
 
-                bool OtherDevice(byte key) => objects[0x1000].SubObjects.TryGetValue(key, out var other) &&
-                    LogicalValue(other.DefaultValue,
-                        defaults && !string.IsNullOrWhiteSpace(other.DefaultValue) ? null : other.ParameterValue, id) != 1;
+                uint? DeviceType(byte key) => objects[0x1000].SubObjects.TryGetValue(key, out var other)
+                    ? LogicalValue(other.DefaultValue,
+                        defaults && !string.IsNullOrWhiteSpace(other.DefaultValue) ? null : other.ParameterValue, id) : 1;
+                bool SameDrive(byte key) => (DeviceType(key) & 0x00FF0FFFu) == (word & 0x00FF0FFFu);
+                bool OtherDevice(byte key) => DeviceType(key) != 1;
 
                 void ReportOverride(ushort index, byte key, string message)
                 {
