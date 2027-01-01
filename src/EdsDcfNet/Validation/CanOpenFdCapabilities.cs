@@ -52,8 +52,12 @@ internal static class CanOpenFdCapabilities
 
         // Sort by start but retain the input position for diagnostics. Compare with
         // the furthest endpoint so nested intervals cannot hide another overlap.
+        var order = new (ushort Start, int Position)[fd.Channels.Count];
+        for (var i = 0; i < order.Length; i++)
+            order[i] = (fd.Channels[i].StartIndex, i);
+        Array.Sort(order);
         var last = -1;
-        foreach (var i in Enumerable.Range(0, fd.Channels.Count).OrderBy(i => fd.Channels[i].StartIndex).ToArray())
+        foreach (var (_, i) in order)
         {
             token.ThrowIfCancellationRequested();
             var c = fd.Channels[i];

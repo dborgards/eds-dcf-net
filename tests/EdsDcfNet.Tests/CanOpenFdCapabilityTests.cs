@@ -20,6 +20,8 @@ public class CanOpenFdCapabilityTests
         list.AddRange([Channel(0xA010, 0xAFFF), Channel(0xA000, 0xA010), Channel(0xA001, 0xA002)]);
         CanOpenFile.Validate(model).Select(i => i.Path).Should().BeEquivalentTo(
             "DeviceInfo.Fd.Channels[0]", "DeviceInfo.Fd.Channels[2]");
+        list[1] = Channel(0xA010, 0xA010);
+        CanOpenFile.Validate(model).Should().ContainSingle().Which.Path.Should().Be("DeviceInfo.Fd.Channels[1]");
         list[1] = Channel(0xA000, 0xA000);
         var xml = CanOpenFile.Xdd.WriteToString(model, CanOpenWriteOptions.Validated);
         var copy = CanOpenFile.Xdd.ReadString(xml, new() { StrictParsing = true });
@@ -115,6 +117,21 @@ public class CanOpenFdCapabilityTests
         model.ObjectDictionary.Objects[0x1F80] = new() { ObjectType = 7, DataType = 7,
             DefaultValue = initial, ParameterValue = actual, FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: true) };
         CanOpenFile.Validate(model).Any(i => i.Code == FdValue && i.Path == "0x1F80").Should().Be(invalid);
+    }
+
+    [Fact]
+    public void Manager_DisabledAndUncommissionedAcceptsPassiveStartup()
+    {
+        const string feature = "<CANopenFDMasterFeatures masterCapable='false'/>";
+        var sheet = CanOpenFile.Xdd.ReadString(Description.Replace("</NetworkManagement>", feature + "</NetworkManagement>"));
+        sheet.ObjectDictionary.Objects[0x1F80] = new() { ObjectType = 7, DataType = 7, DefaultValue = "0x02",
+            FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: true) };
+        CanOpenFile.Validate(sheet).Should().BeEmpty();
+        sheet.ObjectDictionary.Objects[0x1F80].DefaultValue = "1";
+        CanOpenFile.Validate(sheet).Should().ContainSingle().Which.Path.Should().Be("0x1F80");
+
+        var device = CanOpenFile.Xdc.ReadString(Probe.Replace("<deviceCommissioning ", feature + "<deviceCommissioning "));
+        CanOpenFile.Validate(device).Should().BeEmpty();
     }
 
     [Fact]
