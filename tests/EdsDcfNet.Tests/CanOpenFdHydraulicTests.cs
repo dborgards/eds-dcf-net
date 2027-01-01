@@ -93,6 +93,27 @@ public class CanOpenFdHydraulicTests
             .Should().BeEquivalentTo("0x6040", "0x6041", "0x6300", "0x6301:01");
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    [InlineData("16")]
+    public void ActualOnlyType_ConfiguredModeDoesNotReplaceTheFactoryMode(string mode)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Valve"));
+        var objects = device.ObjectDictionary.Objects;
+        var type = objects[0x1000].SubObjects[1];
+        type.ParameterValue = type.DefaultValue;
+        type.DefaultValue = null;
+        var edition = objects[0x1030].SubObjects[3];
+        edition.ParameterValue = edition.DefaultValue;
+        edition.DefaultValue = null;
+        objects[0x6043].ParameterValue = mode;
+        objects[0x1A00].SubObjects[2].DefaultValue = "0x63000110";
+        var issues = CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).ToList();
+        issues.Should().ContainSingle(i => i.Path == "0x1A00:02" && i.Message.StartsWith("Factory default."));
+        issues.Any(i => i.Path == "0x6043").Should().Be(mode == "16");
+    }
+
     [Fact]
     public void ActualOnlyType_StillChecksFactoryDirection()
     {
