@@ -688,7 +688,11 @@ The loss list covers the whole commissioning block including retained XML,
 and each configured value, denotation and reference by address. Even an empty
 actual value counts. Conversion refuses any such loss by default. Keep the
 original file for source formatting, legacy spellings and extension data.
-For legacy inputs review the separate canonical export report first.
+Legacy inputs with unsupported dummy entries may require `ExportCanonicalString`
+first. Review its losses, read the exported XML and supply any missing required
+metadata such as a creation date before commissioning. Invalid names raise
+argument exceptions. A model that cannot be projected raises `XdcWriteException`
+for commissioning or `XddWriteException` for the reverse conversion.
 FD models cannot be written as CiA 306 EDS or DCF or commissioned via
 `CanOpenFile.Eds.ConvertToDcf`.
 
@@ -796,7 +800,7 @@ declarations are checked separately.
 
 | Document assessed | File checks and limits |
 | --- | --- |
-| CiA 401-F draft 1.0.0, Table 2 and §8.2 | At least one I/O function, reserved bits and generic mapping requirements. Digital inputs require 1800h/1A00h and 6000h, outputs 1400h/1600h and 6200h. Analog inputs use 1801h/1A01h and 6401h, outputs 1401h/1601h and 6411h. Only application targets use the logical offset. Bit 23 selects manufacturer mapping. Exact channel counts, event behaviour and the complete 401-B object set remain unchecked. |
+| CiA 401-F draft 1.0.0, Table 2 and §8.2 | At least one I/O function, reserved bits and generic mapping requirements. Digital inputs require 1800h/1A00h and 6000h, outputs 1400h/1600h and 6200h. Analog inputs use 1801h/1A01h and 6401h, outputs 1401h/1601h and 6411h. Each further logical device adds 40h to the PDO indices (CiA 1301 Table 44) and 800h to application targets. Active factory entries must map successive subindices at 8 bits for digital or 16 bits for analog I/O. Configured remaps remain possible. Bit 23 selects manufacturer mapping. Exact channel counts, event behaviour and the complete 401-B object set remain unchecked. |
 | CiA 406-F and 410-F 1.1.0 | Encoder capabilities and inclinometer classes, required objects and scalar types. Profile-specific default PDO layouts remain unchecked. |
 | CiA 402-6 1.0.0 | Drive mappings depend on mode and axis layout. The number 402 alone does not select a layout. Generic PDO checks only. |
 | CiA 408-F 1.1.0 | Hydraulic mappings depend on the 408-B device functions. Generic PDO checks only. |

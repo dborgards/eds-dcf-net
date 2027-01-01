@@ -15,6 +15,14 @@ internal static class CanOpenFdWriter
     internal static readonly string[] IdentityOrder =
         { "vendorID", "vendorInfo", "productCode", "revisionNumber", "deviceName", "deviceType", "versionInfo", "buildDate" };
 
+    internal static bool IsValidFileName(string? fileName, DeviceInfo info, bool configured)
+    {
+        var pattern = !configured
+            ? @"\A(?:[A-Za-z0-9][A-Za-z0-9-]*_)?" + Code(info.VendorNumber, "X8") + @"(?:_[A-Za-z0-9-]*[A-Za-z0-9])?\.xdd\z"
+            : @"\A[A-Za-z0-9][A-Za-z0-9_-]*\.xdc\z";
+        return Regex.IsMatch(fileName ?? "", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
     internal static XDocument Build(ICanOpenFileModel model, DeviceCommissioning? node,
         ICanOpenFileModel? editSource = null)
     {
@@ -24,13 +32,10 @@ internal static class CanOpenFdWriter
             throw new XddWriteException("CANopen FD requires UTF-8.");
         if (model.ObjectDictionary.Objects.Count == 0 || fd.Bitrates.Count == 0)
             throw new XddWriteException("CANopen FD requires objects and supported bitrates.");
-        var pattern = node == null
-            ? @"\A(?:[A-Za-z0-9][A-Za-z0-9-]*_)?" + Code(info.VendorNumber, "X8") + @"(?:_[A-Za-z0-9-]*[A-Za-z0-9])?\.xdd\z"
-            : @"\A[A-Za-z0-9][A-Za-z0-9_-]*\.xdc\z";
         // An edit can retain an existing non-standard name, never introduce one.
         if ((editSource == null || model.FileInfo.FileName != editSource.FileInfo.FileName
             || (node == null && info.VendorNumber != editSource.DeviceInfo.VendorNumber))
-            && !Regex.IsMatch(model.FileInfo.FileName ?? "", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            && !IsValidFileName(model.FileInfo.FileName, info, node != null))
             throw new XddWriteException("Invalid CANopen FD fileName. XDD names require the eight-digit vendor ID.");
 
         var doc = fd.Source == null ? Create() : new XDocument(fd.Source);
