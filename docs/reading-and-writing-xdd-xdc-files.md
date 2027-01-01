@@ -975,6 +975,9 @@ INI profile switch changes the FD XML rules.
 
 ## FD profile rules by declaration
 
+The [clause audit](canopen-fd-conformance.md#access-and-base-edition-audit)
+records the selected access checks and differences between base editions.
+
 The checks below use explicit FD XML data elements. CiA 306 compact
 entries are an INI feature. They are never synthesized for FD XML. Only
 active 1030h entries select editions. A missing required edition or a

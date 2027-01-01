@@ -99,7 +99,7 @@
             <CANopenFDDataElement subIndex="02" name="Value 2" dataType="07" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="0x65010120"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="6040" name="Parameter 6040" objectType="7" dataType="06">
-            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="06" modification="true" accessUSDO="ro" accessPDO="tr"/>
+            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="06" modification="true" accessUSDO="rw" accessPDO="tr"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="6041" name="Parameter 6041" objectType="7" dataType="06">
             <CANopenFDDataElement subIndex="00" name="Value 0" dataType="06" modification="true" accessUSDO="ro" accessPDO="t"/>
