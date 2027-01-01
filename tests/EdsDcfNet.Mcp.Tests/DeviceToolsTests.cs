@@ -36,7 +36,7 @@ public sealed class DeviceToolsTests : IDisposable
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
         DeviceTools.ValidateFile(path).Valid.Should().BeTrue();
-        DeviceTools.ValidateFile(path, profile: 406).Findings.Should().Contain(f => f.Code == "FD_PROFILE");
+        DeviceTools.ValidateFile(path, profile: 406).Findings.Should().Contain(f => f.Code == "FD_PROFILE_UNSUPPORTED");
         DeviceTools.ValidateFile(path, profile: 402).Findings.Should().Contain(f => f.Code == "FD_PROFILE_UNSUPPORTED");
         var pdo = DeviceTools.ExplainPdoMapping(path, "tx").Pdos.Single();
         pdo.TotalBits.Should().Be(80);

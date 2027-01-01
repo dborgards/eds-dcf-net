@@ -780,3 +780,25 @@ Table 193's version example
 differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
+
+### Versioned XML profile checks
+
+Enable `CheckFdProfiles`, checker `--profiles` or MCP `profiles`. For each
+implemented slot of 1000h, match the profile number to 1030h:02h–FEh
+(CiA 1301 Figure 59). A profile override changes the number only.
+Part F requires part 4, subpart 0. The class nibble is independent of the
+edition. Missing, unsupported and conflicting versions produce a single
+`FD_PROFILE_UNSUPPORTED` warning per selection. For example, 19100300h
+does not identify the FD mapping in 19140100h. Factory and configured
+declarations are checked separately.
+
+| Document assessed | File checks and limits |
+| --- | --- |
+| CiA 401-F draft 1.0.0, Table 2 and §8.2 | At least one I/O function, reserved bits and generic mapping requirements. Digital inputs require 1800h/1A00h and 6000h, outputs 1400h/1600h and 6200h. Analog inputs use 1801h/1A01h and 6401h, outputs 1401h/1601h and 6411h. Only application targets use the logical offset. Bit 23 selects manufacturer mapping. Exact channel counts, event behaviour and the complete 401-B object set remain unchecked. |
+| CiA 406-F and 410-F 1.1.0 | Encoder capabilities and inclinometer classes, required objects and scalar types. Profile-specific default PDO layouts remain unchecked. |
+| CiA 402-6 1.0.0 | Drive mappings depend on mode and axis layout. The number 402 alone does not select a layout. Generic PDO checks only. |
+| CiA 408-F 1.1.0 | Hydraulic mappings depend on the 408-B device functions. Generic PDO checks only. |
+
+The synthetic `Inputs.xdc` and `CanOpenFdIoTests` exercise the digital input
+case, all four directions and invalid or missing declarations. No classic
+INI profile switch changes the FD XML rules.

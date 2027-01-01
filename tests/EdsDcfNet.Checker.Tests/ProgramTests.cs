@@ -45,6 +45,15 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
+    public void CanOpenFd_IoProfile()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Inputs.xdc");
+        Run("--profiles", path).ExitCode.Should().Be(0);
+        var invalid = Write("broken.xdc", File.ReadAllText(path).Replace("0x00010191", "0x00000191"));
+        Run("--profiles", invalid).Stdout.Should().Contain("error FD_PROFILE").And.Contain("0x1000:01");
+    }
+
+    [Fact]
     public void Main_NoInputs_ReturnsTwo()
     {
         var (exitCode, _, stderr) = Run();
@@ -284,7 +293,7 @@ public sealed class ProgramTests : IDisposable
         result.Stdout.Should().Contain("FD_PDO_PARAMETER");
         Run("--format", "sarif", invalid).Stdout.Should().Contain("FD_PDO_PARAMETER");
         Run("--severity", "FD_PDO_PARAMETER=none", invalid).ExitCode.Should().Be(0);
-        Run("--profile", "406", path).ExitCode.Should().Be(1);
+        Run("--profile", "406", path).Stdout.Should().Contain("FD_PROFILE_UNSUPPORTED");
         Run("--profile", "402", path).Stdout.Should().Contain("FD_PROFILE_UNSUPPORTED");
         var broken = Write("broken.xdd", "<xml");
         Run(broken).ExitCode.Should().Be(1);
