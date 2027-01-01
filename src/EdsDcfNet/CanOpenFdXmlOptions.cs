@@ -11,6 +11,10 @@ public sealed class CanOpenFdReadOptions : CanOpenFileOptions
 
     /// <summary>Optional local Annex A schema. Checks the original XML before legacy normalization.</summary>
     public CanOpenFdSchema? Schema { get; init; }
+
+    /// <summary>Load the schema on the first applicable XML document when <see cref="Schema"/>
+    /// is absent. With <see cref="ApplyToFdOnly"/>, classic input never triggers this loader.</summary>
+    public Lazy<CanOpenFdSchema>? DeferredSchema { get; init; }
 }
 
 /// <summary>CANopen FD XDD/XDC write options.</summary>

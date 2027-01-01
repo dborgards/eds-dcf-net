@@ -25,7 +25,9 @@ original document, the server operator must set `CIA1311_DIR` to a trusted
 directory with the five local XSD files. Pass `"fdSchema":true` to enable it.
 This implies strict mode. Invalid schema setup is a tool error. A rejected
 input is a `LIB002` finding. Both options conflict with `fdCompatibility`.
-Classic formats keep their default parsing behavior.
+The server loads schemas only for FD XML. Classic EDS, DCF, XDD and XDC
+retain their default behavior even without a schema directory. The report
+note identifies skipped FD checks and XML reader failures.
 
 For older CANopen FD XDD/XDC files, call `validate_file` with
 `{"path":"legacy.xdc","fdCompatibility":true}`. This opt-in mirrors

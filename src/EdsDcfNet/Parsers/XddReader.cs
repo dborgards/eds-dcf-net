@@ -151,7 +151,7 @@ public class XddReader : IFileReader<ElectronicDataSheet>
     // Keep this scope around the entire read, including XDC commissioning.
     internal static IDisposable? ClassicParsingScope(XDocument document)
         => FileEncodingScope.CurrentFdOptions?.ApplyToFdOnly == true
-            && document.Root?.Name.NamespaceName != XddParsingPrimitives.FdNamespace
+            && document.Root is { } root && root.Name.NamespaceName != XddParsingPrimitives.FdNamespace
             ? StrictParsingScope.Enter(false) : null;
 
     /// <summary>
@@ -168,7 +168,12 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         var fd = root.Name.NamespaceName == XddParsingPrimitives.FdNamespace;
         var options = FileEncodingScope.CurrentFdOptions;
         if (fd || options?.ApplyToFdOnly != true)
-            options?.Schema?.Check(doc);
+        {
+            if (options?.Schema is { } schema)
+                schema.Check(doc);
+            else if (options?.DeferredSchema is { } deferred)
+                (deferred.Value ?? throw new InvalidOperationException("The FD schema loader returned null.")).Check(doc);
+        }
         if (fd)
             return CanOpenFdReader.Parse(doc, includeActualValues);
 

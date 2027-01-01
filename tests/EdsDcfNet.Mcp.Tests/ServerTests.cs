@@ -73,7 +73,9 @@ public sealed class ServerTests : IAsyncLifetime
             }, cancellationToken: TestContext.Current.CancellationToken);
 
         (await Validate(bad)).StructuredContent!.Value.GetProperty("valid").GetBoolean().Should().BeTrue();
-        (await Validate(path, strict: true)).StructuredContent!.Value.GetProperty("valid").GetBoolean().Should().BeTrue();
+        var strictResult = (await Validate(path, strict: true)).StructuredContent!.Value;
+        strictResult.GetProperty("valid").GetBoolean().Should().BeTrue();
+        strictResult.GetProperty("note").GetString().Should().Contain("applied to FD XML");
         var failure = (await Validate(bad, strict: true)).StructuredContent!.Value.GetProperty("findings")[0];
         failure.GetProperty("code").GetString().Should().Be("LIB002");
         failure.GetProperty("message").GetString().Should().Contain("ProfileName");
@@ -85,6 +87,11 @@ public sealed class ServerTests : IAsyncLifetime
             if (!string.IsNullOrWhiteSpace(previous))
                 (await Validate(path, schema: true)).StructuredContent!.Value.GetProperty("valid").GetBoolean().Should().BeTrue();
             Environment.SetEnvironmentVariable("CIA1311_DIR", null);
+            foreach (var classic in new[] { "sample_device.eds", "full_features.dcf", "sample_device.xdd", "minimal.xdc" })
+            {
+                var response = await Validate(TestFiles.Fixture(classic), schema: true);
+                response.StructuredContent!.Value.GetProperty("note").GetString().Should().Contain("skipped for classic input");
+            }
             (await Validate(path, schema: true)).IsError.Should().BeTrue();
             Environment.SetEnvironmentVariable("CIA1311_DIR", Path.GetDirectoryName(bad));
             (await Validate(path, schema: true)).IsError.Should().BeTrue();
@@ -94,7 +101,9 @@ public sealed class ServerTests : IAsyncLifetime
                 var rule = name == "CANopenFD_Base" ? "<xs:element name='ISO15745ProfileContainer' type='xs:string'/>" : "";
                 files.Write(name + ".xsd", $"<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' targetNamespace='http://www.canopenfd.org/xml/1.0'>{rule}</xs:schema>");
             }
-            var item = (await Validate(path, schema: true)).StructuredContent!.Value.GetProperty("findings")[0];
+            var failed = (await Validate(path, schema: true)).StructuredContent!.Value;
+            failed.GetProperty("note").GetString().Should().Contain("requested for FD XML");
+            var item = failed.GetProperty("findings")[0];
             item.GetProperty("code").GetString().Should().Be("LIB002");
             item.GetProperty("message").GetString().Should().Contain("schema validation failed");
         }
