@@ -88,6 +88,36 @@ public class CanOpenFdConsistencyTests
         CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(doc.ToString())).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" networkVariableChannelNumber=\"0\"")]
+    public void ChannelCount_OmissionAndZeroDeclareNoChannels(string attribute)
+    {
+        var xml = Description.Replace("<CANopenFDGeneralProperties ", "<CANopenFDGeneralProperties" + attribute + " ");
+        var strict = new CanOpenFileOptions { StrictParsing = true };
+        CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(xml, strict)).Should().BeEmpty();
+        var withChannel = xml.Replace("</ApplicationLayers>", """
+            <networkVariableChannels>
+              <networkVariableChannel dataType="05" startIndex="A000" endIndex="A00F" maxNumber="16" addressOffset="0100"/>
+            </networkVariableChannels></ApplicationLayers>
+            """);
+        var model = CanOpenFile.Xdd.ReadString(withChannel, strict);
+        model.DeviceInfo.DynamicChannelsSupported.Should().Be(0);
+        foreach (var options in new[] { CanOpenValidationOptions.Strict, new() { FdCompatibility = true } })
+        {
+            var issue = CanOpenFile.Validate(model, options).Should().ContainSingle().Which;
+            issue.Code.Should().Be(FdChannel);
+            issue.Severity.Should().Be(ValidationSeverity.Error);
+            issue.Message.Should().Contain("defaults to zero");
+            Assert.Throws<EdsDcfNet.Exceptions.ModelValidationException>(() =>
+                CanOpenFile.Xdd.WriteToString(model, new() { ValidateBeforeWrite = true, AllowWarnings = true, ValidationOptions = options }));
+        }
+        model.DeviceInfo.DynamicChannelsSupported = 1;
+        var written = CanOpenFile.Xdd.WriteToString(model, CanOpenWriteOptions.Validated);
+        written.Should().Contain("networkVariableChannelNumber=\"1\"");
+        CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(written, strict)).Should().BeEmpty();
+    }
+
     [Fact]
     public void Counts_AreCheckedAgainstRepresentedRecords()
     {

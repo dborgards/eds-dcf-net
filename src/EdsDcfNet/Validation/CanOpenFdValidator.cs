@@ -113,7 +113,7 @@ internal static class CanOpenFdValidator
         }
 
         if (info.DynamicChannelsSupported != fd.Channels.Count)
-            issues.Add(new("DeviceInfo.DynamicChannelsSupported", "networkVariableChannelNumber must match the declared channels.", FdChannel));
+            issues.Add(new("DeviceInfo.DynamicChannelsSupported", "networkVariableChannelNumber defaults to zero and must match the number of channel definitions (CiA 1311-1, Table 27).", FdChannel));
         CheckCapacity("nrOfRxPDO", nameof(info.NrOfRxPdo), info.NrOfRxPdo, 0x1400);
         CheckCapacity("nrOfTxPDO", nameof(info.NrOfTxPdo), info.NrOfTxPdo, 0x1800);
 

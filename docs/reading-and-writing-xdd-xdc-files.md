@@ -828,8 +828,17 @@ with the corresponding DeviceIdentity fields, including configured XDC
 values. Table 10 requires the vendor ID even though the XSD
 permits omission. A missing vendor ID produces `FD_MANDATORY`.
 An explicit XML zero participates in comparison. A missing optional
-field imposes no constraint. The channel count must equal the number of
-network variable channel definitions. Declared RPDO and TPDO capacities
+identity field imposes no constraint.
+
+CiA 1311-1 Table 27 and Annex A give `networkVariableChannelNumber` a
+default of zero. Omitting it declares no dynamic channels. A reader can
+accept this XML, but any channel definitions then cause `FD_CHANNEL` in
+both validation modes. When building or editing a model, keep
+`DeviceInfo.DynamicChannelsSupported` equal to `DeviceInfo.Fd.Channels.Count`
+(0–255) before a validated write. Each channel counts once regardless of
+its `maxNumber`.
+
+Declared RPDO and TPDO capacities
 must cover their communication records, including disabled PDOs, and may
 not exceed 512 per direction (CiA 1301 Table 44). An omitted capacity does
 not limit a sparse dictionary.
