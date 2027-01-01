@@ -35,7 +35,7 @@ internal sealed class XmlTextUpdater
     internal static string UpdateAndVerify(
         string text, string before, string after, string fallback,
         Func<string, string> canonicalize, Func<string, Exception?, WriteException> failure,
-        XDocument? parsedText = null, bool compatibleFd = false)
+        XDocument? parsedText = null, bool compatibleFd = false, XDocument? template = null)
     {
         if (before == after)
             return text;
@@ -52,6 +52,7 @@ internal sealed class XmlTextUpdater
 
             var updater = new XmlTextUpdater(text, spans, fallback);
             var target = Parse(after);
+            CanOpenFdMetadata.MarkTranslations(template, target);
             var result = updater.Update(source, Parse(before), target);
             var verified = canonicalize(result);
             if (updater._preservedCounts ? !XNode.DeepEquals(Parse(verified), target) : verified != after)
@@ -200,11 +201,8 @@ internal sealed class XmlTextUpdater
 
     private void UpdateChildren(XContainer source, XContainer before, XContainer after)
     {
-        // Language is editable. When a translation group retains its shape,
-        // pair equal element names by occurrence to preserve source spelling.
-        var byPosition = before is XElement owner && owner.Name.Namespace == CanOpenFdReader.Ns
-            && owner.Name.LocalName is "capabilities" or "vendorInfo" or "deviceName"
-            && before.Elements().Select(e => e.Name).SequenceEqual(after.Elements().Select(e => e.Name));
+        var positions = after.Annotation<int[]>();
+        var byPosition = positions != null;
         var actual = new Dictionary<Key, XNode>();
         foreach (var (key, node) in Children(source, byPosition))
         {
@@ -216,7 +214,7 @@ internal sealed class XmlTextUpdater
         }
         var original = Children(before, byPosition).ToList();
         var old = original.ToDictionary(pair => pair.Key, pair => pair.Node);
-        var wanted = Children(after, byPosition).ToList();
+        var wanted = Children(after, byPosition, positions).ToList();
         var retained = new HashSet<Key>(wanted.Select(pair => pair.Key));
         // Compare writer order only. Source order can differ from both writer
         // outputs, for example when a dictionary is sorted during serialization.
@@ -338,9 +336,10 @@ internal sealed class XmlTextUpdater
 
     // Names in legacy documents can be unqualified or use different prefixes.
     // Key repeated objects by their parsed hex index, never their file position.
-    private static IEnumerable<(Key Key, XNode Node)> Children(XContainer parent, bool byPosition)
+    private static IEnumerable<(Key Key, XNode Node)> Children(XContainer parent, bool byPosition, int[]? positions = null)
     {
         var counts = new Dictionary<(string, string), int>();
+        var ordinal = 0;
         foreach (var node in parent.Nodes())
         {
             if (node is XText)
@@ -350,8 +349,10 @@ internal sealed class XmlTextUpdater
             {
                 // FD elements must not share occurrence counters with vendor extensions
                 // whose uniqueID happens to match a normalized index or sub-index.
-                XElement element when element.Name.Namespace == CanOpenFdReader.Ns => (element.Name.ToString(),
-                    byPosition && element.Name.LocalName is "label" or "description" ? "" : Identity(element)),
+                XElement element when byPosition && element.Name.Namespace == CanOpenFdReader.Ns
+                    && element.Name.LocalName is "label" or "description" => (element.Name.ToString(),
+                        (positions == null ? ordinal++ : ordinal < positions.Length ? positions[ordinal++] : -1).ToString(CultureInfo.InvariantCulture)),
+                XElement element when element.Name.Namespace == CanOpenFdReader.Ns => (element.Name.ToString(), Identity(element)),
                 XElement element => (element.Name.LocalName, Identity(element)),
                 XComment comment => ("#comment", XddRootComments.IsMarked(comment.Value) ? "marked" : ""),
                 _ => ("#pi", ((XProcessingInstruction)node).Target),

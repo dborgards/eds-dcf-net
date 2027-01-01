@@ -210,6 +210,78 @@ public class CanOpenFdTranslationTests
     }
 
     [Fact]
+    public void PendingVendorName_IsMaterializedBeforeAddingDescriptions()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var info = model.DeviceInfo;
+        info.VendorName = "Acme";
+        GetTexts(info, Vendor).Should().Equal(new CanOpenFdText("en", "Acme"));
+        SetText(info, Vendor, 0, new("en", "Info", IsDescription: true));
+        info.VendorName.Should().Be("Acme");
+        var output = CanOpenFile.Xdd.UpdateCompatibleString(Description, model);
+        foreach (var xml in new[] { output, CanOpenFile.Xdd.WriteToString(model) })
+        {
+            var copy = CanOpenFile.Xdd.ReadString(xml).DeviceInfo;
+            copy.VendorName.Should().Be("Acme");
+            GetTexts(copy, Vendor).Should().Equal(new CanOpenFdText("en", "Info", true), new CanOpenFdText("en", "Acme"));
+        }
+    }
+
+    [Fact]
+    public void ScalarVendorName_AfterLabelRemoval_LeavesDescriptionsIntact()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Xml);
+        var info = model.DeviceInfo;
+        SetText(info, Vendor, 1, new("de", "Info", true));
+        SetText(info, Vendor, 0, null);
+        info.VendorName = "Acme";
+        var edited = CanOpenFile.Xdc.UpdateCompatibleString(Xml, model);
+        GetTexts(CanOpenFile.Xdc.ReadString(edited).DeviceInfo, Vendor).Should().Equal(GetTexts(info, Vendor));
+    }
+
+    [Fact]
+    public void PendingVendorName_AllowsAppendingAnotherLabel()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        model.DeviceInfo.VendorName = "Acme";
+        SetText(model.DeviceInfo, Vendor, 1, new("de", "Firma"));
+        var edited = CanOpenFile.Xdd.UpdateCompatibleString(Description, model);
+        GetTexts(CanOpenFile.Xdd.ReadString(edited).DeviceInfo, Vendor)
+            .Should().Equal(new CanOpenFdText("en", "Acme"), new CanOpenFdText("de", "Firma"));
+    }
+
+    [Fact]
+    public void DuplicateLanguages_KeepTheirSourceSlotsAcrossStructuralEdits()
+    {
+        const string first = "<label lang='en'>First</label>";
+        const string second = "<label lang='en'><!--keep--><![CDATA[Second]]></label>";
+        var xml = Xml.Replace("<label lang=\"en\">Status</label>", first + second);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        var info = model.DeviceInfo;
+        SetText(info, Capabilities, 0, null, 1);
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml.Replace(first, ""));
+        SetText(info, Capabilities, 0, new("de", "Zwei"), 1);
+        SetText(info, Capabilities, 1, new("en", "Next"), 1);
+        SetText(info, Capabilities, 1, new("fr", "Autre", true), 1);
+        SetText(info, Vendor, 0, new("fr", "Exemple"));
+        var result = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+        result.Should().Contain("<label lang='de'><!--keep--><![CDATA[Zwei]]></label>").And.NotContain("First");
+        GetTexts(CanOpenFile.Xdc.ReadString(result).DeviceInfo, Capabilities, 1).Should().Equal(GetTexts(info, Capabilities, 1));
+    }
+
+    [Fact]
+    public void CData_AcceptsTerminatorAsText()
+    {
+        var xml = Xml.Replace("Zähler", "<![CDATA[Zähler]]>");
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        SetText(model.DeviceInfo, Capabilities, 2, new("de", "a]]>b]]>c"));
+        var edited = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+        edited.Should().Be(Xml.Replace("Zähler", "<![CDATA[a]]]]><![CDATA[>b]]]]><![CDATA[>c]]>"));
+        foreach (var result in new[] { edited, CanOpenFile.Xdc.WriteToString(model) })
+            GetTexts(CanOpenFile.Xdc.ReadString(result).DeviceInfo, Capabilities)[2].Text.Should().Be("a]]>b]]>c");
+    }
+
+    [Fact]
     public void RejectedEdits_LeaveDocumentIntact()
     {
         var xml = Xml.Replace("Zähler</label>", "Zähler<!--note--></label>").Replace("Beschreibung</description>", "<ext xmlns='urn:lab'/></description>");

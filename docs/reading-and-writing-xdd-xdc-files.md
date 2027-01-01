@@ -930,6 +930,8 @@ Replace an existing entry at its index or remove it with a null value.
 Read the snapshot again after removal. Language tags follow XML
 `language`. Only descriptions can have a URI. The last capability text,
 the last legacy name, and removal of annotated entries are protected.
+A pending vendor name appears as an English label if no label exists yet.
+Adding a description at that position inserts it before the pending label.
 The first vendor and device name labels track `VendorName` and
 `ProductName`. `Fd.Capabilities` lists capability labels only.
 
