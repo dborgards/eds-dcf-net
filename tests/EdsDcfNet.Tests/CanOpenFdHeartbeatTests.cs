@@ -56,6 +56,16 @@ public class CanOpenFdHeartbeatTests
     }
 
     [Fact]
+    public void UnassignedNodeDoesNotImplyProducerOne()
+    {
+        var config = CanOpenFile.Xdc.ReadString(Probe);
+        config.DeviceCommissioning.NodeId = 0;
+        config.ObjectDictionary.Objects[0x1016] = Consumers("0x10001");
+        CanOpenFile.Validate(config, new() { FdCompatibility = true })
+            .Should().NotContain(i => i.Path.StartsWith("0x1016", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void RelativeTimeoutChecksAllNodesWithoutAssumingSelf()
     {
         var model = CanOpenFile.Xdd.ReadString(Description);
