@@ -120,6 +120,32 @@ def verify(original, export, schema, heartbeat=None):
     print(f"{export.name} OK ({len(result)} entries)")
 
 
+def audit_schema_pairs(schema):
+    """Separate Annex A acceptance from the model and profile checks in the .NET tests."""
+    fixtures = TOOLS.parent / "tests/EdsDcfNet.Tests/Fixtures/CanOpenFd"
+    command = ["xmllint", "--nonet", "--noout", "--schema", schema]
+    for name in ("Probe", "Languages", "Encoder", "Slope", "Inputs", "Valve", "HydraulicDrive", "Axes", "Inverter"):
+        subprocess.run([*command, fixtures / (name + ".xdc")], check=True)
+
+    for name, old, new, valid in (
+        ("Probe", 'granularity="0"', 'granularity="7"', True),
+        ("Probe", 'bitratesIndex="22"', 'bitratesIndex="23"', True),
+        ("Probe", 'defaultValue="0x1234ABCD"', '', True),
+        ("Encoder", 'accessUSDO="rw" accessPDO="no"', 'accessUSDO="ro" accessPDO="no"', True),
+        ("Languages", 'lang="en"', 'lang="not_a_language"', False),
+    ):
+        source = (fixtures / (name + ".xdc")).read_text(encoding="utf-8")
+        check(old in source, f"Missing {old} in {name}")
+        candidate = source.replace(old, new).encode("utf-8")
+        ET.fromstring(candidate)
+        result = subprocess.run([*command, "-"], input=candidate, capture_output=True)
+        if valid:
+            result.check_returncode()
+        else:
+            check(result.returncode == 3 and b"lang" in result.stderr, f"Expected XML language failure: {result.stderr}")
+    print("Annex A: nine fixtures and five targeted mutations checked")
+
+
 def main():
     samples = Path(os.environ["EDS_DCF_FD_SAMPLES"]).resolve()
     schema = Path(os.environ["CIA1311_DIR"]).resolve() / "CANopenFD_Base.xsd"
@@ -133,6 +159,7 @@ def main():
         files[path.name] = path
     check(len(files) == 8, "Expected eight distinct files")
     audit(files.values())
+    audit_schema_pairs(schema)
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         prepare(files[PEAK], work / "External.xdc")

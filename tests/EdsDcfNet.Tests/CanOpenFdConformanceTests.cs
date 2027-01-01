@@ -102,6 +102,63 @@ public class CanOpenFdConformanceTests
         Assert.Throws<XmlSchemaException>(() => language.ParseValue(invalid, new NameTable(), null));
     }
 
+    [Theory]
+    [InlineData("granularity=\"0\"", "granularity=\"7\"", FdAttribute, "DeviceInfo.Granularity")]
+    [InlineData("bitratesIndex=\"22\"", "bitratesIndex=\"23\"", FdBitrate, "DeviceInfo.Fd.Bitrates")]
+    [InlineData("defaultValue=\"0x1234ABCD\"", "", FdMandatory, "0x1018:01")]
+    public void ModelPair_StrictXmlDoesNotGuaranteeStrictExport(string from, string to, string code, string path)
+    {
+        foreach (var configured in new[] { true, false })
+        {
+            var original = configured ? Probe : Description;
+            var negative = original.Replace(from, to);
+            negative.Should().NotBe(original);
+            CanOpenFdStrictExport Export(string text) => configured
+                ? CanOpenFile.Xdc.ExportStrictString(text, "Probe.xdc")
+                : CanOpenFile.Xdd.ExportStrictString(text, "1234ABCD_Probe.xdd");
+            Export(original).Blockers.Should().BeEmpty();
+            var issues = configured ? CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(negative, Strict))
+                : CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(negative, Strict));
+            issues.Should().ContainSingle(i => i.Code == code && i.Path == path && i.Severity == ValidationSeverity.Error);
+            var result = Export(negative);
+            result.Xml.Should().BeNull();
+            result.Blockers.Should().ContainSingle(b => b.Stage == CanOpenFdExportStage.Model && b.Code == code && b.Path == path);
+        }
+    }
+
+    [Fact]
+    public void AccessPair_OnlyProfileValidationRejectsReadOnlyOperatingParameters()
+    {
+        var original = Fixture("Encoder");
+        const string rights = "accessUSDO=\"rw\" accessPDO=\"no\"";
+        var changed = original.Replace(rights, "accessUSDO=\"ro\" accessPDO=\"no\"");
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(original, Strict), Profiles).Should().BeEmpty();
+        var exported = CanOpenFile.Xdc.ExportStrictString(changed, "Encoder.xdc");
+        exported.Blockers.Should().BeEmpty();
+        var device = CanOpenFile.Xdc.ReadString(exported.Xml!, Strict);
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6000");
+    }
+
+    [Fact]
+    public void ConversionPair_DroppingSoleVendorValueRequiresRepairBeforeStrictExport()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe.Replace("defaultValue=\"0x1234ABCD\"", "actualValue=\"0x1234ABCD\""), Strict);
+        CanOpenFile.Validate(model).Should().BeEmpty();
+        const string name = "1234ABCD_Probe.xdd";
+        CanOpenFdConverter.GetDescriptionLosses(model).Should().Contain("0x1018:01.actualValue");
+        Assert.Throws<InvalidOperationException>(() => CanOpenFdConverter.ToDescription(model, name));
+        var sheet = CanOpenFdConverter.ToDescription(model, name, discardConfiguration: true);
+        var vendor = sheet.ObjectDictionary.Objects[0x1018].SubObjects[1];
+        vendor.DefaultValue.Should().BeNull();
+        vendor.ParameterValue.Should().BeNull();
+        CanOpenFdStrictExport Export() => CanOpenFile.Xdd.ExportStrictString(CanOpenFile.Xdd.WriteToString(sheet), name);
+        Export().Blockers.Should().ContainSingle(b => b.Code == FdMandatory && b.Path == "0x1018:01");
+        vendor.DefaultValue = "0x1234ABCD";
+        Export().Blockers.Should().BeEmpty();
+        model.ObjectDictionary.Objects[0x1018].SubObjects[1].ParameterValue.Should().Be("0x1234ABCD");
+    }
+
     [Fact]
     public void AnnexA_IndependentOfSemanticErrors()
     {
@@ -111,6 +168,17 @@ public class CanOpenFdConformanceTests
         foreach (var name in new[] { "Probe", "Inputs", "Inverter", "Axes", "Encoder", "Slope", "Valve", "HydraulicDrive", "Languages" })
             schema.Validate(Fixture(name));
         schema.Validate(Description);
+        foreach (var original in new[] { Probe, Description })
+        {
+            schema.Validate(original.Replace("granularity=\"0\"", "granularity=\"7\""));
+            schema.Validate(original.Replace("bitratesIndex=\"22\"", "bitratesIndex=\"23\""));
+            schema.Validate(original.Replace("defaultValue=\"0x1234ABCD\"", ""));
+        }
+        var invalidLanguage = Fixture("Languages").Replace("lang=\"en\"", "lang=\"not_a_language\"");
+        CanOpenFile.Xdc.ExportStrictString(invalidLanguage, "Languages.xdc").Blockers.Should().BeEmpty();
+        var blocked = CanOpenFile.Xdc.ExportStrictString(invalidLanguage, "Languages.xdc", schema);
+        blocked.Xml.Should().BeNull();
+        blocked.Blockers.Should().ContainSingle(b => b.Stage == CanOpenFdExportStage.Schema);
         schema.Validate(Probe.Replace("0x20000040", "0x20000020"));
         Assert.Throws<EdsParseException>(() => schema.Validate(Fixture("Languages").Replace("lang=\"en\"", "lang=\"not_a_language\"")))
             .Message.Should().Contain("lang");
