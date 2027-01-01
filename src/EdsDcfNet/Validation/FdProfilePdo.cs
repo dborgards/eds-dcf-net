@@ -13,7 +13,7 @@ internal sealed partial class FdProfilePdo(
 
     // The profile constrains factory entries. Generic PDO validation checks target
     // existence, direction, width and any configured remapping independently.
-    private void Factory(int map, string profile, uint[] expected, uint[]? alternatives = null, bool fixedMap = false)
+    private void Factory(int map, string profile, uint[] expected, uint[]? alternatives = null, Action<ushort, byte, string>? reportOverride = null)
     {
         var comm = Address(map - 0x200);
         var index = Address(map);
@@ -24,9 +24,9 @@ internal sealed partial class FdProfilePdo(
             report(index, null, $"Missing {profile} PDO mapping record.");
             return;
         }
-        if (fixedMap && item.SubObjects.TryGetValue(0, out var count) &&
+        if (reportOverride != null && item.SubObjects.TryGetValue(0, out var count) &&
             !string.IsNullOrWhiteSpace(count.ParameterValue) && CanOpenFdPdoLayout.Number(count.ParameterValue).GetValueOrDefault() != expected.Length)
-            report(index, 0, "CiA 402-6 fixed count differs from the required size.");
+            reportOverride(index, 0, "Configured CiA 402-6 fixed count differs from the required size.");
         if (Number(item, 0).GetValueOrDefault() != expected.Length)
         {
             report(index, 0, FormattableString.Invariant($"Expected {expected.Length} active {profile} factory entries."));
@@ -35,9 +35,9 @@ internal sealed partial class FdProfilePdo(
         for (byte key = 1; key <= expected.Length; key++)
         {
             var actual = Number(item, key);
-            if (fixedMap && item.SubObjects.TryGetValue(key, out var sub) &&
+            if (reportOverride != null && item.SubObjects.TryGetValue(key, out var sub) &&
                 !string.IsNullOrWhiteSpace(sub.ParameterValue) && CanOpenFdPdoLayout.Number(sub.ParameterValue) != actual)
-                report(index, key, "CiA 402-6 fixed entry differs from its factory value.");
+                reportOverride(index, key, "Configured CiA 402-6 fixed entry differs from its factory value.");
             var target = Adjust(expected[key - 1]);
             if (actual == target)
                 continue;
@@ -53,7 +53,8 @@ internal sealed partial class FdProfilePdo(
         ? CanOpenFdPdoLayout.Number(sub.DefaultValue) : null;
 
     // CiA 402-6 1.0, Table 1 and §§8.5.2–8.5.4.
-    internal void Drive(uint flags, Func<int, uint?> read, bool factory)
+    internal void Drive(uint flags, Func<int, uint?> read, bool factory, Func<byte, bool> otherDevice,
+        Action<ushort, byte, string>? reportOverride)
     {
         var kind = flags & 255;
         if (kind is not (0x61 or 0x62 or 0x64 or 0x66))
@@ -64,6 +65,16 @@ internal sealed partial class FdProfilePdo(
 
         if (kind == 0x66)
         {
+            // Application modes exist independently of the active PDO entries.
+            // Stop before a separate logical device owns the next application range.
+            for (var axis = 0; axis <= 8 - slot; axis++)
+            {
+                if (axis != 0 && otherDevice((byte)(slot + axis)))
+                    break;
+                Mode(axis);
+            }
+            if (!factory)
+                return;
             foreach (var first in new[] { 0x1600, 0x1A00 })
             {
                 var control = first == 0x1600 ? 0x60400010u : 0x60410010u;
@@ -81,17 +92,17 @@ internal sealed partial class FdProfilePdo(
             return;
         if (kind == 0x61)
         {
-            Factory(0x1600, "CiA 402-6", [0x61020020, 0x60400010, 0x60420010], fixedMap: true);
-            Factory(0x1A00, "CiA 402-6", [0x61030020, 0x60410010, 0x60440010, 0x60430010], fixedMap: true);
+            Factory(0x1600, "CiA 402-6", [0x61020020, 0x60400010, 0x60420010], reportOverride: reportOverride);
+            Factory(0x1A00, "CiA 402-6", [0x61030020, 0x60410010, 0x60440010, 0x60430010], reportOverride: reportOverride);
             return;
         }
 
         Factory(0x1600, "CiA 402-6",
             [0x61020020, 0x60400010, 0x60600008, 0x607A0020, 0x60FF0020, 0x60710010, 0x60FE0120, 0x60720010],
-            [0, 0, 0x00050008, 0x00070020, 0x00070020, 0x00060010, 0x00070020, 0x00060010], fixedMap: true);
+            [0, 0, 0x00050008, 0x00070020, 0x00070020, 0x00060010, 0x00070020, 0x00060010], reportOverride: reportOverride);
         Factory(0x1A00, "CiA 402-6",
             [0x61030020, 0x60410010, 0x60610008, 0x60640020, 0x606C0020, 0x60770010, 0x60FD0020],
-            [0, 0, 0x61040008, 0x61060020, 0x61060020, 0x61050010, 0x61060020], fixedMap: true);
+            [0, 0, 0x61040008, 0x61060020, 0x61060020, 0x61050010, 0x61060020], reportOverride: reportOverride);
 
         void Mode(int axis)
         {
@@ -115,15 +126,13 @@ internal sealed partial class FdProfilePdo(
             var address = Address(map);
             if (!objects.TryGetValue(address, out var item))
             {
-                if (factory)
-                    report(address, null, "Missing CiA 402-6 multi-axis mapping.");
+                report(address, null, "Missing CiA 402-6 multi-axis mapping.");
                 return;
             }
             var count = Number(item, 0).GetValueOrDefault();
             if (count == 0 || count % pattern.Length != 0 || count > (9 - slot) * pattern.Length)
             {
-                if (factory)
-                    report(address, 0, "Expected complete CiA 402-6 axis groups within the eight application ranges.");
+                report(address, 0, "Expected complete CiA 402-6 axis groups within the eight application ranges.");
                 return;
             }
             var entries = new uint[count];
@@ -131,10 +140,8 @@ internal sealed partial class FdProfilePdo(
             {
                 var axis = i / pattern.Length;
                 entries[i] = pattern[i % pattern.Length] + ((uint)axis << 27);
-                Mode(axis);
             }
-            if (factory)
-                Factory(map, "CiA 402-6", entries);
+            Factory(map, "CiA 402-6", entries);
         }
     }
 }

@@ -892,12 +892,13 @@ The checks below use explicit FD XML data elements. CiA 306 compact
 entries are an INI feature. They are never synthesized for FD XML. Only
 active 1030h entries select editions. A missing required edition or a
 conflict produces `FD_PROFILE_UNSUPPORTED` instead of profile errors.
-Generic CiA 1301 checks remain independent.
+Generic CiA 1301 checks remain independent. For a slot without a factory
+device type, its actual value is the sole declaration for factory checks.
 
 | Profile and clauses | Selection and application data | Active factory entries | Configured values |
 | --- | --- | --- | --- |
 | 401-B 1.0 §§6.2–6.6 and 401-F 1.0 §§8.1–8.2, Annex A | F 1.0 references B 1.0. An explicit B must agree. Each selected function needs its array even with manufacturer mapping. Subindex zero is read-only U8 without PDO access. Check 1–254 contiguous groups of eight digital lines (U8) or individual analog channels (I16), inputs ro/t and outputs rw/r. Analog input also requires 64A3h under B §6.6.24. | Generic maps use consecutive groups/channels within the declared count, up to 64/32 per 512-bit payload. A shorter map is allowed. Ignore inactive mapping entries. | Validate both declared counts. A configured remap need not match the generic default. |
-| 402-6 1.0 Table 1, §§7, 8.3–8.5 and 402-2 §9.4.12 | Old-template part 1, subpart 6 (19216100h). Bits 16–23 select converter (61h), servo (62h), stepper (64h) or multi-axis (66h). Reject reserved modes 5 and 17–127. Check modes 1–4 and 6–16 against 6502h when both values are known (402-2 5.0 Table 59). | Single-axis RPDO/TPDO 1 use 3/4 or 8/7 entries including permitted placeholders. Multi-axis PDO 1 needs 1–8 words. Optional PDOs 2 and 3 need complete position or velocity pairs, advancing by 800h per axis. Ignore trailing slots. | Check both mode selections. Single-axis entries are fixed. Generic PDO rules apply to configured multi-axis maps. No mode or axis layout is inferred from names. |
+| 402-6 1.0 Table 1, §§7, 8.3–8.5 and 402-2 §9.4.12 | Old-template part 1, subpart 6 (19216100h). Without both bits 21 and 22 the layout is unchecked (402-6 §7.1). Bits 16–23 select converter (61h), servo (62h), stepper (64h) or multi-axis (66h). Reject reserved modes 5 and 17–127. Check modes 1–4 and 6–16 against 6502h when both values are known (402-2 5.0 Table 59). | Single-axis RPDO/TPDO 1 use 3/4 or 8/7 entries including permitted placeholders. Multi-axis PDO 1 needs 1–8 words. Optional PDOs 2 and 3 need complete position or velocity pairs, advancing by 800h per axis. Ignore trailing slots. | Check both mode selections. Single-axis entries are fixed. Generic PDO rules apply to configured multi-axis maps. No mode or axis layout is inferred from names. |
 
 For the draft's inconsistent 1600h count and last 1A01h entry we use
 the listed 64 digital entries and consecutive analog indices. The check
