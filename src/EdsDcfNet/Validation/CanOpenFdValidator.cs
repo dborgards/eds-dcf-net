@@ -317,12 +317,15 @@ internal static class CanOpenFdValidator
             object? ParseLiteral(string literal)
             {
                 try { return Utilities.FdValue.ParseChecked(literal, type.Value); }
-                catch (FormatException) when (numeric && options.FdCompatibility)
+                catch (FormatException) when (options.FdCompatibility &&
+                    (numeric || Utilities.FdValue.IsLegacyText(literal, type.Value)))
                 {
                     // The ordinary reader still enforces the declared type and range.
                     var parsed = Utilities.FdValue.Parse(literal, type.Value);
-                    Add(index, key, ValidationIssueCodes.FdValue, "Legacy numeric spelling outside CiA 1311-1 Annex C.",
-                        ValidationSeverity.Warning);
+                    var message = numeric ? "Legacy numeric spelling outside CiA 1311-1 Annex C."
+                        : type == CanOpenDataType.VisibleString ? "Legacy VISIBLE_STRING contains non-ASCII text."
+                        : "Legacy file reference contains unescaped spaces.";
+                    Add(index, key, ValidationIssueCodes.FdValue, message, ValidationSeverity.Warning);
                     return parsed;
                 }
             }
