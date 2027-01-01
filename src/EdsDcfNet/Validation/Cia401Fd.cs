@@ -21,7 +21,7 @@ internal static class Cia401Fd
         if ((flags & 4) != 0)
         {
             var enable = (ushort)(0x64A3 + offset);
-            if (!objects.TryGetValue(enable, out var item) || item.ObjectType != 7 || item.DataType != 5)
+            if (!objects.TryGetValue(enable, out var item) || item.ObjectType != 7 || item.DataType.GetValueOrDefault() != 5)
                 report(enable, null, "CiA 401-B §6.6.24 requires an UNSIGNED8 analog input global interrupt enable.");
         }
 
@@ -37,7 +37,7 @@ internal static class Cia401Fd
                 report(address, null, "Missing required CiA 401-B I/O array.");
             else
             {
-                if (channels.ObjectType != CanOpenObjectType.Array || channels.DataType != type)
+                if (channels.ObjectType != CanOpenObjectType.Array || channels.DataType.GetValueOrDefault() != type)
                     report(address, null, "Unexpected CiA 401-B I/O array type.");
                 var entries = channels.SubObjects;
                 if (entries.TryGetValue(0, out var count))
