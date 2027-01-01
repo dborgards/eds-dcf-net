@@ -459,9 +459,12 @@ internal static class CanOpenFdValidator
                 // declaration is recommended, but cannot contradict that edition.
                 if (profile == 401 && word >> 16 == 0x1912 && (word & 0xFFF0) != 0x100)
                     return false;
-                if (word >> 16 != ((profile << 4) | 4))
+                // CiA 402-6 uses the old-template part 1, subpart 6 (Table 191).
+                if (word >> 16 != ((profile << 4) | (profile == 402 ? 1u : 4u)))
                     continue;
-                if ((word & 0xFFF0) != (profile == 401 ? 0x100u : 0x110u))
+                if (profile == 402 && (word & 0xF000) != 0x6000)
+                    continue;
+                if ((word & 0xFFF0) != (profile switch { 401 => 0x100u, 402 => 0x6100u, _ => 0x110u }))
                     return false;
                 found = true;
             }
@@ -476,7 +479,7 @@ internal static class CanOpenFdValidator
             var profile = options.FdProfileOverride ?? (word & 0xFFF);
             if (profile == 0)
                 return;
-            var supported = profile is 401 or 406 or 410;
+            var supported = profile is 401 or 402 or 406 or 410;
             if (!supported || !SupportsVersion(profile, defaults))
             {
                 // Use a stable message per slot while still checking supported profiles at later IDs.
@@ -496,6 +499,13 @@ internal static class CanOpenFdValidator
                 Cia401Fd.Check(flags, slot, objects,
                     entry => LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id),
                     (index, sub, message) => Report(index, sub, FdProfile, message));
+                return;
+            }
+
+            var pdo = new FdProfilePdo(objects, slot, (index, sub, message) => Report(index, sub, FdProfile, message));
+            if (profile == 402)
+            {
+                pdo.Drive(flags, Read);
                 return;
             }
 

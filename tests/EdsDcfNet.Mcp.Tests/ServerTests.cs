@@ -120,6 +120,28 @@ public sealed class ServerTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData("Axes.xdc", "0x68400010", "0x60400010", "0x1600:02")]
+    [InlineData("Inverter.xdc", "0x60440010", "0x60430010", "0x1A00:03")]
+    public async Task CanOpenFd_ProfileMapping(string file, string original, string wrong, string location)
+    {
+        using var files = new TestFiles();
+        var path = TestFiles.Fixture("CanOpenFd/" + file);
+        var broken = files.Write("broken.xdc", File.ReadAllText(path).Replace(original, wrong));
+        foreach (var input in new[] { path, broken })
+        {
+            var result = await Client.CallToolAsync("validate_file", new Dictionary<string, object?>
+            {
+                ["path"] = input, ["profiles"] = true
+            }, cancellationToken: TestContext.Current.CancellationToken);
+            var report = result.StructuredContent!.Value;
+            if (input == path)
+                report.GetProperty("errors").GetInt32().Should().Be(0);
+            else
+                report.GetProperty("findings").GetRawText().Should().Contain("FD_PROFILE").And.Contain(location);
+        }
+    }
+
     [Fact]
     public async Task CanOpenFd_IoProfile()
     {
