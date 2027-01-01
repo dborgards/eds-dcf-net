@@ -165,6 +165,11 @@ This project uses a **develop → main** integration model:
   a PR cancels that PR's run in progress.
 - **PR targeting `develop` or `main`** → `build.yml` runs (build + test as gate).
 - **Push to `develop` or `main`** → `build.yml` runs (build + test + coverage upload).
+- **Secret scan** (`secret-scan.yml`) runs on PRs targeting and pushes to
+  `develop` or `main` (introduced commits); manual runs scan the full reachable
+  history of the selected ref, as do new refs or unavailable base commits.
+  The patch scan fails closed for merges with more than two parents and does not
+  cover binary files, including NUL-containing UTF-16 text.
 - **Documentation-only PR into `develop`** (root `*.md`, `docs/**`,
   `.github/*.md`, `LICENSE*`, `mkdocs.yml`, `CNAME`, `eng/**`,
   `.github/workflows/docs.yml`) → the `changes` job detects it; build, tests,
