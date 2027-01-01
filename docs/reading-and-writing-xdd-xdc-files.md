@@ -806,6 +806,10 @@ establish roles. 1028h is optional. Runtime behaviour is outside this check.
 
 Table 193's version example
 differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
+The identity, version and active error records require sub-index 01h.
+Declared highest sub-indices must match the last implemented entry for
+1018h (1–4) and 1030h (1–254), excluding the FFh structure element.
+Both factory and configured values are checked. Error register bit 6 is reserved.
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
 

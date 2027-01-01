@@ -36,12 +36,38 @@ internal static class CanOpenFdValidator
             {
                 if (!item.SubObjects.TryGetValue(0, out var count) || count.DataType != 5)
                     Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
-                if (index == 0x1018 && !item.SubObjects.ContainsKey(1))
-                    Add(index, 1, FdMandatory, "Missing identity vendor ID.");
+                // Tables 168, 193 and 204. The active error count at 1032h
+                // is independent of the number of entries in the file.
+                if (index != 0x1000 && !item.SubObjects.ContainsKey(1))
+                    Add(index, 1, FdMandatory, "Missing mandatory communication entry.");
+                if (index is 0x1018 or 0x1030)
+                    Highest(index, item, 1, index == 0x1018 ? 4 : 254);
+                if (index == 0x1018)
+                    foreach (var key in item.SubObjects.Keys)
+                        if (key is > 4 and < 0xFF)
+                            Add(index, key, FdReserved, "Identity entries end at sub-index 04h.");
                 foreach (var (key, entry) in item.SubObjects)
                     if (key is not (0 or 0xFF) && (code == 8 || key <= 4) && entry.DataType != 7)
                         Add(index, key, FdType, "Expected an UNSIGNED32 entry.");
             }
+        }
+
+        // CiA 1301 Table 126. A configured value cannot hide a bad default.
+        if (objects.TryGetValue(0x1001, out var errorRegister) &&
+            ((Value(errorRegister.DefaultValue, null).GetValueOrDefault() |
+              Value(null, errorRegister.ParameterValue).GetValueOrDefault()) & 0x40) != 0)
+            Add(0x1001, null, ValidationIssueCodes.FdValue, "Error register bit 6 is reserved and must be zero.");
+
+        void Highest(ushort index, CanOpenObject record, int minimum, int maximum)
+        {
+            if (!record.SubObjects.TryGetValue(0, out var count))
+                return;
+            var highest = record.SubObjects.Keys.Where(k => k != 0xFF).Max();
+            bool Invalid(uint? value) => value is uint n &&
+                (n < minimum || n > maximum || n != highest);
+            if (Invalid(Value(count.DefaultValue, null)) || Invalid(Value(null, count.ParameterValue)))
+                Add(index, 0, ValidationIssueCodes.FdValue, FormattableString.Invariant(
+                    $"Highest supported sub-index must be {minimum} to {maximum} and match the last implemented entry (0x{highest:X2})."));
         }
 
         // CiA 1301 §§9.6.6–7, 9.6.15, 9.6.17 and 9.6.48.
