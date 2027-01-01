@@ -502,7 +502,10 @@ public class FormatCanOpenOperations<TModel>
         // Reuse the already parsed source in that case and the verification read otherwise.
         string Project(T value)
         {
-            if (!compatibleFd)
+            // The before image must retain a broken network name. Normalizing
+            // both projections would hide the repair from the text updater.
+            var preserveSourceName = ReferenceEquals(value, original) && value.FileInfo.RetainInvalidFdNetworkName;
+            if (!compatibleFd && !preserveSourceName)
                 return format.WriteToString(value);
             if (value.DeviceInfo.Fd == null)
                 throw createWriteException("Compatible edits require CANopen FD XML.", null);
@@ -510,7 +513,7 @@ public class FormatCanOpenOperations<TModel>
             {
                 var node = (value as Models.DeviceConfigurationFile)?.DeviceCommissioning;
                 return Writers.XddWriter.WriteContext("Document", () =>
-                    Writers.XddWriter.SerializeDocument(Writers.CanOpenFdWriter.Build(value, node, original)));
+                    Writers.XddWriter.SerializeDocument(Writers.CanOpenFdWriter.Build(value, node, compatibleFd ? original : null, preserveSourceName)));
             }
             catch (Exceptions.XddWriteException ex)
             {

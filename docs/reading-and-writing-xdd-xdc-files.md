@@ -805,6 +805,9 @@ mode. Local paths are independent of these fields. A targeted compatible
 edit may retain a legacy name. A full write repairs an invalid network profile
 name with the valid device file name, including on validated writes. Input
 validation identifies an isolated network name issue at `NetworkProfile.FileName`.
+Assigning `FileInfo.FileName` even to its current valid value explicitly
+repairs the network name in the model and in a compatible update. An
+ordinary update also repairs it. Valid independent names are preserved.
 
 Strict parsing and model validation check numeric literals, including limits.
 Decimal integers use ASCII digits and signed types permit a sign. Hexadecimal
@@ -813,6 +816,9 @@ point and may have an exponent. VISIBLE_STRING uses printable ISO 646
 characters, while UNICODE_STRING uses hexadecimal words. Binary file
 references are data only. Escape spaces as `%20`. No file is opened.
 An ordinary read keeps representable legacy values for diagnostics and edits.
+Both string and typed `SetParameterValue` overloads reject unrepresentable
+FD visible text and malformed FD file references with an `ArgumentException`
+wrapping a `FormatException`. Raw numeric text and formulas remain editable.
 
 ### Identity and capacity checks
 

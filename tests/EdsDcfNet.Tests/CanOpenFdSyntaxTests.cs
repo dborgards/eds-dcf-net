@@ -44,6 +44,7 @@ public class CanOpenFdSyntaxTests
     [Theory]
     [InlineData(9, "ü")]
     [InlineData(10, "file:%")]
+    [InlineData(15, "file:a b")]
     public void TypedWrite_InvalidTextIsAnArgumentError(ushort type, string text)
     {
         var dictionary = CanOpenFile.Xdc.ReadString(Probe).ObjectDictionary;
@@ -51,7 +52,14 @@ public class CanOpenFdSyntaxTests
         var error = Assert.Throws<ArgumentException>(() => dictionary.SetParameterValue(0x1017, (object)text));
         error.ParamName.Should().Be("value");
         error.InnerException.Should().BeOfType<FormatException>();
+        var direct = Assert.Throws<ArgumentException>(() => dictionary.SetParameterValue(0x1017, text));
+        direct.InnerException.Should().BeOfType<FormatException>();
         dictionary.Objects[0x1017].ParameterValue.Should().Be("250");
+        dictionary.Objects[0x1018].SubObjects[1].DataType = type;
+        Assert.Throws<ArgumentException>(() => dictionary.SetParameterValue(0x1018, 1, text))
+            .InnerException.Should().BeOfType<FormatException>();
+        if (type != 9)
+            dictionary.SetParameterValue(0x1018, 1, "FF").Should().BeTrue();
     }
 
     [Theory]
@@ -136,6 +144,56 @@ public class CanOpenFdSyntaxTests
         device.FileInfo.FileName = "Valid.xdc";
         CanOpenFile.Validate(device).Should().BeEmpty();
         CanOpenFile.Xdc.WriteToString(device).Should().NotContain("wrong name");
+    }
+
+    [Fact]
+    public void NetworkName_SameNameAssignmentRepairsOnlyTheInvalidBody()
+    {
+        var input = Probe.Replace("CommunicationNetwork_CANopenFD\" fileName=\"Probe.xdc",
+            "CommunicationNetwork_CANopenFD\" fileName=\"wrong name.xdd");
+        var device = CanOpenFile.Xdc.ReadString(input);
+        CanOpenFile.Validate(device).Should().ContainSingle().Which.Message.Should().Contain("network profile");
+        CanOpenFile.Xdc.UpdateCompatibleString(input, device).Should().Be(input);
+        CanOpenFile.Xdc.UpdateString(input, device, CanOpenWriteOptions.Validated).Should().Be(Probe);
+        var detached = CanOpenFile.Xdc.ReadString(input);
+        detached.DeviceInfo.Fd!.Source = null;
+        CanOpenFile.Validate(detached).Should().BeEmpty();
+
+        device.FileInfo.FileName = "Probe.xdc";
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        CanOpenFile.Xdc.UpdateCompatibleString(input, device).Should().Be(Probe);
+        var output = CanOpenFile.Xdc.WriteToString(device, CanOpenWriteOptions.Validated);
+        output.Should().NotContain("wrong name");
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(output, new() { StrictParsing = true })).Should().BeEmpty();
+
+        var valid = input.Replace("wrong name.xdd", "Other.xdc");
+        var independent = CanOpenFile.Xdc.ReadString(valid);
+        independent.FileInfo.FileName = "Probe.xdc";
+        CanOpenFile.Xdc.UpdateCompatibleString(valid, independent).Should().Be(valid);
+    }
+
+    [Fact]
+    public void TypedWrite_NumericContractsAndCompatibilityOverflow()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var dictionary = device.ObjectDictionary;
+        var item = dictionary.Objects[0x1017];
+        item.ParameterValue = "+70000";
+        CanOpenFile.Validate(device, new() { FdCompatibility = true }).Should().ContainSingle(i =>
+            i.Code == ValidationIssueCodes.FdValue && i.Severity == ValidationSeverity.Error);
+        item.DataType = 5;
+        Assert.Throws<ArgumentException>(() => dictionary.SetParameterValue(0x1017, 300));
+        item.DataType = 8;
+        Assert.Throws<ArgumentException>(() => dictionary.SetParameterValue(0x1017, float.NaN));
+        dictionary.SetParameterValue(0x1017, 1f).Should().BeTrue();
+        item.ParameterValue.Should().Be("1.0");
+        dictionary.SetParameterValue(0x1017, "1e3").Should().BeTrue();
+        item.ParameterValue.Should().Be("1e3");
+        item.DataType = null;
+        dictionary.SetParameterValue(0x1017, "raw").Should().BeTrue();
+        item.DataType = 9;
+        dictionary.SetParameterValue(0x1017, (string)null!).Should().BeTrue();
+        item.ParameterValue.Should().BeNull();
     }
 
     [Fact]
