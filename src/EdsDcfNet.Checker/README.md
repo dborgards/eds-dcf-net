@@ -25,6 +25,8 @@ The checker validates EDS, DCF, XDD and XDC files.
 ```bash
 edsdcf-check --json Probe.xdc
 edsdcf-check --fd-compatibility legacy.xdc
+edsdcf-check --fd-strict Probe.xdc
+edsdcf-check --fd-schema /trusted/annex-a Probe.xdc
 edsdcf-check --profiles 1234ABCD_Probe.xdd
 edsdcf-check compatibility --baseline old.xdd --candidate new.xdd --configuration Probe.xdc
 edsdcf-check pdo-test Probe.xdc --tests Probe.pdotests.json
@@ -38,6 +40,14 @@ CiA 401-F 1.0 covers digital and analog I/O selection, reserved bits and
 required PDO pairs and factory mapping values. CiA 406-F and 410-F 1.1 cover device
 types, required objects and scalar types at each logical device offset.
 An unknown, conflicting or missing edition produces a coverage warning.
+
+Use `--fd-strict` to reject incomplete headers and legacy syntax before
+model validation. `--fd-schema <directory>` implies strict mode and checks
+the original FD XML against the five local CiA 1311-1 Annex A files.
+Choose a trusted directory. No schema is downloaded. A schema setup
+failure returns 2, while a rejected document reports `LIB002` (exit 1 by
+default). Both switches leave classic files unchanged and conflict with
+`--fd-compatibility`.
 
 Add `--fd-compatibility` to validate older FD XML exports. This accepts empty
 limit placeholders and checks node-relative UNSIGNED32 defaults. Reserved
@@ -111,6 +121,8 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
+| `--fd-strict` | Require strict FD XML input |
+| `--fd-schema <directory>` | Check local Annex A schemas and require strict FD XML |
 | `--fd-roles <list>` | Declare FD roles from sync-consumer, sync-producer, time, emcy-producer and nmt-manager (comma-separated) |
 | `--fd-compatibility` | Validate legacy CANopen FD XML conventions (off by default) |
 | `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401, 402, 404, 406, 408, 410 and 450) |

@@ -534,6 +534,13 @@ CanOpenFile.Xdc.WriteFile(config, "Probe.xdc", write);
 schema.Validate(normalizedXml);
 ```
 
+For mixed classic and FD batches, set `CanOpenFdReadOptions.ApplyToFdOnly`
+to true to limit strict parsing and schema validation to FD XML. The checker
+uses this option for `--fd-strict` and `--fd-schema <directory>`. MCP
+`validate_file` accepts `fdStrict` and `fdSchema`, using the server's
+`CIA1311_DIR` for the latter. In both tools schema selection implies strict
+mode and cannot be combined with FD compatibility.
+
 The compiled schema is reusable. The loader reads only the five expected files
 from a trusted directory and never follows external schema locations. Schema
 validation runs on the input before legacy normalization and on output before

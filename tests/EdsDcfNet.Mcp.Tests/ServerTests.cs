@@ -61,6 +61,66 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CanOpenFd_StrictReaderAndSchemaAreOptIn()
+    {
+        using var files = new TestFiles();
+        var path = TestFiles.Fixture("CanOpenFd/Probe.xdc");
+        var bad = files.Write("header.xdc", File.ReadAllText(path).Replace("<ProfileName>Counter</ProfileName>", ""));
+        async Task<CallToolResult> Validate(string input, bool strict = false, bool schema = false, bool compatible = false)
+            => await Client.CallToolAsync("validate_file", new Dictionary<string, object?>
+            {
+                ["path"] = input, ["fdStrict"] = strict, ["fdSchema"] = schema, ["fdCompatibility"] = compatible
+            }, cancellationToken: TestContext.Current.CancellationToken);
+
+        (await Validate(bad)).StructuredContent!.Value.GetProperty("valid").GetBoolean().Should().BeTrue();
+        var strictResult = (await Validate(path, strict: true)).StructuredContent!.Value;
+        strictResult.GetProperty("valid").GetBoolean().Should().BeTrue();
+        strictResult.GetProperty("note").GetString().Should().Contain("applied to FD XML");
+        var failure = (await Validate(bad, strict: true)).StructuredContent!.Value.GetProperty("findings")[0];
+        failure.GetProperty("code").GetString().Should().Be("LIB002");
+        failure.GetProperty("message").GetString().Should().Contain("ProfileName");
+        (await Validate(path, strict: true, compatible: true)).IsError.Should().BeTrue();
+
+        var previous = Environment.GetEnvironmentVariable("CIA1311_DIR");
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(previous))
+                (await Validate(path, schema: true)).StructuredContent!.Value.GetProperty("valid").GetBoolean().Should().BeTrue();
+            Environment.SetEnvironmentVariable("CIA1311_DIR", null);
+            foreach (var classic in new[] { "sample_device.eds", "full_features.dcf", "sample_device.xdd", "minimal.xdc" })
+            {
+                var file = TestFiles.Fixture(classic);
+                var baseline = (await Validate(file)).StructuredContent!.Value;
+                foreach (var response in new[] { await Validate(file, strict: true), await Validate(file, schema: true) })
+                {
+                    response.IsError.Should().NotBeTrue();
+                    var report = response.StructuredContent!.Value;
+                    report.GetProperty("note").GetString().Should().Contain("skipped for classic input");
+                    report.GetProperty("findings").GetRawText().Should().Be(baseline.GetProperty("findings").GetRawText());
+                }
+            }
+            (await Validate(path, schema: true)).IsError.Should().BeTrue();
+            Environment.SetEnvironmentVariable("CIA1311_DIR", Path.GetDirectoryName(bad));
+            (await Validate(path, schema: true)).IsError.Should().BeTrue();
+            foreach (var name in new[] { "CommonElements", "ISO15745ProfileContainer", "ProfileBody_Device_CANopenFD",
+                "ProfileBody_Network_CANopenFD", "CANopenFD_Base" })
+            {
+                var rule = name == "CANopenFD_Base" ? "<xs:element name='ISO15745ProfileContainer' type='xs:string'/>" : "";
+                files.Write(name + ".xsd", $"<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' targetNamespace='http://www.canopenfd.org/xml/1.0'>{rule}</xs:schema>");
+            }
+            var failed = (await Validate(path, schema: true)).StructuredContent!.Value;
+            failed.GetProperty("note").GetString().Should().Contain("requested for FD XML");
+            var item = failed.GetProperty("findings")[0];
+            item.GetProperty("code").GetString().Should().Be("LIB002");
+            item.GetProperty("message").GetString().Should().Contain("schema validation failed");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CIA1311_DIR", previous);
+        }
+    }
+
+    [Fact]
     public async Task CanOpenFd_IoProfile()
     {
         using var files = new TestFiles();
