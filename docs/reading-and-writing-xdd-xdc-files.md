@@ -932,7 +932,8 @@ the last legacy name, and removal of annotated entries are protected.
 The first vendor and device name labels track `VendorName` and
 `ProductName`. `Fd.Capabilities` lists capability labels only.
 
-Use `LegacyDeviceName` on an existing translated name and save with
+Use `LegacyDeviceName` on an existing translated name. Existing descriptions
+can be edited or removed. New legacy entries must be labels. Save with
 `UpdateCompatibleString`. A full write of edited name translations is
 blocked. For a standard scalar name, pass the updated XML to
 `ExportCanonicalString` and review the `DeviceIdentity/deviceName` loss.

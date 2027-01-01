@@ -53,7 +53,7 @@ internal sealed partial class FdProfilePdo(
         ? CanOpenFdPdoLayout.Number(sub.DefaultValue) : null;
 
     // CiA 402-6 1.0, Table 1 and §§8.5.2–8.5.4.
-    internal void Drive(uint flags, Func<int, uint?> read)
+    internal void Drive(uint flags, Func<int, uint?> read, bool factory)
     {
         var kind = flags & 255;
         if (kind is not (0x61 or 0x62 or 0x64 or 0x66))
@@ -77,6 +77,8 @@ internal sealed partial class FdProfilePdo(
         }
 
         Mode(0);
+        if (!factory)
+            return;
         if (kind == 0x61)
         {
             Factory(0x1600, "CiA 402-6", [0x61020020, 0x60400010, 0x60420010], fixedMap: true);
@@ -113,13 +115,15 @@ internal sealed partial class FdProfilePdo(
             var address = Address(map);
             if (!objects.TryGetValue(address, out var item))
             {
-                report(address, null, "Missing CiA 402-6 multi-axis mapping.");
+                if (factory)
+                    report(address, null, "Missing CiA 402-6 multi-axis mapping.");
                 return;
             }
             var count = Number(item, 0).GetValueOrDefault();
             if (count == 0 || count % pattern.Length != 0 || count > (9 - slot) * pattern.Length)
             {
-                report(address, 0, "Expected complete CiA 402-6 axis groups within the eight application ranges.");
+                if (factory)
+                    report(address, 0, "Expected complete CiA 402-6 axis groups within the eight application ranges.");
                 return;
             }
             var entries = new uint[count];
@@ -129,7 +133,8 @@ internal sealed partial class FdProfilePdo(
                 entries[i] = pattern[i % pattern.Length] + ((uint)axis << 27);
                 Mode(axis);
             }
-            Factory(map, "CiA 402-6", entries);
+            if (factory)
+                Factory(map, "CiA 402-6", entries);
         }
     }
 }

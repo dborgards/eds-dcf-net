@@ -106,9 +106,9 @@ internal static class CanOpenFdWriter
             Label(Child(Child(device, "DeviceFunction"), "capabilities"), info.ProductName);
 
         // Put the indented XML writer into mixed-content mode before a leading
-        // annotation. Otherwise it inserts whitespace into the translated value.
+        // annotation or extension. Otherwise it inserts whitespace into the translated value.
         foreach (var text in device.Descendants().Where(e => e.Name == Ns + "label" || e.Name == Ns + "description"))
-            if (text.FirstNode is XComment or XProcessingInstruction)
+            if (text.FirstNode is XElement or XComment or XProcessingInstruction)
                 text.AddFirst(new XText(string.Empty));
 
         var app = Child(network, "ApplicationLayers");

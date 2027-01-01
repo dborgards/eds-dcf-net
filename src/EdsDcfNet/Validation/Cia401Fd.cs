@@ -6,7 +6,7 @@ using EdsDcfNet.PdoTesting;
 /// <summary>Generic I/O requirements from CiA 401-B 1.0 and 401-F 1.0 §§8.1–8.2 and Annex A.</summary>
 internal static class Cia401Fd
 {
-    internal static void Check(uint flags, byte slot, Dictionary<ushort, CanOpenObject> objects,
+    internal static void Check(uint flags, byte slot, Dictionary<ushort, CanOpenObject> objects, bool factory,
         Func<CanOpenSubObject, uint?> read, Action<ushort, byte?, string> report)
     {
         if ((flags & 15) == 0 || (flags & 0x70) != 0 || flags >> 8 is >= 8 and <= 128)
@@ -77,6 +77,8 @@ internal static class Cia401Fd
                 report(mapping, null, "Missing CiA 401-F default PDO mapping object.");
                 return;
             }
+            if (!factory)
+                return;
             var width = mask <= 2 ? 8u : 16u;
             var active = map.SubObjects.TryGetValue(0, out var length)
                 ? CanOpenFdPdoLayout.Number(length.DefaultValue) : null;
