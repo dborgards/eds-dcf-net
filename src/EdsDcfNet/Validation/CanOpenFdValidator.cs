@@ -503,7 +503,7 @@ internal static class CanOpenFdValidator
             var flags = word >> 16;
             if (profile == 401)
             {
-                Cia401Fd.Check(flags, slot, objects,
+                Cia401Fd.Check(flags, slot, objects, defaults || node == null,
                     entry => LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id),
                     (index, sub, message) => Report(index, sub, FdProfile, message));
                 return;
@@ -512,7 +512,7 @@ internal static class CanOpenFdValidator
             var pdo = new FdProfilePdo(objects, slot, (index, sub, message) => Report(index, sub, FdProfile, message));
             if (profile == 402)
             {
-                pdo.Drive(flags, Read);
+                pdo.Drive(flags, Read, defaults || node == null);
                 return;
             }
 
@@ -527,7 +527,7 @@ internal static class CanOpenFdValidator
                 if (!Cia410Requirements.ValidDeviceType(flags, true))
                     Report(0x1000, slot, FdProfile, "Invalid CiA 410-F device type or reserved class or mapping bits.");
                 else
-                    pdo.Inclinometer(flags);
+                    pdo.Inclinometer(flags, defaults || node == null);
                 foreach (var required in Cia410Requirements.RequiredObjects(flags, true, Has))
                 {
                     var address = (ushort)(required + offset);
@@ -543,7 +543,7 @@ internal static class CanOpenFdValidator
             var caps = Read(0x650E);
             if (!Cia406Requirements.ValidDeviceType(flags, true))
                 Report(0x1000, slot, FdProfile, "Invalid CiA 406-F device type or reserved capability bits.");
-            else
+            else if (defaults || node == null)
                 pdo.Encoder(flags);
             if (caps is { } value)
             {

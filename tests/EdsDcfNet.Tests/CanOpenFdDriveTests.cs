@@ -77,6 +77,16 @@ public class CanOpenFdDriveTests
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00:00");
     }
 
+    [Theory]
+    [InlineData("Axes", "0x00620192")]
+    [InlineData("Inverter", "0x00660192")]
+    public void ConfiguredType_DoesNotReselectTheFactoryTemplate(string file, string configured)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml(file));
+        device.ObjectDictionary.Objects[0x1000].SubObjects[1].ParameterValue = configured;
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile || i.Code == FdMapping);
+    }
+
     [Fact]
     public void Converter_ChecksBothModesAndFixedEntries()
     {
