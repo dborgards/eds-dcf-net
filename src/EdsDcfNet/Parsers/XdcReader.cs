@@ -150,6 +150,7 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
 
     private static DeviceConfigurationFile ParseXdcDocument(XDocument doc)
     {
+        using var classic = XddReader.ClassicParsingScope(doc);
         // Parse using the XDD reader with actual values enabled
         var (eds, networkBody) = XddReader.ParseDocument(doc, includeActualValues: true);
 

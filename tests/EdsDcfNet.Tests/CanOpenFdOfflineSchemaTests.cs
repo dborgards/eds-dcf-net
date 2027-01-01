@@ -46,6 +46,12 @@ public sealed class CanOpenFdOfflineSchemaTests : IDisposable
             ApplyToFdOnly = true, StrictParsing = true, Schema = CanOpenFdSchema.Load(_directory)
         };
         CanOpenFile.Xdd.ReadString(classic, options).DeviceInfo.Fd.Should().BeNull();
+        var configuration = classic.Replace("</NetworkManagement>",
+            "<deviceCommissioning networkNumber='bad'/></NetworkManagement>");
+        var normal = CanOpenFile.Xdc.ReadStringWithDiagnostics(configuration);
+        normal.Diagnostics.Should().Contain(d => d.Path.Contains("networkNumber"));
+        CanOpenFile.Xdc.ReadStringWithDiagnostics(configuration, options).Diagnostics.Should().BeEquivalentTo(normal.Diagnostics);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(configuration, new() { StrictParsing = true }));
         CanOpenFile.Xdc.ReadString(Probe, options).DeviceInfo.Fd.Should().NotBeNull();
         Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(Probe.Replace("baseClock=", "clockVal="), options));
         CanOpenFile.Xdd.ReadString(classic, new CanOpenFdReadOptions()).DeviceInfo.Fd.Should().BeNull();
