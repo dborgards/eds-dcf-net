@@ -586,8 +586,9 @@ before saving. These include flattening device name labels, removing a
 reserved Dummy0001 declaration and dropping the old commissioning hints
 `clockValActual` and `bitratesIndexActualInfo`. When an unset commissioning
 element would be omitted, `Losses` lists `deviceCommissioning` for the whole
-element, including any vendor attributes and children. Device name comments
-survive label reduction. Comments from an empty dummy list move to its parent.
+element, including any vendor attributes and children. Comments and
+processing instructions inside `deviceName` move in front of it, so they never
+become part of the name. Comments from an empty dummy list move to its parent.
 Mixed device name content
 and additional content on Dummy0001 block export.
 
