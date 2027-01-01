@@ -34,6 +34,8 @@ public static class ObjectDictionaryExtensions
     {
         if (objDict.Objects.TryGetValue(index, out var obj))
         {
+            if (obj.FdAccess != null)
+                CheckFdText(value, obj.DataType);
             obj.ParameterValue = value;
             return true;
         }
@@ -52,6 +54,8 @@ public static class ObjectDictionaryExtensions
         var subObj = objDict.GetSubObject(index, subIndex);
         if (subObj != null)
         {
+            if (subObj.FdAccess != null)
+                CheckFdText(value, subObj.DataType);
             subObj.ParameterValue = value;
             return true;
         }
@@ -120,6 +124,15 @@ public static class ObjectDictionaryExtensions
         }
 
         return obj.FdAccess != null ? FdValue.Parse(value, obj.DataType.Value, nodeId) : CanOpenValueConverter.Parse(value, obj.DataType.Value, nodeId);
+    }
+
+    // Retain raw numeric text and formulas. Textual FD payloads and file
+    // references have the same representability rules in both overloads.
+    private static void CheckFdText(string value, ushort? type)
+    {
+        if (value != null && (type == CanOpenDataType.VisibleString ||
+            type is CanOpenDataType.OctetString or CanOpenDataType.Domain && value.StartsWith("file:", StringComparison.OrdinalIgnoreCase)))
+            FdValue.Format(value, type.Value);
     }
 
     private static bool IsFdScalar(ObjectDictionary dictionary, ushort index, byte subIndex)
