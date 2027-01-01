@@ -525,6 +525,30 @@ Full writes retain the original profile as a template. Use `UpdateString` for ta
 changes that should also retain formatting. Switching protocols in an update or
 writing a configured value to an FD XDD raises a write exception.
 
+### FD metadata round-trip matrix
+
+CiA 1311-1 §§5.2–5.5 and Annex A define the XML slots below. Full writes
+project the model onto its private template. Compatible updates patch the
+original text and verify the result. Canonical and strict exports accept
+XML, so pass the updated XML to export an edit. Strict export additionally
+requires a clean structural and model check and any supplied schema.
+
+| XML fields | Model and editing | Write, compatible update and export |
+|---|---|---|
+| Both ProfileHeaders, including ProfileIdentification, ProfileRevision, ProfileName, ProfileSource, ProfileClassID, ProfileDate, AdditionalInformation, ISO15745Reference (part, edition and technology), IASInterfaceType and nested references | Preserved in the imported template only | Retained independently, including namespace bindings. New documents synthesize both headers |
+| ProfileBody type, formatName, formatVersion | FD reader selects the protocol. FormatVersion is fixed | Original declarations retained, including omitted defaults |
+| fileName, fileCreator, fileModifiedBy, fileVersion | FileInfo.FileName, CreatedBy, ModifiedBy, FileVersion and FileVersionText | Deliberate edits reach both bodies. Compatible no-op keeps legacy names. Canonical export replaces both names |
+| fileCreationDate, fileCreationTime, fileModificationDate, fileModificationTime | Corresponding FileInfo date and time properties | Keep independent network spellings until edited. Invalid replacement dates or times fail |
+| deviceClass, supportedLanguages | DeviceInfo.Fd.DeviceClass and SupportedLanguages | Token lists retained, null removes the attribute |
+| vendorID, productCode, revisionNumber | DeviceInfo.VendorNumber, ProductNumber, RevisionNumber | Numeric projection preserves readOnly and annotations. Classic order and version lists are rejected |
+| deviceType, versionInfo, buildDate | DeviceInfo.Fd properties above | Individual edits preserve annotations. Removing annotated content fails |
+| deviceName, vendorInfo, DeviceFunction/capabilities, label and description (lang, URI) | ProductName, VendorName, Fd.Capabilities and CanOpenFdMetadata.GetTexts/SetText by language entry and occurrence | Compatible updates preserve translations. Canonical export reduces a legacy deviceName to its first label with a Reduced diagnostic. Unsupported mixed content blocks export |
+| readOnly on vendorID, vendorInfo, productCode, revisionNumber, deviceName, deviceType and versionInfo | CanOpenFdMetadata.GetIdentityReadOnly and SetIdentityReadOnly on existing XML fields | Explicit true or false is editable. Null removes the attribute and restores the schema default true. This is a downstream UI hint. Annex A provides no such slot for buildDate or capabilities, nor a serialNumber element |
+| networkVariableChannelNumber and networkVariableChannels | DeviceInfo.DynamicChannelsSupported and DeviceInfo.Fd.Channels | Count is independent. Channel identity follows startIndex, including on reorder. Removing or rekeying an annotated channel fails. Removing the last channel moves container comments and processing instructions to ApplicationLayers. Other container extensions block removal |
+| dataType, startIndex, endIndex, maxNumber, addressOffset, byteAlignment, accessUSDO, accessPDO, accessSRDO | CanOpenFdChannel and Access | Values and omitted alignment survive round trips. Element-only attributes and Boolean hints fail on channels |
+
+See [metadata edit and loss tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdMetadataAuditTests.cs).
+
 ### Structural and schema checks
 
 `StrictParsing` checks mandatory FD profile headers, device functions, rates and
