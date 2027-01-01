@@ -856,9 +856,9 @@ optional object alone. See CiA 1301 v1.1.0 §9.6.
 | 1013h, 1015h | Timestamp directions and EMCY inhibit VAR type and access | No clock or timing simulation |
 | 1020h | ARRAY of two UNSIGNED32 values, date and time | No external DDF comparison |
 | 1023h–1026h | OS command and debugger records, mode, mandatory stdin and stdout, optional stderr | Command execution and queue state excluded |
-| 1027h | Consecutive connected modules. Zero follows §9.6.31 even though Table 184 starts at one | No topology discovery |
+| 1027h | §9.6.31 permits zero modules without entry 01h despite Table 184. Either nonzero count requires entries from 01h through that count. A missing count is an error | No topology discovery |
 | 1028h, 1029h | Emergency consumer flags and identifier, error behavior outside reserved 03h–7Fh | Manufacturer values 80h–FFh opaque |
-| 1031h | History RECORD and member types, status capacity, commands and reserved processing bits | Opaque history DOMAIN and runtime state. A complete historical XDD with type 00h retains its type and gets a compatibility warning |
+| 1031h | History RECORD and member types, status capacity, commands and reserved processing bits. Table 201 requires `rw` for 05h and permits both constant and variable processing | Opaque history DOMAIN and runtime state. A complete historical XDD with type 00h retains its type and gets a compatibility warning |
 | 1040h, 1041h | Network and node IDs 1–127 or FFh, port position and reserved byte | No routing reachability claim |
 | 1042h | Maximum payload VAR UNSIGNED16, 32–64 bytes | Independent of physical bus configuration |
 
@@ -866,13 +866,17 @@ Heartbeat consumers (1016h) use an ARRAY of UNSIGNED32. The constant
 count names the highest supported slot (1–127), with slot 1 mandatory.
 Zero disables a slot. Otherwise the high byte must be zero, the producer
 ID must be 1–127 and the timeout 1–65535 ms. Duplicate producers are
-checked independently in factory and effective configurations. A known
-commissioned node must not monitor itself in the effective configuration.
+checked independently in factory and effective configurations. Findings
+identify the default or configured value. Inherited problems appear once.
+An override in another slot can introduce a configured duplicate even if
+the reported slot inherits its default. A known commissioned node must
+not monitor itself in the effective configuration.
 
 SYNC, TIME and EMCY check the frame width and restricted CAN-IDs in
 Table 51 for both factory and configured values. Disabled SYNC and EMCY
-objects keep an unused ID but must respect the frame layout. TIME may consume or
-produce, never both. EMCY reserves bit 30, even when disabled. In
+(bit 31 set) and inactive TIME (bits 30 and 31 clear) may keep an unused
+ID but must respect the frame layout. TIME may consume or produce, never
+both. EMCY reserves bit 30, even when disabled. In
 compatibility mode a node-relative default such as `$NODEID+0x80` is
 evaluated for the commissioned node or all legal node IDs.
 
@@ -901,7 +905,7 @@ to the declared count and active defaults. See the [legacy TPDO warning](canopen
 Communication entries must declare the specified USDO and PDO rights,
 modification flag and, if supplied, no SRDO access. This includes role-specific
 objects when present. Compatibility warns about conflicting modification
-flags and accessPDO=no on 1001h. For entries permitting both access modes,
+flags and explicit `accessPDO=no` where a direction is required. For entries permitting both access modes,
 the validator treats `modification="false"` with `accessUSDO="rw"` as a
 conflict under CiA 1301 Tables 59 and 60 (compatibility warning). A variable
 may still be read-only. Other rights conflicts remain errors.

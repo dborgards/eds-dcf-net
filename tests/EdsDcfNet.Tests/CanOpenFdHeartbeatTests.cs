@@ -42,17 +42,47 @@ public class CanOpenFdHeartbeatTests
     }
 
     [Theory]
-    [InlineData("0x10002", "0", true)]
-    [InlineData("0x20002", "0x20001", true)]
-    [InlineData("0x20002", "0x30001", false)]
-    [InlineData("0x10002", null, true)]
-    public void DuplicateProducerViewsAreIndependent(string last, string? actual, bool duplicate)
+    [InlineData("0x10000", "0x20001", true, false)]
+    [InlineData("0x20001", "0x10000", false, true)]
+    [InlineData("0x10000", "0x20000", true, true)]
+    [InlineData("0x10000", "0x10000", true, true)]
+    [InlineData("0x10000", null, true, false)]
+    [InlineData("0x70001", null, true, false)]
+    [InlineData("0x10001", "0x70001", false, true)]
+    public void InvalidConsumersIdentifyTheDeclaredSource(string factory, string? actual, bool expectDefault, bool expectActual)
+    {
+        var config = CanOpenFile.Xdc.ReadString(Probe);
+        var consumers = config.ObjectDictionary.Objects[0x1016] = Consumers(factory);
+        consumers.SubObjects[1].ParameterValue = actual;
+        AssertSources(CanOpenFile.Validate(config), "0x1016:01", expectDefault, expectActual);
+    }
+
+    [Theory]
+    [InlineData("0x10002", "0", null, true, false)]
+    [InlineData("0x20002", "0x20001", null, false, true)]
+    [InlineData("0x20002", "0x30001", null, false, false)]
+    [InlineData("0x10002", null, null, true, false)]
+    [InlineData("0x10002", "0x10003", null, true, false)]
+    [InlineData("0x10002", null, "0x10003", true, true)]
+    [InlineData("0x10002", "0x20001", "0x20002", true, true)]
+    public void DuplicateProducerViewsAreIndependent(string last, string? firstActual, string? lastActual,
+        bool expectDefault, bool expectActual)
     {
         var config = CanOpenFile.Xdc.ReadString(Probe);
         var array = config.ObjectDictionary.Objects[0x1016] = Consumers("0x10001", last);
-        array.SubObjects[1].ParameterValue = actual;
-        CanOpenFile.Validate(config).Count(i => i.Code == FdValue && i.Path == "0x1016:7F" && i.Message.Contains("Duplicate"))
-            .Should().Be(duplicate ? 1 : 0);
+        array.SubObjects[1].ParameterValue = firstActual;
+        array.SubObjects[127].ParameterValue = lastActual;
+        var findings = CanOpenFile.Validate(config);
+        AssertSources(findings, "0x1016:7F", expectDefault, expectActual);
+        findings.Should().NotContain(i => i.Path == "0x1016:7F" && !i.Message.Contains("Duplicate"));
+    }
+
+    private static void AssertSources(IEnumerable<ValidationIssue> findings, string path, bool expectDefault, bool expectActual)
+    {
+        var messages = findings.Where(i => i.Code == FdValue && i.Path == path).Select(i => i.Message).ToList();
+        messages.Should().HaveCount((expectDefault ? 1 : 0) + (expectActual ? 1 : 0));
+        messages.Count(m => m.StartsWith("Default value. ", StringComparison.Ordinal)).Should().Be(expectDefault ? 1 : 0);
+        messages.Count(m => m.StartsWith("Configured value. ", StringComparison.Ordinal)).Should().Be(expectActual ? 1 : 0);
     }
 
     [Fact]
