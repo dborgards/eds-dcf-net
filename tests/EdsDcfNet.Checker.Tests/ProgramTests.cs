@@ -69,6 +69,17 @@ public sealed class ProgramTests : IDisposable
             Run("--fd-schema", directory, path).ExitCode.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("Axes.xdc", "0x68400010", "0x60400010", "0x1600:02")]
+    [InlineData("Inverter.xdc", "0x60440010", "0x60430010", "0x1A00:03")]
+    public void CanOpenFd_ProfileMapping(string file, string original, string wrong, string location)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", file);
+        Run("--profiles", path).ExitCode.Should().Be(0);
+        var broken = Write("broken.xdc", File.ReadAllText(path).Replace(original, wrong));
+        Run("--profiles", broken).Stdout.Should().Contain("error FD_PROFILE").And.Contain(location);
+    }
+
     [Fact]
     public void CanOpenFd_IoProfile()
     {

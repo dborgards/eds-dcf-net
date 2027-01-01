@@ -245,13 +245,16 @@ internal static class CanOpenFdValidator
                     {
                         if (slot is < 1 or > 8)
                             continue;
-                        var actual = defaults || node == null ? null : entry.ParameterValue;
+                        // An actual-only type identifies the device in both passes.
+                        // Still read the factory mode and layout in the default pass.
+                        var factoryType = defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue);
+                        var actual = node == null || factoryType ? null : entry.ParameterValue;
                         var variableProfile = firstId != endId && !options.FdProfileOverride.HasValue &&
                             Relative(Utilities.FdValue.Resolve(actual, entry.DefaultValue, CanOpenDataType.Unsigned32));
                         for (var id = firstId; id <= endId; id++)
                         {
                             var declaration = LogicalValue(entry.DefaultValue, actual, id);
-                            Profile(slot, declaration, defaults, id, variableProfile, reported);
+                            Profile(slot, declaration, defaults, factoryType, id, variableProfile, reported);
                         }
                     }
                 }
@@ -439,12 +442,17 @@ internal static class CanOpenFdValidator
 
         // CiA 1301 Figure 59. Part B and earlier unpartitioned editions are
         // independent declarations. Conflicting editions of part F are ambiguous.
-        bool SupportsVersion(uint profile, bool defaults)
+        bool SupportsVersion(uint profile, bool defaults, bool factoryType)
         {
+            // An actual-only device may also declare its edition only once.
+            // Never let an override displace a declared factory count or edition.
+            uint? Version(CanOpenSubObject entry) => Value(entry.DefaultValue,
+                factoryType || defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue) ? null : entry.ParameterValue);
+
             if (!objects.TryGetValue(0x1030, out var versions) || versions.ObjectType != CanOpenObjectType.Array
                 || versions.DataType != CanOpenDataType.Unsigned32 || !versions.SubObjects.TryGetValue(0, out var count))
                 return false;
-            var highest = Value(count.DefaultValue, defaults ? null : count.ParameterValue);
+            var highest = Version(count);
             if (highest is not (>= 2 and <= 0xFE))
                 return false;
             var found = false;
@@ -452,23 +460,26 @@ internal static class CanOpenFdValidator
             {
                 if (key < 2 || key > highest.Value || entry.DataType != CanOpenDataType.Unsigned32)
                     continue;
-                var value = Value(entry.DefaultValue, defaults ? null : entry.ParameterValue);
+                var value = Version(entry);
                 if (value is not { } word)
                     continue;
                 // 401-F 1.0 names 401-B 1.0 as its normative base. A separate B
                 // declaration is recommended, but cannot contradict that edition.
                 if (profile == 401 && word >> 16 == 0x1912 && (word & 0xFFF0) != 0x100)
                     return false;
-                if (word >> 16 != ((profile << 4) | 4))
+                // CiA 402-6 uses the old-template part 1, subpart 6 (Table 191).
+                if (word >> 16 != ((profile << 4) | (profile == 402 ? 1u : 4u)))
                     continue;
-                if ((word & 0xFFF0) != (profile == 401 ? 0x100u : 0x110u))
+                if (profile == 402 && (word & 0xF000) != 0x6000)
+                    continue;
+                if ((word & 0xFFF0) != (profile switch { 401 => 0x100u, 402 => 0x6100u, _ => 0x110u }))
                     return false;
                 found = true;
             }
             return found;
         }
 
-        void Profile(byte slot, uint? declaration, bool defaults, byte id, bool variableProfile,
+        void Profile(byte slot, uint? declaration, bool defaults, bool factoryType, byte id, bool variableProfile,
             HashSet<(ushort Index, byte? Sub, string Message)> reported)
         {
             if (declaration is not { } word || word == 1)
@@ -476,8 +487,8 @@ internal static class CanOpenFdValidator
             var profile = options.FdProfileOverride ?? (word & 0xFFF);
             if (profile == 0)
                 return;
-            var supported = profile is 401 or 406 or 410;
-            if (!supported || !SupportsVersion(profile, defaults))
+            var supported = profile is 401 or 402 or 406 or 410;
+            if (!supported || !SupportsVersion(profile, defaults, factoryType))
             {
                 // Use a stable message per slot while still checking supported profiles at later IDs.
                 var message = variableProfile
@@ -491,15 +502,53 @@ internal static class CanOpenFdValidator
 
             var offset = (slot - 1) * 0x800;
             var flags = word >> 16;
-            // An XDC can declare its only device type as an actual value.
-            // Prefer a distinct factory declaration whenever one exists.
-            var factory = defaults || node == null || string.IsNullOrWhiteSpace(objects[0x1000].SubObjects[slot].DefaultValue);
+            var factory = defaults || node == null;
             if (profile == 401)
             {
                 Cia401Fd.Check(flags, slot, objects, factory,
                     entry => LogicalValue(entry.DefaultValue,
                         defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue) ? null : entry.ParameterValue, id),
                     (index, sub, message) => Report(index, sub, FdProfile, message));
+                return;
+            }
+
+            var pdo = new FdProfilePdo(objects, slot, (index, sub, message) => Report(index, sub, FdProfile, message));
+            if (profile == 402)
+            {
+                // 402-6 §7.1 also permits the short 402-3/402-5 layouts on FD.
+                if ((flags & 0x60) != 0x60)
+                {
+                    Report(0x1000, slot, FdProfileUnsupported, "CiA 402-6 PDO mapping is not selected.", ValidationSeverity.Warning);
+                    return;
+                }
+                // Adjacent multi-axis declarations share the first slot's PDOs.
+                // A gap ends the explicit group. A later drive starts its own set.
+                var lastAxis = slot;
+                if ((flags & 255) == 0x66)
+                {
+                    if (slot > 1 && SameDrive((byte)(slot - 1)))
+                        return;
+                    while (lastAxis < 8 && SameDrive((byte)(lastAxis + 1)))
+                        lastAxis++;
+                }
+                // Selecting a single-axis layout does not remove other axes
+                // described by a supported multi-axis factory declaration.
+                var checkExtraModes = !factory && (flags & 255) != 0x66
+                    && (LogicalValue(objects[0x1000].SubObjects[slot].DefaultValue, null, id) & 0x00FF0FFFu) == 0x00660192
+                    && SupportsVersion(402, true, true);
+                pdo.Drive(flags, Read, factory, checkExtraModes, lastAxis, OtherDevice, node == null ? null : ReportOverride);
+
+                uint? DeviceType(byte key) => objects[0x1000].SubObjects.TryGetValue(key, out var other)
+                    ? LogicalValue(other.DefaultValue,
+                        defaults && !string.IsNullOrWhiteSpace(other.DefaultValue) ? null : other.ParameterValue, id) : 1;
+                bool SameDrive(byte key) => (DeviceType(key) & 0x00FF0FFFu) == (word & 0x00FF0FFFu);
+                bool OtherDevice(byte key) => DeviceType(key) != 1;
+
+                void ReportOverride(ushort index, byte key, string message)
+                {
+                    if (reported.Add((index, key, message)))
+                        Add(index, key, FdProfile, message);
+                }
                 return;
             }
 
