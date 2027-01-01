@@ -547,7 +547,7 @@ requires a clean structural and model check and any supplied schema.
 | networkVariableChannelNumber and networkVariableChannels | DeviceInfo.DynamicChannelsSupported and DeviceInfo.Fd.Channels | Count is independent. Channel identity follows startIndex, including on reorder. Removing or rekeying an annotated channel fails |
 | dataType, startIndex, endIndex, maxNumber, addressOffset, byteAlignment, accessUSDO, accessPDO, accessSRDO | CanOpenFdChannel and Access | Values and omitted alignment survive round trips. Element-only attributes and Boolean hints fail on channels |
 
-See [metadata edit and loss tests](../tests/EdsDcfNet.Tests/CanOpenFdMetadataAuditTests.cs).
+See [metadata edit and loss tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdMetadataAuditTests.cs).
 
 ### Structural and schema checks
 
