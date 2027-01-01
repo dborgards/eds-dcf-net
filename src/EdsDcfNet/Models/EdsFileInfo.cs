@@ -9,7 +9,19 @@ public class EdsFileInfo
     /// <summary>
     /// File name according to OS restrictions.
     /// </summary>
-    public string FileName { get; set; } = string.Empty;
+    public string FileName
+    {
+        get;
+        set
+        {
+            field = value;
+            RetainInvalidFdNetworkName = false;
+        }
+    } = string.Empty;
+
+    // Assigning even the original name explicitly requests a repair of the
+    // other FD profile. A compatible edit without that assignment is lossless.
+    internal bool RetainInvalidFdNetworkName { get; set; }
 
     /// <summary>
     /// Actual file version (CiA 306 <c>Unsigned8</c> integer).

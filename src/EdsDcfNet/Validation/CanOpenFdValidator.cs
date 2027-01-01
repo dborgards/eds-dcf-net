@@ -128,17 +128,13 @@ internal static class CanOpenFdValidator
         }
 
         var name = model.FileInfo.FileName;
-        // A deliberate rename replaces both XML names on output. Otherwise
-        // check the independently retained communication profile as well.
-        var networkName = fd.Source != null && name == (string?)Body(fd.Source, Device).Attribute("fileName")
-            ? (string?)Body(fd.Source, Network).Attribute("fileName") : name;
         if (!Writers.CanOpenFdWriter.IsValidFileName(name, info, node != null))
             issues.Add(new("FileInfo.FileName", node == null
                 ? "Expected an XDD fileName containing the eight-digit vendor ID."
                 : "Expected a valid XDC fileName.",
                 FdAttribute, options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error));
 
-        else if (!options.WritingXml && !Writers.CanOpenFdWriter.IsValidFileName(networkName, info, node != null))
+        else if (!options.WritingXml && model.FileInfo.RetainInvalidFdNetworkName && fd.Source != null)
             issues.Add(new("NetworkProfile.FileName", "Invalid communication network profile fileName. A full write uses FileInfo.FileName.",
                 FdAttribute, options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error));
 

@@ -81,6 +81,8 @@ internal static class CanOpenFdReader
                     throw Error(body, "invalid CANopen FD fileName for the selected format or vendor");
 
         var model = new ElectronicDataSheet { DeviceInfo = info, FileInfo = XddDeviceProfileParser.ParseFileInfo(device) };
+        model.FileInfo.RetainInvalidFdNetworkName =
+            !CanOpenFdWriter.IsValidFileName((string?)network.Attribute("fileName"), info, configured);
         var layers = Required(network, "ApplicationLayers");
         CheckSingletons(layers, "networkVariableChannels", "dummyUsage");
         if (identity.Element(Ns + "vendorInfo")?.Elements(Ns + "label").Any(e => e.Attribute("lang") == null) == true)

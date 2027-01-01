@@ -89,8 +89,15 @@ public sealed class ServerTests : IAsyncLifetime
             Environment.SetEnvironmentVariable("CIA1311_DIR", null);
             foreach (var classic in new[] { "sample_device.eds", "full_features.dcf", "sample_device.xdd", "minimal.xdc" })
             {
-                var response = await Validate(TestFiles.Fixture(classic), schema: true);
-                response.StructuredContent!.Value.GetProperty("note").GetString().Should().Contain("skipped for classic input");
+                var file = TestFiles.Fixture(classic);
+                var baseline = (await Validate(file)).StructuredContent!.Value;
+                foreach (var response in new[] { await Validate(file, strict: true), await Validate(file, schema: true) })
+                {
+                    response.IsError.Should().NotBeTrue();
+                    var report = response.StructuredContent!.Value;
+                    report.GetProperty("note").GetString().Should().Contain("skipped for classic input");
+                    report.GetProperty("findings").GetRawText().Should().Be(baseline.GetProperty("findings").GetRawText());
+                }
             }
             (await Validate(path, schema: true)).IsError.Should().BeTrue();
             Environment.SetEnvironmentVariable("CIA1311_DIR", Path.GetDirectoryName(bad));
