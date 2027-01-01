@@ -938,6 +938,11 @@ internal static class CanOpenFdValidator
             var factory = defaults || node == null;
             if (profile == 401)
             {
+                if (flags >> 8 is >= 5 and <= 7)
+                {
+                    Report(0x1000, slot, FdProfileUnsupported, "CiA 401-F Annex B does not define this joystick type.", ValidationSeverity.Warning);
+                    return;
+                }
                 if ((flags & 4) != 0 && Read(0x64A3) > 1)
                     Report((ushort)(0x64A3 + offset), null, FdProfile, "CiA 401-B §6.6.24 permits only 0 or 1 for analog interrupt enable.");
                 Cia401Fd.Check(flags, slot, objects, factory,
