@@ -171,10 +171,12 @@ internal static class CanOpenFdValidator
                 .OrderBy(p => p.Key).ToArray();
             var reported = new HashSet<(byte Key, bool Configured, string Message)>();
             var end = options.FdCompatibility && slots.Any(p => Relative(p.Value.DefaultValue)) ? lastId : firstId;
+            var defaults = new Dictionary<uint, byte>();
+            var configured = new Dictionary<uint, byte>();
             for (var id = firstId; id <= end; id++)
             {
-                var defaults = new Dictionary<uint, byte>();
-                var configured = new Dictionary<uint, byte>();
+                defaults.Clear();
+                configured.Clear();
                 foreach (var (key, slot) in slots)
                 {
                     uint? factory = LogicalValue(slot.DefaultValue, null, id);
@@ -199,10 +201,10 @@ internal static class CanOpenFdValidator
                     Report("A commissioned node cannot consume its own heartbeat.", actual);
                 if (producers.TryGetValue(producer, out var previous))
                 {
-                    // An override in a different slot can make an inherited value a new duplicate.
-                    var message = FormattableString.Invariant($"Duplicate heartbeat producer {producer} at sub-index {previous:X2}h.");
-                    if (!effective || actual || !reported.Contains((key, false, message)))
-                        Report(message, effective);
+                    // An inherited producer was just checked in the factory view. Compare
+                    // its first slot for this node ID, not findings for earlier node IDs.
+                    if (!effective || actual || defaults[producer] != previous)
+                        Report(FormattableString.Invariant($"Duplicate heartbeat producer {producer} at sub-index {previous:X2}h."), effective);
                 }
                 else
                     producers.Add(producer, key);

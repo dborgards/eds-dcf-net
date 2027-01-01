@@ -77,6 +77,26 @@ public class CanOpenFdOptionalTests
         errors.Select(i => i.Message).Distinct().Should().HaveCount(2);
     }
 
+    [Theory]
+    [InlineData(0x1040)]
+    [InlineData(0x1041)]
+    public void RouterArraysEndAtSlot127(ushort index)
+    {
+        // CiA 1301 v1.1.0 Tables 207 and 210. The port field itself can reach FFh.
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var entries = Enumerable.Range(1, 127).Select(i =>
+            Member(7, ReadOnly, true, FormattableString.Invariant($"0x00{i:X2}{i:X2}01"))).ToArray();
+        var table = model.ObjectDictionary.Objects[index] = Group(7, entries);
+        CanOpenFile.Validate(model, CanOpenValidationOptions.Strict).Should().BeEmpty();
+
+        table.SubObjects[128] = Member(7, ReadOnly, true, "0x00FFFFFF");
+        table.SubObjects[254] = Member(7, ReadOnly, true, "0x00FFFFFF");
+        CanOpenFile.Validate(model).Where(i => i.Code == FdReserved).Select(i => i.Path)
+            .Should().BeEquivalentTo($"0x{index:X4}:80", $"0x{index:X4}:FE");
+        table.SubObjects[0].DefaultValue = "128";
+        CanOpenFile.Validate(model).Should().Contain(i => i.Code == FdValue && i.Path == $"0x{index:X4}:00");
+    }
+
     [Fact]
     public void SignaturesAreWritesOnlyAndRelativeConsumerIsChecked()
     {
