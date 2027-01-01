@@ -36,7 +36,7 @@ public class CanOpenFdAccessMatrixTests
     {
         var device = Read("Encoder");
         var objects = device.ObjectDictionary.Objects;
-        objects[0x650C] = new() { ObjectType = 7, DataType = 4 };
+        objects[0x650C] = new() { ObjectType = 8, DataType = 4 };
         objects[0x67FF] = new() { ObjectType = 7, DataType = 7 };
         var array = objects[0x6300] = new() { ObjectType = 8, DataType = 5 };
         array.SubObjects[1] = new() { DataType = 5 };
@@ -53,6 +53,51 @@ public class CanOpenFdAccessMatrixTests
     }
 
     [Theory]
+    [InlineData(0x6401, 4, UsdoAccess.ReadOnly, ProcessDataAccess.None)]
+    [InlineData(0x6402, 4, UsdoAccess.ReadOnly, ProcessDataAccess.None)]
+    [InlineData(0x6411, 0x15, UsdoAccess.ReadOnly, ProcessDataAccess.None)]
+    [InlineData(0x6412, 0x15, UsdoAccess.ReadOnly, ProcessDataAccess.None)]
+    [InlineData(0x650F, 0x15, UsdoAccess.ReadOnly, ProcessDataAccess.None)]
+    [InlineData(0x6302, 5, UsdoAccess.ReadWrite, ProcessDataAccess.Both)]
+    [InlineData(0x650C, 4, UsdoAccess.ReadOnly, ProcessDataAccess.None)]
+    [InlineData(0x650A, 4, UsdoAccess.ReadOnly, ProcessDataAccess.None)]
+    [InlineData(0x6301, 5, UsdoAccess.ReadWrite, ProcessDataAccess.Both)]
+    [InlineData(0x6010, 4, UsdoAccess.ReadWrite, ProcessDataAccess.None)]
+    [InlineData(0x6020, 4, UsdoAccess.ReadOnly, ProcessDataAccess.Transmit)]
+    [InlineData(0x6310, 4, UsdoAccess.ReadWrite, ProcessDataAccess.None)]
+    public void Encoder_ChecksArrayShapeAndMemberAccess(ushort index, ushort type, UsdoAccess service, ProcessDataAccess process)
+    {
+        var device = Read("Encoder");
+        var array = device.ObjectDictionary.Objects[index] = new() { ObjectType = 8, DataType = type };
+        array.SubObjects[0] = new() { DataType = 5, DefaultValue = "1", FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: false) };
+        array.SubObjects[1] = new() { DataType = type, FdAccess = new(service, process, Modification: index != 0x650A) };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Path.StartsWith($"0x{index:X4}", StringComparison.Ordinal));
+        array.SubObjects[1].FdAccess = new(UsdoAccess.WriteOnly, process);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == $"0x{index:X4}:01");
+        array.SubObjects.Clear();
+        array.ObjectType = 7;
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == $"0x{index:X4}");
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(9)]
+    public void CompositePosition_UsesMemberSignednessOnlyOnLinearEncoders(byte kind)
+    {
+        var device = Read("Encoder");
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1000].SubObjects[1].DefaultValue = "0x00060196";
+        var position = objects[0x6008] = new() { ObjectType = kind, DataType = 0x81 };
+        position.SubObjects[1] = new() { DataType = 0x15, FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.Transmit) };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Path == "0x6008:01");
+        objects[0x1000].SubObjects[1].ParameterValue = "0x00010196";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6008:01")
+            .Which.Message.Should().NotStartWith("Factory default.");
+        position.SubObjects[1].DataType = 0x1B;
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Path == "0x6008:01");
+    }
+
+    [Theory]
     [InlineData(0x6031)]
     [InlineData(0x6041)]
     [InlineData(0x6051)]
@@ -63,8 +108,11 @@ public class CanOpenFdAccessMatrixTests
         objects[0x1000].SubObjects[1].DefaultValue = "0x000B0196";
         var speed = objects[index] = new() { ObjectType = 9, DataType = 0x81 };
         speed.SubObjects[1] = new() { DataType = 5 };
-        speed.SubObjects[2] = new() { DataType = 6 };
+        speed.SubObjects[2] = new() { DataType = 6, FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.Both) };
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Path.StartsWith($"0x{index:X4}", StringComparison.Ordinal));
+        speed.SubObjects[2].FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == $"0x{index:X4}:02")
+            .Which.Message.Should().Contain("rw/tr");
         speed.SubObjects[2].DataType = 3;
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == $"0x{index:X4}:02");
     }

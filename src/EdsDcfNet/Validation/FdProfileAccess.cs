@@ -187,16 +187,14 @@ internal static class FdProfileAccess
                     0x67FF => Read,
                     _ => slope.Mapping == true ? Status : Write
                 }, index is 0x6000 or 0x67FF ? null : true);
-            default: // 406-F Table A.1. Do not invent access where the annex says n.a.
+            default: // 406-F Table A.1 assigns rights to the members of each composite.
                 if (index == 0x61FE)
                     return null;
                 if (index is 0x6031 or 0x6041 or 0x6051)
-                    return new(Record, Unsigned8, null, true);
-                if (index == 0x650C)
-                    return new(Var, Integer32, null, false);
+                    return new(Record, Unsigned8, Write, true);
                 var linear = (flags & 255) is >= 6 and <= 10;
                 if (Cia406Profile.Scalar(index, linear, declared, true) is { } scalar)
-                    return new(Var, scalar.Type, scalar.Mapping == true ? Status : scalar.Access == "rw" ? Write : Read,
+                    return new(Var, scalar.Type, scalar.Mapping.GetValueOrDefault() ? Status : scalar.Access == "rw" ? Write : Read,
                         index switch
                         {
                             0x6504 or 0x6506 or 0x6507 or 0x650B or 0x650D or 0x650E => false,
@@ -205,7 +203,15 @@ internal static class FdProfileAccess
                         });
                 if (index is >= 0x6100 and < 0x6200 || Cia406Profile.Channel(index) is not { } channel)
                     return null;
-                return new(CanOpenObjectType.Array, channel.Type, null);
+                // 406-B Table 164 says VAR for 650Ch, but Table 165 and 406-F
+                // Table A.1 both specify a count and per-channel offsets.
+                var rights = index switch
+                {
+                    0x6301 or 0x6302 => Control,
+                    0x6401 or 0x6402 or 0x6411 or 0x6412 or 0x650A or 0x650C or 0x650F => Read,
+                    _ => channel.Mapping.GetValueOrDefault() ? Status : Write
+                };
+                return new(CanOpenObjectType.Array, channel.Type, rights, index != 0x650A);
         }
     }
 
@@ -223,11 +229,13 @@ internal static class FdProfileAccess
                 report(address, null, "CiA 406-F reserves 6200h.");
                 continue;
             }
-            if (Lookup(profile, flags, index, item.DataType) is not { } rule)
+            // 406-F Table 17 uses :01 for the position that Annex A describes at :00.
+            // A record's complex type cannot tell us whether the position is signed.
+            var position = profile == 406 && index == 0x6008 && item.ObjectType is CanOpenObjectType.Array or Record;
+            var declared = position && item.SubObjects.TryGetValue(1, out var value) ? value.DataType : item.DataType;
+            if (Lookup(profile, flags, index, declared) is not { } rule)
                 continue;
 
-            // 406-F Table 17 uses :01 for the position that Annex A describes at :00.
-            var position = profile == 406 && index == 0x6008 && item.ObjectType is CanOpenObjectType.Array or Record;
             var expected = rule.Kind == Record
                 ? (profile == 406 ? 0x81 : RecordType(rule.Type)) + (slot - 1) * 0x40
                 : rule.Type;
@@ -256,7 +264,7 @@ internal static class FdProfileAccess
                 if (sub == 0)
                     Element(sub, member.DataType, member.FdAccess, Unsigned8, Read, false);
                 else if (profile == 406 && rule.Kind == Record && sub is >= 2 and <= 4)
-                    Element(sub, member.DataType, member.FdAccess, Unsigned16, null, true);
+                    Element(sub, member.DataType, member.FdAccess, Unsigned16, Control, true);
                 else if (rule.Kind == Record && sub is 2 or 3)
                     Element(sub, member.DataType, member.FdAccess, sub == 2 ? Unsigned8 : Integer8, Metadata, null);
                 else if (rule.Kind == CanOpenObjectType.Array || sub == 1)

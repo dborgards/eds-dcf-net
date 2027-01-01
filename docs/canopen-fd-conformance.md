@@ -147,10 +147,13 @@ predefined drive placeholders. Inactive map entries never select a rule.
   6404h/6414h are open. Entries omitted from the access annex retain
   their B shape without an inferred access pair.
 * **406** uses scalar access from Table A.1, including alarms and warnings,
-  and checks the reserved 6200h. For entries marked n.a. it checks
-  available B shapes without imposing classic access rights. Parameter
-  records 6031h/6041h/6051h use 0081h, an unsigned byte selector and
-  unsigned 16-bit timing and scaling fields (406-B §§6.2–6.3).
+  and checks the reserved 6200h. Composite rights come from the individual
+  sub-index rows of Table A.1. For 650Ch the count and variable INTEGER32
+  channels in 406-B Table 165 and 406-F A.1 take precedence over the VAR
+  heading in B Table 164. For composite 6008h use member 01h to determine
+  signedness on linear encoders. Parameter records 6031h/6041h/6051h use
+  0081h, a byte selector (rw/no) and unsigned 16-bit timing and scaling
+  fields (rw/tr) per 406-B §§6.2–6.3 and 406-F A.1.
 * **408** applies B §5.9 types 0080h–0082h and 0084h–0085h with
   40h offsets. Use the B object code for the location of the A.2 value
   when the printed sub-index conflicts (e.g. 6502h). Use clause headings
