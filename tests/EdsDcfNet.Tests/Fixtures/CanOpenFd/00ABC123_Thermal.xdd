@@ -85,6 +85,10 @@
             <fd:CANopenFDDataElement subIndex="01" name="Error" dataType="07" modification="false"
                 accessUSDO="ro" accessPDO="no"/>
           </fd:CANopenFDDataObject>
+          <fd:CANopenFDDataObject index="1F80" name="NMT startup" objectType="7" dataType="07">
+            <fd:CANopenFDDataElement subIndex="00" name="Startup" dataType="07" modification="false"
+                accessUSDO="rw" accessPDO="no" defaultValue="1"/>
+          </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="2100" name="Sensor limit" objectType="7" dataType="03">
             <fd:CANopenFDDataElement subIndex="00" name="Threshold" dataType="03" modification="false"
                 accessUSDO="rw" accessPDO="no" defaultValue="-15" unit="°C" lowLimit="-40" highLimit="125"/>

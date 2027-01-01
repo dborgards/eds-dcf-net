@@ -45,6 +45,7 @@ public static class Program
           -q, --quiet                  Only report errors (hide warnings).
           --warnings-as-errors         Exit with code 1 when warnings are found.
           --no-library                 Skip the reader/model validation pass for INI files.
+          --fd-roles <list>            Comma-separated sync-producer, sync-consumer, time, emcy-producer, nmt-manager.
           --fd-compatibility           Accept legacy CANopen FD XDD/XDC conventions during validation.
           --profiles                   Check supported device profiles (CiA 401, 402, 404, 406, 408, 410 and 450).
           --profile <number>           Override profile number (1..65535); enables --profiles.
@@ -90,6 +91,7 @@ public static class Program
         var runLibrary = true;
         var profiles = false;
         var fdCompatibility = false;
+        var fdRoles = CanOpenFdRoles.None;
         ushort? profileNumber = null;
         string? edsPath = null;
         var lastEds = false;
@@ -101,7 +103,7 @@ public static class Program
             switch (arg)
             {
                 case "--json": format = "json"; break;
-                case "--format" or "-o" or "--output" or "--severity" or "--config" or "--profile" or "--eds":
+                case "--fd-roles" or "--format" or "-o" or "--output" or "--severity" or "--config" or "--profile" or "--eds":
                     if (i + 1 >= args.Length)
                     {
                         return UsageError("Option '" + arg + "' needs a value.");
@@ -121,6 +123,11 @@ public static class Program
                         case "--severity": severities.Add(value); break;
                         case "--config": configPath = value; break;
                         case "--eds": edsPath = value; break;
+                        case "--fd-roles":
+                            if (!CanOpenValidationOptions.TryParseFdRoles(value, out var roles))
+                                return UsageError("Invalid --fd-roles list.");
+                            fdRoles |= roles;
+                            break;
                         case "--profile":
                             if (!ushort.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number == 0)
                                 return UsageError("Profile number must be a decimal integer in 1..65535.");
@@ -252,7 +259,7 @@ public static class Program
                     withoutEds += isIncomplete ? 1 : 0;
                 }
 
-                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary, profiles, profileNumber, dataSheet), fdCompatibility)));
+                results.Add(new FileResult(file, CheckFile(file, config.OptionsFor(file, runLibrary, profiles, profileNumber, dataSheet), fdCompatibility, fdRoles)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -387,23 +394,24 @@ public static class Program
         });
 
     public static List<Finding> CheckFile(string file, CanOpenIniValidationOptions options) =>
-        CheckFile(file, options, false);
+        CheckFile(file, options, false, CanOpenFdRoles.None);
 
-    private static List<Finding> CheckFile(string file, CanOpenIniValidationOptions options, bool fdCompatibility) =>
-        IsXml(file) ? CheckXml(file, options, fdCompatibility) : CanOpenIniValidator.ValidateFile(
+    private static List<Finding> CheckFile(string file, CanOpenIniValidationOptions options, bool fdCompatibility, CanOpenFdRoles roles) =>
+        IsXml(file) ? CheckXml(file, options, fdCompatibility, roles) : CanOpenIniValidator.ValidateFile(
             file,
             IsDcf(file) ? CanOpenIniFormat.Dcf : CanOpenIniFormat.Eds,
             options).ToList();
 
     private static bool IsXml(string file) => Path.GetExtension(file).ToLowerInvariant() is ".xdd" or ".xdc";
 
-    private static List<Finding> CheckXml(string file, CanOpenIniValidationOptions options, bool fdCompatibility)
+    private static List<Finding> CheckXml(string file, CanOpenIniValidationOptions options, bool fdCompatibility, CanOpenFdRoles roles)
     {
         var overrides = new Dictionary<string, Severity?>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in options.SeverityOverrides)
             overrides[pair.Key] = pair.Value;
         var validation = new CanOpenValidationOptions
         {
+            FdRoles = roles,
             FdCompatibility = fdCompatibility,
             CheckFdProfiles = options.IncludeProfileValidation,
             FdProfileOverride = options.ProfileNumberOverride

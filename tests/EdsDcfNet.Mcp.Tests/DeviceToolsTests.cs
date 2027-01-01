@@ -13,6 +13,12 @@ public sealed class DeviceToolsTests : IDisposable
     public void Dispose() => _files.Dispose();
 
     [Fact]
+    public void CanOpenFd_RejectsInvalidRoleList()
+    {
+        Assert.Throws<McpException>(() => DeviceTools.ValidateFileWithRoles(TestFiles.Fixture("CanOpenFd/Probe.xdc"), fdRoles: "time,"));
+    }
+
+    [Fact]
     public void CanOpenFd_ReceiveMappingNamesRecordEntriesAndDummyPadding()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");

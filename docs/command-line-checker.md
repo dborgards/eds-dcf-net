@@ -30,6 +30,11 @@ inclinometer type and required-object checks with the INI checker and checks req
 types at each logical device offset. Other declared FD profiles produce a
 coverage warning. Profile-specific factory mappings are outside this XML check.
 
+Declare additional communication roles with `--fd-roles sync-consumer,time`.
+Accepted names are `sync-consumer`, `sync-producer`, `time`, `emcy-producer`
+and `nmt-manager`. These [object requirements](reading-and-writing-xdd-xdc-files.md#file-level-conformance-and-communication-roles)
+apply to FD files in both modes.
+
 Add `--fd-compatibility` to validate older FD XML exports. This accepts empty
 limit placeholders and checks node-relative UNSIGNED32 defaults. Reserved
 Boolean type 0001h and unassigned node-ID zero become warnings. Invalid values,

@@ -33,6 +33,17 @@ public sealed class ProgramTests : IDisposable
         stdout.Should().Contain("Usage:").And.Contain("edsdcf-check [options]");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CanOpenFd_DeclaredRoles(bool compatible)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var result = compatible ? Run("--fd-compatibility", "--fd-roles", "time", path) : Run("--fd-roles", "time", path);
+        result.Stdout.Should().Contain("FD_MANDATORY").And.Contain("0x1012");
+        Run("--fd-roles", "1", path).ExitCode.Should().Be(2);
+    }
+
     [Fact]
     public void Main_NoInputs_ReturnsTwo()
     {

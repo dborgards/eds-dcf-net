@@ -17,18 +17,26 @@ public static class DeviceTools
     public static ValidationReport ValidateFile(string path, bool profiles = false, int? profile = null) =>
         ValidateFileWithOptions(path, profiles, profile);
 
+    /// <summary>Validate with the original compatibility switch and no additional service roles.</summary>
+    public static ValidationReport ValidateFileWithOptions(string path, bool profiles = false, int? profile = null, bool fdCompatibility = false)
+        => ValidateFileWithRoles(path, profiles, profile, fdCompatibility);
+
     [McpServerTool(Name = "validate_file", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
     [Description(
         "Validates a CANopen device file and lists every problem with rule code, message and, for EDS/DCF, " +
         "the source line, section and key. EDS/DCF use the edsdcf-check rule engine (raw INI pass plus " +
         "reader and model validation); XDD/XDC include XML reader diagnostics and model validation. " +
         "Use explain_rule for the meaning of a code.")]
-    public static ValidationReport ValidateFileWithOptions(
+    public static ValidationReport ValidateFileWithRoles(
         [Description("Path to a .eds, .dcf, .xdd or .xdc file.")] string path,
         [Description("Also check the device profile (CiA 401, 402, 404, 406, 408, 410, 450). FD XML supports CiA 406-F and 410-F.")] bool profiles = false,
         [Description("Profile number to check against instead of the one the file declares (enables profile checks). FD XML supports CiA 406-F and 410-F.")] int? profile = null,
-        [Description("Accept legacy CANopen FD XML conventions. Keep reader diagnostics and check PDO identifiers.")] bool fdCompatibility = false)
+        [Description("Accept legacy CANopen FD XML conventions. Keep reader diagnostics and check PDO identifiers.")] bool fdCompatibility = false,
+        [Description("Extra CANopen FD roles separated by commas: sync-consumer, sync-producer, time, emcy-producer, nmt-manager.")] string? fdRoles = null)
     {
+        var roles = CanOpenFdRoles.None;
+        if (fdRoles != null && !CanOpenValidationOptions.TryParseFdRoles(fdRoles, out roles))
+            throw new McpException("Invalid fdRoles list.");
         var full = DeviceFile.ResolveExisting(path);
         var format = DeviceFile.DetectFormat(full);
         if (profile is not null and (< 1 or > 65535))
@@ -73,6 +81,7 @@ public static class DeviceTools
                 findings = diagnostics.Select(ToFinding).ToList();
                 findings.AddRange(device.ValidateModel(new()
                 {
+                    FdRoles = roles,
                     FdCompatibility = fdCompatibility,
                     CheckFdProfiles = profiles,
                     FdProfileOverride = (ushort?)profile
