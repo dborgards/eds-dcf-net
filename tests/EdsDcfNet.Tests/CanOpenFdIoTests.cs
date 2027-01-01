@@ -62,6 +62,24 @@ public class CanOpenFdIoTests
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00:00");
     }
 
+    [Theory]
+    [InlineData("1", "2", false)]
+    [InlineData("2", "1", true)]
+    public void Profile_UsesFactoryCountForTrailingEntries(string factory, string configured, bool invalid)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Inputs);
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x2000] = objects[0x6000];
+        var map = objects[0x1A00].SubObjects;
+        map[0].DefaultValue = factory;
+        map[0].ParameterValue = configured;
+        map[2] = new() { DataType = 7, DefaultValue = "0x20000108", FdAccess = map[1].FdAccess };
+        var issues = CanOpenFile.Validate(device, Profiles);
+        issues.Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().Equal(invalid ? new[] { "0x1A00:02" } : Array.Empty<string>());
+        issues.Should().NotContain(i => i.Code == FdMapping);
+    }
+
     [Fact]
     public void AnalogInputs_Require16BitMapping()
     {

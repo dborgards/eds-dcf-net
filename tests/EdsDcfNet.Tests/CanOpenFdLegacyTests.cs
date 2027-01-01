@@ -32,6 +32,28 @@ public class CanOpenFdLegacyTests
         CanOpenFile.Xdd.ReadString(result).DeviceInfo.Fd!.Bitrates.Should().Equal(rates);
     }
 
+    [Theory]
+    [InlineData("clockValActual", "40")]
+    [InlineData("bitratesIndexActualInfo", "A &amp; B")]
+    public void SingleLegacyAttribute_PreservedByEditAndReportedOnceOnExport(string name, string value)
+    {
+        var input = Probe.Replace("actualBitrates=", $"{name}='{value}' actualBitrates=");
+        var read = CanOpenFile.Xdc.ReadStringWithDiagnostics(input);
+        read.Diagnostics.Should().ContainSingle(d => d.Path.EndsWith("/" + name, StringComparison.Ordinal));
+        CanOpenFile.Xdc.UpdateCompatibleString(input, read.Model).Should().Be(input);
+        read.Model.ObjectDictionary.Objects[0x1017].ParameterValue = "501";
+        var edited = CanOpenFile.Xdc.UpdateCompatibleString(input, read.Model);
+        edited.Should().Be(input.Replace("actualValue=\"250\"", "actualValue=\"501\""));
+
+        var export = CanOpenFile.Xdc.ExportCanonicalString(edited, "Edited.xdc");
+        var loss = export.Losses.Should().ContainSingle().Which;
+        loss.Kind.Should().Be(WriteDiagnosticKind.Omitted);
+        loss.Path.Should().Be("deviceCommissioning/" + name);
+        export.Xml.Should().NotContain(name + "=");
+        CanOpenFile.Xdc.ReadString(export.Xml, Strict).ObjectDictionary.Objects[0x1017].ParameterValue.Should().Be("501");
+        CanOpenFile.Xdc.ExportCanonicalString(export.Xml, "Edited.xdc").Losses.Should().BeEmpty();
+    }
+
     [Fact]
     public void CompatibleEdit_MayRetainButNotRemoveCreationDate()
     {

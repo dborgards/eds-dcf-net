@@ -113,6 +113,21 @@ public class CanOpenFdCompatibilityTests
         issues.Should().NotContain(i => i.Code == FdValue);
     }
 
+    [Theory]
+    [InlineData("0xC0000180", "0x181", "bit 30")]
+    [InlineData("0x181", "0x40000180", "bit 30")]
+    [InlineData("0x181", "0x180", "Restricted CAN-ID")]
+    [InlineData("0x181", "0x80000800", "11-bit")]
+    public void Configuration_IdentifiesCobProblemInEitherValue(string factory, string configured, string reason)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var cob = model.ObjectDictionary.Objects[0x1800].SubObjects[1];
+        cob.DefaultValue = factory;
+        cob.ParameterValue = configured;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter)
+            .Which.Message.Should().Contain(reason);
+    }
+
     [Fact]
     public void Configuration_ChecksTheFactoryCobIdEvenWithAnOverride()
     {

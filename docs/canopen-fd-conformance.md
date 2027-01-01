@@ -40,6 +40,62 @@ available. No redistribution rights are assumed for any of the inputs or the
 licensed schemas. Follow each provider's terms. Only checksums, test code
 and synthetic fixtures are included here.
 
+## Audit of the 23 compatibility errors
+
+The Python driver checks the original declarations independently of the library.
+The following assessment uses CiA 1301 **1.1.0**. Under Table 191 the six XDDs
+declare 1301 version 1.0, class 0 (`1030:01 = 0x51500100`) and 401 version 3.0
+without a part (`1030:02 = 0x19100300`). Neither XDC identifies a usable
+communication edition (`1030:01 = 0`). These results do not establish a defect
+against a historical edition or prove a device's behavior.
+
+| Input | Factory fields | Enabled / disabled | Finding |
+| --- | --- | ---: | --- |
+| PEAK Digital1 DR | 1800h–1803h, sub-index 01h | 1 / 3 | 4 × bit 30 |
+| PEAK Analog1 | 1800h–1803h, sub-index 01h | 4 / 0 | 4 × bit 30 |
+| PEAK Digital1-2 | 1800h–1803h, sub-index 01h | 2 / 2 | 4 × bit 30 |
+| PEAK Evaluation Board | 1800h–1803h, sub-index 01h | 3 / 1 | 4 × bit 30 |
+| NXP manager and slave | 1800h–1801h, sub-index 01h each | 0 / 2 and 2 / 0 | 4 × bit 30 |
+| Magic Basic | 1003h, 1F50h, 1F51h | — | 3 reserved indices |
+| Magic Minimal | — | — | None |
+
+All 20 TPDO defaults add the node ID to 180h, 280h, 380h or 480h with
+40000000h or C0000000h set. No actual value is present. For every node ID
+1–127 the 11-bit identifier stays outside the restricted ranges of Table 51.
+Bit 30 stays set. Table 223 reserves that bit as zero even when bit 31
+disables the TPDO. RPDOs ignore bit 30 under Table 213. Table A.1 reserves
+1003h and 1C00h–1F7Fh. Compatibility mode preserves these declarations and
+reports the findings without rewriting the files.
+
+## Profile rule matrix
+
+These checks apply when profile validation is enabled. CiA 1301 Tables 44
+and 191 govern PDO numbering and edition decoding. The mapping examples
+use CiA 401-F 1.0 Table 2 and Tables 10, 14, 18 and 22.
+
+| Condition | Expected behavior |
+| --- | --- |
+| Edition in explicit 1030h array | Check matching part F within the declared range. Use 1.0 for 401-F and 1.1 for 406-F and 410-F. |
+| Missing, conflicting or unsupported edition | Report unsupported coverage for the affected slot. Keep general PDO checks active. |
+| Explicit 401-F default map selected | Check factory sub-index 00h and every entry from 1 through that count. Digital I/O uses 1–64 eight-bit entries, analog I/O 1–32 sixteen-bit entries. Apply the logical device offset. |
+| Missing active entry or extra inactive slot | Report a missing active entry. Ignore trailing slots for the factory pattern. |
+| Configured XDC remap | Validate the effective layout separately. A configured count or replacement target cannot mask a bad factory map. |
+| Compact INI representation | Classic EDS/DCF compact entries are outside FD XML. Do not infer missing FD sub-indices from a compact count. |
+
+The synthetic tests isolate each of `clockValActual` and
+`bitratesIndexActualInfo` in the repository's Probe XDC. A compatible edit
+changes only the heartbeat. Canonical export reports exactly one omission
+at the original commissioning attribute and a second export reports none.
+
+## Evidence still needed
+
+| Evidence | What it establishes | Status |
+| --- | --- | --- |
+| Eight original files | Import, edit, canonical export and diagnostics across three sources | Reproduced with checksums |
+| ElementTree and libxml2 | Independent XML values, generated commissioning and schema checks | Reproduced below |
+| Original XDD and matching manufacturer XDC | Same identity, defaults and externally commissioned values | [#888](https://github.com/dborgards/eds-dcf-net/issues/888) remains open. Record provenance, hashes and redistribution terms when available. |
+| Independent CANopen FD application | Acceptance and re-export by another implementation | Pending. Record application version, settings, diagnostics and semantic differences. |
+
 ## Independent XML exchange
 
 The [Python driver](https://github.com/dborgards/eds-dcf-net/blob/develop/tools/check-fd-interop.py)
