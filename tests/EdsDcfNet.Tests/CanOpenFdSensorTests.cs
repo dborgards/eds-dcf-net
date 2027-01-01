@@ -72,6 +72,24 @@ public class CanOpenFdSensorTests
     }
 
     [Fact]
+    public void WideSlope_DefaultRequiresOneOfTheTwoDocumentedMaps()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Slope"));
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1000].SubObjects[1].DefaultValue = "0x0004019A";
+        void Expect(string path) => CanOpenFile.Validate(device, Profiles)
+            .Should().Contain(i => i.Code == FdProfile && i.Path == path);
+        Expect("0x1A00:01");
+        objects.Remove(0x1A00);
+        objects.Remove(0x1800);
+        Expect("0x1A01");
+        objects[0x1801] = new() { ObjectType = 9, DataType = 32 };
+        Expect("0x1A01");
+        objects[0x1A01] = new() { ObjectType = 9, DataType = 33 };
+        Expect("0x1A01:00");
+    }
+
+    [Fact]
     public void Slope_RejectsWrongClassAndExemptsVendorLayouts()
     {
         var device = CanOpenFile.Xdc.ReadString(Xml("Slope"));
