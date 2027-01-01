@@ -304,7 +304,7 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FD_ATTRIBUTE | error | Missing or invalid FD XML attribute |
 | FD_VALUE | error | Invalid FD element value |
 | FD_PDO_PAIR | error | Missing or malformed PDO record pair |
-| FD_PDO_PARAMETER | error | Invalid PDO communication parameter |
+| FD_PDO_PARAMETER | error | Invalid PDO communication parameter. Compatibility warns for [legacy TPDO templates](canopen-fd-conformance.md#audit-of-the-23-legacy-communication-findings). |
 | FD_MAPPING | error | Invalid mapping, payload size or PDO permission |
 | FD_BITRATE | error | Missing or unsupported FD bitrate selection |
 | FD_CHANNEL | error | Invalid network variable channel |

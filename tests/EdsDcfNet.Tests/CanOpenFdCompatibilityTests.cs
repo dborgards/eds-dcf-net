@@ -106,6 +106,7 @@ public class CanOpenFdCompatibilityTests
         var record = objects[index] = objects[0x1800];
         if (index != 0x1800)
             objects.Remove(0x1800);
+        record.SubObjects[0].DefaultValue = "3";
         record.SubObjects[1].DefaultValue = formula;
         record.SubObjects[3] = new() { DataType = 7, DefaultValue = "$NODEID+0x40000180" };
         var issues = CanOpenFile.Validate(eds, Compatible);

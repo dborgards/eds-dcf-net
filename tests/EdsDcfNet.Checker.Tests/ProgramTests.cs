@@ -51,6 +51,10 @@ public sealed class ProgramTests : IDisposable
         var bad = Write("header.xdc", File.ReadAllText(path).Replace("<ProfileName>Counter</ProfileName>", ""));
         Run(bad).ExitCode.Should().Be(0);
         Run("--fd-strict", path).ExitCode.Should().Be(0);
+        var wide = Write("wide.xdc", "");
+        File.WriteAllText(wide, File.ReadAllText(path), System.Text.Encoding.Unicode);
+        Run(wide).ExitCode.Should().Be(0);
+        Run("--fd-strict", wide).Stdout.Should().Contain("LIB002").And.Contain("UTF-8");
         Run("--fd-strict", bad).Stdout.Should().Contain("LIB002").And.Contain("ProfileName");
         Run("--fd-strict", "--severity", "LIB002=none", bad).ExitCode.Should().Be(0);
         Run("--fd-strict", "--fd-compatibility", path).ExitCode.Should().Be(2);

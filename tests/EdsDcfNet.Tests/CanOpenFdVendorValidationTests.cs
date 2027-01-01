@@ -6,15 +6,15 @@ using EdsDcfNet.Validation;
 public class CanOpenFdVendorValidationTests
 {
     [Theory]
-    [InlineData("PEAK/Digital1_DR_CiA401.xdd", 47, 20, 9, 4, 18)]
-    [InlineData("PEAK/PCAN-MicroMod-FD-Analog1_CiA401.xdd", 22, 8, 9, 4, 5)]
-    [InlineData("PEAK/PCAN-MicroMod-FD-Digital1-2_CiA401.xdd", 47, 20, 9, 4, 18)]
-    [InlineData("PEAK/PCAN-MicroMod-FD-Evaluation-Board_CiA401.xdd", 47, 20, 9, 4, 18)]
-    [InlineData("NXP-SDK/CANopenFDNXPSDK_Mgr.xdd", 8, 3, 5, 2, 0)]
-    [InlineData("NXP-SDK/CANopenFD_NXP_SDK_CiA401-BF.xdd", 11, 6, 5, 2, 0)]
-    [InlineData("CANopenMagic/Basic FD.xdc", 9, 4, 1, 0, 1)]
-    [InlineData("CANopenMagic/Minimal FD.xdc", 1, 0, 0, 0, 1)]
-    public void Validate_ReportsOnlyApplicableErrors(string name, int errors, int placeholders, int formulas, int invalidCobIds, int warnings)
+    [InlineData("PEAK/Digital1_DR_CiA401.xdd", 47, 20, 9, 4, 18, 5)]
+    [InlineData("PEAK/PCAN-MicroMod-FD-Analog1_CiA401.xdd", 22, 8, 9, 4, 5, 6)]
+    [InlineData("PEAK/PCAN-MicroMod-FD-Digital1-2_CiA401.xdd", 47, 20, 9, 4, 18, 6)]
+    [InlineData("PEAK/PCAN-MicroMod-FD-Evaluation-Board_CiA401.xdd", 47, 20, 9, 4, 18, 6)]
+    [InlineData("NXP-SDK/CANopenFDNXPSDK_Mgr.xdd", 8, 3, 5, 2, 0, 6)]
+    [InlineData("NXP-SDK/CANopenFD_NXP_SDK_CiA401-BF.xdd", 11, 6, 5, 2, 0, 3)]
+    [InlineData("CANopenMagic/Basic FD.xdc", 9, 4, 1, 0, 1, 6)]
+    [InlineData("CANopenMagic/Minimal FD.xdc", 1, 0, 0, 0, 1, 6)]
+    public void Validate_ReportsOnlyApplicableErrors(string name, int errors, int placeholders, int formulas, int invalidCobIds, int warnings, int accessFindings)
     {
         var root = Environment.GetEnvironmentVariable("EDS_DCF_FD_SAMPLES");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(root), "Set EDS_DCF_FD_SAMPLES to the legacy FD sample directory.");
@@ -24,19 +24,28 @@ public class CanOpenFdVendorValidationTests
                 ? CanOpenFile.Validate(CanOpenFile.Xdc.ReadFile(file), options)
                 : CanOpenFile.Validate(CanOpenFile.Xdd.ReadFile(file), options);
 
+        // The two CANopen Magic configurations set all four identity entries to zero.
+        var zeroEntries = name.StartsWith("CANopenMagic/", StringComparison.Ordinal) ? 4 : 0;
         var strict = Check(CanOpenValidationOptions.Strict);
+        strict.Count(i => i.Code == ValidationIssueCodes.FdValue && i.Path.StartsWith("0x1018:", StringComparison.Ordinal))
+            .Should().Be(zeroEntries);
+        errors += zeroEntries;
+        warnings += zeroEntries;
         // All eight originals use a legacy internal file name. Keep the
         // earlier semantic counts separate from this additional finding.
         strict.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Error);
-        strict.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors + 1);
+        strict.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors + 1 + accessFindings);
         var compatible = Check(new() { FdCompatibility = true });
-        compatible.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors - placeholders - formulas + invalidCobIds - warnings);
+        compatible.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors - placeholders - formulas - warnings);
         compatible.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Warning);
-        compatible.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(warnings + 1);
+        compatible.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(warnings + 1 + accessFindings + invalidCobIds);
+        compatible.Count(i => i.Code == ValidationIssueCodes.FdAttribute &&
+            i.Path.StartsWith("0x", StringComparison.Ordinal)).Should().Be(accessFindings);
         compatible.Should().NotContain(i => i.Severity == ValidationSeverity.Error &&
             i.Code != ValidationIssueCodes.FdReserved && i.Code != ValidationIssueCodes.FdPdoParameter);
         var pdo = compatible.Where(i => i.Code == ValidationIssueCodes.FdPdoParameter).ToList();
         pdo.Select(i => i.Path).Should().BeEquivalentTo(Enumerable.Range(0, invalidCobIds).Select(i => $"0x{0x1800 + i:X4}:01"));
+        pdo.Should().NotContain(i => i.Severity != ValidationSeverity.Warning);
         foreach (var issue in pdo)
             issue.Message.Should().Contain("default PDO COB-ID").And.Contain("bit 30").And.Contain("Table 223");
         compatible.Should().NotContain(i => i.Message.Contains("Only numeric"));

@@ -51,6 +51,8 @@ public sealed record CanOpenFdPdoLayout(IReadOnlyList<CanOpenFdPdoEntry> Entries
                 return Invalid(i, "Missing or invalid mapping value.");
             var index = (ushort)(value >> 16);
             var sub = (byte)(value >> 8);
+            if (sub == 0xFF)
+                return Invalid(i, "Sub-index FFh cannot be a PDO mapping target.");
             var bits = (byte)value;
             if (bits is < 8 or > 64 || bits % 8 != 0)
                 return Invalid(i, "Expected 8 to 64 bits in steps of eight.");

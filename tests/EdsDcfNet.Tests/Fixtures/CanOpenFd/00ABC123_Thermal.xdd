@@ -52,17 +52,17 @@
       <fd:ApplicationLayers>
         <fd:CANopenFDObjectList>
           <fd:CANopenFDDataObject index="1000" name="Logical devices" objectType="8" dataType="07">
-            <fd:CANopenFDDataElement subIndex="00" name="Count" dataType="05" modification="false"
+            <fd:CANopenFDDataElement subIndex="00" name="Count" dataType="05" modification="true"
                 accessUSDO="ro" accessPDO="no" defaultValue="1"/>
-            <fd:CANopenFDDataElement subIndex="01" name="Unprofiled" dataType="07" modification="false"
+            <fd:CANopenFDDataElement subIndex="01" name="Unprofiled" dataType="07" modification="true"
                 accessUSDO="ro" accessPDO="no" defaultValue="0"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="1001" name="Errors" objectType="7" dataType="05">
-            <fd:CANopenFDDataElement subIndex="00" name="Register" dataType="05" modification="false"
-                accessUSDO="ro" accessPDO="no" defaultValue="0"/>
+            <fd:CANopenFDDataElement subIndex="00" name="Register" dataType="05" modification="true"
+                accessUSDO="ro" accessPDO="t" defaultValue="0"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="1017" name="Heartbeat" objectType="7" dataType="06">
-            <fd:CANopenFDDataElement subIndex="00" name="Interval" dataType="06" modification="false"
+            <fd:CANopenFDDataElement subIndex="00" name="Interval" dataType="06" modification="true"
                 accessUSDO="rw" accessPDO="no" defaultValue="0100" unit="ms" lowLimit="0" highLimit="65535"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="1018" name="Identity" objectType="9" dataType="23">
@@ -74,19 +74,19 @@
                 accessUSDO="ro" accessPDO="no" defaultValue="42"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="1030" name="Supported specifications" objectType="8" dataType="07">
-            <fd:CANopenFDDataElement subIndex="00" name="Count" dataType="05" modification="false"
+            <fd:CANopenFDDataElement subIndex="00" name="Count" dataType="05" modification="true"
                 accessUSDO="ro" accessPDO="no" defaultValue="1"/>
             <fd:CANopenFDDataElement subIndex="01" name="Application" dataType="07" modification="false"
                 accessUSDO="ro" accessPDO="no" defaultValue="0x51500110"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="1032" name="Current errors" objectType="8" dataType="07">
-            <fd:CANopenFDDataElement subIndex="00" name="Count" dataType="05" modification="false"
+            <fd:CANopenFDDataElement subIndex="00" name="Count" dataType="05" modification="true"
                 accessUSDO="ro" accessPDO="no" defaultValue="0"/>
-            <fd:CANopenFDDataElement subIndex="01" name="Error" dataType="07" modification="false"
+            <fd:CANopenFDDataElement subIndex="01" name="Error" dataType="07" modification="true"
                 accessUSDO="ro" accessPDO="no"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="1F80" name="NMT startup" objectType="7" dataType="07">
-            <fd:CANopenFDDataElement subIndex="00" name="Startup" dataType="07" modification="false"
+            <fd:CANopenFDDataElement subIndex="00" name="Startup" dataType="07" modification="true"
                 accessUSDO="rw" accessPDO="no" defaultValue="1"/>
           </fd:CANopenFDDataObject>
           <fd:CANopenFDDataObject index="2100" name="Sensor limit" objectType="7" dataType="03">

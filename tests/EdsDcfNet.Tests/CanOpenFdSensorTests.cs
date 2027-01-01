@@ -14,6 +14,7 @@ public class CanOpenFdSensorTests
     public void FactoryOnly_IgnoresTrailingEntriesAndAllowsRemapping(string name, string first)
     {
         var device = CanOpenFile.Xdc.ReadString(Xml(name), new() { StrictParsing = true });
+        device.DeviceInfo.Granularity = 8;
         CanOpenFile.Validate(device, Profiles).Should().BeEmpty();
         var objects = device.ObjectDictionary.Objects;
         var map = objects[0x1A00].SubObjects;
@@ -33,6 +34,7 @@ public class CanOpenFdSensorTests
     public void FactorySelection_DoesNotFollowConfiguredType(string name, string vendor, string generic)
     {
         var device = CanOpenFile.Xdc.ReadString(Xml(name));
+        device.DeviceInfo.Granularity = 8;
         var objects = device.ObjectDictionary.Objects;
         var type = objects[0x1000].SubObjects[1];
         type.DefaultValue = vendor;
