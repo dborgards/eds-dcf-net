@@ -43,7 +43,8 @@ internal static class CanOpenFdOptional
             0x1023 or 0x1025 when slot == 1 => (null, true),
             0x1025 => (ReadOnly, false),
             0x1026 when slot == 1 => (WriteOnly, true),
-            0x1031 when slot is 2 or 3 or 5 => (ReadWrite, true),
+            0x1031 when slot is 2 or 3 => (ReadWrite, true),
+            0x1031 when slot == 5 => (ReadWrite, null), // Table 201 permits variable or constant processing.
             0x1023 or 0x1026 or 0x1031 or 0x1040 or 0x1041 => (ReadOnly, true),
             _ => null
         };

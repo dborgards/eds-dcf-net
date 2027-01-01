@@ -126,6 +126,75 @@ public class CanOpenFdOptionalTests
         issues.Where(i => i.Code == FdMandatory).Select(i => i.Path).Should().BeEquivalentTo("0x1026:02", "0x1020:02");
     }
 
+    [Theory]
+    [InlineData("0", null, false)]
+    [InlineData(null, "0", false)]
+    [InlineData("0", "0", false)]
+    [InlineData("1", null, true)]
+    [InlineData("1", "0", true)]
+    [InlineData("0", "1", true)]
+    [InlineData("2", "2", true)]
+    public void FirstModuleRequiredOnlyForNonemptyViews(string? factory, string? actual, bool missing)
+    {
+        var config = CanOpenFile.Xdc.ReadString(Probe);
+        var modules = config.ObjectDictionary.Objects[0x1027] = Group(6);
+        modules.SubObjects[0].DefaultValue = factory;
+        modules.SubObjects[0].ParameterValue = actual;
+        var findings = CanOpenFile.Validate(config, CanOpenValidationOptions.Strict);
+        if (missing)
+        {
+            var issue = findings.Should().ContainSingle().Which;
+            issue.Path.Should().Be("0x1027:01");
+            issue.Code.Should().Be(FdMandatory);
+        }
+        else
+            findings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void MissingModuleCountIsNotAnEmptyList()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var modules = model.ObjectDictionary.Objects[0x1027] = Group(6);
+        modules.SubObjects[0].DefaultValue = null;
+        CanOpenFile.Validate(model).Should().ContainSingle().Which.Path.Should().Be("0x1027:00");
+        modules.SubObjects[0].DefaultValue = "0";
+        CanOpenFile.Validate(model).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HistoryProcessingAllowsEitherModificationWithReadWriteAccess(bool compatible)
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var history = model.ObjectDictionary.Objects[0x1031] = History();
+        var options = new CanOpenValidationOptions { FdCompatibility = compatible };
+        var processing = history.SubObjects[5];
+        processing.FdAccess = new(ReadWrite, ProcessDataAccess.None, Modification: false);
+        CanOpenFile.Validate(model, options).Should().BeEmpty();
+        processing.FdAccess = processing.FdAccess with { Modification = true };
+        CanOpenFile.Validate(model, options).Should().BeEmpty();
+        processing.FdAccess = new(ReadOnly, ProcessDataAccess.None, Modification: false);
+        var issue = CanOpenFile.Validate(model, options).Should().ContainSingle().Which;
+        issue.Path.Should().Be("0x1031:05");
+        issue.Code.Should().Be(FdAttribute);
+        issue.Severity.Should().Be(ValidationSeverity.Error);
+        issue.Message.Should().Contain("accessUSDO=rw");
+    }
+
+    [Fact]
+    public void HistoryCommandAndInputRemainVariable()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var history = model.ObjectDictionary.Objects[0x1031] = History();
+        foreach (byte slot in new byte[] { 2, 3 })
+            history.SubObjects[slot].FdAccess = new(ReadWrite, ProcessDataAccess.None, Modification: false);
+        CanOpenFile.Validate(model, CanOpenValidationOptions.Strict)
+            .Where(i => i.Code == FdAttribute && i.Message.Contains("modification=true")).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x1031:02", "0x1031:03");
+    }
+
     [Fact]
     public void ConnectedModulesCanBeEmptyButMustBeConsecutive()
     {

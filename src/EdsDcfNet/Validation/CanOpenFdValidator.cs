@@ -222,12 +222,17 @@ internal static class CanOpenFdValidator
                 Add(index, null, FdType, FormattableString.Invariant($"Expected ARRAY of data type 0x{type:X2}."));
             if (!array.SubObjects.TryGetValue(0, out var count) || count.DataType != CanOpenDataType.Unsigned8)
                 Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
-            if (!array.SubObjects.ContainsKey(1))
-                Add(index, 1, FdMandatory, "Missing first array entry.");
-            if (index != 0x1027)
+            if (index == 0x1027)
+            {
+                if (count != null)
+                    CheckModuleCount(array, Value(count.DefaultValue, null), Value(null, count.ParameterValue));
+            }
+            else
+            {
+                if (!array.SubObjects.ContainsKey(1))
+                    Add(index, 1, FdMandatory, "Missing first array entry.");
                 Highest(index, array, index is 0x1020 or 0x1026 ? 2 : 1, maximum);
-            else if (count != null && Value(count.DefaultValue, count.ParameterValue) == null)
-                Add(index, 0, FdMandatory, "Missing connected module count.");
+            }
             foreach (var (key, entry) in array.SubObjects)
             {
                 if (key is 0 or 0xFF)
@@ -236,6 +241,33 @@ internal static class CanOpenFdValidator
                     Add(index, key, FdReserved, FormattableString.Invariant($"Array entries end at sub-index {maximum:X2}h."));
                 else if (entry.DataType != type)
                     Add(index, key, FdType, FormattableString.Invariant($"Expected array element of data type 0x{type:X2}."));
+            }
+        }
+
+        void CheckModuleCount(CanOpenObject modules, uint? factory, uint? configured)
+        {
+            // §9.6.31 describes an empty list despite Table 184 starting at one.
+            if (factory == null && configured == null)
+                Add(0x1027, 0, FdMandatory, "Missing connected module count.");
+            else if (!modules.SubObjects.ContainsKey(1))
+            {
+                if (factory.GetValueOrDefault() > 0 || configured.GetValueOrDefault() > 0)
+                    Add(0x1027, 1, FdMandatory, "Missing first module entry.");
+            }
+            else
+            {
+                CheckSequence(factory.GetValueOrDefault(), "Default value. ");
+                CheckSequence(configured.GetValueOrDefault(), "Configured value. ");
+            }
+
+            void CheckSequence(uint count, string source)
+            {
+                for (int slot = 2; slot <= count; slot++)
+                    if (slot > 254 || !modules.SubObjects.ContainsKey((byte)slot))
+                    {
+                        ServiceIssue(0x1027, source + "Module count requires consecutive entries 01h through FEh.", 0);
+                        break;
+                    }
             }
         }
 
@@ -284,7 +316,7 @@ internal static class CanOpenFdValidator
 
             foreach (var (key, entry) in obj.SubObjects)
             {
-                if (key == 0xFF || (key == 0 && index != 0x1027))
+                if (key is 0 or 0xFF)
                     continue;
                 var end = options.FdCompatibility && Relative(entry.DefaultValue) ? lastId : firstId;
                 for (var id = firstId; id <= end; id++)
@@ -296,16 +328,6 @@ internal static class CanOpenFdValidator
                 void Inspect(uint value, bool configured)
                 {
                     string source = configured ? "Configured value. " : "Default value. ";
-                    if (index == 0x1027 && key == 0)
-                    {
-                        // §9.6.31 permits no modules, even though Table 184 starts at one.
-                        for (int slot = 1; slot <= value; slot++)
-                            if (slot > 254 || !obj.SubObjects.ContainsKey((byte)slot))
-                            {
-                                ServiceIssue(index, source + "Module count requires consecutive entries 01h through FEh.", key);
-                                break;
-                            }
-                    }
                     if (index == 0x1028)
                         CheckIdentifier(index, value, source, key);
                     if (CanOpenFdOptional.ValueProblem(index, key, value, configured) is string problem)
@@ -642,7 +664,7 @@ internal static class CanOpenFdValidator
                 Add(index, key, FdAttribute, flag ? "Expected modification=true." : "Expected modification=false.", legacy);
             // Tables 59 and 60. A variable may change internally despite read-only
             // access. For entries offering either mode, rw conflicts with constancy.
-            else if (variable == null && access.Modification == false && access.Usdo == UsdoAccess.ReadWrite)
+            else if (variable == null && required == null && access.Modification == false && access.Usdo == UsdoAccess.ReadWrite)
                 Add(index, key, FdAttribute, "Expected modification=true for accessUSDO=rw or accessUSDO=ro for a constant.", legacy);
         }
 
