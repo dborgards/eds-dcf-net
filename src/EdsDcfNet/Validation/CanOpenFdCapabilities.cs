@@ -11,9 +11,7 @@ internal static class CanOpenFdCapabilities
     internal static void Check(DeviceInfo info, CanOpenFdProfile fd, Dictionary<ushort, CanOpenObject> objects,
         bool configured, List<ValidationIssue> issues, CancellationToken token)
     {
-        // Table 27 specifies byte steps without an explicit unit for the XML
-        // number. Allow both readings up to the Table 219 limit of 64 bits.
-        if (info.Granularity > 8 && (info.Granularity > 64 || info.Granularity % 8 != 0))
+        if (!CanOpenFdProfile.IsValidGranularity(info.Granularity))
             issues.Add(new("DeviceInfo.Granularity", "Expected fixed mapping (0), 1–8 bytes or 8–64 bits in byte steps.", FdAttribute));
 
         var pairs = new HashSet<(byte, byte)>();

@@ -141,6 +141,11 @@ public sealed class CanOpenFdProfile
         }
     }
 
+    // CiA 1311-1 Table 27 specifies byte steps without an explicit unit for
+    // the XML number. Allow both readings up to the 1301 Table 219 limit.
+    internal static bool IsValidGranularity(byte value) =>
+        value <= 8 || (value <= 64 && value % 8 == 0);
+
     internal CanOpenFdProfile Clone()
     {
         var copy = (CanOpenFdProfile)MemberwiseClone();

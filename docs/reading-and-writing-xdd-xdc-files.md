@@ -929,8 +929,10 @@ Zero granularity means fixed mapping. Table 27 specifies one-byte steps
 but leaves the XML unit ambiguous. The validator accepts byte counts 1–8
 and bit counts 8, 16, …, 64, bounded by the maximum mapped object width
 (CiA 1301 Table 219). It preserves the number without converting units.
-For example 1 and 8 both pass, while 9 and 72 fail. Bitrate
-labels contain two hex digits and must be unique per positive base clock.
+For example 1 and 8 both pass, while 9 and 72 fail. See how the
+[compatibility check rates granularity changes](compatibility-check.md#pdo-mapping-granularity).
+
+Bitrate labels contain two hex digits and must be unique per positive base clock.
 For an unprofiled device declaring 1301 v1.1.0 and only 40 MHz, the model
 requires labels 21, 22, 30 and 31 (Table C.3). No such set is inferred
 for other clocks, unknown editions or device-specific profiles.
