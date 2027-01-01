@@ -100,6 +100,19 @@ internal static class CanOpenFdValidator
                 (legacy ? " Historical XDD 51500100h, v1.0.0 rule unverified." : ""),
                 legacy ? ValidationSeverity.Warning : ValidationSeverity.Error);
         }, CanOpenDataType.Unsigned8);
+        ServiceValues(0x1012, (value, source) =>
+        {
+            if ((value & 0xC0000000) == 0xC0000000)
+                ServiceIssue(0x1012, source + "TIME cannot consume and produce simultaneously (CiA 1301 Table 152).");
+            CheckIdentifier(0x1012, value, source);
+        });
+        ServiceValues(0x1014, (value, source) =>
+        {
+            if ((value & 0x40000000) != 0)
+                ServiceIssue(0x1014, source + "EMCY COB-ID bit 30 is reserved (CiA 1301 Table 157).");
+            CheckIdentifier(0x1014, value, source);
+        });
+
         Conditional(0x1005, CanOpenFdRoles.SyncProducer | CanOpenFdRoles.SyncConsumer, "SYNC");
         Conditional(0x1006, CanOpenFdRoles.SyncProducer, "SYNC producer");
         Conditional(0x1007, CanOpenFdRoles.None, "SYNC window");

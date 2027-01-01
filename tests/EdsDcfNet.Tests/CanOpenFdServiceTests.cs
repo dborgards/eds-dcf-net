@@ -39,6 +39,35 @@ public class CanOpenFdServiceTests
             .Should().BeEquivalentTo("0x1019", "0x1007");
     }
 
+    [Theory]
+    [InlineData(0x1012, "0x80000100", "0x40000100", 0)]
+    [InlineData(0x1012, "0xC0000100", "0x20000800", 1)]
+    [InlineData(0x1012, "0x100", "0xC0000101", 2)]
+    [InlineData(0x1014, "0x81", "0x800000FF", 0)]
+    [InlineData(0x1014, "0xC0000081", "0x800", 2)]
+    [InlineData(0x1014, "0x20000180", "0x40000081", 2)]
+    public void TimeAndEmergencyKeepFlagAndIdentifierErrors(ushort index, string factory, string actual, int count)
+    {
+        var config = CanOpenFile.Xdc.ReadString(Probe);
+        config.ObjectDictionary.Objects[index] = new()
+            { ObjectType = 7, DataType = 7, DefaultValue = factory, ParameterValue = actual };
+        var findings = CanOpenFile.Validate(config).Where(i => i.Code == FdValue && i.Path == $"0x{index:X4}").ToList();
+        findings.Should().HaveCount(count).And.NotContain(i => i.Severity != ValidationSeverity.Error);
+        if (count > 0)
+            findings.Last().Message.Should().StartWith(count == 1 ? "Default" : "Configured");
+    }
+
+    [Theory]
+    [InlineData("$NODEID+0x80", 0)]
+    [InlineData("$NODEID+0x82", 1)]
+    public void EmergencyChecksAllTemplateIds(string factory, int restricted)
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        model.ObjectDictionary.Objects[0x1014] = new() { ObjectType = 7, DataType = 7, DefaultValue = factory };
+        CanOpenFile.Validate(model, new() { FdCompatibility = true })
+            .Count(i => i.Path == "0x1014" && i.Message.Contains("Restricted")).Should().Be(restricted);
+    }
+
     [Fact]
     public void RelativeIdentifierReportsEachProblemOnce()
     {

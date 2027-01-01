@@ -841,7 +841,13 @@ disagree about the default for master capability, so omission supplies no
 evidence. Startup capability, timestamps and inhibit times alone do not
 establish roles. 1028h is optional. Runtime behaviour is outside this check.
 
-SYNC uses a configurable identifier (Table 51 and Figure 48). Cycle period
+SYNC, TIME and EMCY check the frame width and restricted CAN-IDs in
+Table 51 for both factory and configured values. TIME may consume or
+produce, never both. EMCY reserves bit 30, even when disabled. In
+compatibility mode a node-relative default such as `$NODEID+0x80` is
+evaluated for the commissioned node or all legal node IDs.
+
+SYNC uses a configurable identifier (Figure 48). Cycle period
 1006h and optional window 1007h allow zero. Counter overflow 1019h is
 UNSIGNED8 with range 1–240. Compatibility warns on a zero default only
 in historical XDDs with a consistent 51500100h declaration. This observed
