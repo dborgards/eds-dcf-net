@@ -86,7 +86,7 @@ public class CanOpenFdSchemaTests
         var eds = CanOpenFile.Xdd.ReadString(input);
         CanOpenFile.Validate(eds).Should().BeEmpty();
         eds.DeviceInfo.Fd!.Capabilities.Should().Equal("Sensor", "Temperaturfühler");
-        eds.ObjectDictionary.Objects.Should().HaveCount(8);
+        eds.ObjectDictionary.Objects.Should().HaveCount(9);
         eds.DeviceInfo.Fd.VersionInfo = "Rev B";
         eds.ObjectDictionary.Objects[0x2100].DefaultValue = "-20";
         foreach (var xml in new[] { CanOpenFile.Xdd.UpdateString(input, eds),

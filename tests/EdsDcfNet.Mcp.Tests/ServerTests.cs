@@ -47,6 +47,19 @@ public sealed class ServerTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CanOpenFd_DeclaredRoles(bool compatible)
+    {
+        var result = await Client.CallToolAsync("validate_file", new Dictionary<string, object?>
+        {
+            ["path"] = TestFiles.Fixture("CanOpenFd/Probe.xdc"), ["fdCompatibility"] = compatible,
+            ["fdRoles"] = "time,emcy-producer,sync-producer,nmt-manager"
+        }, cancellationToken: TestContext.Current.CancellationToken);
+        result.StructuredContent!.Value.GetProperty("errors").GetInt32().Should().Be(5);
+    }
+
     [Fact]
     public void Initialize_AnnouncesNameAndInstructions()
     {

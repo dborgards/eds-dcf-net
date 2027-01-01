@@ -728,10 +728,27 @@ Subobjects use their own `FdAccess`. Boolean reads and typed writes accept
 only 0 and 1. Raw byte reads and `GetParameterValueAsObject` keep the
 underlying byte available for diagnostics.
 
-A valid report does not certify the complete device. SYNC start is checked
-on TPDOs. The validator does not infer a SYNC producer, TIME service,
-EMCY producer/consumer or NMT manager from optional entries. It does not
-require conditional objects for these roles. Table 193's version example
+### File-level conformance and communication roles
+
+| Provision | Scope | Regression tests |
+| --- | --- | --- |
+| CiA 1310-1 §6.4.1 | Check original bytes and CiA 1311 Annex A grammar separately from model validation | [Offline schema](../tests/EdsDcfNet.Tests/CanOpenFdOfflineSchemaTests.cs) |
+| §6.4.2.1 to §6.4.2.3 | Required communication objects, limits and typed default values | [Validation](../tests/EdsDcfNet.Tests/CanOpenFdValidationTests.cs) |
+| §6.4.2.4 | PDO targets, direction and dummy entries | [PDO](../tests/EdsDcfNet.Tests/CanOpenFdPdoTests.cs) |
+| CiA 1301 §§9.6.6–7, 9.6.15, 9.6.17 and 9.6.48 | Conditional VAR UNSIGNED32 objects | [Roles](../tests/EdsDcfNet.Tests/CanOpenFdRoleTests.cs) |
+
+Set `CanOpenValidationOptions.FdRoles` to a combination such as
+`CanOpenFdRoles.SyncConsumer | CanOpenFdRoles.Time`. Both validation modes
+require 1005h for SYNC, 1006h additionally for producers, 1012h for TIME,
+1014h for EMCY production and 1F80h for NMT managers. Missing objects give
+`FD_MANDATORY`, incorrect shapes give `FD_TYPE`. Bit 30 of a 1005h default
+or configured value declares SYNC production. Explicit `masterCapable` or
+a commissioned manager declares NMT management. The prose and schema
+disagree about the default for master capability, so omission supplies no
+evidence. Startup capability, timestamps and inhibit times alone do not
+establish roles. 1028h is optional. Runtime behaviour is outside this check.
+
+Table 193's version example
 differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.

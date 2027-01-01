@@ -84,3 +84,9 @@ To run from a clone instead, use `"command": "dotnet"` with
 - "Which objects does TPDO1 of `node5.dcf` send, and at which bit positions?"
 - "What does finding PRF002 mean?"
 - "List the manufacturer-specific objects in `io-module.xdd`."
+
+### FD roles
+
+Pass `fdRoles` to `validate_file` as a comma-separated string such as
+`"sync-producer,time"`. Other names are `sync-consumer`, `emcy-producer` and
+`nmt-manager`. The same requirements apply with `fdCompatibility` enabled.
