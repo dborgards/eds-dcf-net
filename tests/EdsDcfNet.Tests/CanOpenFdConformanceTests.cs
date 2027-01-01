@@ -169,6 +169,27 @@ public class CanOpenFdConformanceTests
         model.ObjectDictionary.Objects[0x1018].SubObjects[1].ParameterValue.Should().Be("0x1234ABCD");
     }
 
+    [Theory]
+    [InlineData("0x1CF40100")]
+    [InlineData("0x1CF40200")]
+    [InlineData("0x1CF30100")]
+    public void GatewaySelection_RemainsExplicitlyUnsupportedInBothFormats(string edition)
+    {
+        // A synthetic selector only. Inputs.xdc is not an IO-Link gateway example.
+        var text = Fixture("Inputs").Replace("0x00010191", "0x000001CF").Replace("0x19140100", edition);
+        var configuration = CanOpenFile.Xdc.ReadString(text, Strict);
+        var sheet = CanOpenFdConverter.ToDescription(configuration, "1234ABCD_Gateway.xdd", discardConfiguration: true);
+        var description = CanOpenFile.Xdd.ReadString(CanOpenFile.Xdd.WriteToString(sheet), Strict);
+        foreach (var issues in new[] { CanOpenFile.Validate(configuration, Profiles), CanOpenFile.Validate(description, Profiles) })
+        {
+            issues.Should().NotContain(i => i.Code == FdProfile);
+            var warning = issues.Should().ContainSingle(i => i.Code == FdProfileUnsupported).Which;
+            warning.Path.Should().Be("0x1000:01");
+            warning.Severity.Should().Be(ValidationSeverity.Warning);
+            warning.Message.Should().Contain("463");
+        }
+    }
+
     [Fact]
     public void AnnexA_IndependentOfSemanticErrors()
     {

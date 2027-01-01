@@ -137,6 +137,34 @@ or conflicting active editions give `FD_PROFILE_UNSUPPORTED`. Inactive
 declarations do not select a rule set. The audit covers the listed objects,
 not the full application dictionaries, behavior or hardware capabilities.
 
+## Additional CANopen FD profile mappings
+
+The [CiA technical document catalogue](https://www.can-cia.org/cia-groups/technical-documents)
+lists FD mappings for the five families in the audit above and one
+additional device family found in this review, the
+[CiA 463 IO-Link gateway](https://www.can-cia.org/can-knowledge/cia-463-canopen-device-profile-for-io-link-gateway).
+The inventory covers published device mappings identifiable in that
+catalogue. Neither a classic part C nor use of CAN FD hardware alone
+establishes an FD profile. No customer deployment or demand is assumed.
+The eight external files include no confirmed gateway or joystick pair.
+
+| Priority for further file checks | Evidence and applicable parts | Proposed checks and minimum test data |
+| --- | --- | --- |
+| 1. Complete joystick coverage within the existing I/O family | 401-B 1.0 and 401-F 1.0 Annex B are available. The generic I/O rules and the Inputs fixture are reusable. A successful generic check does not validate the joystick layout. | Check the type/function combinations, digital groups, two or three axes and optional proportional inputs. Supply generic and special mappings, missing and extra active targets, inactive entries and a configured remap. Obtain a real XDD and its commissioned XDC. |
+| 2. Add IO-Link gateway support once evidence is available | 463-B 1.0.0 defines application data. 463-F 1.0.0 maps the gateway to FD. 463-C 1.0.0 covers classic CANopen. Neither B nor F text was available locally. This is the first new family to prioritize if gateway users provide samples. | Verify edition selection and base dependencies from the texts first. Then derive port counts, required descriptors, process lengths, USDO rights and PDO directions from the selected port functions. Test minimum and maximum ports, disabled ports, inconsistent lengths and mixed directions. Supply one single-port and one multi-port XDD with corresponding XDCs, including a changed port assignment. |
+
+Until those rules are backed by the mapping text, keep the gateway at
+`FD_PROFILE_UNSUPPORTED` when profile checks are enabled. Generic XML,
+communication and PDO validation still applies. Under CiA 1301 Table 191,
+document 463 decimal is 1CFh. The synthetic selector test
+`GatewaySelection_RemainsExplicitlyUnsupportedInBothFormats` exercises
+1CF40100h, an unknown edition and 1CF30100h (classic). It checks the
+warning at 1000h:01 after XDC import and XDD conversion. These mutations
+provide no evidence about actual gateway object numbers or PDO layouts.
+For either extension, keep redistributable positive and single-defect
+fixtures separate from checksum-pinned manufacturer inputs. Record factory
+and configured outcomes separately and retain #888 for independent exchange.
+
 ## Profile rule matrix
 
 These checks apply when profile validation is enabled. CiA 1301 Tables 44
