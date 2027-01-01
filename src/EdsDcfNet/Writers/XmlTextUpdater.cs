@@ -201,7 +201,7 @@ internal sealed class XmlTextUpdater
 
     private void UpdateChildren(XContainer source, XContainer before, XContainer after)
     {
-        var positions = after.Annotation<int[]>();
+        var positions = CanOpenFdMetadata.TranslationSlots(before, after);
         var byPosition = positions != null;
         var actual = new Dictionary<Key, XNode>();
         foreach (var (key, node) in Children(source, byPosition))

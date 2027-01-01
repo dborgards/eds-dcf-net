@@ -51,8 +51,9 @@ public static class CanOpenFdMetadata
             foreach (var pair in previous)
                 positions.Add(pair.Key, pair.Value);
         var key = (group, occurrence);
-        var slots = positions.TryGetValue(key, out var saved)
-            ? saved.ToList() : Enumerable.Range(0, entries.Count).ToList();
+        positions.TryGetValue(key, out var saved);
+        var original = saved?.Original ?? entries.Select(e => new XElement(e)).ToArray();
+        var slots = saved?.Slots.ToList() ?? Enumerable.Range(0, entries.Count).ToList();
 
         if (group == CanOpenFdTextGroup.Vendor && parent.Element(Ns + "label") == null && device.VendorName.Length != 0)
         {
@@ -134,7 +135,7 @@ public static class CanOpenFdMetadata
         }
         else
             fd.Capabilities = Groups(Body(doc, Device)).Elements(Ns + "label").Select(e => e.Value).ToArray();
-        positions[key] = slots.ToArray();
+        positions[key] = new(original, slots.ToArray());
         doc.AddAnnotation(positions);
         fd.Source = doc;
     }
@@ -142,7 +143,23 @@ public static class CanOpenFdMetadata
     // A translated entry keeps its original ordinal through deletions and
     // language edits. Appended entries have no source slot. These annotations
     // stay on the private template and never enter serialized XML.
-    private sealed class TranslationPositions : Dictionary<(CanOpenFdTextGroup Group, int Occurrence), int[]> { }
+    private sealed record TranslationGroup(XElement[] Original, int[] Slots);
+    private sealed class TranslationPositions : Dictionary<(CanOpenFdTextGroup Group, int Occurrence), TranslationGroup> { }
+
+    internal static int[]? TranslationSlots(XContainer before, XContainer after)
+    {
+        if (after.Annotation<TranslationGroup>() is not { } group)
+            return null;
+
+        // A second save can use the previous output as its baseline. Original
+        // ordinals are only meaningful against the imported group. Otherwise
+        // match by position for equal shapes, by language for structural edits.
+        var entries = Entries((XElement)before).ToArray();
+        if (entries.SequenceEqual(group.Original, XNode.EqualityComparer))
+            return group.Slots;
+        return entries.Select(e => e.Name).SequenceEqual(Entries((XElement)after).Select(e => e.Name))
+            ? Enumerable.Range(0, entries.Length).ToArray() : null;
+    }
 
     internal static void MarkTranslations(XDocument? template, XDocument target)
     {

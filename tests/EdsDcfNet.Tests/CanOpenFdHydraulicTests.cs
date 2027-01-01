@@ -78,6 +78,28 @@ public class CanOpenFdHydraulicTests
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
     }
 
+    [Theory]
+    [InlineData("Valve", 2, 0x6300, 0xC4)]
+    [InlineData("HydraulicDrive", 3, 0x6500, 0x105)]
+    [InlineData("Valve", 8, 0x6300, 0x244)]
+    public void ProcessRecords_UseTheLogicalDeviceTypeRange(string name, byte slot, ushort process, ushort expected)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml(name));
+        var objects = device.ObjectDictionary.Objects;
+        var source = CanOpenFile.Xdc.ReadString(Xml(name)).ObjectDictionary.Objects;
+        objects[0x1000].SubObjects[0].DefaultValue = "2";
+        objects[0x1000].SubObjects[slot] = source[0x1000].SubObjects[1];
+        var offset = (slot - 1) * 0x800;
+        foreach (var (index, item) in source.Where(p => p.Key >= 0x6000))
+            objects[(ushort)(index + offset)] = item;
+        var path = $"0x{process + offset:X4}";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == path);
+        source[process].DataType = source[(ushort)(process + 1)].DataType = expected;
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        source[process].SubObjects[1].DataType = 7;
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == path + ":01");
+    }
+
     [Fact]
     public void InvalidObjects_ReportTheBrokenLevel()
     {
