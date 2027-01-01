@@ -118,6 +118,18 @@ internal static class CanOpenFdValidator
                 issues.Add(new("DeviceInfo." + property, attribute + " must cover the declared PDOs and cannot exceed 512.", FdAttribute));
         }
 
+        var name = model.FileInfo.FileName;
+        // A deliberate rename replaces both XML names on output. Otherwise
+        // check the independently retained communication profile as well.
+        var networkName = fd.Source != null && name == (string?)Body(fd.Source, Device).Attribute("fileName")
+            ? (string?)Body(fd.Source, Network).Attribute("fileName") : name;
+        if (!Writers.CanOpenFdWriter.IsValidFileName(name, info, node != null)
+            || !Writers.CanOpenFdWriter.IsValidFileName(networkName, info, node != null))
+            issues.Add(new("FileInfo.FileName", node == null
+                ? "Expected an XDD fileName containing the eight-digit vendor ID."
+                : "Expected a valid XDC fileName.",
+                FdAttribute, options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error));
+
         if (fd.InvalidMetadata() is { } field)
             issues.Add(new("DeviceInfo.Fd." + char.ToUpperInvariant(field[0]) + field[1..], "Invalid XML " + field + " value.", FdAttribute));
         if (fd.Bitrates.Count == 0)
@@ -298,7 +310,7 @@ internal static class CanOpenFdValidator
             {
                 if (!numeric || text is not { Length: > 0 })
                     return null;
-                try { return Utilities.FdValue.Parse(text, type.Value) as IComparable; }
+                try { return Utilities.FdValue.ParseChecked(text, type.Value) as IComparable; }
                 catch (Exception ex) when (ex is OverflowException or FormatException or ArgumentException)
                 {
                     Add(index, key, ValidationIssueCodes.FdValue, "Invalid FD numeric limit.");
@@ -341,7 +353,7 @@ internal static class CanOpenFdValidator
                 }
                 try
                 {
-                    var parsed = Utilities.FdValue.Parse(text, type.Value);
+                    var parsed = Utilities.FdValue.ParseChecked(text, type.Value);
                     if (minimum?.CompareTo(parsed) > 0 || maximum?.CompareTo(parsed) < 0)
                         Add(index, key, ValidationIssueCodes.FdValue, "Value outside the declared FD limits.");
                     if (access?.IsBoolean == true && type == 5 && CanOpenFdPdoLayout.Number(text) is not (0 or 1))

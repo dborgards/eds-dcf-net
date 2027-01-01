@@ -793,6 +793,23 @@ differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
 
+### Annex C syntax
+
+Strict reading checks the internal `fileName` in both profile bodies. XDD
+names must include the eight-digit vendor ID and XDC names must have the
+correct extension. The model validator reports a single `FD_ATTRIBUTE` for
+a nonconforming document name, downgraded to a warning in compatibility
+mode. Local paths are independent of these fields. A targeted compatible
+edit may retain a legacy name. Use an explicit valid name for a new export.
+
+Strict parsing and model validation check numeric literals, including limits.
+Decimal integers use ASCII digits and signed types permit a sign. Hexadecimal
+integers use `0x`. Real numbers need digits on both sides of the decimal
+point and may have an exponent. VISIBLE_STRING uses printable ISO 646
+characters, while UNICODE_STRING uses hexadecimal words. Binary file
+references are data only. Escape spaces as `%20`. No file is opened.
+An ordinary read keeps representable legacy values for diagnostics and edits.
+
 ### Identity and capacity checks
 
 CiA 1311-1 Tables 10 and 27 link XML metadata to dictionary entries.

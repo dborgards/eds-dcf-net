@@ -75,6 +75,11 @@ internal static class CanOpenFdReader
             ProductName = (string?)deviceName?.Element(Ns + "label") ?? (string?)deviceName ?? "",
             VendorName = (string?)identity.Element(Ns + "vendorInfo")?.Element(Ns + "label") ?? ""
         };
+        if (StrictParsingScope.IsEnabled)
+            foreach (var body in new[] { device, network })
+                if (!CanOpenFdWriter.IsValidFileName((string?)body.Attribute("fileName"), info, configured))
+                    throw Error(body, "invalid CANopen FD fileName for the selected format or vendor");
+
         var model = new ElectronicDataSheet { DeviceInfo = info, FileInfo = XddDeviceProfileParser.ParseFileInfo(device) };
         var layers = Required(network, "ApplicationLayers");
         CheckSingletons(layers, "networkVariableChannels", "dummyUsage");
@@ -270,7 +275,13 @@ internal static class CanOpenFdReader
         }
         if (value is { Length: > 0 } && !(FdValue.IsNumeric(type) && string.IsNullOrWhiteSpace(value)))
         {
-            try { FdValue.Parse(value, type); }
+            try
+            {
+                if (StrictParsingScope.IsEnabled)
+                    FdValue.ParseChecked(value, type);
+                else
+                    FdValue.Parse(value, type);
+            }
             catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
             {
                 throw Error(element, "invalid " + name);

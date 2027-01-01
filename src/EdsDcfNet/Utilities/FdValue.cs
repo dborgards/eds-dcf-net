@@ -2,6 +2,7 @@ namespace EdsDcfNet.Utilities;
 
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 /// <summary>CiA 1311-1 Annex C. File references are data, never input paths.</summary>
 internal static class FdValue
@@ -18,6 +19,34 @@ internal static class FdValue
         return text.Length <= prefix.Length + 8 && text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             && uint.TryParse(text[prefix.Length..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var offset)
             && offset <= uint.MaxValue - CanOpenNodeId.MaxValue ? offset : null;
+    }
+
+    // Keep representable legacy spellings on import. Check Annex C on strict
+    // input and model validation, in addition to the ordinary range checks.
+    internal static object? ParseChecked(string text, ushort type)
+    {
+        var valid = type switch
+        {
+            CanOpenDataType.VisibleString => text.All(c => c is >= ' ' and <= '~'),
+            CanOpenDataType.Real32 or CanOpenDataType.Real64 =>
+                Regex.IsMatch(text, @"\A[+-]?[0-9]+\.[0-9]+(?:[Ee][+-]?[0-9]+)?\z"),
+            CanOpenDataType.Domain or CanOpenDataType.OctetString when text.StartsWith("file:", StringComparison.OrdinalIgnoreCase) =>
+                IsFileReference(text),
+            _ when CanOpenDataType.IsSigned(type) => Regex.IsMatch(text, @"\A(?:[+-]?[0-9]+|0x[0-9a-fA-F]+)\z"),
+            _ when CanOpenDataType.IsUnsigned(type) => Regex.IsMatch(text, @"\A(?:[0-9]+|0x[0-9a-fA-F]+)\z"),
+            _ => true
+        };
+        if (!valid)
+            throw new FormatException("Invalid CANopen FD value syntax.");
+        return Parse(text, type);
+    }
+
+    private static bool IsFileReference(string text)
+    {
+        // Annex C allows local relative references such as file:sample.
+        // Validate escaping without resolving or opening the referenced file.
+        return Regex.IsMatch(text, @"\A[fF][iI][lL][eE]:(?:[a-zA-Z0-9/._~!$&'()*+,;=:@-]|%[0-9a-fA-F]{2})+\z")
+            && !text.Equals("file://", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static object? Parse(string text, ushort type, byte? nodeId = null)
@@ -86,7 +115,11 @@ internal static class FdValue
             return string.Concat(s.Select(c => ((ushort)c).ToString("X4", CultureInfo.InvariantCulture)));
         if (type is CanOpenDataType.OctetString or CanOpenDataType.Domain && value is string reference
             && reference.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!IsFileReference(reference))
+                throw new FormatException("Invalid FD file reference.");
             return reference;
+        }
         if (type is CanOpenDataType.OctetString or CanOpenDataType.Domain && value is byte[] data)
             {
 #if NETSTANDARD2_0
@@ -95,6 +128,14 @@ internal static class FdValue
             return Convert.ToHexString(data);
 #endif
         }
-        return CanOpenValueConverter.Format(value, type);
+        var formatted = CanOpenValueConverter.Format(value, type);
+        if (type == CanOpenDataType.VisibleString)
+            ParseChecked(formatted, type);
+        if (type is CanOpenDataType.Real32 or CanOpenDataType.Real64 && formatted.IndexOf('.') < 0)
+        {
+            var exponent = formatted.IndexOf('E');
+            return exponent < 0 ? formatted + ".0" : formatted.Insert(exponent, ".0");
+        }
+        return formatted;
     }
 }
