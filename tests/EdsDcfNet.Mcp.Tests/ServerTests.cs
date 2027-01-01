@@ -57,7 +57,7 @@ public sealed class ServerTests : IAsyncLifetime
             ["path"] = TestFiles.Fixture("CanOpenFd/Probe.xdc"), ["fdCompatibility"] = compatible,
             ["fdRoles"] = "time,emcy-producer,sync-producer,nmt-manager"
         }, cancellationToken: TestContext.Current.CancellationToken);
-        result.StructuredContent!.Value.GetProperty("errors").GetInt32().Should().Be(5);
+        result.StructuredContent!.Value.GetProperty("errors").GetInt32().Should().Be(6);
     }
 
     [Fact]
