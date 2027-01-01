@@ -2,6 +2,7 @@ namespace EdsDcfNet.Tests;
 
 using System.Xml.Schema;
 using EdsDcfNet.Exceptions;
+using EdsDcfNet.Parsers;
 using EdsDcfNet.Validation;
 using static CanOpenFdReaderTests;
 
@@ -36,6 +37,30 @@ public sealed class CanOpenFdOfflineSchemaTests : IDisposable
               {content}
             </xs:schema>
             """);
+
+    [Fact]
+    public void RootlessDocument_DoesNotEnterClassicParsing()
+    {
+        var document = new System.Xml.Linq.XDocument();
+        using var options = FileEncodingScope.EnterReadSchema(new CanOpenFdReadOptions { ApplyToFdOnly = true });
+        using var strict = StrictParsingScope.Enter(true);
+        using var classic = XddReader.ClassicParsingScope(document);
+        StrictParsingScope.IsEnabled.Should().BeTrue();
+        Assert.Throws<EdsParseException>(() => XddReader.ParseDocument(document, false));
+    }
+
+    [Fact]
+    public void DeferredSchema_OnlyLoadsForApplicableInput()
+    {
+        var schema = new Lazy<CanOpenFdSchema>(() => CanOpenFdSchema.Load(_directory));
+        var options = new CanOpenFdReadOptions { ApplyToFdOnly = true, DeferredSchema = schema };
+        CanOpenFile.Xdd.ReadString(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sample_device.xdd")), options);
+        schema.IsValueCreated.Should().BeFalse();
+        CanOpenFile.Xdc.ReadString(Probe, options);
+        schema.IsValueCreated.Should().BeTrue();
+        var invalid = new CanOpenFdReadOptions { DeferredSchema = new Lazy<CanOpenFdSchema>(() => null!) };
+        Assert.Throws<InvalidOperationException>(() => CanOpenFile.Xdc.ReadString(Probe, invalid));
+    }
 
     [Fact]
     public void MixedBatch_StrictFdOptionsLeaveClassicInputAlone()

@@ -55,6 +55,7 @@ public static class DeviceTools
 
         List<FindingInfo> findings;
         string note;
+        var fdStatus = "skipped for classic input.";
         if (format is DeviceFileFormat.Eds or DeviceFileFormat.Dcf)
         {
             var options = new CanOpenIniValidationOptions
@@ -83,15 +84,18 @@ public static class DeviceTools
         }
         else
         {
+            var schema = fdSchema ? new Lazy<CanOpenFdSchema>(LoadSchema) : null;
             var read = new CanOpenFdReadOptions
             {
                 ApplyToFdOnly = true, StrictParsing = fdStrict || fdSchema,
-                Schema = fdSchema ? LoadSchema() : null
+                DeferredSchema = schema
             };
             try
             {
                 var diagnostics = new List<ParseDiagnostic>();
                 var device = DeviceFile.Load(full, diagnostics, read);
+                if (device.DeviceInfo.Fd != null)
+                    fdStatus = "applied to FD XML.";
                 findings = diagnostics.Select(ToFinding).ToList();
                 findings.AddRange(device.ValidateModel(new()
                 {
@@ -103,11 +107,20 @@ public static class DeviceTools
             }
             catch (McpException ex) when (ex.InnerException is { } inner and not (IOException or UnauthorizedAccessException))
             {
+                fdStatus = schema?.IsValueCreated == true
+                    ? "requested for FD XML. Schema or strict parsing failed."
+                    : "requested. XML reading aborted.";
                 // The reader aborted: report it as a finding (LIB002, as in edsdcf-check), not as a tool error.
                 findings = [ToFinding(new ValidationIssue("File", inner.Message, "LIB002"))];
             }
 
             note = "XDD/XDC findings include XML reader diagnostics and checks from the EdsDcfNet model validator.";
+        }
+
+        if (fdStrict || fdSchema)
+        {
+            var checks = fdSchema ? "FD schema and strict parsing" : "Strict FD parsing";
+            note += $" {checks} {fdStatus}";
         }
 
         findings = findings
@@ -132,7 +145,8 @@ public static class DeviceTools
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
             or System.Xml.XmlException or System.Xml.Schema.XmlSchemaException or NotSupportedException)
         {
-            throw new McpException("Cannot load FD schemas from CIA1311_DIR.", ex);
+            // Configuration errors are tool failures, never XML reader diagnostics.
+            throw new McpException("Cannot load FD schemas from CIA1311_DIR.");
         }
     }
 

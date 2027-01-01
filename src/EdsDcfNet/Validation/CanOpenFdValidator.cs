@@ -132,11 +132,14 @@ internal static class CanOpenFdValidator
         // check the independently retained communication profile as well.
         var networkName = fd.Source != null && name == (string?)Body(fd.Source, Device).Attribute("fileName")
             ? (string?)Body(fd.Source, Network).Attribute("fileName") : name;
-        if (!Writers.CanOpenFdWriter.IsValidFileName(name, info, node != null)
-            || !Writers.CanOpenFdWriter.IsValidFileName(networkName, info, node != null))
+        if (!Writers.CanOpenFdWriter.IsValidFileName(name, info, node != null))
             issues.Add(new("FileInfo.FileName", node == null
                 ? "Expected an XDD fileName containing the eight-digit vendor ID."
                 : "Expected a valid XDC fileName.",
+                FdAttribute, options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error));
+
+        else if (!options.WritingXml && !Writers.CanOpenFdWriter.IsValidFileName(networkName, info, node != null))
+            issues.Add(new("NetworkProfile.FileName", "Invalid communication network profile fileName. A full write uses FileInfo.FileName.",
                 FdAttribute, options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error));
 
         if (fd.InvalidMetadata() is { } field)
@@ -315,11 +318,24 @@ internal static class CanOpenFdValidator
             if (minimum != null && maximum != null && minimum.CompareTo(maximum) > 0)
                 Add(index, key, ValidationIssueCodes.FdValue, "LowLimit exceeds HighLimit.");
 
+            object? ParseLiteral(string literal)
+            {
+                try { return Utilities.FdValue.ParseChecked(literal, type.Value); }
+                catch (FormatException) when (numeric && options.FdCompatibility)
+                {
+                    // The ordinary reader still enforces the declared type and range.
+                    var parsed = Utilities.FdValue.Parse(literal, type.Value);
+                    Add(index, key, ValidationIssueCodes.FdValue, "Legacy numeric spelling outside CiA 1311-1 Annex C.",
+                        ValidationSeverity.Warning);
+                    return parsed;
+                }
+            }
+
             IComparable? Bound(string? text)
             {
                 if (!numeric || string.IsNullOrWhiteSpace(text))
                     return null;
-                try { return Utilities.FdValue.ParseChecked(text!, type.Value) as IComparable; }
+                try { return ParseLiteral(text!) as IComparable; }
                 catch (Exception ex) when (ex is OverflowException or FormatException or ArgumentException)
                 {
                     Add(index, key, ValidationIssueCodes.FdValue, "Invalid FD numeric limit.");
@@ -362,7 +378,7 @@ internal static class CanOpenFdValidator
                 }
                 try
                 {
-                    var parsed = Utilities.FdValue.ParseChecked(text, type.Value);
+                    var parsed = ParseLiteral(text);
                     if (minimum?.CompareTo(parsed) > 0 || maximum?.CompareTo(parsed) < 0)
                         Add(index, key, ValidationIssueCodes.FdValue, "Value outside the declared FD limits.");
                     if (access?.IsBoolean == true && type == 5 && CanOpenFdPdoLayout.Number(text) is not (0 or 1))
