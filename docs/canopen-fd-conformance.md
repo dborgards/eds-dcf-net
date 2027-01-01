@@ -218,6 +218,12 @@ to 463-B because the object numbers, names and tables match that part.
   for optional offsets or additional diagnostic slots. XML default
   values are optional. No fixed PDO order or 384-bit single mapping
   entry is inferred. Active mappings use the existing CiA 1301 checks.
+* **Diagnostics.** B Table 6 specifies constant at 0081h:06 and variable
+  from 0Dh onward. It omits 07h–0Ch, so either `modification` value is
+  accepted there. Type and access checks still apply. At 60n3h:05 the
+  profile flags bits 6–15 as reserved (B Table 25) in both factory and
+  configured values. Status fields 60n3h:02–04 and 61n0h:02 have no
+  specified default. Their runtime status ranges are outside this check.
 * **Draft differences.** F requires 0060h and 60n4h/60n5h even though B
   marks them optional. For 64n0h:00 use rw/no from F Table 12 and a
   constant count from B Table 38. Accept the mailbox ARRAY spelling

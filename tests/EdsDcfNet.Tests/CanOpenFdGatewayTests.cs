@@ -156,6 +156,8 @@ public class CanOpenFdGatewayTests
     [InlineData(0x6000, 1, "4")]
     [InlineData(0x6001, 1, "1")]
     [InlineData(0x6003, 1, "7")]
+    [InlineData(0x6003, 5, "0x8000")]
+    [InlineData(0x6003, 5, "0xFFC0")]
     [InlineData(0x6000, 0, "32")]
     [InlineData(0x0080, 5, "6")]
     public void Values_ValidateBothPasses(ushort index, byte sub, string invalid)
@@ -170,6 +172,40 @@ public class CanOpenFdGatewayTests
         member.ParameterValue = original ?? "0";
         member.DefaultValue = invalid;
         Finding(model, path).Should().StartWith("Factory default.");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DiagnosticDescriptor_OnlyExplicitRowsConstrainModification(bool variable)
+    {
+        var model = Read();
+        var members = model.ObjectDictionary.Objects[0x0081].SubObjects;
+        for (byte sub = 7; sub <= 12; sub++)
+            members[sub].FdAccess = members[sub].FdAccess! with { Modification = variable };
+
+        var xml = CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated);
+        var copy = CanOpenFile.Xdc.ReadString(xml, Strict);
+        CanOpenFile.Validate(copy, Profiles).Should().BeEmpty();
+
+        members[6].FdAccess = members[6].FdAccess! with { Modification = true };
+        members[13].FdAccess = members[13].FdAccess! with { Modification = false };
+        Finding(model, "0x0081:06").Should().Contain("modification=false");
+        Finding(model, "0x0081:0D").Should().Contain("modification=true");
+        members[7].FdAccess = members[7].FdAccess! with { Usdo = UsdoAccess.ReadWrite };
+        Finding(model, "0x0081:07").Should().Contain("accessUSDO");
+    }
+
+    [Fact]
+    public void DiagnosticControl_UsesOnlyLowSixBitsOnEachPort()
+    {
+        var model = Read("GatewayDual");
+        var control = model.ObjectDictionary.Objects[0x6013].SubObjects[5];
+        control.DefaultValue = "0x003F";
+        control.ParameterValue = "0";
+        CanOpenFile.Validate(model, Profiles).Should().BeEmpty();
+        control.ParameterValue = "0x0040";
+        Finding(model, "0x6013:05").Should().Contain("Reserved IO-Link diagnostic control bits");
     }
 
     [Fact]

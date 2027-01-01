@@ -181,8 +181,10 @@ internal static class Cia463Fd
                 var (expected, access) = layout.Member(sub);
                 if (descriptor)
                 {
-                    var variable = layout == Information || layout == Diagnostics && sub >= 13
-                        || layout == Configuration && sub == 4 || layout == Mailbox && sub == 4;
+                    // B Table 6 gives different flags at 06h and 0Dh and omits the rows between them.
+                    bool? variable = layout == Diagnostics
+                        ? sub switch { <= 6 => false, >= 13 => true, _ => null }
+                        : layout == Information || layout == Configuration && sub == 4 || layout == Mailbox && sub == 4;
                     Access(index, sub, member.FdAccess, Read, variable);
                     if (member.DataType != Unsigned32 || value is uint declared && declared != expected)
                         report(index, sub, FormattableString.Invariant($"Expected CiA 463 type descriptor 0x{expected:X4}."));
@@ -201,12 +203,15 @@ internal static class Cia463Fd
                     report(index, sub, "Reserved IO-Link validation or data storage command.");
                 if (layout == Diagnostics && sub == 1 && number != highest - 5)
                     report(index, sub, "Diagnostic buffer size must match the declared diagnostic slots.");
+                // B Table 25 reserves bits 6–15 of the diagnostic control word.
+                if (layout == Diagnostics && sub == 5 && (number & 0xFFC0u) != 0)
+                    report(index, sub, "Reserved IO-Link diagnostic control bits.");
                 if (sub == 1 && (layout == Inputs && number > 3 || layout == Outputs && (number & ~2u) != 0))
                     report(index, sub, "Reserved IO-Link port qualifier bits.");
             }
         }
 
-        void Access(ushort index, byte? sub, CanOpenFdAccess? actual, Rights expected, bool variable)
+        void Access(ushort index, byte? sub, CanOpenFdAccess? actual, Rights expected, bool? variable)
         {
             if (actual is not { Usdo: { } service, Pdo: { } pdo })
                 return; // FD_ATTRIBUTE owns missing attributes.
@@ -214,8 +219,8 @@ internal static class Cia463Fd
             if (service != expected.Service || pdo != expected.Direction ||
                 actual.Srdo is { } srdo && srdo != ProcessDataAccess.None && srdo != expected.Direction)
                 report(index, sub, $"CiA 463-F expects accessUSDO/accessPDO/accessSRDO {expected.Text}.");
-            if (actual.Modification is bool change && change != variable)
-                report(index, sub, variable ? "Expected modification=true." : "Expected modification=false.");
+            if (variable is bool required && actual.Modification is bool change && change != required)
+                report(index, sub, required ? "Expected modification=true." : "Expected modification=false.");
         }
     }
 }
