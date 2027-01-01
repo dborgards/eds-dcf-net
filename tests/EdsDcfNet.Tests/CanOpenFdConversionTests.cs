@@ -109,7 +109,12 @@ public class CanOpenFdConversionTests
         Assert.Throws<ArgumentException>(() => Commission(new(), "Test.xdc", 7, 21));
         Assert.Throws<ArgumentOutOfRangeException>(() => Commission(eds, "Test.xdc", 0, 21));
         Assert.Throws<ArgumentException>(() => Commission(eds, "Test.xdc", 7, 0x21));
-        Assert.Throws<XddWriteException>(() => Commission(eds, "Test.dcf", 7, 21));
+        Assert.Throws<ArgumentNullException>(() => Commission(eds, null!, 7, 21)).ParamName.Should().Be("fileName");
+        Assert.Throws<ArgumentException>(() => Commission(eds, "Test.xdd", 7, 21)).Message.Should().Contain(".xdc");
+        Assert.Throws<ArgumentException>(() => ToDescription(CanOpenFile.Xdc.ReadString(Probe), "Test.xdd")).ParamName.Should().Be("fileName");
+        var incomplete = CanOpenFile.Xdd.ReadString(Description);
+        incomplete.FileInfo.CreationDate = "";
+        Assert.Throws<XdcWriteException>(() => Commission(incomplete, "Unit.xdc", 7, 21)).Message.Should().Contain("creation date");
         eds.DeviceInfo.Fd!.Bitrates.Add(new("AF", 20));
         Commission(eds, "Test.xdc", 7, 0xAF).DeviceCommissioning.FdBitrateIndex.Should().Be(175);
     }
