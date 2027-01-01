@@ -185,6 +185,25 @@ public class CanOpenFdIoTests
         CanOpenFile.Validate(device, Profiles).Should().Contain(i => i.Code == FdProfile && i.Path == "0x6000:00");
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public void ChannelCount_UsesTheOnlyDeclaredValue(string? missing)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Inputs);
+        var objects = device.ObjectDictionary.Objects;
+        var count = objects[0x6000].SubObjects[0];
+        count.ParameterValue = count.DefaultValue;
+        count.DefaultValue = missing;
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        count.ParameterValue = "0";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6000:00");
+        count.ParameterValue = "1";
+        count.DefaultValue = "0";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i =>
+            i.Code == FdProfile && i.Path == "0x6000:00" && i.Message.StartsWith("Factory default."));
+    }
+
     [Fact]
     public void ChannelCount_ChecksAllElementsAndActiveTargets()
     {
