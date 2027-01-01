@@ -25,20 +25,16 @@ permissions:
 #
 # The artifact also records the run id and attempt that wrote it. A re-run
 # replaces the artifact of its run, so a relay for an earlier attempt that
-# runs late sees a different attempt and does not post. Before posting, the
+# runs late sees the newer attempt in the artifact and does not post. Before posting, the
 # relay also skips when a later Build and Test run for the same head commit
-# uploaded a result of its own. Relays for the same head commit are queued by
-# the concurrency group below, so this check and the post are not interleaved
-# with another relay for that commit.
+# uploaded a result of its own. There is deliberately no concurrency group:
+# GitHub keeps only one pending run per group and cancels the previous pending
+# one, which could drop a result that no later relay posts.
 
 on:
   workflow_run:
     workflows: ["Build and Test"]
     types: [completed]
-
-concurrency:
-  group: coverage-status-relay-${{ github.event.workflow_run.head_sha }}
-  cancel-in-progress: false
 
 jobs:
   relay-fork-coverage-status:
@@ -140,8 +136,12 @@ jobs:
         if [[ ! "$run_attempt" =~ ^[1-9][0-9]{0,5}$ || ! "$RUN_ATTEMPT" =~ ^[1-9][0-9]{0,5}$ ]]; then
           reject "run_attempt is not a positive integer"
         fi
-        if [[ "$run_attempt" != "$RUN_ATTEMPT" ]]; then
-          echo "The artifact was written by attempt ${run_attempt} of run ${RUN_ID}, not by attempt ${RUN_ATTEMPT}; a later attempt replaced it. Not posting."
+        # A re-run of failed jobs keeps the artifact of the earlier attempt
+        # when the build job succeeded, so an older attempt in the artifact is
+        # fine. A newer attempt in the artifact means a later attempt replaced
+        # it, and that attempt has its own relay.
+        if (( run_attempt > RUN_ATTEMPT )); then
+          echo "The artifact was written by later attempt ${run_attempt} of run ${RUN_ID} (this relay is for attempt ${RUN_ATTEMPT}). Not posting."
           exit 0
         fi
 
