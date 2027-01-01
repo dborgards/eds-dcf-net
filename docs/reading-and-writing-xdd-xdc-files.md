@@ -793,6 +793,18 @@ differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
 
+### Identity and capacity checks
+
+CiA 1311-1 Tables 10 and 27 link XML metadata to dictionary entries.
+Available vendor, product and revision values in 1018h:01–03 must agree
+with the corresponding DeviceIdentity fields, including configured XDC
+values. An explicit XML zero participates in comparison. A missing optional
+field imposes no constraint. The channel count must equal the number of
+network variable channel definitions. Declared RPDO and TPDO capacities
+must cover their communication records, including disabled PDOs, and may
+not exceed 512 per direction (CiA 1301 Table 44). An omitted capacity does
+not limit a sparse dictionary.
+
 ### Versioned XML profile checks
 
 Enable `CheckFdProfiles`, checker `--profiles` or MCP `profiles`. For each

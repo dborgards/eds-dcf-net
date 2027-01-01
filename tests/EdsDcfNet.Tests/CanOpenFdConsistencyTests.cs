@@ -1,0 +1,69 @@
+namespace EdsDcfNet.Tests;
+
+using EdsDcfNet.Validation;
+using static CanOpenFdReaderTests;
+using static EdsDcfNet.Validation.ValidationIssueCodes;
+
+public class CanOpenFdConsistencyTests
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Identity_UsesBothFactoryAndConfiguredValues(bool compatible)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var entries = device.ObjectDictionary.Objects[0x1018].SubObjects;
+        var options = new CanOpenValidationOptions { FdCompatibility = compatible };
+        entries[1].ParameterValue = "305441741"; // 1234ABCDh
+        device.DeviceInfo.ProductNumber = 10;
+        device.DeviceInfo.RevisionNumber = 1;
+        CanOpenFile.Validate(device, options).Should().BeEmpty();
+        entries[1].DefaultValue = "0";
+        entries[2] = new() { DataType = 7, DefaultValue = "010", ParameterValue = "8" };
+        entries[3] = new() { DataType = 7, DefaultValue = "2" };
+        CanOpenFile.Validate(device, options).Where(i => i.Code == FdValue).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x1018:01", "0x1018:02", "0x1018:03");
+        entries[1].DefaultValue = null;
+        entries[2].ParameterValue = null;
+        entries[3].DefaultValue = "";
+        CanOpenFile.Validate(device, options).Should().NotContain(i => i.Code == FdValue);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExplicitZero_IsDifferentFromAbsent(bool present)
+    {
+        var eds = CanOpenFile.Xdd.ReadString(present
+            ? Description.Replace("</vendorID>", "</vendorID><productCode>0x00000000</productCode>") : Description);
+        eds.ObjectDictionary.Objects[0x1018].SubObjects[2] = new() { DataType = 7, DefaultValue = "8" };
+        CanOpenFile.Validate(eds).Any(i => i.Code == FdValue).Should().Be(present);
+    }
+
+    [Fact]
+    public void MissingManagement_DoesNotDeclareZeroCapacity()
+    {
+        var doc = System.Xml.Linq.XDocument.Parse(Description);
+        doc.Descendants(doc.Root!.Name.Namespace + "NetworkManagement").Single().Remove();
+        CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(doc.ToString())).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Counts_AreCheckedAgainstRepresentedRecords()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        var info = eds.DeviceInfo;
+        info.NrOfTxPdo = 0;
+        info.NrOfRxPdo = 513;
+        info.DynamicChannelsSupported = 1;
+        CanOpenFile.Validate(eds).Select(i => i.Path).Should().BeEquivalentTo(
+            "DeviceInfo.NrOfTxPdo", "DeviceInfo.NrOfRxPdo", "DeviceInfo.DynamicChannelsSupported");
+        info.Fd!.Source = null;
+        info.NrOfRxPdo = 512;
+        info.Fd.Channels.Add(new(5, 0xA000, 0xA000, 1, 0, null, new(null, null)));
+        CanOpenFile.Validate(eds).Should().BeEmpty();
+        info.NrOfTxPdo = 1;
+        eds.ObjectDictionary.Objects[0x1801] = eds.ObjectDictionary.Objects[0x1800];
+        CanOpenFile.Validate(eds).Should().ContainSingle(i => i.Path == "DeviceInfo.NrOfTxPdo");
+    }
+}

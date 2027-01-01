@@ -5,6 +5,7 @@ using System.Globalization;
 using EdsDcfNet.Models;
 using EdsDcfNet.PdoTesting;
 using EdsDcfNet.Utilities;
+using static EdsDcfNet.Parsers.CanOpenFdReader;
 using static ValidationIssueCodes;
 
 /// <summary>CiA 1301 communication profile checks, independent of the XML grammar.</summary>
@@ -15,10 +16,12 @@ internal static class CanOpenFdValidator
         (0x1000, 8, 7), (0x1001, 7, 5), (0x1017, 7, 6), (0x1018, 9, 0x23), (0x1030, 8, 7), (0x1032, 8, 7)
     };
 
-    internal static ReadOnlyCollection<ValidationIssue> Validate(ObjectDictionary dictionary, CanOpenFdProfile fd,
+    internal static ReadOnlyCollection<ValidationIssue> Validate(ICanOpenFileModel model, CanOpenFdProfile fd,
         DeviceCommissioning? node, CanOpenValidationOptions options, CancellationToken token)
     {
         var issues = new List<ValidationIssue>();
+        var dictionary = model.ObjectDictionary;
+        var info = model.DeviceInfo;
         var objects = dictionary.Objects;
         var assignedId = node?.NodeId ?? 0;
         var (firstId, lastId) = CanOpenNodeId.IsInRange(assignedId)
@@ -74,6 +77,45 @@ internal static class CanOpenFdValidator
                 Add(index, null, FdMandatory, "Missing required object for " + service + ".");
             else if (obj.ObjectType != CanOpenObjectType.Var || obj.DataType != CanOpenDataType.Unsigned32)
                 Add(index, null, FdType, "Expected VAR UNSIGNED32 for " + service + ".");
+        }
+
+        // CiA 1311-1 Tables 10 and 27. The XML template distinguishes
+        // explicitly supplied zeroes from omitted optional numeric fields.
+        var identity = fd.Source == null ? null : Body(fd.Source, Device).Element(Ns + "DeviceIdentity");
+        var general = fd.Source == null ? null : Body(fd.Source, Network)
+            .Element(Ns + "NetworkManagement")?.Element(Ns + "CANopenFDGeneralProperties");
+        if (objects.TryGetValue(0x1018, out var record))
+        {
+            Identity(1, "vendorID", info.VendorNumber);
+            Identity(2, "productCode", info.ProductNumber);
+            Identity(3, "revisionNumber", info.RevisionNumber);
+
+            void Identity(byte key, string name, uint expected)
+            {
+                if (expected == 0 && identity?.Element(Ns + name) == null)
+                    return;
+                if (!record.SubObjects.TryGetValue(key, out var entry))
+                    return;
+                var factory = CanOpenFdPdoLayout.Number(entry.DefaultValue);
+                var actual = node == null ? null : CanOpenFdPdoLayout.Number(entry.ParameterValue);
+                if (factory.HasValue && factory != expected || actual.HasValue && actual != expected)
+                    Add(0x1018, key, ValidationIssueCodes.FdValue, "Identity entry disagrees with DeviceIdentity/" + name + ".");
+            }
+        }
+
+        if (info.DynamicChannelsSupported != fd.Channels.Count)
+            issues.Add(new("DeviceInfo.DynamicChannelsSupported", "networkVariableChannelNumber must match the declared channels.", FdChannel));
+        CheckCapacity("nrOfRxPDO", nameof(info.NrOfRxPdo), info.NrOfRxPdo, 0x1400);
+        CheckCapacity("nrOfTxPDO", nameof(info.NrOfTxPdo), info.NrOfTxPdo, 0x1800);
+
+        void CheckCapacity(string attribute, string property, ushort capacity, int first)
+        {
+            // CiA 1301 Table 44. Count communication records, including disabled
+            // ones. A sparse dictionary need not list every supported PDO.
+            if (capacity == 0 && general?.Attribute(attribute) == null)
+                return;
+            if (capacity > 512 || capacity < objects.Keys.Count(k => k >= first && k < first + 512))
+                issues.Add(new("DeviceInfo." + property, attribute + " must cover the declared PDOs and cannot exceed 512.", FdAttribute));
         }
 
         if (fd.InvalidMetadata() is { } field)
