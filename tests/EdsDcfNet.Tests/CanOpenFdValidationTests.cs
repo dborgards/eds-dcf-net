@@ -75,9 +75,10 @@ public class CanOpenFdValidationTests
         var slot = objects[0x1000].SubObjects[1];
         slot.DefaultValue = "0x00000196";
         slot.ParameterValue = "0x00010196";
-        objects[0x6500] = new() { ObjectType = 7, DataType = 6, FdAccess = ReadOnlyAccess };
+        var status = ReadOnlyAccess with { Modification = true };
+        objects[0x6500] = new() { ObjectType = 7, DataType = 6, FdAccess = status };
         foreach (var address in new ushort[] { 0x6501, 0x6502 })
-            objects[address] = new() { ObjectType = 7, DataType = 7, FdAccess = ReadOnlyAccess };
+            objects[address] = new() { ObjectType = 7, DataType = 7, FdAccess = status };
         var options = new CanOpenValidationOptions { CheckFdProfiles = true };
         CanOpenFile.Validate(device).Should().BeEmpty();
         CanOpenFile.Validate(device, options).Should().ContainSingle(i =>

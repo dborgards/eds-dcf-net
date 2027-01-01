@@ -98,7 +98,7 @@
             <CANopenFDDataElement subIndex="00" name="Groups" dataType="05"
                 modification="false" accessUSDO="ro" accessPDO="no" defaultValue="1"/>
             <CANopenFDDataElement subIndex="01" name="Inputs 1 to 8" dataType="05"
-                modification="false" accessUSDO="ro" accessPDO="t"/>
+                modification="true" accessUSDO="ro" accessPDO="t"/>
           </CANopenFDDataObject>
         </CANopenFDObjectList>
       </ApplicationLayers>

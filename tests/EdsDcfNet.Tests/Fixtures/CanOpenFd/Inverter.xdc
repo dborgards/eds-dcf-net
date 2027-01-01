@@ -124,6 +124,9 @@
           <CANopenFDDataObject index="6103" name="Parameter 6103" objectType="7" dataType="07">
             <CANopenFDDataElement subIndex="00" name="Value 0" dataType="07" modification="true" accessUSDO="ro" accessPDO="t"/>
           </CANopenFDDataObject>
+          <CANopenFDDataObject index="6105" name="Predefined 16-bit value" objectType="7" dataType="06">
+            <CANopenFDDataElement subIndex="00" name="Constant" dataType="06" modification="false" accessUSDO="ro" accessPDO="no" defaultValue="0xFFFF"/>
+          </CANopenFDDataObject>
           <CANopenFDDataObject index="6502" name="Parameter 6502" objectType="7" dataType="07">
             <CANopenFDDataElement subIndex="00" name="Value 0" dataType="07" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="2"/>
           </CANopenFDDataObject>

@@ -170,6 +170,8 @@ public class CanOpenFdDriveTests
             for (byte i = 1; i <= entries.Length; i++)
                 map[i] = new() { DataType = 7, DefaultValue = "0x" + entries[i - 1] };
         }
+        device.ObjectDictionary.Objects[0x6104] = new() { ObjectType = 7, DataType = 5, DefaultValue = "255" };
+        device.ObjectDictionary.Objects[0x6106] = new() { ObjectType = 7, DataType = 7, DefaultValue = "0xFFFFFFFF" };
         Set(0x1600, "61020020", "60400010", "00050008", "607A0020", "60FF0020", "00060010", "60FE0120", "60720010");
         Set(0x1A00, "61030020", "60410010", "60610008", "61060020", "606C0020", "60770010", "60FD0020");
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);

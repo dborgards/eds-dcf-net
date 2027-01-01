@@ -1,0 +1,169 @@
+namespace EdsDcfNet.Tests;
+
+using EdsDcfNet.Models;
+using EdsDcfNet.Validation;
+using static EdsDcfNet.Validation.ValidationIssueCodes;
+
+public class CanOpenFdAccessMatrixTests
+{
+    private static readonly CanOpenValidationOptions Profiles = new() { CheckFdProfiles = true };
+    private static DeviceConfigurationFile Read(string name) =>
+        CanOpenFile.Xdc.ReadString(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", name + ".xdc")));
+
+    [Theory]
+    [InlineData("Inputs", 0x6000, 1)]
+    [InlineData("Inverter", 0x6105, 0)]
+    [InlineData("Inverter", 0x6102, 0)]
+    [InlineData("Encoder", 0x6501, 0)]
+    [InlineData("Valve", 0x6044, 0)]
+    [InlineData("Slope", 0x6011, 0)]
+    public void Modification_ChecksDeclaredDataEvenOutsideActivePdos(string name, ushort index, byte sub)
+    {
+        var device = Read(name);
+        var item = device.ObjectDictionary.Objects[index];
+        static CanOpenFdAccess Flip(CanOpenFdAccess access) => access with { Modification = !access.Modification };
+        if (sub == 0)
+            item.FdAccess = Flip(item.FdAccess!);
+        else
+            item.SubObjects[sub].FdAccess = Flip(item.SubObjects[sub].FdAccess!);
+        CanOpenFile.Validate(device).Should().NotContain(i => i.Code == FdProfile);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile)
+            .Which.Message.Should().Contain("modification=");
+    }
+
+    [Fact]
+    public void Encoder_OptionalArraysAndReservedIndex()
+    {
+        var device = Read("Encoder");
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x650C] = new() { ObjectType = 7, DataType = 4 };
+        objects[0x67FF] = new() { ObjectType = 7, DataType = 7 };
+        var array = objects[0x6300] = new() { ObjectType = 8, DataType = 5 };
+        array.SubObjects[1] = new() { DataType = 5 };
+        objects[0x6010] = new() { ObjectType = 8, DataType = 4 };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        array.SubObjects[1].DataType = 6;
+        objects[0x6200] = new();
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x6200", "0x6300:01");
+        objects[0x1000].SubObjects[1].ParameterValue = "0x00060196";
+        objects[0x6004].DataType = 4;
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6004")
+            .Which.Message.Should().StartWith("Factory default.");
+    }
+
+    [Theory]
+    [InlineData(0x6031)]
+    [InlineData(0x6041)]
+    [InlineData(0x6051)]
+    public void Encoder_ParameterRecordUsesUnsignedIntegrationTime(ushort index)
+    {
+        var device = Read("Encoder");
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1000].SubObjects[1].DefaultValue = "0x000B0196";
+        var speed = objects[index] = new() { ObjectType = 9, DataType = 0x81 };
+        speed.SubObjects[1] = new() { DataType = 5 };
+        speed.SubObjects[2] = new() { DataType = 6 };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Path.StartsWith($"0x{index:X4}", StringComparison.Ordinal));
+        speed.SubObjects[2].DataType = 3;
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == $"0x{index:X4}:02");
+    }
+
+    [Theory]
+    [InlineData(0x6002, 5, UsdoAccess.ReadWrite, ProcessDataAccess.Both)]
+    [InlineData(0x620F, 6, UsdoAccess.WriteOnly, ProcessDataAccess.None)]
+    [InlineData(0x632F, 0x1B, UsdoAccess.WriteOnly, ProcessDataAccess.None)]
+    [InlineData(0x6404, 6, UsdoAccess.ReadOnly, ProcessDataAccess.Transmit)]
+    [InlineData(0x6501, 5, UsdoAccess.ReadOnly, ProcessDataAccess.Both)]
+    public void OptionalIoArrays_CheckRightsIndependentlyOfWidth(ushort index, ushort type, UsdoAccess service, ProcessDataAccess process)
+    {
+        var device = Read("Inputs");
+        var objects = device.ObjectDictionary.Objects;
+        var array = objects[index] = new() { ObjectType = 8, DataType = type };
+        array.SubObjects[0] = objects[0x6000].SubObjects[0];
+        array.SubObjects[1] = new() { DataType = type, FdAccess = new(service, process) };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        array.SubObjects[1].FdAccess = new(UsdoAccess.None, process);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == $"0x{index:X4}:01");
+    }
+
+    [Theory]
+    [InlineData("Inputs", 0x67AA)]
+    [InlineData("Valve", 0x67AA)]
+    [InlineData("Slope", 0x63FE)]
+    [InlineData("Slope", 0x67AA)]
+    [InlineData("Encoder", 0x61FE)]
+    [InlineData("Encoder", 0x6120)]
+    [InlineData("Encoder", 0x67AA)]
+    public void UnlistedOrClassicOnlyEntries_DoNotInheritClassicRules(string name, ushort index)
+    {
+        var device = Read(name);
+        device.ObjectDictionary.Objects[index] = new() { DataType = 7 };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Path == $"0x{index:X4}");
+    }
+
+    [Fact]
+    public void Drive_PredefinedObjectsCheckConstantAndSrdo()
+    {
+        var device = Read("Inverter");
+        var objects = device.ObjectDictionary.Objects;
+        var constant = objects[0x6105];
+        constant.FdAccess = constant.FdAccess! with { Pdo = ProcessDataAccess.Transmit };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        foreach (var direction in new[] { ProcessDataAccess.Transmit, ProcessDataAccess.Receive, ProcessDataAccess.Both })
+        {
+            constant.FdAccess = constant.FdAccess with { Srdo = direction };
+            CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6105")
+                .Which.Message.Should().Contain("accessSRDO=no");
+        }
+        objects.Remove(0x6105);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6105");
+    }
+
+    [Theory]
+    [InlineData(0x6246, 0x80, 5)]
+    [InlineData(0x6331, 0x81, 6)]
+    [InlineData(0x6132, 0x82, 7)]
+    public void Hydraulic_OptionalRecordsCheckValueUnitAndPrefix(ushort index, ushort type, ushort value)
+    {
+        var device = Read("Valve");
+        var obj = device.ObjectDictionary.Objects[index] = new() { ObjectType = 9, DataType = type };
+        obj.SubObjects[1] = new() { DataType = value, FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.Both) };
+        obj.SubObjects[2] = new() { DataType = 5, FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None) };
+        obj.SubObjects[3] = new() { DataType = 2, FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None) };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        obj.SubObjects[1].FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.Both);
+        obj.SubObjects[2].DataType = 2;
+        obj.SubObjects[3].FdAccess = new(UsdoAccess.WriteOnly, ProcessDataAccess.None);
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().BeEquivalentTo($"0x{index:X4}:01", $"0x{index:X4}:02", $"0x{index:X4}:03");
+    }
+
+    [Fact]
+    public void Resolution_AllowsConstantOrWritable()
+    {
+        var device = Read("Slope");
+        var resolution = device.ObjectDictionary.Objects[0x6000];
+        resolution.FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.Both, Modification: false);
+        CanOpenFile.Validate(device, Profiles).Should().BeEmpty();
+        resolution.FdAccess = resolution.FdAccess with { Modification = true };
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6000");
+    }
+
+    [Fact]
+    public void OptionalEntry_DependsOnActiveEditionInEachViewAndLogicalOffset()
+    {
+        var device = Read("Slope");
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x67FF] = new() { ObjectType = 7, DataType = 7, FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None) };
+        objects[0x1000].SubObjects[2] = new() { DataType = 7, DefaultValue = "0x0001019A" };
+        objects[0x6FFF] = new() { ObjectType = 7, DataType = 7, FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None) };
+        var versions = objects[0x1030].SubObjects;
+        versions[3] = new() { DataType = 7, DefaultValue = "0x19A20100" };
+        versions[0].ParameterValue = "3";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6FFF")
+            .Which.Message.Should().StartWith("Factory default.");
+        versions[0].DefaultValue = "3";
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+    }
+}

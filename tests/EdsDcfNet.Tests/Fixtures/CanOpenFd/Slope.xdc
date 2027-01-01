@@ -88,19 +88,19 @@
             <CANopenFDDataElement subIndex="02" name="Value 2" dataType="07" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="0x60200010"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="6000" name="Parameter 6000" objectType="7" dataType="06">
-            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="06" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="1"/>
+            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="06" modification="true" accessUSDO="rw" accessPDO="tr" defaultValue="1"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="6010" name="Parameter 6010" objectType="7" dataType="03">
             <CANopenFDDataElement subIndex="00" name="Value 0" dataType="03" modification="true" accessUSDO="ro" accessPDO="t"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="6011" name="Parameter 6011" objectType="7" dataType="05">
-            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="05" modification="true" accessUSDO="ro" accessPDO="no"/>
+            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="05" modification="true" accessUSDO="rw" accessPDO="no"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="6020" name="Parameter 6020" objectType="7" dataType="03">
             <CANopenFDDataElement subIndex="00" name="Value 0" dataType="03" modification="true" accessUSDO="ro" accessPDO="t"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="6021" name="Parameter 6021" objectType="7" dataType="05">
-            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="05" modification="true" accessUSDO="ro" accessPDO="no"/>
+            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="05" modification="true" accessUSDO="rw" accessPDO="no"/>
           </CANopenFDDataObject>
         </CANopenFDObjectList>
       </ApplicationLayers>

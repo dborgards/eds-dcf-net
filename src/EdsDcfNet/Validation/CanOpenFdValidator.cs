@@ -936,6 +936,8 @@ internal static class CanOpenFdValidator
             var offset = (slot - 1) * 0x800;
             var flags = word >> 16;
             var factory = defaults || node == null;
+            void CheckDeclarations() => FdProfileAccess.Check(profile, flags, slot, objects,
+                (index, sub, message) => Report(index, sub, FdProfile, message));
             if (profile == 401)
             {
                 if (flags >> 8 is >= 5 and <= 7)
@@ -945,6 +947,7 @@ internal static class CanOpenFdValidator
                 }
                 if ((flags & 4) != 0 && Read(0x64A3) > 1)
                     Report((ushort)(0x64A3 + offset), null, FdProfile, "CiA 401-B §6.6.24 permits only 0 or 1 for analog interrupt enable.");
+                CheckDeclarations();
                 Cia401Fd.Check(flags, slot, objects, factory,
                     entry => LogicalValue(entry.DefaultValue,
                         defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue) ? null : entry.ParameterValue, id),
@@ -961,8 +964,25 @@ internal static class CanOpenFdValidator
                     Report(0x1000, slot, FdProfileUnsupported, "CiA 402-6 PDO mapping is not selected.", ValidationSeverity.Warning);
                     return;
                 }
-                Access(0x6102, UsdoAccess.ReadWrite, ProcessDataAccess.Receive, "rw/r");
-                Access(0x6103, UsdoAccess.ReadOnly, ProcessDataAccess.Transmit, "ro/t");
+                CheckDeclarations();
+                var kind = flags & 255;
+                if (factory && kind is 0x61 or 0x62 or 0x64)
+                {
+                    RequireDrive(0x6102);
+                    RequireDrive(0x6103);
+                    RequireDrive(0x6105);
+                    if (kind != 0x61)
+                    {
+                        RequireDrive(0x6104);
+                        RequireDrive(0x6106);
+                    }
+                }
+                void RequireDrive(int index)
+                {
+                    if (!Has(index))
+                        Report((ushort)(index + offset), null, FdProfile, "Missing CiA 402-6 §8.4 predefined mapping object.");
+                }
+
                 // Adjacent multi-axis declarations share the first slot's PDOs.
                 // A gap ends the explicit group. A later drive starts its own set.
                 var lastAxis = slot;
@@ -994,18 +1014,15 @@ internal static class CanOpenFdValidator
                 return;
             }
 
+            CheckDeclarations();
             if (profile == 408)
             {
-                Access(0x6040, UsdoAccess.ReadWrite, ProcessDataAccess.Both, "rw/tr");
-                Access(0x6041, UsdoAccess.ReadOnly, ProcessDataAccess.Transmit, "ro/t");
                 pdo.Hydraulic(flags, Read, factory, fd.DeviceClass?.Trim() == "modular");
                 return;
             }
 
             if (profile == 410)
             {
-                foreach (var slope in new[] { 0x6010, 0x6020, 0x6110, 0x6120 })
-                    Access(slope, UsdoAccess.ReadOnly, ProcessDataAccess.Transmit, "ro/t");
                 if (!Cia410Requirements.ValidDeviceType(flags, true))
                     Report(0x1000, slot, FdProfile, "Invalid CiA 410-F device type or reserved class or mapping bits.");
                 else
@@ -1014,19 +1031,13 @@ internal static class CanOpenFdValidator
                 foreach (var required in Cia410Requirements.RequiredObjects(flags, true, Has))
                 {
                     var address = (ushort)(required + offset);
-                    if (!objects.TryGetValue(address, out var item))
+                    if (!objects.ContainsKey(address))
                         Report(address, null, FdProfile, "Missing required CiA 410-F inclinometer object.");
-                    else if (Cia410Profile.Scalar(required, true) is { } spec && item.DataType != spec.Type)
-                        Report(address, null, FdProfile, "Unexpected CiA 410-F inclinometer data type.");
                 }
                 return;
             }
 
             var type = flags & 255;
-            Access(0x6000, UsdoAccess.ReadWrite, ProcessDataAccess.None, "rw/no");
-            Access(0x6004, UsdoAccess.ReadOnly, ProcessDataAccess.Transmit, "ro/t");
-            Access(0x6008, UsdoAccess.ReadOnly, ProcessDataAccess.Transmit, "ro/t");
-            Access(0x650E, UsdoAccess.ReadOnly, ProcessDataAccess.None, "ro/no");
             var caps = Read(0x650E);
             if (!Cia406Requirements.ValidDeviceType(flags, true))
                 Report(0x1000, slot, FdProfile, "Invalid CiA 406-F device type or reserved capability bits.");
@@ -1042,33 +1053,8 @@ internal static class CanOpenFdValidator
             foreach (var required in Cia406Requirements.RequiredObjects(type, caps, true, Has, Read))
             {
                 var address = (ushort)(required + offset);
-                if (!objects.TryGetValue(address, out var item))
+                if (!objects.ContainsKey(address))
                     Report(address, null, FdProfile, "Missing required CiA 406-F encoder object.");
-                else if (Cia406Profile.Scalar(required, type is >= 6 and <= 10, item.DataType, true) is { } spec
-                    && item.DataType != spec.Type)
-                    Report(address, null, FdProfile, "Unexpected CiA 406-F encoder data type.");
-            }
-
-            // Presence is governed by the selected function. Generic attribute
-            // validation handles missing access declarations independently.
-            void Access(int index, UsdoAccess service, ProcessDataAccess process, string spelling)
-            {
-                var address = (ushort)(index + offset);
-                if (!objects.TryGetValue(address, out var item))
-                    return;
-                // 406-F Table 17 maps the high-resolution position at :01,
-                // while Annex A describes the scalar form at :00.
-                var composite = index == 0x6008 && item.ObjectType is CanOpenObjectType.Array or CanOpenObjectType.Record;
-                var access = item.FdAccess;
-                if (composite)
-                {
-                    if (!item.SubObjects.TryGetValue(1, out var position))
-                        return;
-                    access = position.FdAccess;
-                }
-                if (access is { Usdo: { } usdo, Pdo: { } pdoAccess } && (usdo != service || pdoAccess != process))
-                    Report(address, composite ? (byte)1 : null, FdProfile, FormattableString.Invariant(
-                        $"CiA {profile} expects accessUSDO/accessPDO {spelling}."));
             }
 
             bool Has(int index) => objects.ContainsKey((ushort)(index + offset));

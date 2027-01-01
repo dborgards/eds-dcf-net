@@ -12,27 +12,27 @@ internal sealed partial class FdProfilePdo
             return;
         }
 
-        Scalar(0x6040, 6);
-        Scalar(0x6041, 6);
-        Scalar(0x6042, 2);
+        Require(0x6040);
+        Require(0x6041);
+        Require(0x6042);
         // Table 2 ties the additional control/status pair to wide support.
         if (resolution != 1)
         {
-            Scalar(0x6044, 7);
-            Scalar(0x6045, 7);
+            Require(0x6044);
+            Require(0x6045);
         }
         if (resolution != 1 && (flags & 1) != 0)
-            Process(0x6480, true);
+            Require(0x6480);
         if ((flags & 0x1000) != 0)
         {
-            Process(0x6780, true);
-            Process(0x6781, true);
+            Require(0x6780);
+            Require(0x6781);
         }
 
         // 6043h is optional. Vendor modes have no predefined PDO layout.
         if (!objects.ContainsKey(Address(0x6043)))
             return;
-        Scalar(0x6043, 2);
+        Require(0x6043);
         if (read(0x6043) is not { } mode || mode is 0 or > 127)
             return;
         if (mode > 15 || !Cia408ProfileChecker.SupportsMode(flags, resolution, (int)mode))
@@ -45,23 +45,23 @@ internal sealed partial class FdProfilePdo
         switch (mode)
         {
             case 1 or 2:
-                Process(wide ? 0x6308 : 0x6300, wide);
-                if (mode == 2) Process(wide ? 0x6309 : 0x6301, wide);
+                Require(wide ? 0x6308 : 0x6300);
+                if (mode == 2) Require(wide ? 0x6309 : 0x6301);
                 break;
             case 3 or 4:
-                Process(wide ? 0x6388 : 0x6380, wide);
-                if (wide || mode == 4) Process(wide ? 0x6389 : 0x6381, wide);
+                Require(wide ? 0x6388 : 0x6380);
+                if (wide || mode == 4) Require(wide ? 0x6389 : 0x6381);
                 break;
             case 5 when !wide:
-                Scalar(0x640D, 7);
-                Process(0x640E, false);
+                Require(0x640D);
+                Require(0x640E);
                 break;
             case 7 or 8 or 9:
-                Process(0x6500 + ((int)mode - 7) * 0x80, true);
+                Require(0x6500 + ((int)mode - 7) * 0x80);
                 break;
             case >= 13:
-                Process(wide ? 0x6708 : 0x6700, wide);
-                Process(wide ? 0x6709 : 0x6701, wide);
+                Require(wide ? 0x6708 : 0x6700);
+                Require(wide ? 0x6709 : 0x6701);
                 break;
         }
 
@@ -72,22 +72,11 @@ internal sealed partial class FdProfilePdo
                 CheckMaps(0x1A00, true);
         }
 
-        void Scalar(int index, ushort type)
+        void Require(int index)
         {
             var address = Address(index);
-            if (!objects.TryGetValue(address, out var item) || item.ObjectType != 7 || item.DataType.GetValueOrDefault() != type)
-                report(address, null, "Missing or incorrectly typed CiA 408-B application variable.");
-        }
-
-        void Process(int index, bool wideValue)
-        {
-            var address = Address(index);
-            // CiA 1301 Table 53 allocates complex types in 40h steps.
-            var type = Address(wideValue ? 0x85 : 0x84);
-            if (!objects.TryGetValue(address, out var item) || item.ObjectType != 9 || item.DataType.GetValueOrDefault() != type)
-                report(address, null, "Missing or incorrectly typed CiA 408-B process record.");
-            else if (!item.SubObjects.TryGetValue(1, out var value) || value.DataType != (wideValue ? 4 : 3))
-                report(address, 1, "Expected the CiA 408-B signed process value.");
+            if (!objects.ContainsKey(address))
+                report(address, null, "Missing CiA 408-B application object.");
         }
 
         // Tables 5 and 24. PDO numbers are vendor assigned. Recognize mapping 1

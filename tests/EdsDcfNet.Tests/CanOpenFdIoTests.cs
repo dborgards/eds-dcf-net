@@ -234,7 +234,7 @@ public class CanOpenFdIoTests
         versions[0].DefaultValue = "3";
         versions[3] = new() { DataType = 7, DefaultValue = "0x19120100" };
         var output = objects[0x6411] = new() { DataType = 3, ObjectType = 8 };
-        output.SubObjects[0] = objects[0x6000].SubObjects[0];
+        output.SubObjects[0] = new() { DataType = 5, DefaultValue = "1", FdAccess = objects[0x6000].SubObjects[0].FdAccess };
         var channel = output.SubObjects[1] = new() { DataType = 3, FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.Receive) };
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile || i.Code == FdProfileUnsupported);
         channel.FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.Transmit);

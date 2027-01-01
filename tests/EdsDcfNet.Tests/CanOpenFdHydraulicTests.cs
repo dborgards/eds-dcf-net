@@ -196,7 +196,11 @@ public class CanOpenFdHydraulicTests
         CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
             .Should().BeEquivalentTo("0x6300:01", "0x6301");
         objects[0x6043].DefaultValue = "0";
-        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        // Optional declarations still have a fixed shape in vendor modes.
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x6300:01", "0x6301");
+        objects[0x6300].SubObjects[1].DataType = 3;
+        objects[0x6301].DataType = 0x84;
         objects.Remove(0x6043);
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
     }
