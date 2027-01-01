@@ -334,12 +334,16 @@ internal static class CanOpenFdValidator
         // independent declarations. Conflicting editions of part F are ambiguous.
         bool SupportsVersion(uint profile, bool defaults)
         {
-            if (!objects.TryGetValue(0x1030, out var versions))
+            if (!objects.TryGetValue(0x1030, out var versions) || versions.ObjectType != CanOpenObjectType.Array
+                || versions.DataType != CanOpenDataType.Unsigned32 || !versions.SubObjects.TryGetValue(0, out var count))
+                return false;
+            var highest = Value(count.DefaultValue, defaults ? null : count.ParameterValue);
+            if (highest is not (>= 2 and <= 0xFE))
                 return false;
             var found = false;
             foreach (var (key, entry) in versions.SubObjects)
             {
-                if (key is 0 or 1 or 0xFF || entry.DataType != CanOpenDataType.Unsigned32)
+                if (key < 2 || key > highest.Value || entry.DataType != CanOpenDataType.Unsigned32)
                     continue;
                 var value = Value(entry.DefaultValue, defaults ? null : entry.ParameterValue);
                 if (value is not { } word || word >> 16 != ((profile << 4) | 4))

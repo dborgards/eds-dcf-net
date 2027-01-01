@@ -23,6 +23,7 @@ public class CanOpenFdIoTests
         var device = CanOpenFile.Xdc.ReadString(Inputs, new() { StrictParsing = true });
         CanOpenFile.Validate(device, Profiles).Should().BeEmpty();
         var objects = device.ObjectDictionary.Objects;
+        objects[0x1030].SubObjects[0].DefaultValue = "3";
         objects[0x1030].SubObjects[3] = new() { DataType = 7, DefaultValue = "0x19140110" };
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfileUnsupported);
         objects[0x1030].SubObjects[3].DefaultValue = null;
@@ -33,6 +34,33 @@ public class CanOpenFdIoTests
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
         objects.Remove(0x1030);
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfileUnsupported);
+    }
+
+    [Fact]
+    public void InvalidVersionTable_CannotEnableChecks()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Inputs);
+        var table = device.ObjectDictionary.Objects[0x1030];
+        void Unchecked() => CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfileUnsupported);
+        table.ObjectType = 9;
+        Unchecked();
+        table.ObjectType = 8;
+        table.DataType = 6;
+        Unchecked();
+        table.DataType = 7;
+        table.SubObjects[2].DataType = 6;
+        Unchecked();
+        table.SubObjects[2].DataType = 7;
+        table.SubObjects[3] = table.SubObjects[2];
+        table.SubObjects.Remove(2);
+        Unchecked();
+        foreach (var limit in new string?[] { null, "1", "255" })
+        {
+            table.SubObjects[0].DefaultValue = limit;
+            Unchecked();
+        }
+        table.SubObjects.Remove(0);
+        Unchecked();
     }
 
     [Theory]
