@@ -52,7 +52,12 @@ public static class CanOpenFdMetadata
             throw new InvalidOperationException("Cannot edit mixed translation content.");
 
         if (group != CanOpenFdTextGroup.Capabilities && parent.Element(Ns + "label") is { } first)
-            CanOpenFdWriter.SetLabelText(first, group == CanOpenFdTextGroup.Vendor ? device.VendorName : device.ProductName);
+        {
+            var primary = group == CanOpenFdTextGroup.Vendor ? device.VendorName : device.ProductName;
+            if (first.HasElements && first.Value != primary)
+                throw new InvalidOperationException("Cannot synchronize a primary label containing nested elements.");
+            CanOpenFdWriter.SetLabelText(first, primary);
+        }
 
         if (value == null)
         {
@@ -73,7 +78,8 @@ public static class CanOpenFdMetadata
         {
             if (value.Text == null || string.IsNullOrEmpty(value.Language) ||
                 !System.Text.RegularExpressions.Regex.IsMatch(value.Language, @"\A[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*\z") ||
-                !value.IsDescription && value.Uri != null || value.IsDescription && group == CanOpenFdTextGroup.LegacyDeviceName)
+                !value.IsDescription && value.Uri != null ||
+                value.IsDescription && group == CanOpenFdTextGroup.LegacyDeviceName && existing?.Name != Ns + "description")
                 throw new ArgumentException("Expected a language tag and valid label or description.", nameof(value));
             XmlConvert.VerifyXmlChars(value.Text);
             if (value.Uri != null)
@@ -94,7 +100,7 @@ public static class CanOpenFdMetadata
         else if (group == CanOpenFdTextGroup.LegacyDeviceName)
         {
             device.ProductName = parent.Element(Ns + "label")!.Value;
-            fd.EditedLegacyNames = true;
+            fd.EditedLegacyNames |= !XNode.DeepEquals(doc, fd.Source);
         }
         else
             fd.Capabilities = Groups(Body(doc, Device)).Elements(Ns + "label").Select(e => e.Value).ToArray();

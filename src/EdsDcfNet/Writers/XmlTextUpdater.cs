@@ -200,8 +200,13 @@ internal sealed class XmlTextUpdater
 
     private void UpdateChildren(XContainer source, XContainer before, XContainer after)
     {
+        // Language is editable. When a translation group retains its shape,
+        // pair equal element names by occurrence to preserve source spelling.
+        var byPosition = before is XElement owner && owner.Name.Namespace == CanOpenFdReader.Ns
+            && owner.Name.LocalName is "capabilities" or "vendorInfo" or "deviceName"
+            && before.Elements().Select(e => e.Name).SequenceEqual(after.Elements().Select(e => e.Name));
         var actual = new Dictionary<Key, XNode>();
-        foreach (var (key, node) in Children(source))
+        foreach (var (key, node) in Children(source, byPosition))
         {
             // The object dictionary reader assigns by index. The last duplicate
             // supplies the value even if an earlier spelling has different padding.
@@ -209,9 +214,9 @@ internal sealed class XmlTextUpdater
                 ? (key.Kind, key.Id, 0) : key;
             actual[lookup] = node;
         }
-        var original = Children(before).ToList();
+        var original = Children(before, byPosition).ToList();
         var old = original.ToDictionary(pair => pair.Key, pair => pair.Node);
-        var wanted = Children(after).ToList();
+        var wanted = Children(after, byPosition).ToList();
         var retained = new HashSet<Key>(wanted.Select(pair => pair.Key));
         // Compare writer order only. Source order can differ from both writer
         // outputs, for example when a dictionary is sorted during serialization.
@@ -333,7 +338,7 @@ internal sealed class XmlTextUpdater
 
     // Names in legacy documents can be unqualified or use different prefixes.
     // Key repeated objects by their parsed hex index, never their file position.
-    private static IEnumerable<(Key Key, XNode Node)> Children(XContainer parent)
+    private static IEnumerable<(Key Key, XNode Node)> Children(XContainer parent, bool byPosition)
     {
         var counts = new Dictionary<(string, string), int>();
         foreach (var node in parent.Nodes())
@@ -345,7 +350,8 @@ internal sealed class XmlTextUpdater
             {
                 // FD elements must not share occurrence counters with vendor extensions
                 // whose uniqueID happens to match a normalized index or sub-index.
-                XElement element when element.Name.Namespace == CanOpenFdReader.Ns => (element.Name.ToString(), Identity(element)),
+                XElement element when element.Name.Namespace == CanOpenFdReader.Ns => (element.Name.ToString(),
+                    byPosition && element.Name.LocalName is "label" or "description" ? "" : Identity(element)),
                 XElement element => (element.Name.LocalName, Identity(element)),
                 XComment comment => ("#comment", XddRootComments.IsMarked(comment.Value) ? "marked" : ""),
                 _ => ("#pi", ((XProcessingInstruction)node).Target),

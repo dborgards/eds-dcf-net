@@ -169,6 +169,47 @@ public class CanOpenFdTranslationTests
     }
 
     [Fact]
+    public void ExistingLegacyDescription_CanBeEditedAndExportedWithNotice()
+    {
+        const string description = "<description lang='de'>Zusatz</description>";
+        var xml = Description.Replace(">Counter</deviceName>", "><label lang='en'>Counter</label>" + description + "</deviceName>");
+        var model = CanOpenFile.Xdd.ReadString(xml);
+        var original = GetTexts(model.DeviceInfo, LegacyDeviceName)[1];
+        Assert.Throws<ArgumentException>(() => SetText(model.DeviceInfo, LegacyDeviceName, 2, original));
+        SetText(model.DeviceInfo, LegacyDeviceName, 1, original);
+        CanOpenFile.Xdd.UpdateCompatibleString(xml, model).Should().Be(xml);
+        SetText(model.DeviceInfo, LegacyDeviceName, 1, original with { Language = "fr", Text = "Note" });
+        var edited = CanOpenFile.Xdd.UpdateCompatibleString(xml, model);
+        edited.Should().Be(xml.Replace(description, "<description lang='fr'>Note</description>"));
+        var result = CanOpenFile.Xdd.ExportCanonicalString(edited, "1234ABCD_Device.xdd");
+        result.Losses.Should().ContainSingle(d => d.Path == "DeviceIdentity/deviceName");
+        CanOpenFile.Xdd.ReadString(result.Xml).DeviceInfo.ProductName.Should().Be("Counter");
+    }
+
+    [Fact]
+    public void NestedVendorLabel_PreservesValueAndRejectsConflictingAliasAtomically()
+    {
+        var xml = Xml.Replace("Example</label>", "<item xmlns='urn:lab'>Name</item></label>");
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        var info = model.DeviceInfo;
+        var written = CanOpenFile.Xdc.WriteToString(model);
+        CanOpenFile.Xdc.ReadString(written).DeviceInfo.VendorName.Should().Be("Name");
+        info.VendorName = "Other";
+        Assert.Throws<InvalidOperationException>(() => SetText(info, Vendor, 1, new("de", "Geändert")));
+        info.VendorName = "Name";
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml);
+        SetText(info, Vendor, 1, new("de", "Geändert"));
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml.Replace("Beispiel", "Geändert"));
+    }
+
+    [Fact]
+    public void DescriptionWithoutName_CannotBeFlattened()
+    {
+        var xml = Description.Replace(">Counter</deviceName>", "><description lang='de'>Not a label</description></deviceName>");
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.ExportCanonicalString(xml, "1234ABCD_Device.xdd"));
+    }
+
+    [Fact]
     public void RejectedEdits_LeaveDocumentIntact()
     {
         var xml = Xml.Replace("Zähler</label>", "Zähler<!--note--></label>").Replace("Beschreibung</description>", "<ext xmlns='urn:lab'/></description>");
