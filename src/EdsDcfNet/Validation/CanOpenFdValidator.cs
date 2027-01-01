@@ -531,7 +531,12 @@ internal static class CanOpenFdValidator
                     while (lastAxis < 8 && SameDrive((byte)(lastAxis + 1)))
                         lastAxis++;
                 }
-                pdo.Drive(flags, Read, factory, lastAxis, OtherDevice, node == null ? null : ReportOverride);
+                // Selecting a single-axis layout does not remove other axes
+                // described by a supported multi-axis factory declaration.
+                var checkExtraModes = !factory && (flags & 255) != 0x66
+                    && (LogicalValue(objects[0x1000].SubObjects[slot].DefaultValue, null, id) & 0x00FF0FFFu) == 0x00660192
+                    && SupportsVersion(402, true, true);
+                pdo.Drive(flags, Read, factory, checkExtraModes, lastAxis, OtherDevice, node == null ? null : ReportOverride);
 
                 uint? DeviceType(byte key) => objects[0x1000].SubObjects.TryGetValue(key, out var other)
                     ? LogicalValue(other.DefaultValue,

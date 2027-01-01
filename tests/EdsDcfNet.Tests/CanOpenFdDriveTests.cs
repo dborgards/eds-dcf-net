@@ -213,6 +213,26 @@ public class CanOpenFdDriveTests
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == path);
     }
 
+    [Theory]
+    [InlineData("5", "Reserved")]
+    [InlineData("3", "CiA 402 operating mode")]
+    public void SingleAxisOverride_StillChecksConfiguredModesOnFactoryAxes(string mode, string message)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Axes"));
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1000].SubObjects[1].ParameterValue = "0x00620192";
+        objects[0x6860] = new() { DataType = 2, DefaultValue = "0", ParameterValue = mode };
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i =>
+            i.Code == FdProfile && i.Path == "0x6860" && i.Message.StartsWith(message, StringComparison.Ordinal));
+        var edition = objects[0x1030].SubObjects[2];
+        edition.ParameterValue = edition.DefaultValue;
+        edition.DefaultValue = "0x19216110";
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Path == "0x6860");
+        edition.DefaultValue = edition.ParameterValue;
+        objects[0x1000].SubObjects[2] = new() { DataType = 7, DefaultValue = "0x00010191" };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Path == "0x6860");
+    }
+
     [Fact]
     public void ActualOnlyDrive_UsesFactoryNeighboursForTheSharedPdoSet()
     {
