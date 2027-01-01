@@ -23,13 +23,13 @@ defines exact file names and directory layout. Obtain these resources separately
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 190 | 0 |
 | NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 30 | 0 |
-| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 24 | 3 |
-| Total | | 8 | 332 | 1017 | 244 | 3 |
+| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 32 | 3 |
+| Total | | 8 | 332 | 1017 | 252 | 3 |
 
 Counts use the tolerantly imported models with optional profiles off.
-The 244 errors include 44 access and modification findings and eight file
+The 252 errors include eight zero identity entries, 44 access and modification findings and eight file
 name findings in addition to the original 192. Compatibility warns about
-legacy modification flags and disabled error register PDO access. Each XDD name lacks its eight-digit vendor ID and each XDC name contains
+zero identity entries, legacy modification flags and disabled error register PDO access. Each XDD name lacks its eight-digit vendor ID and each XDC name contains
 a space. Compatibility reports each legacy name as one warning per document.
 Compatibility reports 20 PDO identifier warnings in the six XDDs and errors for 3 reserved
 object indices (1003h, 1F50h and 1F51h) in Basic FD.xdc. Enabling profile
