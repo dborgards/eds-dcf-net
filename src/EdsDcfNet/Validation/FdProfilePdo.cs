@@ -53,7 +53,7 @@ internal sealed partial class FdProfilePdo(
         ? CanOpenFdPdoLayout.Number(sub.DefaultValue) : null;
 
     // CiA 402-6 1.0, Table 1 and §§8.5.2–8.5.4.
-    internal void Drive(uint flags, Func<int, uint?> read, bool factory, Func<byte, bool> otherDevice,
+    internal void Drive(uint flags, Func<int, uint?> read, bool factory, byte lastAxis, Func<byte, bool> otherDevice,
         Action<ushort, byte, string>? reportOverride)
     {
         var kind = flags & 255;
@@ -70,7 +70,7 @@ internal sealed partial class FdProfilePdo(
             // Stop before a separate logical device owns the next application range.
             for (; axisCount <= 8 - slot; axisCount++)
             {
-                if (axisCount != 0 && otherDevice((byte)(slot + axisCount)))
+                if (slot + axisCount > lastAxis && otherDevice((byte)(slot + axisCount)))
                     break;
                 Mode(axisCount);
             }
@@ -105,9 +105,19 @@ internal sealed partial class FdProfilePdo(
             [0x61030020, 0x60410010, 0x60610008, 0x60640020, 0x606C0020, 0x60770010, 0x60FD0020],
             [0, 0, 0x61040008, 0x61060020, 0x61060020, 0x61050010, 0x61060020], reportOverride: reportOverride);
 
+        void RequireModes(int axis)
+        {
+            // CiA 402-2 Table 60. Each axis has its own supported-mode mask.
+            var mask = Address(0x6502 + axis * 0x800);
+            if (!objects.TryGetValue(mask, out var item) || item.ObjectType != 7 || item.DataType != 7)
+                report(mask, null, "CiA 402-2 requires a supported drive modes variable of type UNSIGNED32.");
+        }
+
         void Mode(int axis)
         {
             var index = 0x6060 + axis * 0x800;
+            if (slot + axis <= lastAxis || objects.ContainsKey(Address(index)))
+                RequireModes(axis);
             // CiA 402-2 §9.4.12. Zero selects no mode. Negative modes are vendor defined.
             if (read(index) is not { } mode || mode is 0 or > 127)
                 return;
@@ -136,6 +146,8 @@ internal sealed partial class FdProfilePdo(
                 report(address, 0, "Expected complete CiA 402-6 axis groups within this logical device’s application ranges.");
                 return;
             }
+            for (var axis = 0; axis < count / pattern.Length; axis++)
+                RequireModes(axis);
             var entries = new uint[count];
             for (var i = 0; i < entries.Length; i++)
             {
