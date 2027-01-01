@@ -756,10 +756,20 @@ internal static class CanOpenFdValidator
             void Access(int index, UsdoAccess service, ProcessDataAccess process, string spelling)
             {
                 var address = (ushort)(index + offset);
-                if (objects.TryGetValue(address, out var item) &&
-                    item.FdAccess is { Usdo: { } usdo, Pdo: { } pdoAccess } &&
-                    (usdo != service || pdoAccess != process))
-                    Report(address, null, FdProfile, FormattableString.Invariant(
+                if (!objects.TryGetValue(address, out var item))
+                    return;
+                // 406-F Table 17 maps the high-resolution position at :01,
+                // while Annex A describes the scalar form at :00.
+                var composite = index == 0x6008 && item.ObjectType is CanOpenObjectType.Array or CanOpenObjectType.Record;
+                var access = item.FdAccess;
+                if (composite)
+                {
+                    if (!item.SubObjects.TryGetValue(1, out var position))
+                        return;
+                    access = position.FdAccess;
+                }
+                if (access is { Usdo: { } usdo, Pdo: { } pdoAccess } && (usdo != service || pdoAccess != process))
+                    Report(address, composite ? (byte)1 : null, FdProfile, FormattableString.Invariant(
                         $"CiA {profile} expects accessUSDO/accessPDO {spelling}."));
             }
 

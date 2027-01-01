@@ -60,6 +60,27 @@ public class CanOpenFdProfileAuditTests
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfileUnsupported);
     }
 
+    [Theory]
+    [InlineData(7, "0x6008")]
+    [InlineData(8, "0x6008:01")]
+    [InlineData(9, "0x6008:01")]
+    public void HighResolutionPosition_UsesMappedElementRights(byte kind, string path)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Encoder"));
+        var obj = device.ObjectDictionary.Objects[0x6008] = new() { ObjectType = kind, DataType = 0x1B };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Message.Contains("ro/t"));
+        foreach (var rights in new CanOpenFdAccess[] { new(UsdoAccess.ReadWrite, ProcessDataAccess.Transmit),
+            new(UsdoAccess.ReadOnly, ProcessDataAccess.None), new(UsdoAccess.ReadOnly, ProcessDataAccess.Transmit) })
+        {
+            if (kind == 7)
+                obj.FdAccess = rights;
+            else
+                obj.SubObjects[1] = new() { DataType = 0x1B, FdAccess = rights };
+            CanOpenFile.Validate(device, Profiles).Any(i => i.Code == FdProfile && i.Path == path && i.Message.Contains("ro/t"))
+                .Should().Be(rights.Usdo != UsdoAccess.ReadOnly || rights.Pdo != ProcessDataAccess.Transmit);
+        }
+    }
+
     [Fact]
     public void SecondDevice_ValidatesOptionalSlopeAtShiftedAddress()
     {
