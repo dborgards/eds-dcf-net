@@ -181,7 +181,19 @@ public sealed class XdcCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// <param name="originalText">Source FD XML, including supported legacy conventions.</param>
     /// <param name="fileName">A conforming XDC file name without a directory.</param>
     public CanOpenFdExport ExportCanonicalString(string originalText, string fileName)
-        => CanOpenFdExportWriter.Export(ReadStringWithDiagnostics(originalText), fileName,
+        => Canonicalize(ReadStringWithDiagnostics(originalText), fileName);
+
+    /// <summary>Attempts canonical FD export and returns XML only after strict re-import,
+    /// model validation and any requested offline schema check. Inspect losses before saving.</summary>
+    /// <param name="originalText">Source FD XML, including supported legacy conventions.</param>
+    /// <param name="fileName">The embedded file name without a directory.</param>
+    /// <param name="schema">Optional offline CiA 1311-1 Annex A schema.</param>
+    public CanOpenFdStrictExport ExportStrictString(string originalText, string fileName, CanOpenFdSchema? schema = null)
+        => CanOpenFdExportWriter.ExportStrict(() => ReadStringWithDiagnostics(originalText),
+            input => Canonicalize(input, fileName), ReadString, CanOpenFile.Validate, schema);
+
+    private CanOpenFdExport Canonicalize(CanOpenReadResult<DeviceConfigurationFile> input, string fileName)
+        => CanOpenFdExportWriter.Export(input, fileName,
             model => WriteToString(model), static message => new XdcWriteException(message));
 
     /// <summary>
