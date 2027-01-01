@@ -23,6 +23,31 @@ public sealed record CanOpenFdText(string Language, string Text, bool IsDescript
 /// <summary>Edits translations in an imported FD document without exposing its XML template.</summary>
 public static class CanOpenFdMetadata
 {
+    /// <summary>Reads the explicit readOnly attribute on an existing DeviceIdentity child
+    /// by XML local name. Omission returns null and means true in Annex A.</summary>
+    public static bool? GetIdentityReadOnly(DeviceInfo device, string element)
+    {
+        var entry = IdentityField(Template(device), element);
+        return entry.Attribute("readOnly") == null ? null : Flag(entry, "readOnly");
+    }
+
+    /// <summary>Sets the readOnly attribute on an existing DeviceIdentity child by XML local
+    /// name, or removes it for null. This metadata describes the downstream user interface.</summary>
+    public static void SetIdentityReadOnly(DeviceInfo device, string element, bool? value)
+    {
+        var copy = new XDocument(Template(device));
+        IdentityField(copy, element).SetAttributeValue("readOnly", value);
+        device.Fd!.Source = copy;
+    }
+
+    private static XElement IdentityField(XDocument doc, string element)
+    {
+        if (element == "buildDate" || !CanOpenFdWriter.IdentityOrder.Contains(element))
+            throw new ArgumentException("Expected a CiA 1311-1 identity field supporting readOnly.", nameof(element));
+        return Body(doc, Device).Element(Ns + "DeviceIdentity")!.Element(Ns + element) ??
+            throw new InvalidOperationException("The imported identity has no " + element + " element.");
+    }
+
     /// <summary>Returns a snapshot in document order. Group and entry indices start at zero.</summary>
     public static IReadOnlyList<CanOpenFdText> GetTexts(DeviceInfo device, CanOpenFdTextGroup group, int occurrence = 0)
     {

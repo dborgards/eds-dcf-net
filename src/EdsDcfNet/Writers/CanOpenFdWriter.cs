@@ -60,10 +60,23 @@ internal static class CanOpenFdWriter
         if (metadata.Attribute("fileCreationDate") == null &&
             (editSource == null || model.FileInfo.CreationDate != editSource.FileInfo.CreationDate))
             throw new XddWriteException("CANopen FD requires a file creation date.");
+        // Omitted optional fields can mean removal. An unencodable edit must
+        // never be mistaken for removal or for an unchanged absent attribute.
+        var originalInfo = fd.Source == null ? null : Parsers.XddDeviceProfileParser.ParseFileInfo(device);
+        CheckSpelling("fileCreationTime", model.FileInfo.CreationTime, originalInfo?.CreationTime);
+        CheckSpelling("fileModificationDate", model.FileInfo.ModificationDate, originalInfo?.ModificationDate);
+        CheckSpelling("fileModificationTime", model.FileInfo.ModificationTime, originalInfo?.ModificationTime);
+
+        void CheckSpelling(string attribute, string? text, string? original)
+        {
+            if (!string.IsNullOrEmpty(text) && text != original && metadata.Attribute(attribute) == null)
+                throw new XddWriteException("Cannot represent edited " + attribute + " in CANopen FD XML.");
+        }
+
         // FileInfo models the device body. Only deliberate edits apply to both profiles.
         var baseline = new XElement("metadata");
-        if (fd.Source != null)
-            XddProfileBuilder.AddFileInfoAttributes(baseline, Parsers.XddDeviceProfileParser.ParseFileInfo(device));
+        if (originalInfo != null)
+            XddProfileBuilder.AddFileInfoAttributes(baseline, originalInfo);
         foreach (var name in metadata.Attributes().Concat(baseline.Attributes()).Select(a => a.Name).Distinct())
         {
             var value = (string?)metadata.Attribute(name);
@@ -77,6 +90,8 @@ internal static class CanOpenFdWriter
             throw new XddWriteException("Invalid CANopen FD " + field + ".");
         device.SetAttributeValue("deviceClass", fd.DeviceClass);
         device.SetAttributeValue("supportedLanguages", fd.SupportedLanguages);
+        if (!string.IsNullOrEmpty(info.OrderCode) || info.OrderNumbers.Count != 0 || info.Versions.Count != 0)
+            throw new XddWriteException("Classic order numbers and version lists cannot be represented in CANopen FD DeviceIdentity.");
         var identity = Child(device, "DeviceIdentity");
         IdentityNumber(identity, "vendorID", info.VendorNumber, required: fd.Source == null);
         if (info.VendorName.Length != 0 || identity.Element(Ns + "vendorInfo")?.Element(Ns + "label") != null)
@@ -107,7 +122,8 @@ internal static class CanOpenFdWriter
 
         // Put the indented XML writer into mixed-content mode before a leading
         // annotation or extension. Otherwise it inserts whitespace into the translated value.
-        foreach (var text in device.Descendants().Where(e => e.Name == Ns + "label" || e.Name == Ns + "description"))
+        foreach (var text in device.Descendants().Where(e => e.Name == Ns + "label" || e.Name == Ns + "description")
+            .Concat(identity.Elements().Where(e => e.Name.Namespace == Ns && e.Name.LocalName != "vendorInfo")))
             if (text.FirstNode is XElement or XComment or XProcessingInstruction)
                 text.AddFirst(new XText(string.Empty));
 
@@ -230,6 +246,12 @@ internal static class CanOpenFdWriter
         return element;
     }
 
+    private static readonly XName[] ChannelAttributes =
+    {
+        "startIndex", "endIndex", "dataType", "maxNumber", "addressOffset",
+        "byteAlignment", "accessUSDO", "accessPDO", "accessSRDO"
+    };
+
     private static void Channels(XElement app, ObjectDictionary dictionary, CanOpenFdProfile fd, ICanOpenFileModel? editSource)
     {
         var usage = Child(app, "dummyUsage");
@@ -252,7 +274,7 @@ internal static class CanOpenFdWriter
         var channels = Detach(container, "networkVariableChannel");
         foreach (var c in fd.Channels)
         {
-            if (c.Access.Modification != null || c.Access.Unit != null || c.Access.ElementName != null)
+            if (c.Access.Modification != null || c.Access.Unit != null || c.Access.ElementName != null || c.Access.IsBoolean)
                 throw new XddWriteException("FD channels support access permissions only. Element attributes require a data element.");
             var e = Take(channels, "networkVariableChannel", x => Hex(x, "startIndex", 4) == c.StartIndex);
             e.SetAttributeValue("dataType", Code(c.DataType));
@@ -264,7 +286,13 @@ internal static class CanOpenFdWriter
             Permissions(e, c.Access);
             container.Add(e);
         }
-        if (fd.Channels.Count == 0 && !container.HasElements && !container.HasAttributes)
+        // The start index identifies a channel across reorderings. Reassigning
+        // annotations by position after a removal or rekey would be ambiguous.
+        foreach (var removed in channels)
+            if (removed.Attributes().Any(a => !a.IsNamespaceDeclaration && !ChannelAttributes.Contains(a.Name)) ||
+                removed.Nodes().Any(Significant))
+                throw new XddWriteException("Removing or rekeying an annotated networkVariableChannel would discard additional content.");
+        if (fd.Channels.Count == 0 && !container.HasAttributes && !container.Nodes().Any(Significant))
             container.Remove();
     }
 
@@ -346,18 +374,25 @@ internal static class CanOpenFdWriter
         return child;
     }
 
+    private static bool Significant(XNode node) => node is not XText text || !string.IsNullOrWhiteSpace(text.Value);
+
     private static void OptionalIdentity(XElement identity, string name, string? text)
     {
-        if (text == null)
-            identity.Element(Ns + name)?.Remove();
-        else if (identity.Element(Ns + name)?.Value != text)
-            Child(identity, name).Value = text;
+        if (text != null)
+            SetLabelText(Child(identity, name), text);
+        else if (identity.Element(Ns + name) is { } removed)
+        {
+            if (removed.Attributes().Any(a => !a.IsNamespaceDeclaration && a.Name != "readOnly") ||
+                removed.Nodes().Any(n => n is not XText))
+                throw new XddWriteException("Removing " + name + " would discard additional content.");
+            removed.Remove();
+        }
     }
 
     private static void IdentityNumber(XElement identity, string name, uint number, bool required = false)
     {
         if (required || number != 0 || identity.Element(Ns + name) != null)
-            Child(identity, name).Value = "0x" + Code(number, "X8");
+            SetLabelText(Child(identity, name), "0x" + Code(number, "X8"));
     }
 
     private static void Label(XElement parent, string text)
@@ -373,7 +408,7 @@ internal static class CanOpenFdWriter
         if (label.Value == text)
             return;
         if (label.HasElements)
-            throw new XddWriteException("Cannot replace mixed label content.");
+            throw new XddWriteException("Cannot replace mixed label content or mixed identity text.");
         // Match XmlTextUpdater: retain the first text slot and its CDATA
         // representation, leaving all intervening annotations in place.
         var parts = label.Nodes().OfType<XText>().ToList();
