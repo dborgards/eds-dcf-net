@@ -1381,6 +1381,42 @@
               }
             },
             {
+              "id": "XDD_FD_ENCODING_OVERRIDE",
+              "shortDescription": {
+                "text": "XML reader: Explicit FD encoding is not UTF-8"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "specReference": "CiA 1311-1 C.2"
+              }
+            },
+            {
+              "id": "XDD_FD_ENCODING_SIGNATURE",
+              "shortDescription": {
+                "text": "XML reader: FD byte signature indicates a non-UTF-8 encoding"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "specReference": "CiA 1311-1 C.2"
+              }
+            },
+            {
+              "id": "XDD_FD_ENCODING_DECLARATION",
+              "shortDescription": {
+                "text": "XML reader: FD declaration specifies a non-UTF-8 encoding"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "specReference": "CiA 1311-1 C.2"
+              }
+            },
+            {
               "id": "XDD_LEGACY_ATTRIBUTE",
               "shortDescription": {
                 "text": "XML reader: Legacy attribute"
