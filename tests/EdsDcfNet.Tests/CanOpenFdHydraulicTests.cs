@@ -94,6 +94,18 @@ public class CanOpenFdHydraulicTests
     }
 
     [Fact]
+    public void ActualOnlyType_StillChecksFactoryDirection()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Valve"));
+        var objects = device.ObjectDictionary.Objects;
+        var type = objects[0x1000].SubObjects[1];
+        type.ParameterValue = type.DefaultValue;
+        type.DefaultValue = "";
+        objects[0x1600].SubObjects[2].DefaultValue = "0x63010110";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1600:02");
+    }
+
+    [Fact]
     public void Map_UsesOnlyActiveFactoryFamilies()
     {
         var device = CanOpenFile.Xdc.ReadString(Xml("Valve"));

@@ -27,13 +27,13 @@ public static class CanOpenFdMetadata
     public static IReadOnlyList<CanOpenFdText> GetTexts(DeviceInfo device, CanOpenFdTextGroup group, int occurrence = 0)
     {
         var parent = Parent(Template(device), group, occurrence, false);
-        if (parent == null)
-            return Array.Empty<CanOpenFdText>();
-        var texts = Entries(parent).Select(e => new CanOpenFdText((string?)e.Attribute("lang") ?? "",
+        var texts = (parent == null ? Enumerable.Empty<XElement>() : Entries(parent)).Select(e => new CanOpenFdText((string?)e.Attribute("lang") ?? "",
             e.Value, e.Name == Ns + "description", (string?)e.Attribute("URI"))).ToArray();
         var first = Array.FindIndex(texts, item => !item.IsDescription);
         if (group != CanOpenFdTextGroup.Capabilities && first >= 0)
             texts[first] = texts[first] with { Text = group == CanOpenFdTextGroup.Vendor ? device.VendorName : device.ProductName };
+        if (group == CanOpenFdTextGroup.Vendor && first < 0 && device.VendorName.Length != 0)
+            return texts.Concat(new[] { new CanOpenFdText("en", device.VendorName) }).ToArray();
         return texts;
     }
 
@@ -42,9 +42,35 @@ public static class CanOpenFdMetadata
     public static void SetText(DeviceInfo device, CanOpenFdTextGroup group, int index, CanOpenFdText? value, int occurrence = 0)
     {
         // Copy on write. Conversions and clones can share the original template.
-        var doc = new XDocument(Template(device));
+        var source = Template(device);
+        var doc = new XDocument(source);
         var parent = Parent(doc, group, occurrence, true)!;
         var entries = Entries(parent).ToList();
+        var positions = new TranslationPositions();
+        if (source.Annotation<TranslationPositions>() is { } previous)
+            foreach (var pair in previous)
+                positions.Add(pair.Key, pair.Value);
+        var key = (group, occurrence);
+        var slots = positions.TryGetValue(key, out var saved)
+            ? saved.ToList() : Enumerable.Range(0, entries.Count).ToList();
+
+        if (group == CanOpenFdTextGroup.Vendor && parent.Element(Ns + "label") == null && device.VendorName.Length != 0)
+        {
+            // The scalar alias already represents a pending English label. A
+            // description at that position goes before it, never over it.
+            var pending = new XElement(Ns + "label", new XAttribute("lang", "en"), device.VendorName);
+            parent.Add(pending);
+            if (index == entries.Count && value?.IsDescription == true)
+            {
+                var description = new XElement(Ns + "description");
+                pending.AddBeforeSelf(description);
+                entries.Add(description);
+                slots.Add(-1);
+            }
+            entries.Add(pending);
+            slots.Add(-1);
+        }
+
         if (index < 0 || index > entries.Count || index == entries.Count && value == null)
             throw new ArgumentOutOfRangeException(nameof(index));
         var existing = index == entries.Count ? null : entries[index];
@@ -66,6 +92,7 @@ public static class CanOpenFdMetadata
             if (group == CanOpenFdTextGroup.LegacyDeviceName && existing.Name == Ns + "label" && parent.Elements(Ns + "label").Count() == 1)
                 throw new InvalidOperationException("Keep at least one device name label.");
             existing.Remove();
+            slots.RemoveAt(index);
             if (entries.Count == 1)
             {
                 if (group != CanOpenFdTextGroup.Vendor || parent.HasAttributes ||
@@ -91,7 +118,10 @@ public static class CanOpenFdMetadata
             entry.SetAttributeValue("URI", value.Uri);
             CanOpenFdWriter.SetLabelText(entry, value.Text);
             if (existing == null)
+            {
                 parent.Add(entry);
+                slots.Add(-1);
+            }
         }
 
         var fd = device.Fd!;
@@ -104,7 +134,25 @@ public static class CanOpenFdMetadata
         }
         else
             fd.Capabilities = Groups(Body(doc, Device)).Elements(Ns + "label").Select(e => e.Value).ToArray();
+        positions[key] = slots.ToArray();
+        doc.AddAnnotation(positions);
         fd.Source = doc;
+    }
+
+    // A translated entry keeps its original ordinal through deletions and
+    // language edits. Appended entries have no source slot. These annotations
+    // stay on the private template and never enter serialized XML.
+    private sealed class TranslationPositions : Dictionary<(CanOpenFdTextGroup Group, int Occurrence), int[]> { }
+
+    internal static void MarkTranslations(XDocument? template, XDocument target)
+    {
+        if (template?.Annotation<TranslationPositions>() is not { } positions)
+            return;
+        foreach (var pair in positions)
+        {
+            var parent = Parent(target, pair.Key.Group, pair.Key.Occurrence, false);
+            parent?.AddAnnotation(pair.Value);
+        }
     }
 
     private static XDocument Template(DeviceInfo device) => device?.Fd?.Source ??

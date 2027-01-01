@@ -11,10 +11,7 @@ internal sealed partial class FdProfilePdo
             var map = 0x1A00 + ordinal;
             if ((flags & 0x700) != 0)
             {
-                if (!objects.ContainsKey(Address(map - 0x200)))
-                    report(Address(map - 0x200), null, "Missing CiA 406-F TPDO communication record.");
-                if (!objects.ContainsKey(Address(map)))
-                    report(Address(map), null, "Missing CiA 406-F TPDO mapping record.");
+                RequirePair(map, "CiA 406-F");
                 continue;
             }
 
@@ -26,6 +23,14 @@ internal sealed partial class FdProfilePdo
         }
     }
 
+    private void RequirePair(int map, string profile)
+    {
+        if (!objects.ContainsKey(Address(map - 0x200)))
+            report(Address(map - 0x200), null, $"Missing {profile} TPDO communication record.");
+        if (!objects.ContainsKey(Address(map)))
+            report(Address(map), null, $"Missing {profile} TPDO mapping record.");
+    }
+
     // CiA 410-F §6.3.1 and Tables 14–16, 20.
     internal void Inclinometer(uint flags, bool factory)
     {
@@ -33,7 +38,11 @@ internal sealed partial class FdProfilePdo
         var selection = Cia410Requirements.PdoSelection(flags);
         var wide = type >= 3;
         if (selection == 7)
+        {
+            // Tables 11 and 13 require TPDO 1 even when its contents are vendor-defined.
+            RequirePair(0x1A00, "CiA 410-F");
             return;
+        }
         if (selection != 0 && selection != (wide ? 2u : 1u))
         {
             report(0x1000, slot, "CiA 410-F special mapping does not match the inclinometer class.");
