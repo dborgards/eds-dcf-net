@@ -214,6 +214,20 @@ public class CanOpenFdDriveTests
     }
 
     [Fact]
+    public void ActualOnlyDrive_UsesFactoryNeighboursForTheSharedPdoSet()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Axes"));
+        var types = device.ObjectDictionary.Objects[0x1000].SubObjects;
+        types[1].ParameterValue = types[1].DefaultValue;
+        types[1].DefaultValue = null;
+        types[2] = new() { DataType = 7, DefaultValue = "0x00010191", ParameterValue = "0x00660192" };
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1600:00");
+        types[2].DefaultValue = "0x00660192";
+        types[2].ParameterValue = "0x00010191";
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+    }
+
+    [Fact]
     public void EightDeclaredAxes_RequireEightModeMasksEvenWithShortMappings()
     {
         var device = CanOpenFile.Xdc.ReadString(Xml("Axes"));
