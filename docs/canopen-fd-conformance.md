@@ -136,7 +136,7 @@ error. Access rules apply only to the selected logical device, shifted by
 | 408-F 1.1 §§6.2–6.4 and Table A.2 | Both 408-B 1.0 and the mapping must be declared. Modes select optional process families. | 6040h and 6044h rw/tr, 6041h and 6045h ro/t. Table A.1 constrains count, unit and prefix. Table A.2 governs scalar values and record member 01h even outside the active mode. `CanOpenFdHydraulicTests`. |
 | 410-F 1.1 §6.3 and Table A.1 | 410-B 1.1. Class determines which axes and resolution are required. | Resolution rw/tr or constant ro/tr, slope and temperature ro/t, axis configuration rw/no and device type ro/no. Include optional axes. `CanOpenFdSensorTests`. |
 
-[FdProfileAccess](../src/EdsDcfNet/Validation/FdProfileAccess.cs) groups
+[FdProfileAccess](https://github.com/dborgards/eds-dcf-net/blob/develop/src/EdsDcfNet/Validation/FdProfileAccess.cs) groups
 application objects by shape and access. Apply these rules to all declared
 objects in a selected slot. Required presence follows the function, class,
 capability and control mode rules above. Only the factory type selects
