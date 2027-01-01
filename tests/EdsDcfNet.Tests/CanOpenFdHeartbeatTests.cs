@@ -1,0 +1,93 @@
+namespace EdsDcfNet.Tests;
+
+using EdsDcfNet.Models;
+using EdsDcfNet.Validation;
+using static CanOpenFdReaderTests;
+using static EdsDcfNet.Validation.ValidationIssueCodes;
+
+public class CanOpenFdHeartbeatTests
+{
+    private static CanOpenObject Consumers(string? first, string? last = "0") => new()
+    {
+        Index = 0x1016, ObjectType = 8, DataType = 7,
+        SubObjects =
+        {
+            [0] = new() { DataType = 5, DefaultValue = "127", FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: false) },
+            [1] = Slot(first),
+            [127] = Slot(last)
+        }
+    };
+
+    private static CanOpenSubObject Slot(string? value) => new()
+    {
+        DataType = 7, DefaultValue = value, FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None, Modification: true)
+    };
+
+    [Theory]
+    [InlineData("0", null, 0)]
+    [InlineData("0x10001", "0x7FFFFF", 0)]
+    [InlineData("0x10000", "0", 1)]
+    [InlineData("0x800001", null, 1)]
+    [InlineData("0x10001", "0x01010001", 1)]
+    [InlineData("65535", null, 1)]
+    [InlineData(null, "0x70001", 1)]
+    [InlineData("0x70001", "0", 0)]
+    public void PackedValuesAndCommissionedNode(string? factory, string? actual, int errors)
+    {
+        var config = CanOpenFile.Xdc.ReadString(Probe);
+        var consumers = config.ObjectDictionary.Objects[0x1016] = Consumers(factory);
+        consumers.SubObjects[1].ParameterValue = actual;
+        var issues = CanOpenFile.Validate(config).Where(i => i.Path.StartsWith("0x1016", StringComparison.Ordinal));
+        issues.Should().HaveCount(errors).And.NotContain(i => i.Code != FdValue || i.Path != "0x1016:01");
+    }
+
+    [Theory]
+    [InlineData("0x10002", "0", true)]
+    [InlineData("0x20002", "0x20001", true)]
+    [InlineData("0x20002", "0x30001", false)]
+    [InlineData("0x10002", null, true)]
+    public void DuplicateProducerViewsAreIndependent(string last, string? actual, bool duplicate)
+    {
+        var config = CanOpenFile.Xdc.ReadString(Probe);
+        var array = config.ObjectDictionary.Objects[0x1016] = Consumers("0x10001", last);
+        array.SubObjects[1].ParameterValue = actual;
+        CanOpenFile.Validate(config).Count(i => i.Code == FdValue && i.Path == "0x1016:7F" && i.Message.Contains("Duplicate"))
+            .Should().Be(duplicate ? 1 : 0);
+    }
+
+    [Fact]
+    public void RelativeTimeoutChecksAllNodesWithoutAssumingSelf()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        model.ObjectDictionary.Objects[0x1016] = Consumers("$NODEID+0x1FFFE");
+        CanOpenFile.Validate(model, new() { FdCompatibility = true })
+            .Should().ContainSingle(i => i.Path == "0x1016:01").Which.Message.Should().Contain("time");
+    }
+
+    [Fact]
+    public void MalformedArrayChecksCountTypeRightsAndSlots()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var array = model.ObjectDictionary.Objects[0x1016] = Consumers("0");
+        var subs = array.SubObjects;
+        array.ObjectType = 9;
+        subs.Remove(1);
+        subs[0].DataType = 7;
+        subs[0].DefaultValue = "128";
+        subs[0].FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None, Modification: true);
+        subs[127].DataType = 5;
+        subs[127].FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.Transmit, Modification: false);
+        subs[128] = Slot(null);
+        subs[255] = Slot(null);
+        var findings = CanOpenFile.Validate(model);
+        findings.Where(i => i.Code == FdType).Select(i => i.Path).Should().BeEquivalentTo("0x1016", "0x1016:00", "0x1016:7F");
+        findings.Count(i => i.Code == FdAttribute).Should().Be(5);
+        findings.Should().ContainSingle(i => i.Code == FdReserved && i.Path == "0x1016:80");
+        findings.Should().ContainSingle(i => i.Code == FdValue && i.Path == "0x1016:00");
+        findings.Should().ContainSingle(i => i.Code == FdMandatory && i.Path == "0x1016:01");
+        array.ObjectType = 8;
+        array.DataType = 5;
+        subs.Remove(0);
+        CanOpenFile.Validate(model).Should().Contain(i => i.Code == FdType && i.Path == "0x1016");
+    }
+}

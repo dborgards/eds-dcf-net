@@ -841,6 +841,13 @@ disagree about the default for master capability, so omission supplies no
 evidence. Startup capability, timestamps and inhibit times alone do not
 establish roles. 1028h is optional. Runtime behaviour is outside this check.
 
+Heartbeat consumers (1016h) use an ARRAY of UNSIGNED32. The constant
+count names the highest supported slot (1–127), with slot 1 mandatory.
+Zero disables a slot. Otherwise the high byte must be zero, the producer
+ID must be 1–127 and the timeout 1–65535 ms. Duplicate producers are
+checked independently in factory and effective configurations. A known
+commissioned node must not monitor itself in the effective configuration.
+
 SYNC, TIME and EMCY check the frame width and restricted CAN-IDs in
 Table 51 for both factory and configured values. TIME may consume or
 produce, never both. EMCY reserves bit 30, even when disabled. In

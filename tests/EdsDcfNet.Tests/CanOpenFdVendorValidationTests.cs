@@ -12,7 +12,7 @@ public class CanOpenFdVendorValidationTests
     [InlineData("PEAK/PCAN-MicroMod-FD-Evaluation-Board_CiA401.xdd", 47, 20, 9, 4, 18, 6)]
     [InlineData("NXP-SDK/CANopenFDNXPSDK_Mgr.xdd", 8, 3, 5, 2, 0, 6)]
     [InlineData("NXP-SDK/CANopenFD_NXP_SDK_CiA401-BF.xdd", 11, 6, 5, 2, 0, 3)]
-    [InlineData("CANopenMagic/Basic FD.xdc", 9, 4, 1, 0, 1, 6)]
+    [InlineData("CANopenMagic/Basic FD.xdc", 9, 4, 1, 0, 1, 7)]
     [InlineData("CANopenMagic/Minimal FD.xdc", 1, 0, 0, 0, 1, 6)]
     public void Validate_ReportsOnlyApplicableErrors(string name, int errors, int placeholders, int formulas, int invalidCobIds, int warnings, int accessFindings)
     {
