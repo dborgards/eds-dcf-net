@@ -89,6 +89,35 @@ internal static class CanOpenFdValidator
             else
                 issues.Add(new("DeviceCommissioning.NodeId", "Configured CANopen FD node-ID must be in 1..127.", ValidationIssueCodes.FdValue));
         }
+        if (node != null)
+        {
+            // CiA 1311-1 Table 29 limits XML characters, not UTF-16 code units.
+            CheckText(node.NodeName, nameof(node.NodeName), CanOpenValidationRules.MaxNodeNameLength);
+            CheckText(node.NetworkName, nameof(node.NetworkName), CanOpenValidationRules.MaxNetworkNameLength);
+            CheckText(node.NodeRefd, nameof(node.NodeRefd), CanOpenValidationRules.MaxReferenceNameLength);
+            CheckText(node.NetRefd, nameof(node.NetRefd), CanOpenValidationRules.MaxReferenceNameLength);
+            if (node.NetNumber > byte.MaxValue)
+                issues.Add(new("DeviceCommissioning.NetNumber", "networkID must be in 0..255.", FdAttribute));
+        }
+
+        void CheckText(string? value, string name, int maximum)
+        {
+            if (value == null || value.Length <= maximum)
+                return;
+            var count = 0;
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (++count > maximum)
+                {
+                    issues.Add(new("DeviceCommissioning." + name,
+                        FormattableString.Invariant($"Maximum length is {maximum} XML characters."), FdAttribute));
+                    return;
+                }
+                if (char.IsSurrogatePair(value, i))
+                    i++;
+            }
+        }
+
         if (node?.FdBitrateIndex is { } selected)
         {
             if (!fd.Bitrates.Any(r => CanOpenFdBitrate.Matches(r.Index, selected)))
