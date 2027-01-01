@@ -541,6 +541,9 @@ public class FormatCanOpenOperations<TModel>
                 throw createWriteException(ex.Message, ex);
             }
         }
+        // The verified FD read always owns its imported XML template.
+        if (model.DeviceInfo.Fd?.Source is { } template)
+            CanOpenFdMetadata.RememberTranslations(template, actual.DeviceInfo.Fd!.Source!);
         return result;
     }
 
