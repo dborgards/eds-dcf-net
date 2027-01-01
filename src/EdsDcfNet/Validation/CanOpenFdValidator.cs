@@ -79,7 +79,7 @@ internal static class CanOpenFdValidator
         // Bit 30 of 1005h declares generation independently of the current
         // valid bit. Check the factory setting even when the XDC overrides it.
         var roles = options.FdRoles;
-        if (fd.MasterCapable || node?.CANopenManager == true)
+        if (fd.MasterCapable || info.FlyingMaster || node?.CANopenManager == true)
             roles |= CanOpenFdRoles.NmtManager;
         if (objects.TryGetValue(0x1005, out var sync) && sync.DataType == CanOpenDataType.Unsigned32)
         {
@@ -113,8 +113,8 @@ internal static class CanOpenFdValidator
         // CiA 1311-1 Tables 10 and 27. The XML template distinguishes
         // explicitly supplied zeroes from omitted optional numeric fields.
         var identity = fd.Source == null ? null : Body(fd.Source, Device).Element(Ns + "DeviceIdentity");
-        var general = fd.Source == null ? null : Body(fd.Source, Network)
-            .Element(Ns + "NetworkManagement")?.Element(Ns + "CANopenFDGeneralProperties");
+        var management = fd.Source == null ? null : Body(fd.Source, Network).Element(Ns + "NetworkManagement");
+        var general = management?.Element(Ns + "CANopenFDGeneralProperties");
         // Table 10 calls vendorID required even though Annex A permits
         // omission. Do not equate omission with an explicitly declared zero.
         // A model without an XML template writes the required field even for zero.
@@ -229,10 +229,25 @@ internal static class CanOpenFdValidator
         else if (node != null && !DeviceCommissioningSemantics.IsOmitted(node))
             issues.Add(new("DeviceCommissioning.FdBitrateIndex", "Specify actualBitrates for the configured node.", FdBitrate));
 
-        foreach (var channel in fd.Channels)
-            if (channel.StartIndex < 0xA000 || channel.EndIndex > 0xAFFF || channel.EndIndex < channel.StartIndex
-                || channel.MaxNumber > channel.EndIndex - channel.StartIndex + 1)
-                issues.Add(new("DeviceInfo.Fd.Channels", "Check network variable channel range A000h–AFFFh and capacity.", FdChannel));
+        CanOpenFdCapabilities.Check(info, fd, objects, issues, token);
+
+        // Table 233 ignores the other bits when bit 0 is clear, including
+        // the startup-only exceptions in Table 234.
+        var master = management?.Element(Ns + "CANopenFDMasterFeatures");
+        var denied = !fd.MasterCapable && master?.Attribute("masterCapable") != null;
+        if (denied && (node?.CANopenManager == true || info.FlyingMaster))
+            issues.Add(new("DeviceInfo.Fd.MasterCapable", "Manager functionality conflicts with masterCapable=false.", FdAttribute));
+        if (objects.TryGetValue(0x1F80, out var startup))
+        {
+            var initial = Value(startup.DefaultValue, null);
+            var actual = Value(null, startup.ParameterValue);
+            if (InvalidManager(initial) || InvalidManager(actual))
+                Add(0x1F80, null, ValidationIssueCodes.FdValue, "Reserved NMT manager startup bits must be zero (CiA 1301 Table 233).");
+            if (denied && ((initial.GetValueOrDefault() | actual.GetValueOrDefault()) & 1) != 0)
+                Add(0x1F80, null, FdAttribute, "NMT manager enabled despite masterCapable=false.");
+        }
+
+        static bool InvalidManager(uint? value) => value is uint bits && (bits & 1) != 0 && (bits & ~0x0Bu) != 0;
 
         foreach (var (index, obj) in objects)
         {

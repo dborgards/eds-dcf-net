@@ -916,7 +916,24 @@ accept this XML, but any channel definitions then cause `FD_CHANNEL` in
 both validation modes. When building or editing a model, keep
 `DeviceInfo.DynamicChannelsSupported` equal to `DeviceInfo.Fd.Channels.Count`
 (0–255) before a validated write. Each channel counts once regardless of
-its `maxNumber`.
+its `maxNumber`. Table 20 requires both USDO and PDO access despite the
+optional schema attributes. Channel ranges must lie within A000h–AFFFh
+and may touch only at adjacent indices. As a consistency check the model
+requires a positive capacity no greater than the inclusive range length.
+Diagnostics use zero-based input positions, even for unsorted channels.
+
+Granularity is zero for fixed mapping or a multiple of eight bits. Bitrate
+labels contain two hex digits and must be unique per positive base clock.
+For an unprofiled device declaring 1301 v1.1.0 and only 40 MHz, the model
+requires labels 21, 22, 30 and 31 (Table C.3). No such set is inferred
+for other clocks, unknown editions or device-specific profiles.
+
+Flying master, manager commissioning or master capability requires
+1F80h. An omitted master capability leaves the role unspecified. Explicit
+false conflicts with flying master, manager commissioning or startup bit
+0 set. Check reserved manager bits in factory and configured values only
+when bit 0 is set (Tables 233–234). These checks cannot establish runtime
+support, memory layout or simultaneous session capacity.
 
 Declared RPDO and TPDO capacities
 must cover their communication records, including disabled PDOs, and may

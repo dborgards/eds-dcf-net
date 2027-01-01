@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Tests;
 
 using EdsDcfNet.Exceptions;
+using EdsDcfNet.Models;
 using EdsDcfNet.Validation;
 using static CanOpenFdReaderTests;
 using static EdsDcfNet.Validation.ValidationIssueCodes;
@@ -127,7 +128,7 @@ public class CanOpenFdConsistencyTests
         CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(xml, strict)).Should().BeEmpty();
         var withChannel = xml.Replace("</ApplicationLayers>", """
             <networkVariableChannels>
-              <networkVariableChannel dataType="05" startIndex="A000" endIndex="A00F" maxNumber="16" addressOffset="0100"/>
+              <networkVariableChannel dataType="05" startIndex="A000" endIndex="A00F" maxNumber="16" addressOffset="0100" accessUSDO="no" accessPDO="t"/>
             </networkVariableChannels></ApplicationLayers>
             """);
         var model = CanOpenFile.Xdd.ReadString(withChannel, strict);
@@ -159,7 +160,7 @@ public class CanOpenFdConsistencyTests
             "DeviceInfo.NrOfTxPdo", "DeviceInfo.NrOfRxPdo", "DeviceInfo.DynamicChannelsSupported");
         info.Fd!.Source = null;
         info.NrOfRxPdo = 512;
-        info.Fd.Channels.Add(new(5, 0xA000, 0xA000, 1, 0, null, new(null, null)));
+        info.Fd.Channels.Add(new(5, 0xA000, 0xA000, 1, 0, null, new(UsdoAccess.None, ProcessDataAccess.Transmit)));
         CanOpenFile.Validate(eds).Should().BeEmpty();
         info.NrOfTxPdo = 1;
         eds.ObjectDictionary.Objects[0x1801] = eds.ObjectDictionary.Objects[0x1800];

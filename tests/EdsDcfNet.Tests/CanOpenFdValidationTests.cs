@@ -146,7 +146,7 @@ public class CanOpenFdValidationTests
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
         eds.DeviceInfo.DynamicChannelsSupported = 1;
-        eds.DeviceInfo.Fd!.Channels.Add(new(5, start, end, count, 0, null, new(null, ProcessDataAccess.Both)));
+        eds.DeviceInfo.Fd!.Channels.Add(new(5, start, end, count, 0, null, new(UsdoAccess.None, ProcessDataAccess.Both)));
         CanOpenFile.Validate(eds).Any(i => i.Code == FdChannel).Should().Be(!valid);
     }
 

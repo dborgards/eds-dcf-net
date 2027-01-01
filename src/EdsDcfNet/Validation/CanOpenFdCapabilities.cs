@@ -1,0 +1,69 @@
+namespace EdsDcfNet.Validation;
+
+using EdsDcfNet.Models;
+using EdsDcfNet.PdoTesting;
+using EdsDcfNet.Utilities;
+using static ValidationIssueCodes;
+
+/// <summary>File-level consistency checks for CiA 1311-1 Tables 20, 25 and 27.</summary>
+internal static class CanOpenFdCapabilities
+{
+    internal static void Check(DeviceInfo info, CanOpenFdProfile fd, Dictionary<ushort, CanOpenObject> objects,
+        List<ValidationIssue> issues, CancellationToken token)
+    {
+        if (info.Granularity % 8 != 0)
+            issues.Add(new("DeviceInfo.Granularity", "PDO granularity must be zero or a multiple of eight bits.", FdAttribute));
+
+        var pairs = new HashSet<(byte, byte)>();
+        for (var i = 0; i < fd.Bitrates.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var rate = fd.Bitrates[i];
+            var path = FormattableString.Invariant($"DeviceInfo.Fd.Bitrates[{i}]");
+            if (rate.BaseClock == 0)
+                issues.Add(new(path + ".BaseClock", "Expected a positive baseClock.", FdBitrate));
+            if (rate.Index is not { Length: 2 } || !HexDigits.IsHexDigitsOnly(rate.Index))
+                issues.Add(new(path + ".Index", "Expected two hexadecimal bitratesIndex digits.", FdBitrate));
+            else if (!pairs.Add((Convert.ToByte(rate.Index, 16), rate.BaseClock)))
+                issues.Add(new(path, "Duplicate bitratesIndex and baseClock combination.", FdBitrate));
+        }
+
+        // Annex C.5 allows profile overrides and does not specify other clocks.
+        if (fd.Bitrates.Count > 0 && fd.Bitrates.All(b => b.BaseClock == 40) &&
+            objects.TryGetValue(0x1030, out var versions) && Fixed(versions, 1, 0x51500110) &&
+            objects.TryGetValue(0x1000, out var devices) && Fixed(devices, 0, 1) && Fixed(devices, 1, 0))
+        {
+            foreach (var label in new[] { "21", "22", "30", "31" })
+                if (!pairs.Contains((Convert.ToByte(label, 16), 40)))
+                    issues.Add(new("DeviceInfo.Fd.Bitrates", "Missing unprofiled 40 MHz bitrate pair " + label +
+                        " (CiA 1301 v1.1.0, Table C.3).", FdBitrate));
+        }
+
+        static bool Fixed(CanOpenObject record, byte key, uint expected) =>
+            record.SubObjects.TryGetValue(key, out var entry) &&
+            CanOpenFdPdoLayout.Number(entry.DefaultValue) == expected &&
+            (string.IsNullOrWhiteSpace(entry.ParameterValue) || CanOpenFdPdoLayout.Number(entry.ParameterValue) == expected);
+
+        // Sort by start but retain the input position for diagnostics. Compare with
+        // the furthest endpoint so nested intervals cannot hide another overlap.
+        var last = -1;
+        foreach (var i in Enumerable.Range(0, fd.Channels.Count).OrderBy(i => fd.Channels[i].StartIndex).ToArray())
+        {
+            token.ThrowIfCancellationRequested();
+            var c = fd.Channels[i];
+            var path = FormattableString.Invariant($"DeviceInfo.Fd.Channels[{i}]");
+            if (c.Access.Usdo == null || c.Access.Pdo == null)
+                issues.Add(new(path + ".Access", "Declare accessUSDO and accessPDO (CiA 1311-1 Table 20).", FdChannel));
+            if (c.StartIndex < 0xA000 || c.EndIndex > 0xAFFF || c.EndIndex < c.StartIndex)
+            {
+                issues.Add(new(path, "Expected an ordered network variable range within A000h–AFFFh.", FdChannel));
+                continue;
+            }
+            if (c.MaxNumber == 0 || c.MaxNumber > c.EndIndex - c.StartIndex + 1)
+                issues.Add(new(path + ".MaxNumber", "Channel capacity must be positive and fit the inclusive range.", FdChannel));
+            if (c.StartIndex <= last)
+                issues.Add(new(path, "Overlapping network variable channel index ranges.", FdChannel));
+            last = Math.Max(last, (int)c.EndIndex);
+        }
+    }
+}
