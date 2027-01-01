@@ -111,6 +111,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `-q`, `--quiet` | Only report errors |
 | `--warnings-as-errors` | Exit code 1 also for warnings |
 | `--no-library` | Skip the EdsDcfNet reader/validator pass |
+| `--fd-roles <list>` | Declare FD roles from sync-consumer, sync-producer, time, emcy-producer and nmt-manager (comma-separated) |
 | `--fd-compatibility` | Validate legacy CANopen FD XML conventions (off by default) |
 | `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401, 402, 404, 406, 408, 410 and 450) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |

@@ -34,6 +34,31 @@ public class CanOpenFdConversionTests
     }
 
     [Fact]
+    public void Conversion_KeepsDateOffsetsOnBothProfiles()
+    {
+        var source = Description.Replace("fileCreationDate=\"2026-12-31\"",
+            "fileCreationDate=\"2026-12-31+02:00\" fileModificationDate=\"2027-01-01Z\"");
+        var device = Commission(CanOpenFile.Xdd.ReadString(source), "Unit.xdc", 7, 21);
+        var copy = ToDescription(device, "1234ABCD_New.xdd", true);
+        foreach (var xml in new[] { CanOpenFile.Xdc.WriteToString(device), CanOpenFile.Xdd.WriteToString(copy) })
+            xml.Should().Contain("2026-12-31+02:00").And.Contain("2027-01-01Z");
+    }
+
+    [Fact]
+    public void TextualVersion_StillFollowsNumericEditsAfterConversion()
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description.Replace("fileVersion=\"1\"", "fileVersion=\"1.0\""));
+        var device = Commission(eds, "Unit.xdc", 7, 21);
+        CanOpenFile.Xdc.WriteToString(device).Should().Contain("fileVersion=\"1.0\"");
+        device.FileInfo.FileVersion = 2;
+        CanOpenFile.Xdc.WriteToString(device).Should().Contain("fileVersion=\"2\"");
+        var copy = ToDescription(device, "1234ABCD_New.xdd", true);
+        CanOpenFile.Xdd.WriteToString(copy).Should().Contain("fileVersion=\"2\"");
+        copy.FileInfo.FileVersion = 3;
+        CanOpenFile.Xdd.WriteToString(copy).Should().Contain("fileVersion=\"3\"");
+    }
+
+    [Fact]
     public void Description_RequiresExplicitConsentAndNeverPromotesActualValues()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);

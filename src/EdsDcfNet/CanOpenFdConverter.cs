@@ -93,12 +93,14 @@ public static class CanOpenFdConverter
         var info = source.FileInfo;
         target.FileInfo = new()
         {
-            FileName = fileName, FileVersion = info.FileVersion, FileVersionText = info.FileVersionText,
+            FileName = fileName, FileVersion = info.FileVersion,
             FileRevision = info.FileRevision, EdsVersion = info.EdsVersion, Description = info.Description,
+            CreationDateLexical = info.CreationDateLexical, ModificationDateLexical = info.ModificationDateLexical,
             CreationDate = info.CreationDate, CreationTime = info.CreationTime, CreatedBy = info.CreatedBy,
             ModificationDate = info.ModificationDate, ModificationTime = info.ModificationTime,
             ModifiedBy = info.ModifiedBy, LastEds = info.LastEds
         };
+        ModelCloner.CopyFileVersionText(info, target.FileInfo);
         ModelCloner.CopyFileInfoRemainingEntries(info, target.FileInfo);
         target.DeviceInfo = ModelCloner.CloneDeviceInfo(source.DeviceInfo);
         target.ObjectDictionary = ModelCloner.CloneObjectDictionary(source.ObjectDictionary);
