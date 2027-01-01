@@ -67,8 +67,6 @@ def audit(files):
 
 def prepare(source, path):
     # Independent commissioning of a legacy file. Keep its original vocabulary.
-    ET.register_namespace("", NS[1:-1])
-    ET.register_namespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
     tree = ET.parse(source)
     root = tree.getroot()
     for body in root.iter(NS + "ProfileBody"):
@@ -120,7 +118,40 @@ def verify(original, export, schema, heartbeat=None):
     print(f"{export.name} OK ({len(result)} entries)")
 
 
+def audit_schema_pairs(schema):
+    """Separate Annex A acceptance from the model and profile checks in the .NET tests."""
+    fixtures = TOOLS.parent / "tests/EdsDcfNet.Tests/Fixtures/CanOpenFd"
+    command = ["xmllint", "--nonet", "--noout", "--schema", schema]
+    for name in ("Probe", "Languages", "Encoder", "Slope", "Inputs", "Valve", "HydraulicDrive", "Axes", "Inverter"):
+        subprocess.run([*command, fixtures / (name + ".xdc")], check=True)
+
+    for name, old, new, valid in (
+        ("Probe", 'granularity="0"', 'granularity="9"', True),
+        ("Probe", 'bitratesIndex="22"', 'bitratesIndex="23"', True),
+        ("Probe", 'defaultValue="0x1234ABCD"', '', True),
+        ("Languages", 'lang="en">Counter and status', 'lang="not_a_language">Counter and status', False),
+    ):
+        source = (fixtures / (name + ".xdc")).read_text(encoding="utf-8")
+        check(source.count(old) == 1, f"Expected exactly one {old} in {name}")
+        candidate = source.replace(old, new).encode("utf-8")
+        ET.fromstring(candidate)
+        result = subprocess.run([*command, "-"], input=candidate, capture_output=True)
+        if valid:
+            result.check_returncode()
+        else:
+            check(result.returncode == 3 and b"lang" in result.stderr, f"Expected XML language failure: {result.stderr}")
+    encoder = ET.parse(fixtures / "Encoder.xdc").getroot()
+    operating = entries(encoder)[0x6000, 0]
+    check(operating.get("accessUSDO") == "rw", "Unexpected 6000h access")
+    operating.set("accessUSDO", "ro")
+    subprocess.run([*command, "-"], input=ET.tostring(encoder), check=True)
+    print("Annex A: nine fixtures and five targeted mutations checked")
+
+
 def main():
+    # Unprefixed xsi:type values depend on preserving the default namespace.
+    ET.register_namespace("", NS[1:-1])
+    ET.register_namespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
     samples = Path(os.environ["EDS_DCF_FD_SAMPLES"]).resolve()
     schema = Path(os.environ["CIA1311_DIR"]).resolve() / "CANopenFD_Base.xsd"
     print("Python", sys.version)
@@ -133,6 +164,7 @@ def main():
         files[path.name] = path
     check(len(files) == 8, "Expected eight distinct files")
     audit(files.values())
+    audit_schema_pairs(schema)
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         prepare(files[PEAK], work / "External.xdc")

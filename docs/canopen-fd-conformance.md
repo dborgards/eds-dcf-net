@@ -42,6 +42,25 @@ available. No redistribution rights are assumed for any of the inputs or the
 licensed schemas. Follow each provider's terms. Only checksums, test code
 and synthetic fixtures are included here.
 
+### Per-file reproduction
+
+The table counts **errors** after tolerant import, then just the indicated
+warning categories. Each input fails strict original parsing and Annex A.
+Each canonical export passes Annex A. Strict export still blocks output.
+Run the commands under [Independent XML exchange](#independent-xml-exchange)
+to replay the per-file assertions and verify the checksums.
+
+| Sample | Strict model | Compatibility | TPDO warnings | Additional unsupported profile warnings |
+| --- | ---: | ---: | ---: | ---: |
+| Digital1 DR | 53 | 0 | 4 | 1 |
+| Analog1 | 29 | 0 | 4 | 1 |
+| Digital1-2 | 54 | 0 | 4 | 1 |
+| Evaluation Board | 54 | 0 | 4 | 1 |
+| NXP manager | 15 | 0 | 2 | 0 |
+| NXP CiA401-BF | 15 | 0 | 2 | 1 |
+| Basic FD | 20 | 3 | 0 | 1 |
+| Minimal FD | 12 | 0 | 0 | 0 |
+
 ## Audit of the 23 legacy communication findings
 
 The Python driver checks the original declarations independently of the library.
@@ -152,6 +171,10 @@ an exact unchanged update and a validated roundtrip of the positive file.
 | Legacy commissioning | Probe, inject clockValActual or bitratesIndexActualInfo | XDD_LEGACY_ATTRIBUTE on deviceCommissioning/field, strict rejection, isolated 1017h edit, one Omitted loss on that field, stable second export |
 | Strict structure | Probe XDC and derived XDD, remove ProfileSource | Parsing fails at ProfileHeader with missing ProfileSource |
 | XML language | Languages, change en to not_a_language | Built-in structure still passes. XML language datatype rejects the attribute. Full Annex A confirms rejection when installed. |
+| 1301 Table 168 | Probe XDC and derived XDD, delete the only 1018h:01 value | Annex A and strict reading accept. Strict export blocks with FD_MANDATORY at 0x1018:01. |
+| 1301 Annex C.5 and granularity | Probe in both formats, replace 22 with 23 or set granularity to 9 | Annex A accepts. Model and strict export report FD_BITRATE at DeviceInfo.Fd.Bitrates or FD_ATTRIBUTE at DeviceInfo.Granularity. |
+| 406-F Table A.1 | Encoder, change operating parameters to read-only | Strict export succeeds. Profile check reports FD_PROFILE at 0x6000. |
+| XDC to XDD | Probe, make the vendor ID actual-only | Conversion requires explicit consent to lose 0x1018:01.actualValue. Strict export blocks until the missing default is supplied. |
 | 1301 mapping width | Probe, change 64 bits to 32 | FD_MAPPING at 0x1A00:01, while Annex A accepts this structure |
 | 1301 identifier | Probe, set bit 30 | FD_PDO_PARAMETER at 0x1800:01 |
 | 401-F | Inputs, map group 2 | FD_PROFILE at 0x1A00:01 |
@@ -161,7 +184,10 @@ an exact unchanged update and a validated roundtrip of the positive file.
 
 With `CIA1311_DIR` set, the Annex A test checks the nine positive XDCs,
 the derived XDD, a schema-valid semantic error and the malformed language.
-The nine XDC inputs also passed a separate local libxml2 validation.
+The Python driver checks the nine XDCs and five mutations independently
+with libxml2. Only the invalid language should fail at that stage.
+The .NET tests assert that supplying Annex A adds a schema blocker for
+that candidate. Model and profile errors remain separate.
 The licensed schema test is skipped when the schemas are absent. The
 synthetic language assertion alone does not establish Annex A compliance.
 
@@ -195,6 +221,6 @@ The driver reads local inputs and uses a temporary exchange directory.
 ```bash
 export EDS_DCF_FD_SAMPLES=/path/to/samples
 export CIA1311_DIR=/path/to/annex-a
-dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFdVendor
+dotnet test tests/EdsDcfNet.Tests -c Release -f net10.0 --filter FullyQualifiedName~CanOpenFd
 python3 tools/check-fd-interop.py
 ```
