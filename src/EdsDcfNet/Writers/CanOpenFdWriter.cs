@@ -83,7 +83,11 @@ internal static class CanOpenFdWriter
             Label(Child(identity, "vendorInfo"), info.VendorName);
         IdentityNumber(identity, "productCode", info.ProductNumber);
         IdentityNumber(identity, "revisionNumber", info.RevisionNumber);
-        if (info.ProductName.Length != 0 || identity.Element(Ns + "deviceName") != null)
+        if (editSource != null && identity.Element(Ns + "deviceName")?.Element(Ns + "label") is { } primary)
+            SetLabelText(primary, info.ProductName);
+        else if (fd.EditedLegacyNames)
+            throw new XddWriteException("Use UpdateCompatibleString for translated device names, then ExportCanonicalString to review losses.");
+        else if (info.ProductName.Length != 0 || identity.Element(Ns + "deviceName") != null)
         {
             // Keep annotations next to the name. Inside it, indentation would become
             // part of the text and prevent targeted edits.
@@ -100,6 +104,12 @@ internal static class CanOpenFdWriter
         OptionalIdentity(identity, "buildDate", fd.BuildDate);
         if (fd.Source == null)
             Label(Child(Child(device, "DeviceFunction"), "capabilities"), info.ProductName);
+
+        // Put the indented XML writer into mixed-content mode before a leading
+        // annotation or extension. Otherwise it inserts whitespace into the translated value.
+        foreach (var text in device.Descendants().Where(e => e.Name == Ns + "label" || e.Name == Ns + "description"))
+            if (text.FirstNode is XElement or XComment or XProcessingInstruction)
+                text.AddFirst(new XText(string.Empty));
 
         var app = Child(network, "ApplicationLayers");
         Objects(Child(app, "CANopenFDObjectList"), model.ObjectDictionary, node != null, editSource?.ObjectDictionary);
@@ -313,7 +323,7 @@ internal static class CanOpenFdWriter
         return hex.Length % 2 == 0 ? hex : "0" + hex;
     }
 
-    private static XElement Child(XElement parent, string name)
+    internal static XElement Child(XElement parent, string name)
     {
         if (parent.Element(Ns + name) is { } existing)
             return existing;
@@ -355,7 +365,25 @@ internal static class CanOpenFdWriter
         var label = Child(parent, "label");
         if (label.Attribute("lang") == null)
             label.SetAttributeValue("lang", "en");
-        label.Value = text;
+        SetLabelText(label, text);
+    }
+
+    internal static void SetLabelText(XElement label, string text)
+    {
+        if (label.Value == text)
+            return;
+        if (label.HasElements)
+            throw new XddWriteException("Cannot replace mixed label content.");
+        // Match XmlTextUpdater: retain the first text slot and its CDATA
+        // representation, leaving all intervening annotations in place.
+        var parts = label.Nodes().OfType<XText>().ToList();
+        if (parts.Count == 0)
+            label.Add(new XText(text));
+        else
+        {
+            parts[0].Value = text;
+            parts.Skip(1).Remove();
+        }
     }
 
     private static XDocument Create()

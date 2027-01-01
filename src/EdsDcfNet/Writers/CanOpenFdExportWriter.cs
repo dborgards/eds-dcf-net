@@ -33,11 +33,12 @@ internal static class CanOpenFdExportWriter
         var name = identity.Element(Ns + "deviceName");
         if (name?.HasElements == true)
         {
-            if (name.Elements().Any(e => e.Name != Ns + "label" || e.HasElements)
+            if (name.Element(Ns + "label") == null ||
+                name.Elements().Any(e => (e.Name != Ns + "label" && e.Name != Ns + "description") || e.HasElements)
                 || name.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
                 throw failure("Cannot flatten mixed deviceName content.");
             losses.Add(new(WriteDiagnosticKind.Reduced, "DeviceIdentity/deviceName",
-                "Only the first label text is representable. Language metadata and other labels are omitted."));
+                "Only the first label text is representable. Language metadata, descriptions and other labels are omitted."));
         }
 
         // Sort known fields within their existing slots, preserving foreign

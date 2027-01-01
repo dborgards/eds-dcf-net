@@ -135,6 +135,9 @@ public static class CanOpenFdConverter
         ModelCloner.CopyFileVersionText(info, target.FileInfo);
         ModelCloner.CopyFileInfoRemainingEntries(info, target.FileInfo);
         target.DeviceInfo = ModelCloner.CloneDeviceInfo(source.DeviceInfo);
+        // Both conversion directions build a fresh XML template. Its entries
+        // can include a pending scalar label absent from the source ordinals.
+        target.DeviceInfo.Fd!.Translations = null;
         target.ObjectDictionary = ModelCloner.CloneObjectDictionary(source.ObjectDictionary);
     }
 }
