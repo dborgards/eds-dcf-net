@@ -116,9 +116,7 @@ internal static class FdValue
         if (type is CanOpenDataType.OctetString or CanOpenDataType.Domain && value is string reference
             && reference.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
         {
-            if (!IsFileReference(reference))
-                throw new FormatException("Invalid FD file reference.");
-            return reference;
+            return CheckedText(reference);
         }
         if (type is CanOpenDataType.OctetString or CanOpenDataType.Domain && value is byte[] data)
             {
@@ -130,12 +128,19 @@ internal static class FdValue
         }
         var formatted = CanOpenValueConverter.Format(value, type);
         if (type == CanOpenDataType.VisibleString)
-            ParseChecked(formatted, type);
+            return CheckedText(formatted);
         if (type is CanOpenDataType.Real32 or CanOpenDataType.Real64 && formatted.IndexOf('.') < 0)
         {
             var exponent = formatted.IndexOf('E');
             return exponent < 0 ? formatted + ".0" : formatted.Insert(exponent, ".0");
         }
         return formatted;
+
+        string CheckedText(string text)
+        {
+            try { ParseChecked(text, type); }
+            catch (FormatException ex) { throw new ArgumentException(ex.Message, nameof(value), ex); }
+            return text;
+        }
     }
 }

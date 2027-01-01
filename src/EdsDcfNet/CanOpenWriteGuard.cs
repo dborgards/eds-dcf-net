@@ -74,11 +74,10 @@ internal static class CanOpenWriteGuard
 
     internal static CanOpenValidationOptions? XmlValidationOptions(CanOpenValidationOptions? options)
     {
-        if (options is null)
-            return null;
-
+        options ??= CanOpenValidationOptions.Default;
         return new CanOpenValidationOptions
         {
+            WritingXml = true,
             FdRoles = options.FdRoles,
             FdCompatibility = options.FdCompatibility,
             CheckFdProfiles = options.CheckFdProfiles,
