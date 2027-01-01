@@ -505,7 +505,7 @@ internal static class CanOpenFdValidator
             var pdo = new FdProfilePdo(objects, slot, (index, sub, message) => Report(index, sub, FdProfile, message));
             if (profile == 402)
             {
-                pdo.Drive(flags, Read);
+                pdo.Drive(flags, Read, defaults || node == null);
                 return;
             }
 
