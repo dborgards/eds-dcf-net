@@ -33,6 +33,17 @@ public class CanOpenFdDriveTests
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfileUnsupported);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void BlankOverrides_UseTheFixedFactoryCountAndTarget(string blank)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Inverter"));
+        var map = device.ObjectDictionary.Objects[0x1A00].SubObjects;
+        map[0].ParameterValue = map[1].ParameterValue = blank;
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile || i.Code == FdMapping);
+    }
+
     [Fact]
     public void Converter_ChecksBothModesAndFixedEntries()
     {

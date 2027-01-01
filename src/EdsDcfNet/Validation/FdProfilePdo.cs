@@ -25,7 +25,7 @@ internal sealed partial class FdProfilePdo(
             return;
         }
         if (fixedMap && item.SubObjects.TryGetValue(0, out var count) &&
-            count.ParameterValue != null && CanOpenFdPdoLayout.Number(count.ParameterValue) != expected.Length)
+            !string.IsNullOrWhiteSpace(count.ParameterValue) && CanOpenFdPdoLayout.Number(count.ParameterValue) != expected.Length)
             report(index, 0, "CiA 402-6 fixed count differs from the required size.");
         if (Number(item, 0) != expected.Length)
         {
@@ -36,7 +36,7 @@ internal sealed partial class FdProfilePdo(
         {
             var actual = Number(item, key);
             if (fixedMap && item.SubObjects.TryGetValue(key, out var sub) &&
-                sub.ParameterValue != null && CanOpenFdPdoLayout.Number(sub.ParameterValue) != actual)
+                !string.IsNullOrWhiteSpace(sub.ParameterValue) && CanOpenFdPdoLayout.Number(sub.ParameterValue) != actual)
                 report(index, key, "CiA 402-6 fixed entry differs from its factory value.");
             var target = Adjust(expected[key - 1]);
             if (actual == target)
