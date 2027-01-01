@@ -144,8 +144,15 @@ public class XddReader : IFileReader<ElectronicDataSheet>
     internal static ElectronicDataSheet ReadString(string content, long maxInputSize, out XDocument document)
     {
         document = SecureXmlParser.ParseDocument(content, "XDD", "Failed to parse XDD XML content.", maxInputSize);
+        using var classic = ClassicParsingScope(document);
         return ParseDocument(document, includeActualValues: false).Model;
     }
+
+    // Keep this scope around the entire read, including XDC commissioning.
+    internal static IDisposable? ClassicParsingScope(XDocument document)
+        => FileEncodingScope.CurrentFdOptions?.ApplyToFdOnly == true
+            && document.Root?.Name.NamespaceName != XddParsingPrimitives.FdNamespace
+            ? StrictParsingScope.Enter(false) : null;
 
     /// <summary>
     /// Parses an XDocument into an ElectronicDataSheet.
@@ -164,8 +171,6 @@ public class XddReader : IFileReader<ElectronicDataSheet>
             options?.Schema?.Check(doc);
         if (fd)
             return CanOpenFdReader.Parse(doc, includeActualValues);
-
-        using var classic = options?.ApplyToFdOnly == true ? StrictParsingScope.Enter(false) : null;
 
         var profiles = root.Elements()
             .Where(e => e.Name.LocalName == "ISO15745Profile")
