@@ -142,7 +142,8 @@ internal static class CanOpenFdValidator
             var id = cob & 0x1FFFFFFF;
             if ((cob & 0x20000000) == 0 && id > 0x7FF)
                 ServiceIssue(index, source + "COB-ID exceeds the selected 11-bit frame format.");
-            if (Restricted(id))
+            // An invalid SYNC object does not use its stored identifier.
+            if ((cob & 0x80000000) == 0 && Restricted(id))
                 ServiceIssue(index, source + "Restricted CAN-ID (CiA 1301 Table 51).");
         }
 
