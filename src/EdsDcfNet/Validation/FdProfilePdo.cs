@@ -95,8 +95,16 @@ internal sealed partial class FdProfilePdo(
         {
             var index = 0x6060 + axis * 0x800;
             // CiA 402-2 §9.4.12. Zero selects no mode. Negative modes are vendor defined.
-            if (read(index) is { } mode && mode is >= 1 and <= 10 && read(0x6502 + axis * 0x800) is { } mask &&
-                (mask & (1u << ((int)mode - 1))) == 0)
+            if (read(index) is not { } mode || mode is 0 or > 127)
+                return;
+            if (mode is 5 or > 16)
+            {
+                report(Address(index), null, "Reserved CiA 402-2 operating mode.");
+                return;
+            }
+            // Table 59 assigns bit 4 to homing with additional feedback (mode 14).
+            var bit = mode switch { 14 => 4, 15 => 13, 16 => 14, _ => (int)mode - 1 };
+            if (read(0x6502 + axis * 0x800) is { } mask && (mask & (1u << bit)) == 0)
                 report(Address(index), null, "CiA 402 operating mode is not supported by 6502h.");
         }
 
