@@ -679,6 +679,11 @@ var restored = CanOpenFdConverter.ToDescription(device,
     $"{device.DeviceInfo.VendorNumber:X8}_Station.xdd", discardConfiguration: true);
 ```
 
+CiA 1311-1 Table 29 limits node names to 246 XML characters, network names
+to 243 and both reference designators to 249. Supplementary characters count
+once. Both validation modes report `FD_ATTRIBUTE` for violations or a network
+ID outside 0–255. Empty names and absent optional references are permitted.
+
 Choose node 1–127 and an advertised index. Label `21` means decimal 21,
 a label such as `AF` means 175. The index is independent of classic baudrate.
 The converter copies device identity and 1018h, defaults and permissions.
