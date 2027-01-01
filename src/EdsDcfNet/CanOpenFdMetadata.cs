@@ -148,6 +148,11 @@ public static class CanOpenFdMetadata
     internal sealed record TranslationGroup(XElement[] Original, int[] Slots, int Next)
     {
         internal SavedGroup? LastSave { get; init; }
+
+        // The writer can append the scalar vendor label before SetText
+        // materializes that same pending slot in the template.
+        internal int[] ProjectedSlots(int count) =>
+            count > Slots.Length ? Slots.Concat(Enumerable.Range(Next, count - Slots.Length)).ToArray() : Slots;
     }
 
     internal sealed class TranslationPositions : Dictionary<(CanOpenFdTextGroup Group, int Occurrence), TranslationGroup> { }
@@ -181,14 +186,11 @@ public static class CanOpenFdMetadata
                 updated.Add(pair.Key, group);
                 continue;
             }
-            var ordinals = new Dictionary<int, int>();
-            for (var i = 0; i < group.Slots.Length; i++)
-                ordinals.Add(group.Slots[i], i);
             var entries = Entries(parent).Select(e => new XElement(e)).ToArray();
-            // The writer can append the scalar vendor label before SetText
-            // materializes that same pending slot in the template.
-            if (entries.Length > group.Slots.Length)
-                ordinals.Add(group.Next, group.Slots.Length);
+            var slots = group.ProjectedSlots(entries.Length);
+            var ordinals = new Dictionary<int, int>();
+            for (var i = 0; i < slots.Length; i++)
+                ordinals.Add(slots[i], i);
             updated.Add(pair.Key, group with { LastSave = new(entries, ordinals) });
         }
         profile.Translations = updated;
@@ -200,9 +202,10 @@ public static class CanOpenFdMetadata
             return null;
 
         var entries = Entries((XElement)source).ToArray();
+        var slots = group.ProjectedSlots(Entries((XElement)after).Count());
         if (group.LastSave is { } saved && entries.SequenceEqual(saved.Entries, XNode.EqualityComparer))
-            return group.Slots.Select(id => saved.Ordinals.TryGetValue(id, out var ordinal) ? ordinal : -1).ToArray();
-        return entries.SequenceEqual(group.Original, XNode.EqualityComparer) ? group.Slots : null;
+            return slots.Select(id => saved.Ordinals.TryGetValue(id, out var ordinal) ? ordinal : -1).ToArray();
+        return entries.SequenceEqual(group.Original, XNode.EqualityComparer) ? slots : null;
     }
 
     internal static void MarkTranslations(TranslationPositions? positions, XDocument target)
