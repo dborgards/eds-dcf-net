@@ -500,7 +500,8 @@ internal static class CanOpenFdValidator
             if (profile == 401)
             {
                 Cia401Fd.Check(flags, slot, objects, factory,
-                    entry => LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id),
+                    entry => LogicalValue(entry.DefaultValue,
+                        defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue) ? null : entry.ParameterValue, id),
                     (index, sub, message) => Report(index, sub, FdProfile, message));
                 return;
             }
