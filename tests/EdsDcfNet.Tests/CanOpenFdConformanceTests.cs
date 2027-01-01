@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Tests;
 
 using System.Xml;
+using System.Xml.Linq;
 using System.Xml.Schema;
 using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
@@ -86,6 +87,9 @@ public class CanOpenFdConformanceTests
         Assert.Throws<EdsParseException>(() => Read(missing)).Message.Should().Contain("ProfileHeader").And.Contain("ProfileSource");
     }
 
+    private static string InvalidLanguage() => Fixture("Languages")
+        .Replace("lang=\"en\">Counter and status", "lang=\"not_a_language\">Counter and status");
+
     [Fact]
     public void LanguagePair_SeparatesBuiltInStructureFromXmlSchema()
     {
@@ -98,7 +102,7 @@ public class CanOpenFdConformanceTests
         }
         var text = Fixture("Languages");
         language.ParseValue(Read(text), new NameTable(), null).Should().Be("en");
-        var invalid = Read(text.Replace("lang=\"en\"", "lang=\"not_a_language\""));
+        var invalid = Read(InvalidLanguage());
         Assert.Throws<XmlSchemaException>(() => language.ParseValue(invalid, new NameTable(), null));
     }
 
@@ -130,12 +134,18 @@ public class CanOpenFdConformanceTests
     public void AccessPair_OnlyProfileValidationRejectsReadOnlyOperatingParameters()
     {
         var original = Fixture("Encoder");
-        const string rights = "accessUSDO=\"rw\" accessPDO=\"no\"";
-        var changed = original.Replace(rights, "accessUSDO=\"ro\" accessPDO=\"no\"");
-        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(original, Strict), Profiles).Should().BeEmpty();
+        var positive = CanOpenFile.Xdc.ReadString(original, Strict);
+        CanOpenFile.Validate(positive, Profiles).Should().BeEmpty();
+        var xml = XDocument.Parse(original);
+        var ns = xml.Root!.Name.Namespace;
+        var operating = xml.Descendants(ns + "CANopenFDDataObject").Single(o => (string?)o.Attribute("index") == "6000")
+            .Elements(ns + "CANopenFDDataElement").Single(e => (string?)e.Attribute("subIndex") == "00");
+        operating.SetAttributeValue("accessUSDO", "ro");
+        var changed = xml.ToString();
         var exported = CanOpenFile.Xdc.ExportStrictString(changed, "Encoder.xdc");
         exported.Blockers.Should().BeEmpty();
         var device = CanOpenFile.Xdc.ReadString(exported.Xml!, Strict);
+        device.ObjectDictionary.Objects[0x1017].FdAccess.Should().Be(positive.ObjectDictionary.Objects[0x1017].FdAccess);
         CanOpenFile.Validate(device).Should().BeEmpty();
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6000");
     }
@@ -174,13 +184,13 @@ public class CanOpenFdConformanceTests
             schema.Validate(original.Replace("bitratesIndex=\"22\"", "bitratesIndex=\"23\""));
             schema.Validate(original.Replace("defaultValue=\"0x1234ABCD\"", ""));
         }
-        var invalidLanguage = Fixture("Languages").Replace("lang=\"en\"", "lang=\"not_a_language\"");
+        var invalidLanguage = InvalidLanguage();
         CanOpenFile.Xdc.ExportStrictString(invalidLanguage, "Languages.xdc").Blockers.Should().BeEmpty();
         var blocked = CanOpenFile.Xdc.ExportStrictString(invalidLanguage, "Languages.xdc", schema);
         blocked.Xml.Should().BeNull();
         blocked.Blockers.Should().ContainSingle(b => b.Stage == CanOpenFdExportStage.Schema);
         schema.Validate(Probe.Replace("0x20000040", "0x20000020"));
-        Assert.Throws<EdsParseException>(() => schema.Validate(Fixture("Languages").Replace("lang=\"en\"", "lang=\"not_a_language\"")))
+        Assert.Throws<EdsParseException>(() => schema.Validate(invalidLanguage))
             .Message.Should().Contain("lang");
     }
 }
