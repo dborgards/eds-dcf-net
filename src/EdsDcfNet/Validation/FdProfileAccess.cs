@@ -63,6 +63,12 @@ internal static class FdProfileAccess
         Add(CanOpenObjectType.Array, Unsigned8, Status, 0x6000);
         Add(CanOpenObjectType.Array, Unsigned8, Write, 0x6202);
         Add(Var, Unsigned8, null, 0x6010, 0x64A3);
+
+        // 401-B Tables 19–32 and 79–92 define eight arrays per single-line
+        // function. The upper half of each 10h block is outside the group.
+        foreach (var first in new[] { 0x6080, 0x6090, 0x60A0, 0x60B0, 0x60C0, 0x6280, 0x6290, 0x62A0, 0x62B0, 0x62C0 })
+            Add(CanOpenObjectType.Array, Unsigned8, null, Enumerable.Range(first, 8).ToArray());
+
         // Manufacturer-specific analog types have defined access but no fixed width.
         Add(CanOpenObjectType.Array, 0, Status, 0x6404);
         Add(CanOpenObjectType.Array, 0, Output, 0x6414);
@@ -269,7 +275,11 @@ internal static class FdProfileAccess
                 if (sub == 0 && profile == 406 && index is 0x6301 or 0x6302 or >= 0x6310 and <= 0x6367)
                     Element(sub, member.DataType, member.FdAccess, Unsigned8, Write, null);
                 else if (sub == 0)
-                    Element(sub, member.DataType, member.FdAccess, Unsigned8, Read, false);
+                {
+                    // 401-F Annex A limits its count access rule to listed objects.
+                    var countAccess = profile == 401 && rule.Access == null ? null : Read;
+                    Element(sub, member.DataType, member.FdAccess, Unsigned8, countAccess, false);
+                }
                 else if (profile == 406 && rule.Kind == Record && sub is >= 2 and <= 4)
                     Element(sub, member.DataType, member.FdAccess, Unsigned16, Control, true);
                 else if (rule.Kind == Record && sub is 2 or 3)

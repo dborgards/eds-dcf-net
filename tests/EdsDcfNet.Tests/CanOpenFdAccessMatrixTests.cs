@@ -219,6 +219,59 @@ public class CanOpenFdAccessMatrixTests
     }
 
     [Theory]
+    [InlineData(0x6080)]
+    [InlineData(0x6090)]
+    [InlineData(0x60A0)]
+    [InlineData(0x60B0)]
+    [InlineData(0x60C0)]
+    [InlineData(0x6280)]
+    [InlineData(0x6290)]
+    [InlineData(0x62A0)]
+    [InlineData(0x62B0)]
+    [InlineData(0x62C0)]
+    public void SingleLineIo_OnlyTheFirstEightIndicesInEachGroupAreArrays(ushort first)
+    {
+        var device = Read("Inputs");
+        var objects = device.ObjectDictionary.Objects;
+        for (var i = 0; i < 16; i++)
+            objects[(ushort)(first + i)] = new() { ObjectType = CanOpenObjectType.Var, DataType = CanOpenDataType.Integer32 };
+
+        CanOpenFile.Validate(device).Should().NotContain(i => i.Code == FdProfile);
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().BeEquivalentTo(Enumerable.Range(first, 8).Select(index => $"0x{index:X4}"));
+
+        for (var i = 0; i < 8; i++)
+        {
+            var array = objects[(ushort)(first + i)];
+            array.ObjectType = CanOpenObjectType.Array;
+            array.DataType = CanOpenDataType.Unsigned8;
+            array.SubObjects[0] = objects[0x6000].SubObjects[0];
+            array.SubObjects[1] = new() { DataType = CanOpenDataType.Unsigned8, DefaultValue = "1",
+                FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None, Modification: true) };
+        }
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        objects[first].SubObjects[1].DataType = CanOpenDataType.Unsigned16;
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == $"0x{first:X4}:01");
+    }
+
+    [Fact]
+    public void SingleLineIo_UsesBaseModificationFlagsWithoutInferringAccess()
+    {
+        var device = Read("Inputs");
+        var array = device.ObjectDictionary.Objects[0x62C7] = new() { ObjectType = 8, DataType = 5 };
+        var count = array.SubObjects[0] = new() { DataType = 5, DefaultValue = "1",
+            FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.Transmit, Modification: false) };
+        var output = array.SubObjects[1] = new() { DataType = 5, DefaultValue = "0",
+            FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.Transmit, Modification: true) };
+        CanOpenFile.Validate(device, Profiles).Should().BeEmpty();
+
+        count.FdAccess = count.FdAccess! with { Modification = true };
+        output.FdAccess = output.FdAccess! with { Modification = false };
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x62C7:00", "0x62C7:01");
+    }
+
+    [Theory]
     [InlineData(0x6002, 5, UsdoAccess.ReadWrite, ProcessDataAccess.Both)]
     [InlineData(0x620F, 6, UsdoAccess.WriteOnly, ProcessDataAccess.None)]
     [InlineData(0x632F, 0x1B, UsdoAccess.WriteOnly, ProcessDataAccess.None)]

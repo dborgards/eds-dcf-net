@@ -145,7 +145,12 @@ predefined drive placeholders. Inactive map entries never select a rule.
 * **401** uses 401-B §6 element widths and variable values, constant
   counts and the 401-F Annex A access pairs. Manufacturer widths at
   6404h/6414h are open. Entries omitted from the access annex retain
-  their B shape without an inferred access pair. For 6431h use UNSIGNED32
+  their B shape without an inferred access pair, including at sub-index 00h.
+  This includes the 80 optional single-line arrays in 401-B Tables 19–32
+  and 79–92. Groups start at 6080h, 6090h, 60A0h, 60B0h, 60C0h and
+  6280h, 6290h, 62A0h, 62B0h, 62C0h. Each covers eight indices with
+  a constant UNSIGNED8 count and variable UNSIGNED8 elements.
+  For 6431h use UNSIGNED32
   for both the array and its members per 401-B Tables 175–176. The classic
   profile retains INTEGER32.
 * **402** checks declared default and configured values of 6104h, 6105h
