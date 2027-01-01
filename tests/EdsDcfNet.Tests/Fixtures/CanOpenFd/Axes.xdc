@@ -133,6 +133,9 @@
           <CANopenFDDataObject index="607A" name="Parameter 607A" objectType="7" dataType="04">
             <CANopenFDDataElement subIndex="00" name="Value 0" dataType="04" modification="true" accessUSDO="rw" accessPDO="r"/>
           </CANopenFDDataObject>
+          <CANopenFDDataObject index="6502" name="Parameter 6502" objectType="7" dataType="07">
+            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="07" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="2"/>
+          </CANopenFDDataObject>
           <CANopenFDDataObject index="6840" name="Parameter 6840" objectType="7" dataType="06">
             <CANopenFDDataElement subIndex="00" name="Value 0" dataType="06" modification="true" accessUSDO="rw" accessPDO="r"/>
           </CANopenFDDataObject>
@@ -144,6 +147,9 @@
           </CANopenFDDataObject>
           <CANopenFDDataObject index="687A" name="Parameter 687A" objectType="7" dataType="04">
             <CANopenFDDataElement subIndex="00" name="Value 0" dataType="04" modification="true" accessUSDO="rw" accessPDO="r"/>
+          </CANopenFDDataObject>
+          <CANopenFDDataObject index="6D02" name="Parameter 6D02" objectType="7" dataType="07">
+            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="07" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="2"/>
           </CANopenFDDataObject>
         </CANopenFDObjectList>
       </ApplicationLayers>
