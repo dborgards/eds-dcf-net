@@ -47,7 +47,10 @@ public class CanOpenFdVendorValidationTests
         pdo.Select(i => i.Path).Should().BeEquivalentTo(Enumerable.Range(0, invalidCobIds).Select(i => $"0x{0x1800 + i:X4}:01"));
         pdo.Should().NotContain(i => i.Severity != ValidationSeverity.Warning);
         foreach (var issue in pdo)
-            issue.Message.Should().Contain("default PDO COB-ID").And.Contain("bit 30").And.Contain("Table 223");
+            issue.Message.Should().Contain("default PDO COB-ID").And.Contain("bit 30").And.Contain("v1.1.0, Table 223")
+                .And.Contain("51500100h").And.Contain("v1.0.0 rule unverified");
+        foreach (var issue in compatible.Where(i => i.Code == ValidationIssueCodes.FdReserved && i.Severity == ValidationSeverity.Error))
+            issue.Message.Should().Contain("v1.1.0, Table A.1");
         compatible.Should().NotContain(i => i.Message.Contains("Only numeric"));
 
         var profiled = Check(new() { FdCompatibility = true, CheckFdProfiles = true });

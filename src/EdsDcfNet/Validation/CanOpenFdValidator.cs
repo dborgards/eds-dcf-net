@@ -262,7 +262,7 @@ internal static class CanOpenFdValidator
                 or >= 0x100B and <= 0x100F or >= 0x101A and <= 0x101F or 0x1021 or 0x1022
                 or >= 0x102A and <= 0x102F or >= 0x1033 and <= 0x103F or >= 0x1043 and <= 0x13FF
                 or >= 0x1C00 and <= 0x1F7F or >= 0x1F81 and <= 0x1FFF or >= 0xC000)
-                Add(index, null, FdReserved, "Reserved CANopen FD object index.");
+                Add(index, null, FdReserved, "Reserved CANopen FD object index (CiA 1301 v1.1.0, Table A.1).");
             if (obj.DataType == null)
                 Add(index, null, FdAttribute, "Missing CANopenFDDataObject dataType.");
             if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.DefType or CanOpenObjectType.Domain)
@@ -478,9 +478,12 @@ internal static class CanOpenFdValidator
                     {
                         if (CobProblem(offset + id, index < 0x1800) is not { } reason)
                             continue;
+                        var legacy = LegacyTpdoTemplate(index, offset);
+                        if (legacy)
+                            reason += " Compatibility warning for an observed 51500100h XDD template. CiA 1301 v1.0.0 rule unverified.";
                         Add(index, key, FdPdoParameter, FormattableString.Invariant(
                             $"Invalid default PDO COB-ID for node-ID {id}. {reason}"),
-                            LegacyTpdoTemplate(index, offset) ? ValidationSeverity.Warning : ValidationSeverity.Error);
+                            legacy ? ValidationSeverity.Warning : ValidationSeverity.Error);
                         break;
                     }
                 }
@@ -521,8 +524,38 @@ internal static class CanOpenFdValidator
         bool LegacyTpdoTemplate(ushort index, uint offset) =>
             node == null && index is >= 0x1800 and <= 0x1803 &&
             (offset & 0x7FFFFFFFu) == 0x40000180u + (uint)(index - 0x1800) * 0x100u &&
-            objects.TryGetValue(0x1030, out var versions) && Entry(versions, 0) is >= 1 and <= 254 &&
-            Entry(versions, 1) == 0x51500100u;
+            objects.TryGetValue(0x1030, out var versions) && LegacyXddEdition(versions);
+
+        static bool LegacyXddEdition(CanOpenObject versions)
+        {
+            if (versions.ObjectType != CanOpenObjectType.Array || versions.DataType.GetValueOrDefault() != CanOpenDataType.Unsigned32)
+                return false;
+            if (!versions.SubObjects.TryGetValue(0, out var count) || count.DataType != CanOpenDataType.Unsigned8)
+                return false;
+            var highest = CanOpenFdPdoLayout.Number(count.DefaultValue).GetValueOrDefault();
+            if (highest is < 1 or > 254)
+                return false;
+            if (!versions.SubObjects.TryGetValue(1, out var layer) ||
+                CanOpenFdPdoLayout.Number(layer.DefaultValue).GetValueOrDefault() != 0x51500100u)
+                return false;
+
+            // The structure slot is not a version. Require a consistent highest
+            // sub-index and no second declaration of the communication profile.
+            if (!versions.SubObjects.ContainsKey((byte)highest))
+                return false;
+            foreach (var (key, entry) in versions.SubObjects)
+            {
+                if (key == 0xFF)
+                    continue;
+                if (key > highest || !string.IsNullOrWhiteSpace(entry.ParameterValue))
+                    return false;
+                if (key > 0 && entry.DataType != CanOpenDataType.Unsigned32)
+                    return false;
+                if (key > 1 && CanOpenFdPdoLayout.Number(entry.DefaultValue) >> 20 == 1301)
+                    return false;
+            }
+            return true;
+        }
 
         static bool Relative(string? value) => value != null && Utilities.FdValue.NodeIdOffset(value).HasValue;
 
