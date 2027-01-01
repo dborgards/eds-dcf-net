@@ -55,6 +55,41 @@ public class CanOpenFdRequiredRecordTests
         CanOpenFile.Validate(node).Should().Contain(i => i.Path == path && i.Code == FdValue);
     }
 
+    [Theory]
+    [InlineData(0x1018, true)]
+    [InlineData(0x1030, false)]
+    public void MissingCount_DependsOnConstantDeclaration(ushort index, bool required)
+    {
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        eds.ObjectDictionary.Objects[index].SubObjects[0].DefaultValue = null;
+        CanOpenFile.Validate(eds, CanOpenValidationOptions.Strict).Any(i => i.Code == FdMandatory &&
+            i.Path == $"0x{index:X4}:00").Should().Be(required);
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var count = model.ObjectDictionary.Objects[index].SubObjects[0];
+        count.DefaultValue = "";
+        count.ParameterValue = " ";
+        CanOpenFile.Validate(model).Any(i => i.Code == FdMandatory).Should().Be(required);
+        count.ParameterValue = "1";
+        CanOpenFile.Validate(model).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void OptionalIdentity_ReservedZeroInEitherView(byte sub)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var entries = model.ObjectDictionary.Objects[0x1018].SubObjects;
+        entries[0].DefaultValue = sub.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        entries[sub] = new() { DataType = 7, FdAccess = entries[1].FdAccess, DefaultValue = "0", ParameterValue = "1" };
+        CanOpenFile.Validate(model).Should().ContainSingle().Which.Path.Should().Be($"0x1018:{sub:X2}");
+        entries[sub].DefaultValue = "1";
+        entries[sub].ParameterValue = "0x0";
+        CanOpenFile.Validate(model, new() { FdCompatibility = true }).Should().ContainSingle()
+            .Which.Severity.Should().Be(ValidationSeverity.Warning);
+    }
+
     [Fact]
     public void ReservedErrorBitAndIdentitySlot_AreDiagnosedIndependently()
     {
@@ -65,6 +100,7 @@ public class CanOpenFdRequiredRecordTests
         error.DefaultValue = "0x41";
         error.ParameterValue = "0";
         var issues = CanOpenFile.Validate(node);
+        issues.Should().NotContain(i => i.Path == "0x1018:00");
         issues.Should().ContainSingle(i => i.Code == FdReserved && i.Path == "0x1018:05");
         issues.Should().ContainSingle(i => i.Code == FdValue && i.Path == "0x1001");
         error.DefaultValue = "0";

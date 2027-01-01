@@ -62,10 +62,15 @@ internal static class CanOpenFdValidator
         {
             if (!record.SubObjects.TryGetValue(0, out var count))
                 return;
-            var highest = record.SubObjects.Keys.Where(k => k != 0xFF).Max();
+            var highest = record.SubObjects.Keys.Where(k => k <= maximum).Max();
             bool Invalid(uint? value) => value is uint n &&
                 (n < minimum || n > maximum || n != highest);
-            if (Invalid(Value(count.DefaultValue, null)) || Invalid(Value(null, count.ParameterValue)))
+            // 1030h:00 is variable. A constant count must be known, including
+            // XDCs that supply it only as an actual value.
+            if (index != 0x1030 && string.IsNullOrWhiteSpace(count.DefaultValue) &&
+                (node == null || string.IsNullOrWhiteSpace(count.ParameterValue)))
+                Add(index, 0, FdMandatory, "Missing highest supported sub-index value.");
+            else if (Invalid(Value(count.DefaultValue, null)) || Invalid(Value(null, count.ParameterValue)))
                 Add(index, 0, ValidationIssueCodes.FdValue, FormattableString.Invariant(
                     $"Highest supported sub-index must be {minimum} to {maximum} and match the last implemented entry (0x{highest:X2})."));
         }
@@ -121,20 +126,24 @@ internal static class CanOpenFdValidator
             Identity(1, "vendorID", info.VendorNumber);
             Identity(2, "productCode", info.ProductNumber);
             Identity(3, "revisionNumber", info.RevisionNumber);
+            Identity(4, "serial number", 0);
 
             void Identity(byte key, string name, uint expected)
             {
-                if (expected == 0 && !(newIdentity && key == 1) && identity?.Element(Ns + name) == null)
-                    return;
+                var compare = key != 4 && (expected != 0 || newIdentity && key == 1 || identity?.Element(Ns + name) != null);
                 if (!record.SubObjects.TryGetValue(key, out var entry))
                     return;
                 // A node-relative factory value is monotonic. Matching a fixed
                 // identity for every legal ID requires both endpoints to agree.
                 var factory = LogicalValue(entry.DefaultValue, null, firstId);
                 var actual = node == null ? null : CanOpenFdPdoLayout.Number(entry.ParameterValue);
-                if (factory.HasValue && (factory != expected || LogicalValue(entry.DefaultValue, null, lastId) != expected)
-                    || actual.HasValue && actual != expected)
+                if (compare && (factory.HasValue && (factory != expected || LogicalValue(entry.DefaultValue, null, lastId) != expected)
+                    || actual.HasValue && actual != expected))
                     Add(0x1018, key, ValidationIssueCodes.FdValue, "Identity entry disagrees with DeviceIdentity/" + name + ".");
+                else if (factory == 0 || actual == 0 || key == 1 && compare && expected == 0)
+                    Add(0x1018, key, ValidationIssueCodes.FdValue,
+                        "Zero is " + (key == 1 ? "invalid for vendorID" : "reserved for " + name) + " (CiA 1301 §9.6.21).",
+                        options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error);
             }
         }
 

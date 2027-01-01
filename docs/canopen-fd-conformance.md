@@ -23,11 +23,11 @@ defines exact file names and directory layout. Obtain these resources separately
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | PEAK | [Digital1 DR](https://www.peak-system.com/fileadmin/media/files/EDS_IPEH-003100.zip) and [MicroMod FD](https://www.peak-system.com/fileadmin/media/files/EDS_PCAN-MicroMod-FD-Products.zip) | 4 XDD | 227 | 709 | 167 | 16 |
 | NXP-SDK | [SDK 2.9.1 mirror, manager and slave examples](https://github.com/lagerdata/SDK_2.9.1_EVK-MIMXRT1064/tree/b8b26517847bdfdfc032aee1047bf0644710a11d/boards/evkmimxrt1064/canopen_examples) | 2 XDD | 72 | 237 | 21 | 4 |
-| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 12 | 3 |
-| Total | | 8 | 332 | 1017 | 200 | 23 |
+| CANopenMagic | [Basic FD and Minimal FD](https://github.com/x893/CANopenMagic/tree/bf8c06429c5d354510182a144458cba1c50715a7/EDS%20Library) | 2 XDC | 33 | 71 | 20 | 3 |
+| Total | | 8 | 332 | 1017 | 208 | 23 |
 
 Counts use the tolerantly imported models with optional profiles off.
-The 200 errors include eight file name findings in addition to the original
+The 208 errors include eight zero identity entries and eight file name findings in addition to the original
 192. Each XDD name lacks its eight-digit vendor ID and each XDC name contains
 a space. Compatibility reports each legacy name as one warning per document.
 Compatibility leaves 20 PDO identifier errors in the six XDDs and 3 reserved
