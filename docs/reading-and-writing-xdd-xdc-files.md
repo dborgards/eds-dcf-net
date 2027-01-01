@@ -822,7 +822,9 @@ An ordinary read keeps representable legacy values for diagnostics and edits.
 CiA 1311-1 Tables 10 and 27 link XML metadata to dictionary entries.
 Available vendor, product and revision values in 1018h:01–03 must agree
 with the corresponding DeviceIdentity fields, including configured XDC
-values. An explicit XML zero participates in comparison. A missing optional
+values. Table 10 requires the vendor ID even though the XSD
+permits omission. A missing vendor ID produces `FD_MANDATORY`.
+An explicit XML zero participates in comparison. A missing optional
 field imposes no constraint. The channel count must equal the number of
 network variable channel definitions. Declared RPDO and TPDO capacities
 must cover their communication records, including disabled PDOs, and may
