@@ -238,6 +238,19 @@ public class CanOpenFdTranslationTests
     }
 
     [Fact]
+    public void ScalarFirstSave_AnotherScalarEditKeepsTheMaterializedLabelInPlace()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        model.DeviceInfo.VendorName = "Acme";
+        var saved = CanOpenFile.Xdd.UpdateCompatibleString(Description, model);
+        model.DeviceInfo.ProductName = "Meter";
+        var edited = CanOpenFile.Xdd.UpdateCompatibleString(saved, model);
+        edited.Should().Be(saved.Replace(">Counter</deviceName>", ">Meter</deviceName>"));
+        model.DeviceInfo.VendorName = "New name";
+        CanOpenFile.Xdd.UpdateCompatibleString(edited, model).Should().Be(edited.Replace("Acme", "New name"));
+    }
+
+    [Fact]
     public void ScalarFirstSave_NewVendorLabelKeepsItsSpellingOnLanguageChange()
     {
         var model = CanOpenFile.Xdd.ReadString(Description);

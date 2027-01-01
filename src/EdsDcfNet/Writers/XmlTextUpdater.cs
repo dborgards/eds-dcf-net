@@ -352,7 +352,7 @@ internal sealed class XmlTextUpdater
                 // whose uniqueID happens to match a normalized index or sub-index.
                 XElement element when byPosition && element.Name.Namespace == CanOpenFdReader.Ns
                     && element.Name.LocalName is "label" or "description" => (element.Name.ToString(),
-                        (positions == null ? ordinal++ : ordinal < positions.Length ? positions[ordinal++] : -1).ToString(CultureInfo.InvariantCulture)),
+                        (positions == null ? ordinal++ : positions[ordinal++]).ToString(CultureInfo.InvariantCulture)),
                 XElement element when element.Name.Namespace == CanOpenFdReader.Ns => (element.Name.ToString(), Identity(element)),
                 XElement element => (element.Name.LocalName, Identity(element)),
                 XComment comment => ("#comment", XddRootComments.IsMarked(comment.Value) ? "marked" : ""),
