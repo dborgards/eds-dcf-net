@@ -1,5 +1,6 @@
 namespace EdsDcfNet;
 
+using EdsDcfNet.Exceptions;
 using EdsDcfNet.Models;
 using EdsDcfNet.Utilities;
 using EdsDcfNet.Writers;
@@ -9,10 +10,15 @@ using static EdsDcfNet.Parsers.CanOpenFdReader;
 public static class CanOpenFdConverter
 {
     /// <summary>Creates an FD configuration with an explicitly selected advertised bitrate index.</summary>
+    /// <exception cref="ArgumentNullException">The description or file name is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The node ID is outside 1–127.</exception>
+    /// <exception cref="ArgumentException">The model is classic, the XDC name is invalid or the bitrate is unadvertised.</exception>
+    /// <exception cref="XdcWriteException">The model cannot be represented in a new FD configuration.</exception>
     public static DeviceConfigurationFile Commission(ElectronicDataSheet description, string fileName,
         byte nodeId, byte bitrateIndex, byte networkId = 1)
     {
         var fd = RequireFd(description);
+        ValidateName(fileName, description.DeviceInfo, true);
         if (!CanOpenNodeId.IsInRange(nodeId))
             throw new ArgumentOutOfRangeException(nameof(nodeId));
         if (!fd.Bitrates.Any(rate => CanOpenFdBitrate.Matches(rate.Index, bitrateIndex)))
@@ -23,7 +29,14 @@ public static class CanOpenFdConverter
             DeviceCommissioning = new() { NodeId = nodeId, FdBitrateIndex = bitrateIndex, NetNumber = networkId }
         };
         Copy(description, result, fileName);
-        result.DeviceInfo.Fd!.Source = CanOpenFdWriter.Build(result, result.DeviceCommissioning);
+        try
+        {
+            result.DeviceInfo.Fd!.Source = CanOpenFdWriter.Build(result, result.DeviceCommissioning);
+        }
+        catch (XddWriteException ex)
+        {
+            throw XdcWriter.ToXdcException(ex);
+        }
         return result;
     }
 
@@ -57,10 +70,15 @@ public static class CanOpenFdConverter
     }
 
     /// <summary>Creates a description. Removing commissioning and actual values requires explicit consent.</summary>
+    /// <exception cref="ArgumentNullException">The configuration or file name is null.</exception>
+    /// <exception cref="ArgumentException">The model is classic or the XDD name is invalid for this vendor.</exception>
+    /// <exception cref="InvalidOperationException">Configuration data would be discarded without consent.</exception>
+    /// <exception cref="XddWriteException">The model cannot be represented in a new FD description.</exception>
     public static ElectronicDataSheet ToDescription(DeviceConfigurationFile configuration, string fileName,
         bool discardConfiguration = false)
     {
         var losses = GetDescriptionLosses(configuration);
+        ValidateName(fileName, configuration.DeviceInfo, false);
         if (!discardConfiguration && losses.Count != 0)
             throw new InvalidOperationException("XDD conversion would discard " + string.Join(", ", losses));
 
@@ -75,6 +93,20 @@ public static class CanOpenFdConverter
         // Replace the retained XML as well, so later commissioning cannot revive old settings.
         result.DeviceInfo.Fd!.Source = CanOpenFdWriter.Build(result, null);
         return result;
+    }
+
+    private static void ValidateName(string fileName, DeviceInfo info, bool configured)
+    {
+#if NET10_0_OR_GREATER
+        ArgumentNullException.ThrowIfNull(fileName);
+#else
+        if (fileName == null)
+            throw new ArgumentNullException(nameof(fileName));
+#endif
+        if (!CanOpenFdWriter.IsValidFileName(fileName, info, configured))
+            throw new ArgumentException(configured
+                ? "Expected an .xdc file name starting with a letter or digit and containing only letters, digits, hyphens or underscores."
+                : "Expected an .xdd file name containing the eight-digit vendor ID.", nameof(fileName));
     }
 
     private static CanOpenFdProfile RequireFd(ICanOpenFileModel model)

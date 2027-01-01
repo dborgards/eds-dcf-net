@@ -686,7 +686,11 @@ The loss list covers the whole commissioning block including retained XML,
 and each configured value, denotation and reference by address. Even an empty
 actual value counts. Conversion refuses any such loss by default. Keep the
 original file for source formatting, legacy spellings and extension data.
-For legacy inputs review the separate canonical export report first.
+Legacy inputs with unsupported dummy entries may require `ExportCanonicalString`
+first. Review its losses, read the exported XML and supply any missing required
+metadata such as a creation date before commissioning. Invalid names raise
+argument exceptions. A model that cannot be projected raises `XdcWriteException`
+for commissioning or `XddWriteException` for the reverse conversion.
 FD models cannot be written as CiA 306 EDS or DCF or commissioned via
 `CanOpenFile.Eds.ConvertToDcf`.
 
