@@ -494,9 +494,12 @@ internal static class CanOpenFdValidator
 
             var offset = (slot - 1) * 0x800;
             var flags = word >> 16;
+            // An XDC can declare its only device type as an actual value.
+            // Prefer a distinct factory declaration whenever one exists.
+            var factory = defaults || node == null || string.IsNullOrWhiteSpace(objects[0x1000].SubObjects[slot].DefaultValue);
             if (profile == 401)
             {
-                Cia401Fd.Check(flags, slot, objects, defaults || node == null,
+                Cia401Fd.Check(flags, slot, objects, factory,
                     entry => LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id),
                     (index, sub, message) => Report(index, sub, FdProfile, message));
                 return;

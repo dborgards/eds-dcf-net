@@ -40,6 +40,20 @@ public class CanOpenFdIoTests
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1640:01");
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public void ActualOnlyDeclaration_StillSelectsFactoryMap(string? missing)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Inputs);
+        var objects = device.ObjectDictionary.Objects;
+        var type = objects[0x1000].SubObjects[1];
+        type.ParameterValue = type.DefaultValue;
+        type.DefaultValue = missing;
+        objects[0x1A00].SubObjects[1].DefaultValue = "0x60000208";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00:01");
+    }
+
     [Fact]
     public void ConfiguredGenericSelection_DoesNotConstrainTheVendorFactoryMap()
     {
