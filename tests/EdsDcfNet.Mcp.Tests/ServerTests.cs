@@ -125,7 +125,9 @@ public sealed class ServerTests : IAsyncLifetime
     {
         using var files = new TestFiles();
         var path = TestFiles.Fixture("CanOpenFd/Inputs.xdc");
-        var invalid = files.Write("broken.xdc", File.ReadAllText(path).Replace("0x00010191", "0x00000191"));
+        var xml = File.ReadAllText(path);
+        var start = xml.IndexOf("Inputs 1 to 8", StringComparison.Ordinal);
+        var invalid = files.Write("broken.xdc", xml[..start] + xml[start..].Replace("accessUSDO=\"ro\"", "accessUSDO=\"rw\""));
         foreach (var input in new[] { path, invalid })
         {
             var result = await Client.CallToolAsync("validate_file", new Dictionary<string, object?>

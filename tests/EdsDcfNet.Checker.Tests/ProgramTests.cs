@@ -74,8 +74,10 @@ public sealed class ProgramTests : IDisposable
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Inputs.xdc");
         Run("--profiles", path).ExitCode.Should().Be(0);
-        var invalid = Write("broken.xdc", File.ReadAllText(path).Replace("0x00010191", "0x00000191"));
-        Run("--profiles", invalid).Stdout.Should().Contain("error FD_PROFILE").And.Contain("0x1000:01");
+        var xml = File.ReadAllText(path);
+        var start = xml.IndexOf("Inputs 1 to 8", StringComparison.Ordinal);
+        var invalid = Write("broken.xdc", xml[..start] + xml[start..].Replace("accessUSDO=\"ro\"", "accessUSDO=\"rw\""));
+        Run("--profiles", invalid).Stdout.Should().Contain("error FD_PROFILE").And.Contain("0x6000:01");
     }
 
     [Fact]
