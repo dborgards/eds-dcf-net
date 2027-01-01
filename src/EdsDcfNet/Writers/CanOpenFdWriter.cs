@@ -292,8 +292,20 @@ internal static class CanOpenFdWriter
             if (removed.Attributes().Any(a => !a.IsNamespaceDeclaration && !ChannelAttributes.Contains(a.Name)) ||
                 removed.Nodes().Any(Significant))
                 throw new XddWriteException("Removing or rekeying an annotated networkVariableChannel would discard additional content.");
-        if (fd.Channels.Count == 0 && !container.HasAttributes && !container.Nodes().Any(Significant))
-            container.Remove();
+        if (fd.Channels.Count == 0)
+        {
+            // Annex A requires a channel in this optional container. Preserve
+            // comments and processing instructions at its position in ApplicationLayers.
+            if (container.Attributes().Any(a => !a.IsNamespaceDeclaration) ||
+                container.Nodes().Any(n => n is XElement or XText && Significant(n)))
+            {
+                // Leave an existing vendor-only container alone when there was no removal.
+                if (channels.Count != 0)
+                    throw new XddWriteException("Removing networkVariableChannels would discard additional content.");
+                return;
+            }
+            container.ReplaceWith(container.Nodes().Where(n => n is XComment or XProcessingInstruction).ToArray());
+        }
     }
 
     internal static bool OmitsCommissioning([System.Diagnostics.CodeAnalysis.NotNullWhen(false)] DeviceCommissioning? c)

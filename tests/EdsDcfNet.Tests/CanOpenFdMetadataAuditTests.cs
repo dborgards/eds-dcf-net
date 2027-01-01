@@ -83,14 +83,48 @@ public class CanOpenFdMetadataAuditTests
         Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(model));
     }
 
-    [Fact]
-    public void ChannelRemovalKeepsContainerCommentsAndRejectsNestedExtensions()
+    [Theory]
+    [InlineData("")]
+    [InlineData("<!--keep-->")]
+    [InlineData("<?keep first?><!--keep--><?keep last?>")]
+    public void LastChannelRemoval_DropsContainerAndKeepsOrderedNotes(string notes)
     {
-        var input = Channels("").Replace(" xmlns:v=\"urn:vendor\"", "");
+        var input = Channels("").Replace("<!--keep-->", notes);
         var model = CanOpenFile.Xdc.ReadString(input);
         model.DeviceInfo.Fd!.Channels.Clear();
         model.DeviceInfo.DynamicChannelsSupported = 0;
-        CanOpenFile.Xdc.WriteToString(model).Should().Contain("<!--keep-->");
+        foreach (var xml in new[] { CanOpenFile.Xdc.WriteToString(model), CanOpenFile.Xdc.UpdateCompatibleString(input, model) })
+        {
+            var layers = XDocument.Parse(xml).Descendants().Single(e => e.Name.LocalName == "ApplicationLayers");
+            layers.Elements().Should().NotContain(e => e.Name.LocalName == "networkVariableChannels");
+            string.Concat(layers.Nodes().Where(n => n is XComment or XProcessingInstruction)).Should().Be(notes);
+            var copy = CanOpenFile.Xdc.ReadString(xml, new() { StrictParsing = true });
+            copy.DeviceInfo.Fd!.Channels.Should().BeEmpty();
+            CanOpenFile.Validate(copy).Should().BeEmpty();
+            var directory = Environment.GetEnvironmentVariable("CIA1311_DIR");
+            if (!string.IsNullOrWhiteSpace(directory))
+                Validation.CanOpenFdSchema.Load(directory!).Validate(xml);
+        }
+    }
+
+    [Theory]
+    [InlineData(" v:keep=\"1\"", "")]
+    [InlineData("", "<v:extra/>")]
+    [InlineData("", "vendor text")]
+    public void LastChannelRemoval_RejectsLossOfContainerExtensions(string attribute, string content)
+    {
+        var input = Channels("").Replace("<!--keep-->", content)
+            .Replace("xmlns:v=\"urn:vendor\"", "xmlns:v=\"urn:vendor\"" + attribute);
+        var model = CanOpenFile.Xdc.ReadString(input);
+        model.DeviceInfo.Fd!.Channels.Clear();
+        model.DeviceInfo.DynamicChannelsSupported = 0;
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(model));
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.UpdateCompatibleString(input, model));
+    }
+
+    [Fact]
+    public void ChannelRemovalRejectsNestedExtensions()
+    {
         var plain = CanOpenFile.Xdc.ReadString(Channels(" xmlns:x=\"urn:test\"")
             .Replace(" xmlns:v=\"urn:vendor\"", "").Replace("<!--keep-->", ""));
         plain.DeviceInfo.Fd!.Channels.Clear();
