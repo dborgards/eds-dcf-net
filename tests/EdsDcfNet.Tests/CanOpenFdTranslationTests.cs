@@ -228,6 +228,27 @@ public class CanOpenFdTranslationTests
     }
 
     [Fact]
+    public void ScalarFirstSave_DetachedProfileDoesNotRequireATemplate()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        model.DeviceInfo.Fd!.Source = null;
+        var xml = CanOpenFile.Xdd.WriteToString(model);
+        CanOpenFile.Xdd.UpdateCompatibleString(xml, model).Should().Be(xml);
+        model.DeviceInfo.Fd.Source.Should().BeNull();
+    }
+
+    [Fact]
+    public void ScalarFirstSave_NewVendorLabelKeepsItsSpellingOnLanguageChange()
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        model.DeviceInfo.VendorName = "Acme";
+        var saved = CanOpenFile.Xdd.UpdateCompatibleString(Description, model);
+        SetText(model.DeviceInfo, Vendor, 0, new("de", "Acme"));
+        CanOpenFile.Xdd.UpdateCompatibleString(saved, model).Should().Be(
+            saved.Replace("lang=\"en\">Acme", "lang=\"de\">Acme"));
+    }
+
+    [Fact]
     public void PendingVendorName_IsMaterializedBeforeAddingDescriptions()
     {
         var model = CanOpenFile.Xdd.ReadString(Description);
@@ -295,6 +316,44 @@ public class CanOpenFdTranslationTests
         var model = CanOpenFile.Xdc.ReadString(xml);
         SetText(model.DeviceInfo, Capabilities, 0, null, 1);
         CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml.Replace(first, ""));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ScalarFirstSave_KeepsDuplicateVendorPositions(bool editAnotherGroup)
+    {
+        const string first = "<label lang='en'>First</label>";
+        const string second = "<label lang='en'><!--keep-->Second</label>";
+        var xml = Xml.Replace("<label lang=\"en\">Example</label>", first)
+            .Replace("<label lang=\"de\">Beispiel</label>", second);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        var info = model.DeviceInfo;
+        if (editAnotherGroup)
+            SetText(info, Capabilities, 0, new("en", "Other"));
+        info.VendorName = "Acme";
+        var saved = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+        SetText(info, Vendor, 0, null);
+        CanOpenFile.Xdc.UpdateCompatibleString(saved, model).Should().Be(saved.Replace("<label lang='en'>Acme</label>", ""));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ScalarFirstSave_ThenLanguageChange_EditsOnlyTheAttribute(bool vendor)
+    {
+        const string labels = "<label lang='de'><!--keep-->Erste</label><label lang='en'>Second</label>";
+        var xml = vendor
+            ? Description.Replace("<deviceName>", "<vendorInfo>" + labels + "</vendorInfo><deviceName>")
+            : Description.Replace(">Counter</deviceName>", ">" + labels + "</deviceName>");
+        var model = CanOpenFile.Xdd.ReadString(xml);
+        if (vendor)
+            model.DeviceInfo.VendorName = "Acme";
+        else
+            model.DeviceInfo.ProductName = "Acme";
+        var saved = CanOpenFile.Xdd.UpdateCompatibleString(xml, model);
+        SetText(model.DeviceInfo, vendor ? Vendor : LegacyDeviceName, 0, new("en", "Acme"));
+        CanOpenFile.Xdd.UpdateCompatibleString(saved, model).Should().Be(saved.Replace("lang='de'", "lang='en'"));
     }
 
     [Fact]

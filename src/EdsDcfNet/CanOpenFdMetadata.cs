@@ -62,6 +62,7 @@ public static class CanOpenFdMetadata
             // description at that position goes before it, never over it.
             var pending = new XElement(Ns + "label", new XAttribute("lang", "en"), device.VendorName);
             parent.Add(pending);
+            var pendingSlot = next++;
             if (index == entries.Count && value?.IsDescription == true)
             {
                 var description = new XElement(Ns + "description");
@@ -70,7 +71,7 @@ public static class CanOpenFdMetadata
                 slots.Add(next++);
             }
             entries.Add(pending);
-            slots.Add(next++);
+            slots.Add(pendingSlot);
         }
 
         if (index < 0 || index > entries.Count || index == entries.Count && value == null)
@@ -153,8 +154,21 @@ public static class CanOpenFdMetadata
 
     internal static void RememberTranslations(CanOpenFdProfile profile, XDocument saved)
     {
-        if (profile.Translations is not { } positions)
-            return;
+        // VendorName and ProductName can change a primary label even before
+        // SetText is used. Preserve those positions on the first save too.
+        var positions = new TranslationPositions();
+        if (profile.Translations is { } existing)
+            foreach (var pair in existing)
+                positions.Add(pair.Key, pair.Value);
+        foreach (var kind in new[] { CanOpenFdTextGroup.Vendor, CanOpenFdTextGroup.LegacyDeviceName })
+        {
+            if (positions.ContainsKey((kind, 0)))
+                continue;
+            var source = Parent(profile.Source ?? saved, kind, 0, false);
+            var entries = source == null ? Array.Empty<XElement>() : Entries(source).Select(e => new XElement(e)).ToArray();
+            positions.Add((kind, 0), new(entries, Enumerable.Range(0, entries.Length).ToArray(), entries.Length));
+        }
+
         // A cloned profile may share its immutable snapshots. Publish the
         // new baseline only on the model whose update was verified.
         var updated = new TranslationPositions();
@@ -170,10 +184,12 @@ public static class CanOpenFdMetadata
             var ordinals = new Dictionary<int, int>();
             for (var i = 0; i < group.Slots.Length; i++)
                 ordinals.Add(group.Slots[i], i);
-            updated.Add(pair.Key, group with
-            {
-                LastSave = new(Entries(parent).Select(e => new XElement(e)).ToArray(), ordinals)
-            });
+            var entries = Entries(parent).Select(e => new XElement(e)).ToArray();
+            // The writer can append the scalar vendor label before SetText
+            // materializes that same pending slot in the template.
+            if (entries.Length > group.Slots.Length)
+                ordinals.Add(group.Next, group.Slots.Length);
+            updated.Add(pair.Key, group with { LastSave = new(entries, ordinals) });
         }
         profile.Translations = updated;
     }
