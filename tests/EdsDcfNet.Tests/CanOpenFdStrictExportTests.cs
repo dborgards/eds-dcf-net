@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Tests;
 
 using EdsDcfNet.Diagnostics;
+using EdsDcfNet.Exceptions;
 using EdsDcfNet.Validation;
 using EdsDcfNet.Writers;
 using static CanOpenFdReaderTests;
@@ -73,6 +74,48 @@ public class CanOpenFdStrictExportTests
             CanOpenFile.Xdc.ReadString, CanOpenFile.Validate, null);
         result.Xml.Should().BeNull();
         result.Blockers.Should().ContainSingle().Which.Stage.Should().Be(CanOpenFdExportStage.Syntax);
+    }
+
+    [Fact]
+    public void ZeroVendor_BlocksStrictExportEvenWhenIdentityMatches()
+    {
+        var input = Probe.Replace("0x1234ABCD", "0x00000000");
+        var result = CanOpenFile.Xdc.ExportStrictString(input, "Probe.xdc");
+        result.Xml.Should().BeNull();
+        var issue = result.Blockers.Should().ContainSingle().Which;
+        issue.Stage.Should().Be(CanOpenFdExportStage.Model);
+        issue.Path.Should().Be("0x1018:01");
+        issue.Code.Should().Be(ValidationIssueCodes.FdValue);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MalformedInput_ReportsTagAndSourcePosition(bool configured)
+    {
+        const string input = "<root>\n<start>\n</wrong>\n</root>";
+        var export = configured ? CanOpenFile.Xdc.ExportStrictString(input, "Probe.xdc")
+            : CanOpenFile.Xdd.ExportStrictString(input, "1234ABCD_Probe.xdd");
+        export.Xml.Should().BeNull();
+        var blocker = export.Blockers.Should().ContainSingle().Which;
+        blocker.Stage.Should().Be(CanOpenFdExportStage.Import);
+        blocker.Message.Should().Contain("start").And.Contain("wrong");
+        blocker.Path.Should().Be("line 3, position 3");
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(5, "ProfileBody")]
+    public void XmlDetails_PreserveExistingPathWithoutInventingCoordinates(int line, string? section)
+    {
+        var cause = new System.Xml.XmlException("Invalid tag", null, line, 0);
+        var failure = new EdsParseException("Bad input.", cause) { SectionName = section };
+        var export = CanOpenFdExportWriter.ExportStrict<EdsDcfNet.Models.DeviceConfigurationFile>(
+            () => throw failure, _ => throw new InvalidOperationException(),
+            CanOpenFile.Xdc.ReadString, CanOpenFile.Validate, null);
+        var issue = export.Blockers.Should().ContainSingle().Which;
+        issue.Message.Should().Contain("Invalid tag");
+        issue.Path.Should().Be(section);
     }
 
     [Fact]

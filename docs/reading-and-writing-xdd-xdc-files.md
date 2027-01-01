@@ -638,7 +638,9 @@ if (result.Xml is string xml && result.Losses.Count == 0)
     File.WriteAllText("Device.xdc", xml, new UTF8Encoding(false));
 ```
 
-A failure at import or canonicalization stops the operation. Once a candidate
+A failure at import or canonicalization stops the operation. For malformed XML,
+the import blocker includes the XML parser's reason and the line and position
+when available. Once a candidate
 exists, the result retains its losses and the original import diagnostics even
 when `Xml` is null. A syntax failure triggers a tolerant diagnostic read to
 collect model errors with their paths. Check the blocker stage to distinguish
@@ -775,6 +777,7 @@ source types intact. Reader diagnostics are separate from validation results.
 |---|---|---|
 | Type 0001h on a Boolean entry | Error | Warning, with an error for an invalid value |
 | Unassigned XDC node ID 0 | Error | Warning |
+| Zero identity entry (1018h:01–04) | Error | Warning unless identity fields disagree |
 | Node ID above 127 | Error | Error |
 | Reserved object index | Error | Error |
 | Recognized node-relative default | Syntax error in model validation | Validate the resolved values |

@@ -53,8 +53,18 @@ internal static class CanOpenFdExportWriter
         CanOpenFdStrictExport Result() => new(blockers.Count == 0 ? candidate.Xml : null,
             candidate.ImportDiagnostics, candidate.Losses, blockers.AsReadOnly());
 
-        void Report(CanOpenFdExportStage stage, EdsParseException error) =>
-            blockers.Add(new(stage, error.Message, error.SectionName, error.Code));
+        void Report(CanOpenFdExportStage stage, EdsParseException error)
+        {
+            var message = error.Message;
+            var path = error.SectionName;
+            if (error.InnerException is System.Xml.XmlException xml)
+            {
+                message += " " + xml.Message;
+                if (xml.LineNumber > 0)
+                    path ??= FormattableString.Invariant($"line {xml.LineNumber}, position {xml.LinePosition}");
+            }
+            blockers.Add(new(stage, message, path, error.Code));
+        }
     }
 
     internal static CanOpenFdExport Export<T>(CanOpenReadResult<T> input, string fileName,
