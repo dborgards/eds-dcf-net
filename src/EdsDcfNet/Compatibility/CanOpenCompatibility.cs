@@ -12,8 +12,9 @@ using EdsDcfNet.Utilities;
 /// <para>
 /// The object dictionary and the entries of <c>[DeviceInfo]</c> are compared, on the model, so the
 /// order of sections and the notation of numbers do not count. File information, comments, modules,
-/// dynamic channels, tools, the commissioning data and entries the library does not interpret are
-/// not compared.
+/// classic dynamic channels, tools, commissioning data and uninterpreted entries are excluded.
+/// For two FD descriptions, the comparison includes network variable channels, units
+/// and modification flags.
 /// </para>
 /// <para>
 /// The result says what can be read from the files. A device can change its behaviour without any

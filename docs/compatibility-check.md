@@ -177,6 +177,21 @@ Details:
 - What the communication profile defines (`1000h` to `1FFFh`, apart from PDOs and SRDOs) is used without any configuration, so its loss stays breaking.
 - A configuration that does not state its bit rate or node-ID is rated for all of them. If a node-ID is missing or only assumed, formula-dependent PDO/SRDO usage is conservatively evaluated for every possible node-ID (1–127); the rating includes any object or direction used by any of those nodes. A stated node-ID is evaluated exactly. Mapping layout changes are also rated for each possible node independently when a mapping count or entry depends on the node-ID; the most severe applicable rating is retained. For a selected configuration, a mapping layout change is rated against the frame activity for that same node-ID, rather than combining activity for one possible node with a layout change for another.
 
+## CANopen FD data elements and channels
+
+Both `Compare` overloads and `CompareFor` report changes to an FD element's
+`unit` and `modification` as CMP021 (Review). An omitted modification flag
+is distinct from explicit false. Equivalent XML Boolean spellings compare
+equal. No physical unit conversion is assumed.
+
+For two FD files, `networkVariableChannel_A000` identifies the declarations
+starting at A000h. Each CMP021 finding shows the before and after ranges,
+data type, maximum number, address offset, byte alignment and USDO, PDO and
+SRDO rights. Reordering the declarations alone produces no finding. Moving
+a start index reports the old and new locations separately. The advertised
+channel count is compared independently. A configuration alone cannot tell
+whether an application uses a particular channel.
+
 ## What is not compared
 
-File information, comments, modules, dynamic channels, tools, the commissioning data of a DCF and entries the library does not interpret. The result is what can be read from the two files: a device can change its behaviour without any change in its description.
+File information, comments, modules, classic dynamic channels, tools, the commissioning data of a DCF and entries the library does not interpret. The result is what can be read from the two files: a device can change its behaviour without any change in its description.

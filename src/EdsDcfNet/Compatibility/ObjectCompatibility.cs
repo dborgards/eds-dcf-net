@@ -163,10 +163,15 @@ internal sealed class ObjectCompatibility
                 Add(second.Usdo is null or UsdoAccess.None ? CompatibilityRules.NoEffect : CompatibilityRules.AccessExtended,
                     "accessUSDO", from, to);
 
+            Different(CompatibilityRules.FeatureChanged, "unit", first.Unit ?? "", second.Unit ?? "");
+            Different(CompatibilityRules.FeatureChanged, "modification",
+                Flag(first.Modification), Flag(second.Modification));
             Direction(first.Pdo, second.Pdo, "PDOMapping");
             Direction(first.Srdo, second.Srdo, "SRDOMapping");
             return;
         }
+
+        static string Flag(bool? value) => value switch { true => "true", false => "false", null => "" };
 
         void Direction(ProcessDataAccess? firstAccess, ProcessDataAccess? secondAccess, string name)
         {
