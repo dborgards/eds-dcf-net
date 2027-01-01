@@ -29,6 +29,40 @@ public class CanOpenFdAccessRuleTests
         Count().Should().Be(3);
     }
 
+    [Theory]
+    [InlineData(0x1005)]
+    [InlineData(0x1014)]
+    [InlineData(0x1017)]
+    [InlineData(0x1F80)]
+    public void ConstantWithWritableAccess_ConflictsOnlyWhenExplicit(ushort index)
+    {
+        var model = CanOpenFile.Xdd.ReadString(Description);
+        var obj = model.ObjectDictionary.Objects[index] = model.ObjectDictionary.Objects[0x1017];
+        var path = $"0x{index:X4}";
+        obj.FdAccess = new(UsdoAccess.ReadWrite, ProcessDataAccess.None, Modification: false);
+        var issue = CanOpenFile.Validate(model, CanOpenValidationOptions.Strict)
+            .Should().ContainSingle(i => i.Path == path && i.Code == FdAttribute).Which;
+        issue.Message.Should().Contain("accessUSDO=rw").And.Contain("modification=true");
+        issue.Severity.Should().Be(ValidationSeverity.Error);
+        CanOpenFile.Validate(model, new() { FdCompatibility = true })
+            .Should().ContainSingle(i => i.Path == path && i.Code == FdAttribute).Which.Severity.Should().Be(ValidationSeverity.Warning);
+        obj.FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: true);
+        CanOpenFile.Validate(model).Should().NotContain(i => i.Path == path && i.Code == FdAttribute);
+    }
+
+    [Fact]
+    public void Rights_MessagesUseXmlTokens()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = model.ObjectDictionary.Objects;
+        objects[0x1001].FdAccess = new(UsdoAccess.None, ProcessDataAccess.None, Modification: true);
+        objects[0x1017].FdAccess = new(UsdoAccess.None, ProcessDataAccess.Receive, Modification: true);
+        objects[0x1006] = objects[0x1017];
+        var messages = CanOpenFile.Validate(model).Where(i => i.Code == FdAttribute).Select(i => i.Message);
+        messages.Should().Contain(["Expected accessUSDO=ro.", "Expected accessUSDO=rw.", "Expected accessUSDO=ro or rw.",
+            "Expected accessPDO=t.", "Expected accessPDO=no."]);
+    }
+
     [Fact]
     public void Compatibility_OnlySoftensLegacyAttributes()
     {
