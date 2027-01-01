@@ -58,6 +58,7 @@ public class CanOpenFdIoTests
     public void ConfiguredGenericSelection_DoesNotConstrainTheVendorFactoryMap()
     {
         var device = CanOpenFile.Xdc.ReadString(Inputs);
+        device.DeviceInfo.Granularity = 8;
         var objects = device.ObjectDictionary.Objects;
         objects[0x2000] = objects[0x6000];
         var type = objects[0x1000].SubObjects[1];
@@ -103,6 +104,7 @@ public class CanOpenFdIoTests
     public void Profile_UsesFactoryCountForTrailingEntries(string factory, string configured, bool invalid)
     {
         var device = CanOpenFile.Xdc.ReadString(Inputs);
+        device.DeviceInfo.Granularity = 8;
         var objects = device.ObjectDictionary.Objects;
         objects[0x2000] = objects[0x6000];
         var map = objects[0x1A00].SubObjects;

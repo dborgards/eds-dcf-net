@@ -10,7 +10,7 @@ public class CanOpenFdVendorValidationTests
     [InlineData("PEAK/PCAN-MicroMod-FD-Analog1_CiA401.xdd", 22, 8, 9, 4, 5, 6)]
     [InlineData("PEAK/PCAN-MicroMod-FD-Digital1-2_CiA401.xdd", 47, 20, 9, 4, 18, 6)]
     [InlineData("PEAK/PCAN-MicroMod-FD-Evaluation-Board_CiA401.xdd", 47, 20, 9, 4, 18, 6)]
-    [InlineData("NXP-SDK/CANopenFDNXPSDK_Mgr.xdd", 8, 3, 5, 2, 0, 4)]
+    [InlineData("NXP-SDK/CANopenFDNXPSDK_Mgr.xdd", 8, 3, 5, 2, 0, 6)]
     [InlineData("NXP-SDK/CANopenFD_NXP_SDK_CiA401-BF.xdd", 11, 6, 5, 2, 0, 3)]
     [InlineData("CANopenMagic/Basic FD.xdc", 9, 4, 1, 0, 1, 6)]
     [InlineData("CANopenMagic/Minimal FD.xdc", 1, 0, 0, 0, 1, 6)]
@@ -30,15 +30,16 @@ public class CanOpenFdVendorValidationTests
         strict.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Error);
         strict.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors + 1 + accessFindings);
         var compatible = Check(new() { FdCompatibility = true });
-        compatible.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors - placeholders - formulas + invalidCobIds - warnings);
+        compatible.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors - placeholders - formulas - warnings);
         compatible.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Warning);
-        compatible.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(warnings + 1 + accessFindings);
+        compatible.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(warnings + 1 + accessFindings + invalidCobIds);
         compatible.Count(i => i.Code == ValidationIssueCodes.FdAttribute &&
             i.Path.StartsWith("0x", StringComparison.Ordinal)).Should().Be(accessFindings);
         compatible.Should().NotContain(i => i.Severity == ValidationSeverity.Error &&
             i.Code != ValidationIssueCodes.FdReserved && i.Code != ValidationIssueCodes.FdPdoParameter);
         var pdo = compatible.Where(i => i.Code == ValidationIssueCodes.FdPdoParameter).ToList();
         pdo.Select(i => i.Path).Should().BeEquivalentTo(Enumerable.Range(0, invalidCobIds).Select(i => $"0x{0x1800 + i:X4}:01"));
+        pdo.Should().NotContain(i => i.Severity != ValidationSeverity.Warning);
         foreach (var issue in pdo)
             issue.Message.Should().Contain("default PDO COB-ID").And.Contain("bit 30").And.Contain("Table 223");
         compatible.Should().NotContain(i => i.Message.Contains("Only numeric"));

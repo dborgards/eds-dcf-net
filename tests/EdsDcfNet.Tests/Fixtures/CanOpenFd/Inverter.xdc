@@ -78,7 +78,7 @@
                 modification="true" accessUSDO="ro" accessPDO="no"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="1400" name="Parameter 1400" objectType="9" dataType="20">
-            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="05" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="2"/>
+            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="05" modification="false" accessUSDO="ro" accessPDO="no" defaultValue="2"/>
             <CANopenFDDataElement subIndex="01" name="Value 1" dataType="07" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="519"/>
             <CANopenFDDataElement subIndex="02" name="Value 2" dataType="05" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="255"/>
           </CANopenFDDataObject>
@@ -89,7 +89,7 @@
             <CANopenFDDataElement subIndex="03" name="Value 3" dataType="07" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="0x60420010"/>
           </CANopenFDDataObject>
           <CANopenFDDataObject index="1800" name="Parameter 1800" objectType="9" dataType="20">
-            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="05" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="2"/>
+            <CANopenFDDataElement subIndex="00" name="Value 0" dataType="05" modification="false" accessUSDO="ro" accessPDO="no" defaultValue="2"/>
             <CANopenFDDataElement subIndex="01" name="Value 1" dataType="07" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="391"/>
             <CANopenFDDataElement subIndex="02" name="Value 2" dataType="05" modification="true" accessUSDO="ro" accessPDO="no" defaultValue="255"/>
           </CANopenFDDataObject>
