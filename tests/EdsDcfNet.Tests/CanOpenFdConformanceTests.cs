@@ -3,6 +3,7 @@ namespace EdsDcfNet.Tests;
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Schema;
+using EdsDcfNet.Compatibility;
 using EdsDcfNet.Diagnostics;
 using EdsDcfNet.Exceptions;
 using EdsDcfNet.Validation;
@@ -20,6 +21,8 @@ public class CanOpenFdConformanceTests
     [Theory]
     [InlineData("Probe", "0x20000040", "0x20000020", FdMapping, "0x1A00:01")]
     [InlineData("Probe", "0x187", "0x40000187", FdPdoParameter, "0x1800:01")]
+    [InlineData("Joystick2D", "0x60000408", "0x60000108", FdProfile, "0x1A00:03")]
+    [InlineData("Joystick3D", "0x64010310", "0x64010110", FdProfile, "0x1A00:03")]
     [InlineData("Inputs", "0x60000108", "0x60000208", FdProfile, "0x1A00:01")]
     [InlineData("Inverter", "0x60440010", "0x60430010", FdProfile, "0x1A00:03")]
     [InlineData("Axes", "0x687A0020", "0x607A0020", FdProfile, "0x1601:04")]
@@ -130,24 +133,91 @@ public class CanOpenFdConformanceTests
         }
     }
 
-    [Fact]
-    public void AccessPair_OnlyProfileValidationRejectsReadOnlyOperatingParameters()
+    [Theory]
+    [InlineData("0x80000180", "0x00000180", FdValue, "0x1005")]
+    [InlineData("0x80000100", "0xC0000100", FdValue, "0x1012")]
+    [InlineData("0x87", "0x40000087", FdValue, "0x1014")]
+    [InlineData("0x007FFFFF", "0x00070001", FdValue, "0x1016:01")]
+    [InlineData("0x00010001", "0x00010000", FdValue, "0x1016:01")]
+    [InlineData("name=\"Module count\"", "name=\"Module count\" actualValue=\"1\"", FdMandatory, "0x1027:01")]
+    public void ServicePair(string from, string to, string code, string path)
     {
-        var original = Fixture("Encoder");
+        var source = Fixture("Services");
+        var device = CanOpenFile.Xdc.ReadString(source, Strict);
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        CanOpenFile.Xdc.UpdateCompatibleString(source, device).Should().Be(source);
+        var original = CanOpenFile.Xdc.ExportStrictString(source, "Services.xdc");
+        original.Blockers.Should().BeEmpty();
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(original.Xml!, Strict)).Should().BeEmpty();
+
+        source.Split(new[] { from }, StringSplitOptions.None).Should().HaveCount(2);
+        var xml = source.Replace(from, to);
+        var negative = CanOpenFile.Xdc.ReadString(xml, Strict);
+        var error = CanOpenFile.Validate(negative).Should().ContainSingle().Which;
+        error.Code.Should().Be(code);
+        error.Path.Should().Be(path);
+        error.Severity.Should().Be(ValidationSeverity.Error);
+        var blocked = CanOpenFile.Xdc.ExportStrictString(xml, "Services.xdc");
+        blocked.Xml.Should().BeNull();
+        blocked.Blockers.Should().ContainSingle(b => b.Stage == CanOpenFdExportStage.Model && b.Code == code && b.Path == path);
+    }
+
+    [Fact]
+    public void UnitPair_ValidFilesStillNeedCompatibilityReview()
+    {
+        var xml = Fixture("Services");
+        var before = CanOpenFile.Xdc.ReadString(xml, Strict);
+        var after = CanOpenFile.Xdc.ReadString(xml.Replace("unit=\"ms\"", "unit=\"s\""), Strict);
+        CanOpenFile.Validate(before).Should().BeEmpty();
+        CanOpenFile.Validate(after).Should().BeEmpty();
+        CanOpenCompatibility.Compare(before, before).Should().BeEmpty();
+        var change = CanOpenCompatibility.Compare(before, after).Should().ContainSingle().Which;
+        change.Rule.Id.Should().Be("CMP021");
+        change.Impact.Should().Be(CompatibilityImpact.Review);
+        change.Index.Should().Be(0x1017);
+        change.Attribute.Should().Be("unit");
+    }
+
+    [Fact]
+    public void IdentityPair_PreserveBooleanFlagAcrossEdits()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe, Strict);
+        CanOpenFdMetadata.SetIdentityReadOnly(device.DeviceInfo, "vendorID", false);
+        var xml = CanOpenFile.Xdc.UpdateCompatibleString(Probe, device);
+        xml.Should().Be(Probe.Replace("<vendorID>", "<vendorID readOnly=\"false\">"));
+        var exported = CanOpenFile.Xdc.ExportStrictString(xml, "Probe.xdc");
+        exported.Blockers.Should().BeEmpty();
+        CanOpenFdMetadata.GetIdentityReadOnly(CanOpenFile.Xdc.ReadString(exported.Xml!, Strict).DeviceInfo, "vendorID")
+            .Should().BeFalse();
+        var boolean = XmlSchemaType.GetBuiltInSimpleType(XmlTypeCode.Boolean).Datatype!;
+        boolean.ParseValue("false", new NameTable(), null).Should().Be(false);
+        var invalid = XDocument.Parse(InvalidIdentityFlag()).Descendants().Attributes("readOnly").Single().Value;
+        Assert.Throws<XmlSchemaException>(() => boolean.ParseValue(invalid, new NameTable(), null));
+    }
+
+    private static string InvalidIdentityFlag() => Probe.Replace("<vendorID>", "<vendorID readOnly=\"maybe\">");
+
+    [Theory]
+    [InlineData("Valve", "6044")]
+    [InlineData("Encoder", "6000")]
+    public void AccessPair_OnlyProfileValidationRejectsReadOnlyOperatingParameters(string fixture, string index)
+    {
+        var original = Fixture(fixture);
         var positive = CanOpenFile.Xdc.ReadString(original, Strict);
         CanOpenFile.Validate(positive, Profiles).Should().BeEmpty();
         var xml = XDocument.Parse(original);
         var ns = xml.Root!.Name.Namespace;
-        var operating = xml.Descendants(ns + "CANopenFDDataObject").Single(o => (string?)o.Attribute("index") == "6000")
+        var operating = xml.Descendants(ns + "CANopenFDDataObject").Single(o => (string?)o.Attribute("index") == index)
             .Elements(ns + "CANopenFDDataElement").Single(e => (string?)e.Attribute("subIndex") == "00");
+        operating.Attribute("accessUSDO")!.Value.Should().Be("rw");
         operating.SetAttributeValue("accessUSDO", "ro");
         var changed = xml.ToString();
-        var exported = CanOpenFile.Xdc.ExportStrictString(changed, "Encoder.xdc");
+        var exported = CanOpenFile.Xdc.ExportStrictString(changed, fixture + ".xdc");
         exported.Blockers.Should().BeEmpty();
         var device = CanOpenFile.Xdc.ReadString(exported.Xml!, Strict);
         device.ObjectDictionary.Objects[0x1017].FdAccess.Should().Be(positive.ObjectDictionary.Objects[0x1017].FdAccess);
         CanOpenFile.Validate(device).Should().BeEmpty();
-        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x6000");
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x" + index && i.Severity == ValidationSeverity.Error);
     }
 
     [Fact]
@@ -196,9 +266,13 @@ public class CanOpenFdConformanceTests
         var directory = Environment.GetEnvironmentVariable("CIA1311_DIR");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(directory), "Supply the Annex A schemas for this integration test.");
         var schema = CanOpenFdSchema.Load(directory!);
-        foreach (var name in new[] { "Probe", "Inputs", "Inverter", "Axes", "Encoder", "Slope", "Valve", "HydraulicDrive", "Languages" })
+        foreach (var name in new[] { "Probe", "Inputs", "Inverter", "Axes", "Encoder", "Slope", "Valve", "HydraulicDrive", "Languages", "Services", "Joystick2D", "Joystick3D" })
             schema.Validate(Fixture(name));
         schema.Validate(Description);
+        schema.Validate(Probe.Replace("<vendorID>", "<vendorID readOnly=\"false\">"));
+        Assert.Throws<EdsParseException>(() => schema.Validate(InvalidIdentityFlag())).Message.Should().Contain("readOnly");
+        schema.Validate(Fixture("Services").Replace("0x80000100", "0xC0000100"));
+        schema.Validate(Fixture("Joystick2D").Replace("0x60000408", "0x60000108"));
         foreach (var original in new[] { Probe, Description })
         {
             schema.Validate(original.Replace("granularity=\"0\"", "granularity=\"9\""));
