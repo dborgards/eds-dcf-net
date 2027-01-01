@@ -31,21 +31,37 @@ public class CanOpenFdVendorValidationTests
             .Should().Be(zeroEntries);
         var counters = name.StartsWith("NXP-SDK/", StringComparison.Ordinal) ? 1 : 0;
         strict.Count(i => i.Path == "0x1019" && i.Severity == ValidationSeverity.Error).Should().Be(counters);
-        errors += zeroEntries + counters;
-        warnings += zeroEntries + counters;
+        var history = name.EndsWith(".xdd", StringComparison.Ordinal) ? 1 : 0;
+        var readOnly = name == "CANopenMagic/Basic FD.xdc" ? 4 : counters;
+        var optionalAccess = name switch
+        {
+            "CANopenMagic/Minimal FD.xdc" => 0,
+            "CANopenMagic/Basic FD.xdc" => 11,
+            "PEAK/Digital1_DR_CiA401.xdd" => 3,
+            "NXP-SDK/CANopenFD_NXP_SDK_CiA401-BF.xdd" => 6,
+            _ => 4
+        };
+        accessFindings += optionalAccess;
+        errors += zeroEntries + counters + history;
+        warnings += zeroEntries + counters + history;
         // All eight originals use a legacy internal file name. Keep the
         // earlier semantic counts separate from this additional finding.
         strict.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Error);
         strict.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors + 1 + accessFindings);
         var compatible = Check(new() { FdCompatibility = true });
         compatible.Count(i => i.Path == "0x1019" && i.Severity == ValidationSeverity.Warning).Should().Be(counters);
-        compatible.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors - placeholders - formulas - warnings);
+        compatible.Count(i => i.Code == ValidationIssueCodes.FdType && i.Path == "0x1031" && i.Severity == ValidationSeverity.Warning)
+            .Should().Be(history);
+        compatible.Where(i => i.Code == ValidationIssueCodes.FdAttribute && i.Severity == ValidationSeverity.Error)
+            .Select(i => i.Path).Should().BeEquivalentTo(readOnly == 4 ? new[] { "0x1011:01", "0x1011:02", "0x1011:03", "0x1011:04" } :
+                readOnly == 1 ? new[] { "0x1015" } : Array.Empty<string>());
+        compatible.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors - placeholders - formulas - warnings + readOnly);
         compatible.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Warning);
-        compatible.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(warnings + 1 + accessFindings + invalidCobIds);
+        compatible.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(warnings + 1 + accessFindings + invalidCobIds - readOnly);
         compatible.Count(i => i.Code == ValidationIssueCodes.FdAttribute &&
             i.Path.StartsWith("0x", StringComparison.Ordinal)).Should().Be(accessFindings);
         compatible.Should().NotContain(i => i.Severity == ValidationSeverity.Error &&
-            i.Code != ValidationIssueCodes.FdReserved && i.Code != ValidationIssueCodes.FdPdoParameter);
+            i.Code != ValidationIssueCodes.FdReserved && i.Code != ValidationIssueCodes.FdAttribute);
         var pdo = compatible.Where(i => i.Code == ValidationIssueCodes.FdPdoParameter).ToList();
         pdo.Select(i => i.Path).Should().BeEquivalentTo(Enumerable.Range(0, invalidCobIds).Select(i => $"0x{0x1800 + i:X4}:01"));
         pdo.Should().NotContain(i => i.Severity != ValidationSeverity.Warning);

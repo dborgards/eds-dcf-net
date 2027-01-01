@@ -361,7 +361,10 @@ public class CanOpenFdLegacyTests
         group.SetAttributeValue("objectType", "07");
         group.SetAttributeValue("dataType", "07");
         group.SetAttributeValue("index", "1020");
-        CanOpenFile.Xdd.ReadString(doc.ToString()).ObjectDictionary.Objects[0x1020].ObjectType.Should().Be(CanOpenObjectType.Record);
+        var recovered = CanOpenFile.Xdd.ReadString(doc.ToString());
+        recovered.ObjectDictionary.Objects[0x1020].ObjectType.Should().Be(CanOpenObjectType.Array);
+        CanOpenFile.Xdd.ReadString(CanOpenFile.Xdd.WriteToString(recovered))
+            .ObjectDictionary.Objects[0x1020].ObjectType.Should().Be(CanOpenObjectType.Array);
         group.SetAttributeValue("index", "2020");
         var member = group.Elements().Last();
         var structure = new XElement(member);

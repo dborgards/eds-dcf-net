@@ -104,7 +104,7 @@ internal static class CanOpenFdLegacy
             return;
 
         var declaredType = obj.DataType.GetValueOrDefault();
-        var record = declaredType is 0x20 or 0x21 or 0x23 || obj.Index == 0x1020 ||
+        var record = declaredType is 0x20 or 0x21 or >= 0x23 and <= 0x26 ||
             subs.Any(s => s.Key is not (0 or 0xFF) && s.Value.DataType != declaredType);
         obj.ObjectType = record ? CanOpenObjectType.Record : CanOpenObjectType.Array;
         Warn(e, "objectType", Attr(e, "objectType"), obj.ObjectType.ToString(CultureInfo.InvariantCulture),
