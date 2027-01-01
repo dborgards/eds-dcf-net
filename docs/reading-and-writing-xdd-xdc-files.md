@@ -660,7 +660,9 @@ outside the changed value. They export both the original and the edit, verify
 device information, objects, subobjects, commissioning and retained errors,
 then require a second export to reproduce the first. With `CIA1311_DIR` set,
 the tests also require the original to fail Annex A and both exports to pass.
-These XDC examples are independent of the six XDD files.
+These XDC examples are independent of the six XDD files. See the
+[conformance matrix](canopen-fd-conformance.md) for the separate PEAK
+commissioning experiment, sources and independent XML checks.
 
 ### Commission an FD description
 
