@@ -355,10 +355,10 @@ internal static class CanOpenFdValidator
                 {
                     for (var id = firstId; id <= lastId; id++)
                     {
-                        if (!InvalidCob(offset + id, index < 0x1800))
+                        if (CobProblem(offset + id, index < 0x1800) is not { } reason)
                             continue;
                         Add(index, key, FdPdoParameter, FormattableString.Invariant(
-                            $"Invalid default PDO COB-ID for node-ID {id}."));
+                            $"Invalid default PDO COB-ID for node-ID {id}. {reason}"));
                         break;
                     }
                 }
@@ -633,16 +633,22 @@ internal static class CanOpenFdValidator
                 return values;
             }
 
-            foreach (var cob in Values(1))
-                if (InvalidCob(cob, receive))
-                    Add(index, 1, FdPdoParameter, "Restricted CAN-ID or malformed PDO COB-ID.");
+            if (obj.SubObjects.TryGetValue(1, out var identifier))
+            {
+                var factory = CanOpenFdPdoLayout.Number(identifier.DefaultValue);
+                var configured = node == null ? null : CanOpenFdPdoLayout.Number(identifier.ParameterValue);
+                if (factory is { } initial && CobProblem(initial, receive) is { } reason)
+                    Add(index, 1, FdPdoParameter, (configured == initial ? "Default and configured value. " : "Default value. ") + reason);
+                if (configured is { } actual && actual != factory && CobProblem(actual, receive) is { } problem)
+                    Add(index, 1, FdPdoParameter, "Configured value. " + problem);
+            }
             if (Values(2).Any(t => t is >= 0xF1 and <= 0xFD or > 0xFF))
                 Add(index, 2, FdPdoParameter, "Expected an 8-bit PDO transmission type outside the reserved range F1h–FDh.");
             if (!receive && Values(6).Any(t => t > 240))
                 Add(index, 6, FdPdoParameter, "TPDO SYNC start must be 0 to 240.");
         }
 
-        static bool InvalidCob(uint cob, bool receive)
+        static string? CobProblem(uint cob, bool receive)
         {
             // CiA 1301 Tables 213 and 223 ignore bit 30 for RPDOs and require zero for TPDOs.
             var extended = (cob & 0x20000000) != 0;
@@ -650,8 +656,16 @@ internal static class CanOpenFdValidator
             var restricted = id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
                 or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
             // A disabled PDO uses no identifier, but the frame format still has to be valid.
-            return (!receive && (cob & 0x40000000) != 0) || (!extended && id > 0x7FF)
-                || (cob & 0x80000000) == 0 && restricted;
+            string? reason = null;
+            if (!receive && (cob & 0x40000000) != 0)
+                reason = "TPDO COB-ID bit 30 is reserved and must be zero (CiA 1301 v1.1.0, Table 223).";
+            if (!extended && id > 0x7FF)
+                Append("PDO COB-ID exceeds the selected 11-bit frame format.");
+            if ((cob & 0x80000000) == 0 && restricted)
+                Append("Restricted CAN-ID for an enabled PDO (CiA 1301 v1.1.0, Table 51).");
+            return reason;
+
+            void Append(string detail) => reason = reason == null ? detail : reason + " " + detail;
         }
 
         void Add(ushort index, byte? sub, string code, string message, ValidationSeverity severity = ValidationSeverity.Error)

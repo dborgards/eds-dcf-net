@@ -27,6 +27,44 @@ def entries(root):
     return values
 
 
+def audit(files):
+    """Check the corpus-specific evidence directly, independently of the .NET reader."""
+    enabled = disabled = 0
+    for path in files:
+        root = ET.parse(path).getroot()
+        data = entries(root)
+        version = int(data[0x1030, 1].attrib["defaultValue"], 0)
+        if path.suffix == ".xdc":
+            check(version == 0, f"{path.name} unexpected communication edition")
+            indices = {int(obj.attrib["index"], 16) for obj in root.iter(NS + "CANopenFDDataObject")}
+            reserved = indices.intersection({0x1003, 0x1F50, 0x1F51})
+            expected = {0x1003, 0x1F50, 0x1F51} if path.name == "Basic FD.xdc" else set()
+            check(reserved == expected, f"{path.name} reserved objects changed")
+            continue
+        check(version == 0x51500100 and int(data[0x1030, 2].attrib["defaultValue"], 0) == 0x19100300,
+              f"{path.name} unexpected profile declarations")
+        for (index, sub), element in data.items():
+            if not (0x1800 <= index <= 0x19FF and sub == 1):
+                continue
+            value = element.attrib["defaultValue"]
+            check(value.startswith("$NODEID+0x") and "actualValue" not in element.attrib,
+                  f"{path.name} unexpected TPDO declaration")
+            offset = int(value.removeprefix("$NODEID+"), 16)
+            base = 0x180 + (index - 0x1800) * 0x100
+            check(offset in (0x40000000 + base, 0xC0000000 + base) and base <= 0x480,
+                  f"{path.name} unexpected TPDO base")
+            for node in range(1, 128):
+                cob = offset + node
+                check(cob & 0x40000000 and 0x181 <= (cob & 0x1FFFFFFF) <= 0x4FF,
+                      f"{path.name} {index:04X}:01 node {node} unexpected bit 30 or CAN-ID")
+            if offset & 0x80000000:
+                disabled += 1
+            else:
+                enabled += 1
+    check((enabled, disabled) == (12, 8), "TPDO totals changed")
+    print(f"TPDO bit 30 set for all 127 node IDs: {enabled} enabled, {disabled} disabled")
+
+
 def prepare(source, path):
     # Independent commissioning of a legacy file. Keep its original vocabulary.
     ET.register_namespace("", NS[1:-1])
@@ -94,6 +132,7 @@ def main():
         check(hashlib.sha256(path.read_bytes()).hexdigest() == digest, f"Changed input {name}")
         files[path.name] = path
     check(len(files) == 8, "Expected eight distinct files")
+    audit(files.values())
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         prepare(files[PEAK], work / "External.xdc")

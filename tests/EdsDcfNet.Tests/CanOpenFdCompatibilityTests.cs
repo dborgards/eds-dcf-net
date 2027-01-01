@@ -113,6 +113,69 @@ public class CanOpenFdCompatibilityTests
         issues.Should().NotContain(i => i.Code == FdValue);
     }
 
+    [Theory]
+    [InlineData("0xC0000180", "0x181", "bit 30")]
+    [InlineData("0x181", "0x40000180", "bit 30")]
+    [InlineData("0x181", "0x180", "Restricted CAN-ID")]
+    [InlineData("0x181", "0x80000800", "11-bit")]
+    public void Configuration_IdentifiesCobProblemInEitherValue(string factory, string configured, string reason)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var cob = model.ObjectDictionary.Objects[0x1800].SubObjects[1];
+        cob.DefaultValue = factory;
+        cob.ParameterValue = configured;
+        var message = CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter)
+            .Which.Message;
+        message.Should().StartWith(factory == "0x181" ? "Configured value." : "Default value.").And.Contain(reason);
+        if (configured == "0x40000180")
+            message.Should().Contain("Table 223").And.Contain("Table 51");
+    }
+
+    [Theory]
+    [InlineData("0x40000180", true)]
+    [InlineData("0x40000181", false)]
+    [InlineData("0xC0000180", false)]
+    public void Rpdo_IgnoresBit30ButKeepsRestrictedIdentifierCheck(string value, bool restricted)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var objects = model.ObjectDictionary.Objects;
+        var record = objects[0x1400] = objects[0x1800];
+        record.Index = 0x1400;
+        objects.Remove(0x1800);
+        record.SubObjects[1].ParameterValue = value;
+        foreach (var options in new[] { CanOpenValidationOptions.Default, CanOpenValidationOptions.Strict, Compatible })
+        {
+            var issues = CanOpenFile.Validate(model, options).Where(i => i.Path == "0x1400:01").ToList();
+            issues.Should().NotContain(i => i.Message.Contains("bit 30"));
+            if (restricted)
+            {
+                var issue = issues.Should().ContainSingle().Which;
+                issue.Code.Should().Be(FdPdoParameter);
+                issue.Severity.Should().Be(ValidationSeverity.Error);
+                issue.Message.Should().Contain("Restricted CAN-ID");
+            }
+            else
+                issues.Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public void Configuration_DistinguishesDifferentValuesAndGroupsIdenticalOnes()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var cob = model.ObjectDictionary.Objects[0x1800].SubObjects[1];
+        cob.DefaultValue = "0x40000181";
+        cob.ParameterValue = "0x40000182";
+        var issues = CanOpenFile.Validate(model, Compatible).Where(i => i.Code == FdPdoParameter).ToList();
+        issues.Should().HaveCount(2);
+        issues.Should().OnlyContain(i => i.Path == "0x1800:01" && i.Severity == ValidationSeverity.Error);
+        issues.Should().ContainSingle(i => i.Message.StartsWith("Default value.") && i.Message.Contains("bit 30"));
+        issues.Should().ContainSingle(i => i.Message.StartsWith("Configured value.") && i.Message.Contains("bit 30"));
+        cob.ParameterValue = cob.DefaultValue;
+        CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter)
+            .Which.Message.Should().StartWith("Default and configured value.");
+    }
+
     [Fact]
     public void Configuration_ChecksTheFactoryCobIdEvenWithAnOverride()
     {
