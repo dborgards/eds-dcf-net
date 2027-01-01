@@ -76,8 +76,7 @@ internal static class DeviceInfoCompatibility
         Number("NrOfRXPDO", before.NrOfRxPdo, after.NrOfRxPdo, LessIsLost(before.NrOfRxPdo, after.NrOfRxPdo));
         Number("NrOfTXPDO", before.NrOfTxPdo, after.NrOfTxPdo, LessIsLost(before.NrOfTxPdo, after.NrOfTxPdo));
 
-        // The smallest object that can be mapped, in bits; 0 stands for a mapping that cannot be changed.
-        Number("Granularity", before.Granularity, after.Granularity, LessIsLost(Fineness(before.Granularity), Fineness(after.Granularity)));
+        Number("Granularity", before.Granularity, after.Granularity, GranularityChange(before, after));
         Number("DynamicChannelsSupported", before.DynamicChannelsSupported, after.DynamicChannelsSupported, CompatibilityRules.FeatureChanged);
         Number("CompactPDO", before.CompactPdo, after.CompactPdo, CompatibilityRules.FeatureChanged);
 
@@ -121,5 +120,29 @@ internal static class DeviceInfoCompatibility
     private static CompatibilityRule LessIsLost(int before, int after)
         => after < before ? CompatibilityRules.FeatureLost : CompatibilityRules.FeatureGained;
 
-    private static int Fineness(byte granularity) => granularity == 0 ? 0 : 256 - granularity;
+    private static CompatibilityRule GranularityChange(DeviceInfo before, DeviceInfo after)
+    {
+        var first = before.Granularity;
+        var second = after.Granularity;
+        if (before.Fd != null && after.Fd != null)
+        {
+            if (!CanOpenFdProfile.IsValidGranularity(first) || !CanOpenFdProfile.IsValidGranularity(second))
+                return CompatibilityRules.FeatureChanged;
+
+            // Eight can mean one byte or eight bytes. Only fixed mapping (0)
+            // has a definite ordering against either interpretation.
+            if (first != 0 && second != 0 && (first == 8 || second == 8))
+                return CompatibilityRules.FeatureChanged;
+
+            first = Bits(first);
+            second = Bits(second);
+            if (first == second)
+                return CompatibilityRules.FeatureChanged;
+        }
+
+        return LessIsLost(Fineness(first), Fineness(second));
+
+        static byte Bits(byte value) => value < 8 ? (byte)(value * 8) : value;
+        static int Fineness(byte value) => value == 0 ? 0 : 256 - value;
+    }
 }

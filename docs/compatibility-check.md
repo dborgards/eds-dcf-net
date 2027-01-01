@@ -90,6 +90,26 @@ foreach (var finding in findings.Where(f => f.Impact == CompatibilityImpact.Brea
 
 `CanOpenCompatibility.CompareFor(baseline, candidate, configuration)` rates the same changes for one configuration. A second overload of `Compare` takes two `DeviceConfigurationFile` instances. Each `CompatibilityFinding` has its `Rule`, the place (`Index`, `SubIndex`, `Attribute`) and both values. `Rule.Affected` names who is affected: the control program, existing configurations, commissioning, service or the manufacturer. `CompatibilityRules.All` lists the rules.
 
+### PDO mapping granularity
+
+Classic EDS, DCF, XDD and XDC use bit counts. When both revisions are
+CANopen FD, the comparison follows the [FD validator's unit rules](reading-and-writing-xdd-xdc-files.md#identity-and-capacity-checks).
+Values 1–7 count bytes. Multiples of eight from 16 to 64 count bits.
+The value 8 can mean either one byte or eight bytes. The comparison
+keeps the original numbers in the finding and leaves the models unchanged.
+
+| FD change | Rating | Reason |
+| --- | --- | --- |
+| 8 → 8 | No finding | The declaration is unchanged. |
+| 1 ↔ 8 or 8 ↔ 16 | Review (CMP021) | The meaning of 8 affects the result. Check the manufacturer's units. |
+| 2 ↔ 16 | Review (CMP021) | Both express a 16-bit step. Only the notation may have changed. |
+| 16 → 3 | Breaking (CMP020) | The step increases from 16 to 24 bits. |
+| 3 → 16 | Extension (CMP027) | A finer step becomes available. |
+| 8 → 0 or 0 → 8 | Breaking or extension respectively | Zero fixes the mapping regardless of the unit. |
+
+A changed declaration outside the accepted FD range also requires review.
+Validate both files separately to identify invalid values.
+
 ## Ratings and rules
 
 - **breaking**: something that worked with the baseline no longer works.
