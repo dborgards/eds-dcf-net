@@ -45,6 +45,9 @@ public class CanOpenFdSyntaxTests
     [InlineData(9, "Gerät")]
     [InlineData(9, "22 °C")]
     [InlineData(10, "file:my file.bin")]
+    [InlineData(10, "file:Gerät.bin")]
+    [InlineData(10, "file:測定/Probe%20🚀.bin")]
+    [InlineData(15, "FILE:Gerät 1.bin")]
     [InlineData(15, "file:a b")]
     [InlineData(8, "0")]
     public void LegacyLiterals_ValidatedWriteAndExportPreserveSpelling(ushort type, string value)
@@ -84,8 +87,26 @@ public class CanOpenFdSyntaxTests
         obj.SetAttributeValue("dataType", type.ToString("X2"));
         var entry = obj.Element(ns + "CANopenFDDataElement")!;
         entry.SetAttributeValue("dataType", type.ToString("X2"));
+        if (field == "actualValue")
+            entry.SetAttributeValue("defaultValue", null);
         entry.SetAttributeValue(field, value);
         return doc.ToString();
+    }
+
+    [Fact]
+    public void Configuration_UnicodeReferenceKeepsEscapesAndReportsTheRightIssue()
+    {
+        const string reference = "file:Gerät%20A.bin";
+        var xml = AddLiteral(Probe, 10, "actualValue", reference);
+        var device = CanOpenFile.Xdc.ReadString(xml);
+        var warning = CanOpenFile.Validate(device, new() { FdCompatibility = true }).Should().ContainSingle().Which;
+        warning.Severity.Should().Be(ValidationSeverity.Warning);
+        warning.Message.Should().Contain("non-ASCII");
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, device).Should().Be(xml);
+        var escaped = xml.Replace(reference, "file:Ger%C3%A4t%20A.bin");
+        var strict = CanOpenFile.Xdc.ReadString(escaped, new() { StrictParsing = true });
+        CanOpenFile.Validate(strict).Should().BeEmpty();
+        CanOpenFile.Validate(strict, new() { FdCompatibility = true }).Should().BeEmpty();
     }
 
     [Fact]
@@ -118,6 +139,14 @@ public class CanOpenFdSyntaxTests
     [InlineData(10, "file:")]
     [InlineData(10, "file:   ")]
     [InlineData(10, "file:bad %XZ")]
+    [InlineData(10, "file:Gerät%XZ.bin")]
+    [InlineData(10, "file:Ger%ä1t.bin")]
+    [InlineData(10, "file:Gerät\t.bin")]
+    [InlineData(10, "file:Gerät\u0085.bin")]
+    [InlineData(10, "file:Gerät\u202E.bin")]
+    [InlineData(10, "file:Gerät\u2028.bin")]
+    [InlineData(10, "file:Gerät\uFFFF.bin")]
+    [InlineData(15, "file:Gerät?.bin")]
     [InlineData(10, "GG")]
     [InlineData(11, "00xy")]
     public void Compatibility_StillRejectsMalformedTextAndBinaryValues(ushort type, string value)
@@ -131,6 +160,7 @@ public class CanOpenFdSyntaxTests
     [Theory]
     [InlineData(9, "ü")]
     [InlineData(10, "file:%")]
+    [InlineData(10, "file:Gerät.bin")]
     [InlineData(15, "file:a b")]
     public void TypedWrite_InvalidTextIsAnArgumentError(ushort type, string text)
     {
