@@ -56,6 +56,18 @@ public class CanOpenFdConsistencyTests
     }
 
     [Fact]
+    public void MissingVendor_IsNotAnExplicitZero()
+    {
+        var without = Probe.Replace("<vendorID>0x1234ABCD</vendorID>", "");
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(without)).Should().ContainSingle()
+            .Which.Code.Should().Be(FdMandatory);
+        var zero = Probe.Replace("0x1234ABCD", "0x00000000");
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(zero)).Should().BeEmpty();
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(Probe.Replace(">0x1234ABCD<", ">0<")))
+            .Should().ContainSingle().Which.Path.Should().Be("0x1018:01");
+    }
+
+    [Fact]
     public void MissingManagement_DoesNotDeclareZeroCapacity()
     {
         var doc = System.Xml.Linq.XDocument.Parse(Description);
