@@ -15,8 +15,12 @@ internal sealed partial class FdProfilePdo
         Scalar(0x6040, 6);
         Scalar(0x6041, 6);
         Scalar(0x6042, 2);
-        Scalar(0x6044, 7);
-        Scalar(0x6045, 7);
+        // Table 2 ties the additional control/status pair to wide support.
+        if (resolution != 1)
+        {
+            Scalar(0x6044, 7);
+            Scalar(0x6045, 7);
+        }
         if (resolution != 1 && (flags & 1) != 0)
             Process(0x6480, true);
         if ((flags & 0x1000) != 0)

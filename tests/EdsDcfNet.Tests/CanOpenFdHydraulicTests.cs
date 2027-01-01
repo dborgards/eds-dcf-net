@@ -49,6 +49,19 @@ public class CanOpenFdHydraulicTests
         CanOpenFile.Validate(device, Profiles).Should().Contain(i => i.Code == FdProfile && i.Path == expected);
     }
 
+    [Theory]
+    [InlineData("0x20800198", 0)]
+    [InlineData("0x40800198", 2)]
+    [InlineData("0x60800198", 2)]
+    public void WideWords_FollowResolution(string word, int errors)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Valve").Replace("0x20800198", word));
+        device.ObjectDictionary.Objects.Remove(0x6044);
+        device.ObjectDictionary.Objects.Remove(0x6045);
+        CanOpenFile.Validate(device, Profiles).Count(i => i.Code == FdProfile && (i.Path == "0x6044" || i.Path == "0x6045"))
+            .Should().Be(errors);
+    }
+
     [Fact]
     public void Map_UsesOnlyActiveFactoryFamilies()
     {
