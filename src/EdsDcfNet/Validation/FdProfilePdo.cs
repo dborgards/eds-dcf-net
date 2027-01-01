@@ -63,15 +63,16 @@ internal sealed partial class FdProfilePdo(
             return;
         }
 
+        var axisCount = 0;
         if (kind == 0x66)
         {
             // Application modes exist independently of the active PDO entries.
             // Stop before a separate logical device owns the next application range.
-            for (var axis = 0; axis <= 8 - slot; axis++)
+            for (; axisCount <= 8 - slot; axisCount++)
             {
-                if (axis != 0 && otherDevice((byte)(slot + axis)))
+                if (axisCount != 0 && otherDevice((byte)(slot + axisCount)))
                     break;
-                Mode(axis);
+                Mode(axisCount);
             }
             if (!factory)
                 return;
@@ -130,9 +131,9 @@ internal sealed partial class FdProfilePdo(
                 return;
             }
             var count = Number(item, 0).GetValueOrDefault();
-            if (count == 0 || count % pattern.Length != 0 || count > (9 - slot) * pattern.Length)
+            if (count == 0 || count % pattern.Length != 0 || count > axisCount * pattern.Length)
             {
-                report(address, 0, "Expected complete CiA 402-6 axis groups within the eight application ranges.");
+                report(address, 0, "Expected complete CiA 402-6 axis groups within this logical device’s application ranges.");
                 return;
             }
             var entries = new uint[count];
