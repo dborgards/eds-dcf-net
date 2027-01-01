@@ -1,0 +1,135 @@
+namespace EdsDcfNet.Tests;
+
+using EdsDcfNet.Exceptions;
+using EdsDcfNet.Models;
+using EdsDcfNet.Utilities;
+using static CanOpenFdMetadata;
+using static CanOpenFdReaderTests;
+using static EdsDcfNet.CanOpenFdTextGroup;
+
+public class CanOpenFdTranslationTests
+{
+    private static string Xml => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Languages.xdc"));
+
+    [Fact]
+    public void TranslationEdit_ChangesOnlyTheSelectedValue()
+    {
+        const string extra = "<v:label xmlns:v='urn:lab'>Zähler</v:label><!--preserve-->";
+        var xml = Xml.Replace("Zähler</label>", "Zähler</label>" + extra);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        var info = model.DeviceInfo;
+        var clone = ModelCloner.CloneDeviceInfo(info);
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml);
+        var texts = GetTexts(info, Capabilities);
+        texts[3].Should().Be(new CanOpenFdText("de", "Beschreibung", true, "urn:counter"));
+        SetText(info, Capabilities, 2, texts[2] with { Text = "Zähler & Uhr" });
+        var result = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+        result.Should().Be(xml.Replace("Zähler</label>", "Zähler &amp; Uhr</label>"));
+        info.Fd!.Capabilities.Should().Equal("Counter and status", "Zähler & Uhr", "Status");
+        GetTexts(clone, Capabilities)[2].Text.Should().Be("Zähler");
+        SetText(info, Capabilities, 3, new("de-AT", "Details", true, "urn:new"));
+        SetText(info, Capabilities, 1, new("fr", "État"), 1);
+        SetText(info, Capabilities, 0, null);
+        info.Fd.SupportedLanguages = "en de de-AT fr";
+        var edited = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+        edited.Should().Contain(extra);
+        var read = CanOpenFile.Xdc.ReadString(edited).DeviceInfo;
+        GetTexts(read, Capabilities).Should().Equal(GetTexts(info, Capabilities));
+        GetTexts(read, Capabilities, 1).Should().Equal(GetTexts(info, Capabilities, 1));
+        read.Fd!.SupportedLanguages.Should().Be("en de de-AT fr");
+    }
+
+    [Fact]
+    public void Vendor_PreservesOrderAndSynchronizesPrimaryLabel()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Xml);
+        var info = model.DeviceInfo;
+        info.VendorName = "Changed";
+        GetTexts(info, Vendor)[0].Text.Should().Be("Changed");
+        SetText(info, Vendor, 2, new("fr", "Exemple"));
+        SetText(info, Vendor, 0, null);
+        info.VendorName.Should().Be("Beispiel");
+        var edited = CanOpenFile.Xdc.UpdateString(Xml, model);
+        var normal = CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated);
+        foreach (var output in new[] { normal, edited })
+            GetTexts(CanOpenFile.Xdc.ReadString(output).DeviceInfo, Vendor).Should().Equal(GetTexts(info, Vendor));
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        GetTexts(eds.DeviceInfo, Vendor).Should().BeEmpty();
+        SetText(eds.DeviceInfo, Vendor, 0, new("fr", "Exemple"));
+        CanOpenFile.Xdd.UpdateString(Description, eds).Should().Contain("Exemple");
+        SetText(eds.DeviceInfo, Vendor, 0, null);
+        CanOpenFile.Xdd.UpdateString(Description, eds).Should().Be(Description);
+    }
+
+    [Fact]
+    public void LegacyDeviceName_RequiresExplicitLossReview()
+    {
+        var xml = Description.Replace(">Counter</deviceName>", "><label lang='en'>Counter</label><label lang='de'>Zähler</label></deviceName>");
+        var model = CanOpenFile.Xdd.ReadString(xml);
+        GetTexts(model.DeviceInfo, LegacyDeviceName)[1].Text.Should().Be("Zähler");
+        Assert.Throws<ArgumentException>(() => SetText(model.DeviceInfo, LegacyDeviceName, 1, new("de", "Text", true)));
+        SetText(model.DeviceInfo, LegacyDeviceName, 1, new("de", "Messgerät"));
+        var result = CanOpenFile.Xdd.UpdateCompatibleString(xml, model);
+        result.Should().Be(xml.Replace("Zähler", "Messgerät"));
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.WriteToString(model));
+        var export = CanOpenFile.Xdd.ExportCanonicalString(result, "1234ABCD_Device.xdd");
+        export.Losses.Should().ContainSingle(d => d.Path == "DeviceIdentity/deviceName");
+        CanOpenFile.Xdd.ExportCanonicalString(export.Xml, "1234ABCD_Device.xdd").Losses.Should().BeEmpty();
+        SetText(model.DeviceInfo, LegacyDeviceName, 0, null);
+        model.DeviceInfo.ProductName.Should().Be("Messgerät");
+        Assert.Throws<InvalidOperationException>(() => SetText(model.DeviceInfo, LegacyDeviceName, 0, null));
+    }
+
+    [Fact]
+    public void Description_CanBecomeALabelWithoutRetainingTheUri()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml);
+        var info = device.DeviceInfo;
+        SetText(info, Capabilities, 3, new("de-AT", "Gerät"));
+        SetText(info, Vendor, 1, new("de", "Hersteller", true, "urn:vendor"));
+        var result = CanOpenFile.Xdc.UpdateCompatibleString(Xml, device);
+        result.Should().NotContain("urn:counter").And.Contain("urn:vendor");
+        var copy = CanOpenFile.Xdc.ReadString(result).DeviceInfo;
+        GetTexts(copy, Vendor).Should().Equal(GetTexts(info, Vendor));
+        GetTexts(copy, Capabilities).Should().Equal(GetTexts(info, Capabilities));
+        var canonical = CanOpenFile.Xdc.ExportCanonicalString(result, "Languages.xdc");
+        canonical.Losses.Should().BeEmpty();
+        CanOpenFile.Xdc.ExportCanonicalString(canonical.Xml, "Languages.xdc").Xml.Should().Be(canonical.Xml);
+    }
+
+    [Fact]
+    public void ProtectedAnnotations_AreNotSilentlyDropped()
+    {
+        var xml = Xml.Replace("lang=\"de\">Beispiel", "lang=\"de\" xmlns:v='urn:lab' v:tag='42'>Beispiel");
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        var info = model.DeviceInfo;
+        Assert.Throws<InvalidOperationException>(() => SetText(info, Vendor, 1, null));
+        SetText(info, Vendor, 1, new("de", "Bearbeitet"));
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml.Replace("Beispiel", "Bearbeitet"));
+        Assert.Throws<ArgumentException>(() => SetText(info, Vendor, 1, new("", "Text")));
+        Assert.Throws<ArgumentException>(() => SetText(info, Vendor, 1, new("en", null!)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SetText(info, Vendor, 3, new("en", "Text")));
+    }
+
+    [Fact]
+    public void RejectedEdits_LeaveDocumentIntact()
+    {
+        var xml = Xml.Replace("Zähler</label>", "Zähler<!--note--></label>").Replace("Beschreibung</description>", "<ext xmlns='urn:lab'/></description>");
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        var info = model.DeviceInfo;
+        GetTexts(info, LegacyDeviceName).Should().BeEmpty();
+        Assert.Throws<ArgumentException>(() => GetTexts(new DeviceInfo(), Vendor));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GetTexts(info, Vendor, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GetTexts(info, Capabilities, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GetTexts(info, (CanOpenFdTextGroup)50));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SetText(info, Capabilities, -1, null));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SetText(info, Capabilities, 4, null));
+        Assert.Throws<InvalidOperationException>(() => SetText(info, LegacyDeviceName, 0, new("fr", "Nom")));
+        Assert.Throws<InvalidOperationException>(() => SetText(info, Capabilities, 2, null));
+        Assert.Throws<InvalidOperationException>(() => SetText(info, Capabilities, 3, null));
+        Assert.Throws<InvalidOperationException>(() => SetText(info, Capabilities, 0, null, 1));
+        Assert.Throws<ArgumentException>(() => SetText(info, Vendor, 0, new("de_AT", "Name")));
+        Assert.Throws<ArgumentException>(() => SetText(info, Vendor, 0, new("de", "Name", Uri: "urn:name")));
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml);
+    }
+}

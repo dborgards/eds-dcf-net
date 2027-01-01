@@ -906,3 +906,33 @@ For the draft's inconsistent 1600h count and last 1A01h entry we use
 the listed 64 digital entries and consecutive analog indices. The check
 covers generic functions. It does not infer a physical line count inside
 the final group or test joystick-specific operation.
+
+## Editing translated CANopen FD text
+
+For imported XDD and XDC files, address a translation by its group and
+zero-based position. Duplicate language tags therefore remain distinct.
+`occurrence` selects a capabilities element in document order across
+device functions. The supported language list is a separate declaration.
+
+```csharp
+var model = CanOpenFile.Xdc.ReadString(xml);
+var info = model.DeviceInfo;
+var group = CanOpenFdTextGroup.Capabilities;
+var entries = CanOpenFdMetadata.GetTexts(info, group);
+CanOpenFdMetadata.SetText(info, group, entries.Count,
+    new CanOpenFdText("de", "Zähler", IsDescription: true, Uri: "urn:counter"));
+info.Fd!.SupportedLanguages = "en de";
+var result = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+```
+
+Replace an existing entry at its index or remove it with a null value.
+Read the snapshot again after removal. Language tags follow XML
+`language`. Only descriptions can have a URI. The last capability text,
+the last legacy name, and removal of annotated entries are protected.
+The first vendor and device name labels track `VendorName` and
+`ProductName`. `Fd.Capabilities` lists capability labels only.
+
+Use `LegacyDeviceName` on an existing translated name and save with
+`UpdateCompatibleString`. A full write of edited name translations is
+blocked. For a standard scalar name, pass the updated XML to
+`ExportCanonicalString` and review the `DeviceIdentity/deviceName` loss.

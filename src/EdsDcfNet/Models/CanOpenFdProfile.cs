@@ -113,6 +113,7 @@ public sealed class CanOpenFdProfile
 
     // Immutable input template for preserving unmodelled profile content.
     internal XDocument? Source { get; set; }
+    internal bool EditedLegacyNames { get; set; }
 
     internal string? InvalidMetadata()
     {
