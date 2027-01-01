@@ -145,17 +145,28 @@ predefined drive placeholders. Inactive map entries never select a rule.
 * **401** uses 401-B §6 element widths and variable values, constant
   counts and the 401-F Annex A access pairs. Manufacturer widths at
   6404h/6414h are open. Entries omitted from the access annex retain
-  their B shape without an inferred access pair.
+  their B shape without an inferred access pair. For 6431h use UNSIGNED32
+  for both the array and its members per 401-B Tables 175–176. The classic
+  profile retains INTEGER32.
+* **402** checks declared default and configured values of 6104h, 6105h
+  and 6106h against FFh, FFFFh and FFFFFFFFh respectively (402-6 Tables
+  9, 11 and 13), independently of which placeholders are mapped.
 * **406** uses scalar access from Table A.1, including alarms and warnings,
   and checks the reserved 6200h. Composite rights come from the individual
-  sub-index rows of Table A.1. For 650Ch the count and variable INTEGER32
+  sub-index rows of Table A.1. At sub-index 00h, 6301h, 6302h and the
+  eight CAM arrays in each group 6310h–6360h require rw/no. Accept both
+  modification flags there because 406-B marks those counts constant
+  (e.g. Tables 98 and 101). The 6300h and work area counts remain ro/no.
+  For 650Ch the count and variable INTEGER32
   channels in 406-B Table 165 and 406-F A.1 take precedence over the VAR
   heading in B Table 164. For composite 6008h use member 01h to determine
   signedness on linear encoders. Parameter records 6031h/6041h/6051h use
   0081h, a byte selector (rw/no) and unsigned 16-bit timing and scaling
   fields (rw/tr) per 406-B §§6.2–6.3 and 406-F A.1.
 * **408** applies B §5.9 types 0080h–0082h and 0084h–0085h with
-  40h offsets. Use the B object code for the location of the A.2 value
+  40h offsets. Tables 36 and 39 of 408-B require modification=true for
+  6042h and 6043h. The single-mode exception in 408-F Table A.2 note a
+  requires ro access without changing that flag. Use the B object code for the location of the A.2 value
   when the printed sub-index conflicts (e.g. 6502h). Use clause headings
   for 65D1h and 6605h where B Tables 871 and 910 repeat another index.
   For 632Ah, 6363h–6364h and 6780h–6781h only the B shape and shared

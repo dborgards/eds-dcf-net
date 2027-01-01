@@ -965,6 +965,22 @@ internal static class CanOpenFdValidator
                     return;
                 }
                 CheckDeclarations();
+                // 402-6 Tables 9, 11 and 13 fix both the default and the value range.
+                CheckPlaceholder(0x6104, byte.MaxValue);
+                CheckPlaceholder(0x6105, ushort.MaxValue);
+                CheckPlaceholder(0x6106, uint.MaxValue);
+
+                void CheckPlaceholder(int index, uint expected)
+                {
+                    if (Read(index) is not uint value || value == expected)
+                        return;
+                    var address = (ushort)(index + offset);
+                    var configured = !factory && !string.IsNullOrWhiteSpace(objects[address].ParameterValue);
+                    var source = configured ? "Configured value. " : "";
+                    Report(address, null, FdProfile, source + FormattableString.Invariant(
+                        $"CiA 402-6 requires the predefined value 0x{expected:X}."));
+                }
+
                 var kind = flags & 255;
                 if (factory && kind is 0x61 or 0x62 or 0x64)
                 {

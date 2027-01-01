@@ -49,6 +49,7 @@ internal static class FdProfileAccess
         Add(CanOpenObjectType.Array, Unsigned32, Command, 0x630F);
         Add(CanOpenObjectType.Array, Unsigned32, Control,
             0x6122, 0x6123, 0x6127, 0x6128, 0x6326, 0x6327, 0x6328, 0x6422, 0x6426, 0x6427, 0x6428,
+            // 401-B Tables 175–176 specify UNSIGNED32 for 6431h, unlike the classic catalogue.
             0x6430, 0x6431, 0x6450);
         Add(CanOpenObjectType.Array, Unsigned32, Output, 0x6320);
         Add(CanOpenObjectType.Array, Unsigned32, Status, 0x6120);
@@ -153,6 +154,8 @@ internal static class FdProfileAccess
             foreach (var index in indices)
                 rules.Add(index, new(kind, type, rights, index switch
                 {
+                    // 408-B Tables 36 and 39 require variable for 6042h/6043h.
+                    // 408-F Table A.2 note a restricts USDO access only.
                     >= 0x6040 and <= 0x6045 => true,
                     0x6050 or 0x6052 or 0x6054 or 0x6055 or 0x6057 or 0x6100 or 0x6200 => false,
                     _ => null
@@ -261,7 +264,11 @@ internal static class FdProfileAccess
             {
                 if (sub == 255)
                     continue;
-                if (sub == 0)
+                // For the CAM arrays selected by Lookup, 406-F Table A.1 requires
+                // rw/no for the count despite the constant flag in 406-B.
+                if (sub == 0 && profile == 406 && index is 0x6301 or 0x6302 or >= 0x6310 and <= 0x6367)
+                    Element(sub, member.DataType, member.FdAccess, Unsigned8, Write, null);
+                else if (sub == 0)
                     Element(sub, member.DataType, member.FdAccess, Unsigned8, Read, false);
                 else if (profile == 406 && rule.Kind == Record && sub is >= 2 and <= 4)
                     Element(sub, member.DataType, member.FdAccess, Unsigned16, Control, true);
