@@ -124,8 +124,27 @@ public class CanOpenFdCompatibilityTests
         var cob = model.ObjectDictionary.Objects[0x1800].SubObjects[1];
         cob.DefaultValue = factory;
         cob.ParameterValue = configured;
+        var message = CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter)
+            .Which.Message;
+        message.Should().StartWith(factory == "0x181" ? "Configured value." : "Default value.").And.Contain(reason);
+        if (configured == "0x40000180")
+            message.Should().Contain("Table 223").And.Contain("Table 51");
+    }
+
+    [Fact]
+    public void Configuration_DistinguishesDifferentValuesAndGroupsIdenticalOnes()
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var cob = model.ObjectDictionary.Objects[0x1800].SubObjects[1];
+        cob.DefaultValue = "0x40000181";
+        cob.ParameterValue = "0x40000182";
+        var issues = CanOpenFile.Validate(model, Compatible).Where(i => i.Code == FdPdoParameter).ToList();
+        issues.Should().HaveCount(2);
+        issues.Should().ContainSingle(i => i.Message.StartsWith("Default value.") && i.Message.Contains("bit 30"));
+        issues.Should().ContainSingle(i => i.Message.StartsWith("Configured value.") && i.Message.Contains("bit 30"));
+        cob.ParameterValue = cob.DefaultValue;
         CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdPdoParameter)
-            .Which.Message.Should().Contain(reason);
+            .Which.Message.Should().StartWith("Default and configured value.");
     }
 
     [Fact]
