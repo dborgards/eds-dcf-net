@@ -528,11 +528,15 @@ internal static class CanOpenFdValidator
 
         static bool LegacyXddEdition(CanOpenObject versions)
         {
-            if (versions.ObjectType != CanOpenObjectType.Array || versions.DataType != CanOpenDataType.Unsigned32 ||
-                !versions.SubObjects.TryGetValue(0, out var count) || count.DataType != CanOpenDataType.Unsigned8 ||
-                CanOpenFdPdoLayout.Number(count.DefaultValue) is not uint highest || highest is < 1 or > 254 ||
-                !versions.SubObjects.TryGetValue(1, out var layer) ||
-                CanOpenFdPdoLayout.Number(layer.DefaultValue) != 0x51500100u)
+            if (versions.ObjectType != CanOpenObjectType.Array || versions.DataType.GetValueOrDefault() != CanOpenDataType.Unsigned32)
+                return false;
+            if (!versions.SubObjects.TryGetValue(0, out var count) || count.DataType != CanOpenDataType.Unsigned8)
+                return false;
+            var highest = CanOpenFdPdoLayout.Number(count.DefaultValue).GetValueOrDefault();
+            if (highest is < 1 or > 254)
+                return false;
+            if (!versions.SubObjects.TryGetValue(1, out var layer) ||
+                CanOpenFdPdoLayout.Number(layer.DefaultValue).GetValueOrDefault() != 0x51500100u)
                 return false;
 
             // The structure slot is not a version. Require a consistent highest
