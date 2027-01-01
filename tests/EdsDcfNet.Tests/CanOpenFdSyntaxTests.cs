@@ -41,6 +41,16 @@ public class CanOpenFdSyntaxTests
     }
 
     [Fact]
+    public void WhitespaceNumericLimits_AreAbsentLikeWhitespaceValues()
+    {
+        var input = Probe.Replace("actualValue=\"250\"", "lowLimit=\"  \" highLimit=\"  \" actualValue=\"250\"");
+        var device = CanOpenFile.Xdc.ReadString(input, new() { StrictParsing = true });
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        CanOpenFile.Validate(device, new() { FdCompatibility = true }).Should().BeEmpty();
+        CanOpenFile.Xdc.WriteToString(device, CanOpenWriteOptions.Validated).Should().Contain("lowLimit=\"  \"");
+    }
+
+    [Fact]
     public void TypedFormatting_ProducesRoundTrippableValues()
     {
         FdValue.ParseChecked("+12", 3).Should().Be((short)12);

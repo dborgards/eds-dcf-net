@@ -315,9 +315,9 @@ internal static class CanOpenFdValidator
 
             IComparable? Bound(string? text)
             {
-                if (!numeric || text is not { Length: > 0 })
+                if (!numeric || string.IsNullOrWhiteSpace(text))
                     return null;
-                try { return Utilities.FdValue.ParseChecked(text, type.Value) as IComparable; }
+                try { return Utilities.FdValue.ParseChecked(text!, type.Value) as IComparable; }
                 catch (Exception ex) when (ex is OverflowException or FormatException or ArgumentException)
                 {
                     Add(index, key, ValidationIssueCodes.FdValue, "Invalid FD numeric limit.");
