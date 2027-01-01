@@ -7,6 +7,26 @@ using static EdsDcfNet.Validation.ValidationIssueCodes;
 
 public class CanOpenFdConsistencyTests
 {
+    [Fact]
+    public void Identity_RequiresVendorValueButAcceptsConfiguredOnly()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var vendor = device.ObjectDictionary.Objects[0x1018].SubObjects[1];
+        vendor.ParameterValue = vendor.DefaultValue;
+        vendor.DefaultValue = null;
+        CanOpenFile.Validate(device, CanOpenValidationOptions.Strict).Should().BeEmpty();
+
+        vendor.ParameterValue = null;
+        var issue = CanOpenFile.Validate(device, CanOpenValidationOptions.Strict).Should().ContainSingle().Which;
+        issue.Code.Should().Be(FdMandatory);
+        issue.Path.Should().Be("0x1018:01");
+        issue.Severity.Should().Be(ValidationSeverity.Error);
+
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        eds.ObjectDictionary.Objects[0x1018].SubObjects[1].DefaultValue = " ";
+        CanOpenFile.Validate(eds).Should().Contain(i => i.Code == FdMandatory && i.Path == "0x1018:01");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

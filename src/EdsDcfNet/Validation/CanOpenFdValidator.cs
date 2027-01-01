@@ -133,6 +133,12 @@ internal static class CanOpenFdValidator
                 var compare = key != 4 && (expected != 0 || newIdentity && key == 1 || identity?.Element(Ns + name) != null);
                 if (!record.SubObjects.TryGetValue(key, out var entry))
                     return;
+                if (key == 1 && string.IsNullOrWhiteSpace(entry.DefaultValue) &&
+                    (node == null || string.IsNullOrWhiteSpace(entry.ParameterValue)))
+                {
+                    Add(0x1018, key, FdMandatory, "Missing constant vendor ID value (CiA 1301 Table 168).");
+                    return;
+                }
                 // A node-relative factory value is monotonic. Matching a fixed
                 // identity for every legal ID requires both endpoints to agree.
                 var factory = LogicalValue(entry.DefaultValue, null, firstId);
