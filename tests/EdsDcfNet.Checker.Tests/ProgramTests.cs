@@ -80,6 +80,8 @@ public sealed class ProgramTests : IDisposable
     [InlineData("HydraulicDrive.xdc", "0x65000120", "0x65010120", "0x1600:02")]
     [InlineData("Axes.xdc", "0x68400010", "0x60400010", "0x1600:02")]
     [InlineData("Inverter.xdc", "0x60440010", "0x60430010", "0x1A00:03")]
+    [InlineData("Gateway.xdc", "0x00000180", "0x00000181", "0x0060")]
+    [InlineData("GatewayDual.xdc", "actualValue=\"3\"", "actualValue=\"4\"", "0x6410:01")]
     public void CanOpenFd_ProfileMapping(string file, string original, string wrong, string location)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", file);

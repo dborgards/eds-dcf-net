@@ -123,9 +123,24 @@ def audit_schema_pairs(schema):
     fixtures = TOOLS.parent / "tests/EdsDcfNet.Tests/Fixtures/CanOpenFd"
     command = ["xmllint", "--nonet", "--noout", "--schema", schema]
     names = ("Probe", "Languages", "Encoder", "Slope", "Inputs", "Valve", "HydraulicDrive",
-             "Axes", "Inverter", "Services", "Joystick2D", "Joystick3D")
+             "Axes", "Inverter", "Services", "Joystick2D", "Joystick3D", "Gateway", "GatewayDual")
     for name in names:
         subprocess.run([*command, fixtures / (name + ".xdc")], check=True)
+
+    for name in ("Gateway", "GatewayDual"):
+        data = entries(ET.parse(fixtures / (name + ".xdc")).getroot())
+        check(int(data[0x60, 0].attrib["defaultValue"], 0) == 48 * 8, "Unexpected IO_LINK_DATA width")
+        for field in ("defaultValue", "actualValue"):
+            port = 1 if field == "actualValue" and name == "GatewayDual" else 0
+            active = [i for i in range(16) if (0x6400 + i * 16, 1) in data
+                      and data[0x6400 + i * 16, 1].get(field, data[0x6400 + i * 16, 1].get("defaultValue")) == "3"]
+            check(active == [port], f"{name} unexpected {field} port assignment")
+            for index, direction in ((0x1600, "r"), (0x1A00, "t")):
+                entry = data[index, 1]
+                word = int(entry.get(field, entry.attrib["defaultValue"]), 0)
+                target = 0x6000 + port * 16 + (direction == "r")
+                check(word == (target << 16 | 0x0208) and data[target, 2].get("accessPDO") == direction,
+                      f"{name} wrong {field} PDO direction or port")
 
     variants = (
         ("Probe", 'granularity="0"', 'granularity="9"', True),
@@ -142,6 +157,8 @@ def audit_schema_pairs(schema):
         ("Services", 'unit="ms"', 'unit="s"', True),
         ("Joystick2D", "0x60000408", "0x60000108", True),
         ("Joystick3D", "0x64010310", "0x64010110", True),
+        ("Gateway", "0x00000180", "0x00000181", True),
+        ("GatewayDual", "0x60110208", "0x60100208", True),
     )
     for name, old, new, valid in variants:
         source = (fixtures / (name + ".xdc")).read_text(encoding="utf-8")

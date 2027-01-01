@@ -905,7 +905,7 @@ internal static class CanOpenFdValidator
                     continue;
                 if (profile == 402 && (word & 0xF000) != 0x6000)
                     continue;
-                if ((word & 0xFFF0) != (profile switch { 401 => 0x100u, 402 => 0x6100u, _ => 0x110u }))
+                if ((word & 0xFFF0) != (profile switch { 401 or 463 => 0x100u, 402 => 0x6100u, _ => 0x110u }))
                     return false;
                 found = true;
             }
@@ -920,7 +920,7 @@ internal static class CanOpenFdValidator
             var profile = options.FdProfileOverride ?? (word & 0xFFF);
             if (profile == 0)
                 return;
-            var supported = profile is 401 or 402 or 406 or 408 or 410;
+            var supported = profile is 401 or 402 or 406 or 408 or 410 or 463;
             if (!supported || !SupportsVersion(profile, defaults, factoryType))
             {
                 // Use a stable message per slot while still checking supported profiles at later IDs.
@@ -938,6 +938,13 @@ internal static class CanOpenFdValidator
             var factory = defaults || node == null;
             void CheckDeclarations() => FdProfileAccess.Check(profile, flags, slot, objects,
                 (index, sub, message) => Report(index, sub, FdProfile, message));
+            if (profile == 463)
+            {
+                Cia463Fd.Check(slot, objects,
+                    (initial, actual) => LogicalValue(initial, defaults ? null : actual, id),
+                    (index, sub, message) => Report(index, sub, FdProfile, message), token);
+                return;
+            }
             if (profile == 401)
             {
                 if (flags >> 8 is >= 5 and <= 7)

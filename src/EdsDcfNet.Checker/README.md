@@ -41,6 +41,7 @@ CiA 401-F 1.0 covers digital and analog I/O selection, reserved bits and
 I/O array counts, access rights, required PDO pairs and factory mapping values. CiA 406-F and 410-F 1.1 cover device
 types, required objects, scalar types and factory TPDO layouts at each logical device offset.
 CiA 408-B 1.0 with 408-F 1.1 checks hydraulic functions, modes, core objects and recognized factory mappings.
+CiA 463-F 1.0 checks IO-Link gateway ports, type descriptors, process lengths and access rights.
 An unknown, conflicting or missing edition produces a coverage warning.
 
 Use `--fd-strict` to reject incomplete headers and legacy syntax before
@@ -127,7 +128,7 @@ From a clone of the repository: `dotnet run --project src/EdsDcfNet.Checker -- d
 | `--fd-schema <directory>` | Check local Annex A schemas and require strict FD XML |
 | `--fd-roles <list>` | Declare FD roles from sync-consumer, sync-producer, time, emcy-producer and nmt-manager (comma-separated) |
 | `--fd-compatibility` | Validate legacy CANopen FD XML conventions (off by default) |
-| `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401, 402, 404, 406, 408, 410 and 450) |
+| `--profiles` | Detect and [check device profiles](https://www.eds-dcf.net/profile-checking/) in EDS/DCF files (CiA 401, 402, 404, 406, 408, 410 and 450) and in FD XML (401, 402, 406, 408, 410 and 463) |
 | `--profile <number>` | Enable `--profiles` and override the profile number with a decimal value from 1 to 65535 |
 | `--eds <file>` | Also check every DCF against this EDS (rules `REF001` to `REF009`) |
 | `--last-eds` | Also check every DCF against the EDS its `LastEDS` names, looked up by file name in the folder of the DCF |
@@ -293,7 +294,7 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FD_MAPPING | error | Invalid mapping, payload size or PDO permission |
 | FD_BITRATE | error | Missing or unsupported FD bitrate selection |
 | FD_CHANNEL | error | Invalid network variable channel |
-| FD_PROFILE | error | Invalid CiA 401-F, 402-6, 406-F, 408-F or 410-F device profile |
+| FD_PROFILE | error | Invalid CiA 401-F, 402-6, 406-F, 408-F, 410-F or 463-F device profile |
 | FD_PROFILE_UNSUPPORTED | warning | No FD checks for the declared profile or version |
 
 ## Check a configured network
