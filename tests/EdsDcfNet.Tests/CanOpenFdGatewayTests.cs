@@ -244,6 +244,27 @@ public class CanOpenFdGatewayTests
     }
 
     [Fact]
+    public void SafetyMapping_ExplicitDisableSurvivesStrictRoundTrip()
+    {
+        var model = Read();
+        var objects = model.ObjectDictionary.Objects;
+        foreach (var member in new[] { objects[0x6000].SubObjects[1], objects[0x6001].SubObjects[1],
+                     objects[0x6002].SubObjects[5], objects[0x6400].SubObjects[1] })
+            member.FdAccess = member.FdAccess! with { Srdo = ProcessDataAccess.None };
+        var xml = CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated);
+        xml.Should().Contain("accessSRDO=\"no\"");
+        var copy = CanOpenFile.Xdc.ReadString(xml, Strict);
+        CanOpenFile.Validate(copy, Profiles).Should().BeEmpty();
+
+        var input = copy.ObjectDictionary.Objects[0x6000].SubObjects[1];
+        input.FdAccess = input.FdAccess! with { Srdo = ProcessDataAccess.Both };
+        Finding(copy, "0x6000:01").Should().Contain("accessSRDO");
+        var serial = copy.ObjectDictionary.Objects[0x6002].SubObjects[6];
+        serial.FdAccess = serial.FdAccess! with { Srdo = ProcessDataAccess.Transmit };
+        Finding(copy, "0x6002:06").Should().Contain("accessSRDO");
+    }
+
+    [Fact]
     public void Access_RejectsWrongServicePdoSafetyAndModificationFlags()
     {
         var model = Read();

@@ -207,7 +207,9 @@ to 463-B because the object numbers, names and tables match that part.
   can omit the byte arrays. Check them whenever present. A command in
   a file cannot establish whether a physical device is connected.
 * **Lengths and access.** F Tables 1–13 supply USDO, PDO and optional
-  SRDO directions. Inputs use ro/t/tx and outputs wo/r/rx. B §7.1.1
+  SRDO directions. Inputs use ro/t/tx and outputs wo/r/rx. Allow omitted
+  SRDO access or explicit `no` for devices without safety mapping. An
+  enabled SRDO must follow the listed direction (1301 Table 62). B §7.1.1
   defines 48 bytes for 0060h, including up to 32 data octets. Byte arrays
   have a qualifier and 32 slots, even for shorter data. Check declared
   lengths at 60n2h:0A/0B against 0–32, reserved qualifier bits, mode,

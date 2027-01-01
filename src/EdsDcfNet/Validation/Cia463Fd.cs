@@ -13,10 +13,10 @@ internal static class Cia463Fd
     private static readonly Rights Read = new(ReadOnly, ProcessDataAccess.None, "ro/no/no");
     private static readonly Rights Write = new(ReadWrite, ProcessDataAccess.None, "rw/no/no");
     private static readonly Rights Command = new(WriteOnly, ProcessDataAccess.None, "wo/no/no");
-    private static readonly Rights Input = new(ReadOnly, Transmit, "ro/t/tx");
-    private static readonly Rights Output = new(WriteOnly, Receive, "wo/r/rx");
-    private static readonly Rights Setting = new(ReadWrite, Receive, "rw/r/rx");
-    private static readonly Rights DeviceId = new(ReadWrite, Transmit, "rw/t/tx");
+    private static readonly Rights Input = new(ReadOnly, Transmit, "ro/t/(tx or no)");
+    private static readonly Rights Output = new(WriteOnly, Receive, "wo/r/(rx or no)");
+    private static readonly Rights Setting = new(ReadWrite, Receive, "rw/r/(rx or no)");
+    private static readonly Rights DeviceId = new(ReadWrite, Transmit, "rw/t/(tx or no)");
 
     // Share member types between the DEFSTRUCT values (B Tables 4–10) and the
     // corresponding application elements. Access below is for the latter only.
@@ -210,8 +210,9 @@ internal static class Cia463Fd
         {
             if (actual is not { Usdo: { } service, Pdo: { } pdo })
                 return; // FD_ATTRIBUTE owns missing attributes.
+            // F Tables 6–13 constrain the direction if safety mapping is enabled.
             if (service != expected.Service || pdo != expected.Direction ||
-                actual.Srdo is { } srdo && srdo != expected.Direction)
+                actual.Srdo is { } srdo && srdo != ProcessDataAccess.None && srdo != expected.Direction)
                 report(index, sub, $"CiA 463-F expects accessUSDO/accessPDO/accessSRDO {expected.Text}.");
             if (actual.Modification is bool change && change != variable)
                 report(index, sub, variable ? "Expected modification=true." : "Expected modification=false.");
