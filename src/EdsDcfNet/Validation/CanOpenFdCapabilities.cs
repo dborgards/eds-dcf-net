@@ -11,8 +11,10 @@ internal static class CanOpenFdCapabilities
     internal static void Check(DeviceInfo info, CanOpenFdProfile fd, Dictionary<ushort, CanOpenObject> objects,
         bool configured, List<ValidationIssue> issues, CancellationToken token)
     {
-        if (info.Granularity % 8 != 0)
-            issues.Add(new("DeviceInfo.Granularity", "PDO granularity must be zero or a multiple of eight bits.", FdAttribute));
+        // Table 27 specifies byte steps without an explicit unit for the XML
+        // number. Allow both readings up to the Table 219 limit of 64 bits.
+        if (info.Granularity > 8 && (info.Granularity > 64 || info.Granularity % 8 != 0))
+            issues.Add(new("DeviceInfo.Granularity", "Expected fixed mapping (0), 1–8 bytes or 8–64 bits in byte steps.", FdAttribute));
 
         var pairs = new HashSet<(byte, byte)>();
         for (var i = 0; i < fd.Bitrates.Count; i++)
@@ -69,8 +71,12 @@ internal static class CanOpenFdCapabilities
                 issues.Add(new(path, "Expected an ordered network variable range within A000h–AFFFh.", FdChannel));
                 continue;
             }
-            if (c.MaxNumber == 0 || c.MaxNumber > c.EndIndex - c.StartIndex + 1)
-                issues.Add(new(path + ".MaxNumber", "Channel capacity must be positive and fit the inclusive range.", FdChannel));
+            // Table 20 refers to objects. CiA 302-4 §§3.1 and 3.2.6 count
+            // variables packed into 01h–FEh. Bound the more permissive case.
+            var capacity = (c.EndIndex - c.StartIndex + 1) * 254;
+            if (c.MaxNumber == 0 || c.MaxNumber > capacity)
+                issues.Add(new(path + ".MaxNumber", FormattableString.Invariant(
+                    $"Channel capacity must be in 1..{capacity} (up to 254 variables per index)."), FdChannel));
             if (c.StartIndex <= last)
                 issues.Add(new(path, "Overlapping network variable channel index ranges.", FdChannel));
             last = Math.Max(last, (int)c.EndIndex);

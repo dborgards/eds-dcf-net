@@ -140,7 +140,13 @@ public class CanOpenFdValidationTests
     [InlineData(0x9FFF, 0xA000, 1, false)]
     [InlineData(0xAFFF, 0xB000, 1, false)]
     [InlineData(0xA001, 0xA000, 1, false)]
-    [InlineData(0xA000, 0xA000, 2, false)]
+    [InlineData(0xA000, 0xA000, 2, true)]
+    [InlineData(0xA000, 0xA000, 254, true)]
+    [InlineData(0xA000, 0xA000, 255, false)]
+    [InlineData(0xA000, 0xA001, 508, true)]
+    [InlineData(0xA000, 0xA001, 509, false)]
+    [InlineData(0xA000, 0xAFFF, 1040384, true)]
+    [InlineData(0xA000, 0xAFFF, 1040385, false)]
     [InlineData(0xA000, 0xAFFF, 4096, true)]
     public void ChannelCapacity_IsLimitedByInclusiveRange(ushort start, ushort end, uint count, bool valid)
     {

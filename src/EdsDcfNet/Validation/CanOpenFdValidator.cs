@@ -241,13 +241,17 @@ internal static class CanOpenFdValidator
         {
             var initial = Value(startup.DefaultValue, null);
             var actual = Value(null, startup.ParameterValue);
-            if (InvalidManager(initial) || InvalidManager(actual))
-                Add(0x1F80, null, ValidationIssueCodes.FdValue, "Reserved NMT manager startup bits must be zero (CiA 1301 Table 233).");
+            var reserved = ReservedManagerBits(initial) | ReservedManagerBits(actual);
+            if (reserved != 0)
+                Add(0x1F80, null, ValidationIssueCodes.FdValue,
+                    "Reserved NMT manager startup bits must be zero (CiA 1301 Table 233)." +
+                    ((reserved & 0x20) != 0 ? " With bit 0 set, bit 5 is reserved for flying manager negotiation, even on a flyingMaster-capable device." : ""));
             if (denied && ((initial.GetValueOrDefault() | actual.GetValueOrDefault()) & 1) != 0)
                 Add(0x1F80, null, FdAttribute, "NMT manager enabled despite masterCapable=false.");
         }
 
-        static bool InvalidManager(uint? value) => value is uint bits && (bits & 1) != 0 && (bits & ~0x0Bu) != 0;
+        static uint ReservedManagerBits(uint? value) =>
+            value is uint bits && (bits & 1) != 0 ? bits & ~0x0Bu : 0;
 
         foreach (var (index, obj) in objects)
         {

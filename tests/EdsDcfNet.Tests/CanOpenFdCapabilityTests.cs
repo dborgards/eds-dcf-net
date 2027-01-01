@@ -31,7 +31,7 @@ public class CanOpenFdCapabilityTests
 
     [Theory]
     [InlineData(0u)]
-    [InlineData(2u)]
+    [InlineData(255u)]
     [InlineData(uint.MaxValue)]
     public void Channel_ChecksCapacityAndBothRights(uint count)
     {
@@ -48,15 +48,29 @@ public class CanOpenFdCapabilityTests
 
     [Theory]
     [InlineData(0, true)]
-    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(4, true)]
+    [InlineData(7, true)]
     [InlineData(8, true)]
-    [InlineData(248, true)]
+    [InlineData(9, false)]
+    [InlineData(16, true)]
+    [InlineData(63, false)]
+    [InlineData(64, true)]
+    [InlineData(72, false)]
+    [InlineData(248, false)]
     [InlineData(255, false)]
-    public void Granularity_IsByteAligned(byte bits, bool valid)
+    public void Granularity_PreservesPlausibleByteAndBitCounts(byte value, bool valid)
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
-        eds.DeviceInfo.Granularity = bits;
+        eds.DeviceInfo.Granularity = value;
         CanOpenFile.Validate(eds).Any(i => i.Path == "DeviceInfo.Granularity").Should().Be(!valid);
+        var field = FormattableString.Invariant($"granularity=\"{value}\"");
+        var result = CanOpenFile.Xdc.ExportStrictString(Probe.Replace("granularity=\"0\"", field), "Probe.xdc");
+        if (valid)
+            result.Xml.Should().Contain(field);
+        else
+            result.Blockers.Should().ContainSingle(b => b.Path == "DeviceInfo.Granularity" && b.Code == FdAttribute);
     }
 
     [Fact]
@@ -117,6 +131,23 @@ public class CanOpenFdCapabilityTests
         model.ObjectDictionary.Objects[0x1F80] = new() { ObjectType = 7, DataType = 7,
             DefaultValue = initial, ParameterValue = actual, FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: true) };
         CanOpenFile.Validate(model).Any(i => i.Code == FdValue && i.Path == "0x1F80").Should().Be(invalid);
+    }
+
+    [Theory]
+    [InlineData("0x21", "0x22")]
+    [InlineData("0x28", "0x21")]
+    public void Startup_FlyingManagerBitIsDistinctFromStartupDetection(string initial, string actual)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        model.DeviceInfo.FlyingMaster = true;
+        model.ObjectDictionary.Objects[0x1F80] = new() { ObjectType = 7, DataType = 7,
+            DefaultValue = initial, ParameterValue = actual, FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: true) };
+        var issue = CanOpenFile.Validate(model).Should().ContainSingle().Which;
+        issue.Path.Should().Be("0x1F80");
+        issue.Message.Should().Contain("bit 5").And.Contain("flying manager");
+        model.ObjectDictionary.Objects[0x1F80].DefaultValue = "0x22";
+        model.ObjectDictionary.Objects[0x1F80].ParameterValue = "0x28";
+        CanOpenFile.Validate(model).Should().BeEmpty();
     }
 
     [Fact]
