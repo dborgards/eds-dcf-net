@@ -61,6 +61,25 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CanOpenFd_IoProfile()
+    {
+        using var files = new TestFiles();
+        var path = TestFiles.Fixture("CanOpenFd/Inputs.xdc");
+        var invalid = files.Write("broken.xdc", File.ReadAllText(path).Replace("0x00010191", "0x00000191"));
+        foreach (var input in new[] { path, invalid })
+        {
+            var result = await Client.CallToolAsync("validate_file", new Dictionary<string, object?>
+            {
+                ["path"] = input, ["profiles"] = true
+            }, cancellationToken: TestContext.Current.CancellationToken);
+            var report = result.StructuredContent!.Value;
+            report.GetProperty("errors").GetInt32().Should().Be(input == path ? 0 : 1);
+            if (input == invalid)
+                report.GetProperty("findings")[0].GetProperty("code").GetString().Should().Be("FD_PROFILE");
+        }
+    }
+
+    [Fact]
     public void Initialize_AnnouncesNameAndInstructions()
     {
         // ServerInfo is nullable: a server may leave it out of its handshake. This one must send it.

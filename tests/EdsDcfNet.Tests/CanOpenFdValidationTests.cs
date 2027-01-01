@@ -13,6 +13,7 @@ public class CanOpenFdValidationTests
     public void DescriptionProfiles_SkipUnknownAndOutOfRangeSlots()
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
+        CanOpenFdIoTests.DeclareProfiles(eds.ObjectDictionary);
         var slots = eds.ObjectDictionary.Objects[0x1000].SubObjects;
         slots[1].DefaultValue = null;
         slots[9] = new() { DataType = 7, DefaultValue = "0x00010196" };
@@ -30,6 +31,7 @@ public class CanOpenFdValidationTests
     public void InclinometerProfile_ChecksClassObjectsAndTypes(string type, int slope, params int[] required)
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
+        CanOpenFdIoTests.DeclareProfiles(eds.ObjectDictionary);
         var objects = eds.ObjectDictionary.Objects;
         objects[0x1000].SubObjects[1].DefaultValue = type;
         var options = new CanOpenValidationOptions { CheckFdProfiles = true };
@@ -52,6 +54,7 @@ public class CanOpenFdValidationTests
     public void InclinometerProfile_RejectsReservedDeviceTypes(string type)
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
+        CanOpenFdIoTests.DeclareProfiles(eds.ObjectDictionary);
         eds.ObjectDictionary.Objects[0x1000].SubObjects[1].DefaultValue = type;
         CanOpenFile.Validate(eds, new CanOpenValidationOptions { CheckFdProfiles = true })
             .Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1000:01");
@@ -61,6 +64,7 @@ public class CanOpenFdValidationTests
     public void FactoryProfile_UsesFactoryTypeAndCapabilitiesEvenWithConfiguredOverrides()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
+        CanOpenFdIoTests.DeclareProfiles(device.ObjectDictionary);
         var objects = device.ObjectDictionary.Objects;
         var slot = objects[0x1000].SubObjects[1];
         slot.DefaultValue = "0x00000196";
@@ -417,6 +421,7 @@ public class CanOpenFdValidationTests
     public void ProfileRules_RespectLogicalDeviceOffsetsAndGaps()
     {
         var device = CanOpenFile.Xdc.ReadString(Probe);
+        CanOpenFdIoTests.DeclareProfiles(device.ObjectDictionary);
         var slots = device.ObjectDictionary.Objects[0x1000].SubObjects;
         slots[0].DefaultValue = "2";
         slots[2] = new() { DataType = 7, DefaultValue = "1", FdAccess = ReadOnlyAccess };

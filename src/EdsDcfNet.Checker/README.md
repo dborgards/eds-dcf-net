@@ -32,10 +32,12 @@ edsdcf-check pdo-test Probe.xdc --tests Probe.pdotests.json
 
 The XML reader detects the protocol from the profile. XML validation reports
 model paths without INI line numbers. `--no-library` applies to INI input.
-FD profiles are opt-in. The checker shares CiA 406-F encoder and CiA 410-F
-inclinometer type and required-object checks with the INI checker and checks required scalar
-types at each logical device offset. Other declared FD profiles produce a
-coverage warning. Profile-specific factory mappings are outside this XML check.
+Use `--profiles` for FD XML. The checker uses 1000h logical devices and
+1030h version information. Even `--profile` requires a matching part F version.
+CiA 401-F 1.0 covers digital and analog I/O selection, reserved bits and
+required PDO pairs and factory mapping values. CiA 406-F and 410-F 1.1 cover device
+types, required objects and scalar types at each logical device offset.
+An unknown, conflicting or missing edition produces a coverage warning.
 
 Add `--fd-compatibility` to validate older FD XML exports. This accepts empty
 limit placeholders and checks node-relative UNSIGNED32 defaults. Reserved
@@ -277,8 +279,8 @@ device.eds: INVALID (4 error(s), 0 warning(s))
 | FD_MAPPING | error | Invalid mapping, payload size or PDO permission |
 | FD_BITRATE | error | Missing or unsupported FD bitrate selection |
 | FD_CHANNEL | error | Invalid network variable channel |
-| FD_PROFILE | error | Invalid CiA 406-F or 410-F device profile |
-| FD_PROFILE_UNSUPPORTED | warning | No FD checks for the declared profile |
+| FD_PROFILE | error | Invalid CiA 401-F, 406-F or 410-F device profile |
+| FD_PROFILE_UNSUPPORTED | warning | No FD checks for the declared profile or version |
 
 ## Check a configured network
 

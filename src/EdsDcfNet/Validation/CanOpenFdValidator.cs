@@ -330,6 +330,31 @@ internal static class CanOpenFdValidator
                 Report(0, "Count implemented logical devices only, excluding gaps.");
         }
 
+        // CiA 1301 Figure 59. Part B and earlier unpartitioned editions are
+        // independent declarations. Conflicting editions of part F are ambiguous.
+        bool SupportsVersion(uint profile, bool defaults)
+        {
+            if (!objects.TryGetValue(0x1030, out var versions) || versions.ObjectType != CanOpenObjectType.Array
+                || versions.DataType != CanOpenDataType.Unsigned32 || !versions.SubObjects.TryGetValue(0, out var count))
+                return false;
+            var highest = Value(count.DefaultValue, defaults ? null : count.ParameterValue);
+            if (highest is not (>= 2 and <= 0xFE))
+                return false;
+            var found = false;
+            foreach (var (key, entry) in versions.SubObjects)
+            {
+                if (key < 2 || key > highest.Value || entry.DataType != CanOpenDataType.Unsigned32)
+                    continue;
+                var value = Value(entry.DefaultValue, defaults ? null : entry.ParameterValue);
+                if (value is not { } word || word >> 16 != ((profile << 4) | 4))
+                    continue;
+                if ((word & 0xFFF0) != (profile == 401 ? 0x100u : 0x110u))
+                    return false;
+                found = true;
+            }
+            return found;
+        }
+
         void Profile(byte slot, uint? declaration, bool defaults, byte id, bool variableProfile,
             HashSet<(ushort Index, byte? Sub, string Message)> reported)
         {
@@ -338,18 +363,70 @@ internal static class CanOpenFdValidator
             var profile = options.FdProfileOverride ?? (word & 0xFFF);
             if (profile == 0)
                 return;
-            if (profile is not (406 or 410))
+            var supported = profile is 401 or 406 or 410;
+            if (!supported || !SupportsVersion(profile, defaults))
             {
                 // Use a stable message per slot while still checking supported profiles at later IDs.
                 var message = variableProfile
                     ? "The node-relative device type selects unsupported FD XML profiles for some node IDs."
-                    : FormattableString.Invariant($"CiA {profile} has no FD XML profile checks.");
+                    : supported
+                        ? FormattableString.Invariant($"CiA {profile} has no FD XML checks for the declared or missing version in 1030h.")
+                        : FormattableString.Invariant($"CiA {profile} has no FD XML profile checks.");
                 Report(0x1000, slot, FdProfileUnsupported, message, ValidationSeverity.Warning);
                 return;
             }
 
             var offset = (slot - 1) * 0x800;
             var flags = word >> 16;
+            if (profile == 401)
+            {
+                // CiA 401-F 1.0, Table 2 and §§8.2.2–8.2.9. CiA 1301 Table 44
+                // assigns 64 profile PDOs per logical device, independently of
+                // the 0800h stride of application objects.
+                if ((flags & 15) == 0 || (flags & 0x70) != 0 || flags >> 8 is >= 8 and <= 128)
+                    Report(0x1000, slot, FdProfile, "Invalid CiA 401-F I/O selection or reserved function bits.");
+                if ((flags & 0x80) == 0)
+                {
+                    Io(1, 0x1800, 0x6000);
+                    Io(2, 0x1400, 0x6200);
+                    Io(4, 0x1801, 0x6401);
+                    Io(8, 0x1401, 0x6411);
+                }
+                return;
+
+                void Io(uint mask, ushort communication, int target)
+                {
+                    if ((flags & mask) == 0)
+                        return;
+                    communication += (ushort)((slot - 1) * 0x40);
+                    if (!objects.ContainsKey(communication))
+                        Report(communication, null, FdProfile, "Missing CiA 401-F default PDO communication object.");
+                    var mapping = (ushort)(communication + 0x200);
+                    if (!objects.TryGetValue(mapping, out var map))
+                        Report(mapping, null, FdProfile, "Missing CiA 401-F default PDO mapping object.");
+                    else
+                    {
+                        // Only the factory map is fixed. A configured remap may use another target.
+                        var width = mask <= 2 ? 8u : 16u;
+                        var count = map.SubObjects.TryGetValue(0, out var length)
+                            ? CanOpenFdPdoLayout.Number(length.DefaultValue) : null;
+                        if (count is null or 0 || count > 512 / width)
+                            Report(mapping, 0, FdProfile, "Invalid CiA 401-F default mapping count.");
+                        else
+                        {
+                            for (byte key = 1; key <= count; key++)
+                            {
+                                var expected = ((uint)(target + offset) << 16) | ((uint)key << 8) | width;
+                                if (!map.SubObjects.TryGetValue(key, out var item) || CanOpenFdPdoLayout.Number(item.DefaultValue) != expected)
+                                    Report(mapping, key, FdProfile, FormattableString.Invariant($"Expected CiA 401-F default mapping 0x{expected:X8}."));
+                            }
+                        }
+                    }
+                    if (!Has(target))
+                        Report((ushort)(target + offset), null, FdProfile, "Missing CiA 401-F default I/O mapping target.");
+                }
+            }
+
             if (profile == 410)
             {
                 if (!Cia410Requirements.ValidDeviceType(flags, true))

@@ -130,6 +130,7 @@ public class CanOpenFdCompatibilityTests
     public void VariableProfiles_ReportOncePerSlotAndStillCheckSupportedIds()
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
+        CanOpenFdIoTests.DeclareProfiles(eds.ObjectDictionary);
         var slots = eds.ObjectDictionary.Objects[0x1000].SubObjects;
         slots[0].DefaultValue = "2";
         slots[1].DefaultValue = "$NODEID+0x10000";
@@ -186,6 +187,7 @@ public class CanOpenFdCompatibilityTests
     public void UnassignedNode_PrefersConfiguredProfileIssuesAcrossAllPossibleIds()
     {
         var model = CanOpenFile.Xdc.ReadString(Probe);
+        CanOpenFdIoTests.DeclareProfiles(model.ObjectDictionary);
         model.DeviceCommissioning.NodeId = 0;
         var objects = model.ObjectDictionary.Objects;
         // The encoder type changes from 10 to 11 at ID 2. At ID 1 only the factory
@@ -202,6 +204,7 @@ public class CanOpenFdCompatibilityTests
     public void LogicalDeviceChecks_ResolveBothFactoryAndConfiguredDeclarations()
     {
         var model = CanOpenFile.Xdc.ReadString(Probe);
+        CanOpenFdIoTests.DeclareProfiles(model.ObjectDictionary);
         var slot = model.ObjectDictionary.Objects[0x1000].SubObjects[1];
         slot.DefaultValue = "$NODEID+0x1000";
         CanOpenFile.Validate(model, Compatible).Should().ContainSingle(i => i.Code == FdLogicalDevice && i.Path == "0x1000:01");
@@ -219,6 +222,7 @@ public class CanOpenFdCompatibilityTests
     public void Description_ChecksLogicalCountsForAllIdsAndReportsEachProblemOnce()
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
+        CanOpenFdIoTests.DeclareProfiles(eds.ObjectDictionary);
         var slots = eds.ObjectDictionary.Objects[0x1000].SubObjects;
         slots[1].DefaultValue = "$NODEID+0x0FFF";
         slots[2] = new() { DataType = 7, DefaultValue = "$NODEID+0x0" };

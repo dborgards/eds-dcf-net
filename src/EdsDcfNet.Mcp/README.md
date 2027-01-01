@@ -12,7 +12,7 @@ over stdin/stdout. The assistant passes file paths on the local machine; every t
 | Tool | What it does |
 |---|---|
 | `describe_device` | Vendor, product, revision, supported baud rates, PDO and object counts; node-ID and baud rate of a DCF/XDC. |
-| `validate_file` | All findings with rule code, message and (EDS/DCF) line, section and key. EDS/DCF use the `edsdcf-check` rules, optionally with device profile checks (`profiles`, `profile`); XDD/XDC include XML reader diagnostics and model validation. For FD XML, `profiles` enables CiA 406-F and 410-F logical device checks and reports other profiles as unchecked. |
+| `validate_file` | All findings with rule code, message and (EDS/DCF) line, section and key. EDS/DCF use the `edsdcf-check` rules, optionally with device profile checks (`profiles`, `profile`); XDD/XDC include XML reader diagnostics and model validation. For FD XML, `profiles` checks logical devices declaring CiA 401-F 1.0, 406-F 1.1 or 410-F 1.1 in 1030h and reports other profiles as unchecked. |
 | `explain_rule` | Meaning, default severity and CiA reference of a rule code such as `VAL001`. |
 | `list_rules` | The whole rule catalog. |
 | `list_objects` | Object dictionary entries, filtered by text and index range. |
