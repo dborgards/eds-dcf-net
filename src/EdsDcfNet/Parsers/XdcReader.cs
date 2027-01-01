@@ -31,8 +31,8 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
         // Bounded stream read enforces MaxInputSize while loading (guards TOCTOU
         // if the file grows after the FileInfo.Length pre-check).
         using var stream = SecureXmlParser.OpenFileWithSizeLimit(filePath, "XDC", maxInputSize, useAsync: false);
-        var content = SecureXmlParser.ReadContentFromStreamWithLimit(stream, "XDC", maxInputSize);
-        return ReadString(content, maxInputSize);
+        var content = SecureXmlParser.ReadDocumentFromStreamWithLimit(stream, "XDC", maxInputSize);
+        return ParseXdcDocument(content);
     }
 
     /// <summary>
@@ -46,8 +46,8 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
         Stream stream,
         long maxInputSize = ReaderDefaults.DefaultMaxInputSize)
     {
-        var content = SecureXmlParser.ReadContentFromStreamWithLimit(stream, "XDC", maxInputSize);
-        return ReadString(content, maxInputSize);
+        var content = SecureXmlParser.ReadDocumentFromStreamWithLimit(stream, "XDC", maxInputSize);
+        return ParseXdcDocument(content);
     }
 
     /// <summary>
@@ -84,12 +84,12 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
         // Bounded stream read enforces MaxInputSize while loading (guards TOCTOU
         // if the file grows after the FileInfo.Length pre-check).
         using var stream = SecureXmlParser.OpenFileWithSizeLimit(filePath, "XDC", maxInputSize, useAsync: true);
-        var content = await SecureXmlParser.ReadContentFromStreamWithLimitAsync(
+        var content = await SecureXmlParser.ReadDocumentFromStreamWithLimitAsync(
             stream,
             "XDC",
             maxInputSize,
             cancellationToken).ConfigureAwait(false);
-        return ReadString(content, maxInputSize);
+        return ParseXdcDocument(content);
     }
 
     /// <summary>
@@ -117,12 +117,12 @@ public class XdcReader : IFileReader<DeviceConfigurationFile>
         long maxInputSize,
         CancellationToken cancellationToken = default)
     {
-        var content = await SecureXmlParser.ReadContentFromStreamWithLimitAsync(
+        var content = await SecureXmlParser.ReadDocumentFromStreamWithLimitAsync(
             stream,
             "XDC",
             maxInputSize,
             cancellationToken).ConfigureAwait(false);
-        return ReadString(content, maxInputSize);
+        return ParseXdcDocument(content);
     }
 
     /// <summary>

@@ -103,7 +103,7 @@ internal static class SecureXmlParser
     /// That reader counter is not the stream's character limit: without a BOM it counts
     /// UTF-8 bytes, which would reject N non-ASCII characters at limit N.
     /// </summary>
-    internal static string ReadContentFromStreamWithLimit(
+    internal static XDocument ReadDocumentFromStreamWithLimit(
         Stream stream,
         string formatName,
         long maxInputSize = DefaultMaxInputSize)
@@ -113,7 +113,7 @@ internal static class SecureXmlParser
         return DecodeWithinCharacterLimit(bytes, formatName, maxInputSize);
     }
 
-    internal static async Task<string> ReadContentFromStreamWithLimitAsync(
+    internal static async Task<XDocument> ReadDocumentFromStreamWithLimitAsync(
         Stream stream,
         string formatName,
         long maxInputSize = DefaultMaxInputSize,
@@ -152,9 +152,9 @@ internal static class SecureXmlParser
             throw new ArgumentException("Stream must be readable.", nameof(stream));
     }
 
-    private static string DecodeWithinCharacterLimit(byte[] bytes, string formatName, long maxInputSize)
+    private static XDocument DecodeWithinCharacterLimit(byte[] bytes, string formatName, long maxInputSize)
     {
-        var text = XmlTextDecoder.Decode(bytes, formatName);
+        var text = XmlTextDecoder.Decode(bytes, formatName, out var utf8);
         if ((long)text.Length > maxInputSize)
         {
             throw new EdsParseException(
@@ -166,7 +166,15 @@ internal static class SecureXmlParser
                     maxInputSize));
         }
 
-        return text;
+        var document = ParseDocument(text, formatName, "Failed to parse " + formatName + " XML content.", maxInputSize);
+        // Annex C.2 applies to FD bytes only. A BOM or explicit decoder can mask
+        // a conflicting declaration. ReadString has no wire encoding to inspect.
+        if (document.Root!.Name.NamespaceName == XddParsingPrimitives.FdNamespace &&
+            (StrictParsingScope.IsEnabled || FileEncodingScope.CurrentFdOptions is { Schema: not null } or { DeferredSchema: not null }) &&
+            (!utf8 || document.Declaration?.Encoding is string declared &&
+                !string.Equals(declared, "utf-8", StringComparison.OrdinalIgnoreCase)))
+            throw new EdsParseException("CANopen FD XML requires UTF-8 bytes and a matching encoding declaration when present (CiA 1311-1 C.2).");
+        return document;
     }
 
     private static long StreamByteCap(long maxInputSize)

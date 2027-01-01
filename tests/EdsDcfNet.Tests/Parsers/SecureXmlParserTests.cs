@@ -30,27 +30,27 @@ public class SecureXmlParserTests
     }
 
     [Fact]
-    public void ReadContentFromStreamWithLimit_ValidStream_ReturnsContent()
+    public void ReadDocumentFromStreamWithLimit_ValidStream_ReturnsContent()
     {
         const string xml = "<root><value>ok</value></root>";
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
 
-        var result = Invoke<string>(
-            "ReadContentFromStreamWithLimit",
+        var result = Invoke<XDocument>(
+            "ReadDocumentFromStreamWithLimit",
             stream,
             "XDD",
             1024L);
 
-        result.Should().Contain("<root>");
+        result.Root!.Name.LocalName.Should().Be("root");
     }
 
     [Fact]
-    public void ReadContentFromStreamWithLimit_SeekableTooLarge_ThrowsEdsParseException()
+    public void ReadDocumentFromStreamWithLimit_SeekableTooLarge_ThrowsEdsParseException()
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("<root/>"));
 
-        var act = () => Invoke<string>(
-            "ReadContentFromStreamWithLimit",
+        var act = () => Invoke<XDocument>(
+            "ReadDocumentFromStreamWithLimit",
             stream,
             "XDD",
             1L);
@@ -60,13 +60,13 @@ public class SecureXmlParserTests
     }
 
     [Fact]
-    public void ReadContentFromStreamWithLimit_NonSeekableTooLargeByChars_ThrowsEdsParseException()
+    public void ReadDocumentFromStreamWithLimit_NonSeekableTooLargeByChars_ThrowsEdsParseException()
     {
         const string xml = "<root>" + "abcdefghijk" + "</root>";
         using var stream = new NonSeekableReadStream(Encoding.UTF8.GetBytes(xml));
 
-        var act = () => Invoke<string>(
-            "ReadContentFromStreamWithLimit",
+        var act = () => Invoke<XDocument>(
+            "ReadDocumentFromStreamWithLimit",
             stream,
             "XDD",
             8L);
@@ -76,10 +76,10 @@ public class SecureXmlParserTests
     }
 
     [Fact]
-    public void ReadContentFromStreamWithLimit_NullStream_ThrowsArgumentNullException()
+    public void ReadDocumentFromStreamWithLimit_NullStream_ThrowsArgumentNullException()
     {
-        var act = () => Invoke<string>(
-            "ReadContentFromStreamWithLimit",
+        var act = () => Invoke<XDocument>(
+            "ReadDocumentFromStreamWithLimit",
             null!,
             "XDD",
             128L);
@@ -89,12 +89,12 @@ public class SecureXmlParserTests
     }
 
     [Fact]
-    public void ReadContentFromStreamWithLimit_UnreadableStream_ThrowsArgumentException()
+    public void ReadDocumentFromStreamWithLimit_UnreadableStream_ThrowsArgumentException()
     {
         using var stream = new WriteOnlyStream();
 
-        var act = () => Invoke<string>(
-            "ReadContentFromStreamWithLimit",
+        var act = () => Invoke<XDocument>(
+            "ReadDocumentFromStreamWithLimit",
             stream,
             "XDD",
             128L);
@@ -104,31 +104,31 @@ public class SecureXmlParserTests
     }
 
     [Fact]
-    public async Task ReadContentFromStreamWithLimitAsync_ValidStream_ReturnsContent()
+    public async Task ReadDocumentFromStreamWithLimitAsync_ValidStream_ReturnsContent()
     {
         const string xml = "<root><value>ok</value></root>";
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
 
-        var result = await InvokeAsync<string>(
-            "ReadContentFromStreamWithLimitAsync",
+        var result = await InvokeAsync<XDocument>(
+            "ReadDocumentFromStreamWithLimitAsync",
             stream,
             "XDD",
             1024L,
             CancellationToken.None);
 
-        result.Should().Contain("<root>");
+        result.Root!.Name.LocalName.Should().Be("root");
     }
 
     [Fact]
-    public async Task ReadContentFromStreamWithLimitAsync_Canceled_ThrowsOperationCanceledException()
+    public async Task ReadDocumentFromStreamWithLimitAsync_Canceled_ThrowsOperationCanceledException()
     {
         const string xml = "<root><value>ok</value></root>";
         using var stream = new NonSeekableReadStream(Encoding.UTF8.GetBytes(xml));
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        var act = () => InvokeAsync<string>(
-            "ReadContentFromStreamWithLimitAsync",
+        var act = () => InvokeAsync<XDocument>(
+            "ReadDocumentFromStreamWithLimitAsync",
             stream,
             "XDD",
             1024L,
