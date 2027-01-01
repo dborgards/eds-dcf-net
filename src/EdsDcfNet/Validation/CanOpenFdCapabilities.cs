@@ -9,7 +9,7 @@ using static ValidationIssueCodes;
 internal static class CanOpenFdCapabilities
 {
     internal static void Check(DeviceInfo info, CanOpenFdProfile fd, Dictionary<ushort, CanOpenObject> objects,
-        List<ValidationIssue> issues, CancellationToken token)
+        bool configured, List<ValidationIssue> issues, CancellationToken token)
     {
         if (info.Granularity % 8 != 0)
             issues.Add(new("DeviceInfo.Granularity", "PDO granularity must be zero or a multiple of eight bits.", FdAttribute));
@@ -39,10 +39,16 @@ internal static class CanOpenFdCapabilities
                         " (CiA 1301 v1.1.0, Table C.3).", FdBitrate));
         }
 
-        static bool Fixed(CanOpenObject record, byte key, uint expected) =>
-            record.SubObjects.TryGetValue(key, out var entry) &&
-            CanOpenFdPdoLayout.Number(entry.DefaultValue) == expected &&
-            (string.IsNullOrWhiteSpace(entry.ParameterValue) || CanOpenFdPdoLayout.Number(entry.ParameterValue) == expected);
+        bool Fixed(CanOpenObject record, byte key, uint expected)
+        {
+            if (!record.SubObjects.TryGetValue(key, out var entry))
+                return false;
+            var actual = configured ? entry.ParameterValue : null;
+            if (string.IsNullOrWhiteSpace(entry.DefaultValue))
+                return CanOpenFdPdoLayout.Number(actual) == expected;
+            return CanOpenFdPdoLayout.Number(entry.DefaultValue) == expected &&
+                (string.IsNullOrWhiteSpace(actual) || CanOpenFdPdoLayout.Number(actual) == expected);
+        }
 
         // Sort by start but retain the input position for diagnostics. Compare with
         // the furthest endpoint so nested intervals cannot hide another overlap.

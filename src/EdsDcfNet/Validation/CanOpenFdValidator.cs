@@ -229,7 +229,7 @@ internal static class CanOpenFdValidator
         else if (node != null && !DeviceCommissioningSemantics.IsOmitted(node))
             issues.Add(new("DeviceCommissioning.FdBitrateIndex", "Specify actualBitrates for the configured node.", FdBitrate));
 
-        CanOpenFdCapabilities.Check(info, fd, objects, issues, token);
+        CanOpenFdCapabilities.Check(info, fd, objects, node != null, issues, token);
 
         // Table 233 ignores the other bits when bit 0 is clear, including
         // the startup-only exceptions in Table 234.

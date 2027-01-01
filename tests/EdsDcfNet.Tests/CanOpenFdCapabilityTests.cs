@@ -70,6 +70,22 @@ public class CanOpenFdCapabilityTests
             "DeviceInfo.Fd.Bitrates[8].Index", "DeviceInfo.Fd.Bitrates[9].Index", "DeviceInfo.Fd.Bitrates[10].Index");
     }
 
+    [Theory]
+    [InlineData(0x1030, 1)]
+    [InlineData(0x1000, 0)]
+    [InlineData(0x1000, 1)]
+    public void BasePairs_UseActualOnlyDeclarations(ushort index, byte key)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        device.DeviceInfo.Fd!.Bitrates.RemoveAt(1);
+        var entry = device.ObjectDictionary.Objects[index].SubObjects[key];
+        entry.ParameterValue = entry.DefaultValue;
+        entry.DefaultValue = null;
+        CanOpenFile.Validate(device).Should().ContainSingle(i => i.Code == FdBitrate && i.Message.Contains("22"));
+        entry.ParameterValue = null;
+        CanOpenFile.Validate(device).Should().NotContain(i => i.Code == FdBitrate);
+    }
+
     [Fact]
     public void BasePairs_RequireUnambiguousEditionAndUnprofiledDevice()
     {
