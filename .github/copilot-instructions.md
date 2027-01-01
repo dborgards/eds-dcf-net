@@ -164,6 +164,10 @@ This project uses a **develop → main** integration model:
   is not built (open a draft PR or use `workflow_dispatch`). A newer push to
   a PR cancels that PR's run in progress.
 - **PR targeting `develop` or `main`** → `build.yml` runs (build + test as gate).
+  Fork PRs cannot post `coverage/threshold` (read-only token); the `build` job
+  uploads the result as artifact `coverage-threshold-status`, and
+  `coverage-status-relay.yml` (`workflow_run` on `Build and Test`, default
+  branch only) validates it and posts the status.
 - **Push to `develop` or `main`** → `build.yml` runs (build + test + coverage upload).
 - **Documentation-only PR into `develop`** (root `*.md`, `docs/**`,
   `.github/*.md`, `LICENSE*`, `mkdocs.yml`, `CNAME`, `eng/**`,
