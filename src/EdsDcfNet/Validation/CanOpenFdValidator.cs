@@ -75,39 +75,75 @@ internal static class CanOpenFdValidator
                     $"Highest supported sub-index must be {minimum} to {maximum} and match the last implemented entry (0x{highest:X2})."));
         }
 
-        // CiA 1301 §§9.6.6–7, 9.6.15, 9.6.17 and 9.6.48.
+        // CiA 1301 §§9.6.6–8, 9.6.15, 9.6.17, 9.6.22 and 9.6.48.
         // Bit 30 of 1005h declares generation independently of the current
         // valid bit. Check the factory setting even when the XDC overrides it.
         var roles = options.FdRoles;
         if (fd.MasterCapable || info.FlyingMaster || node?.CANopenManager == true)
             roles |= CanOpenFdRoles.NmtManager;
-        if (objects.TryGetValue(0x1005, out var sync) && sync.DataType == CanOpenDataType.Unsigned32)
+        // A node-relative template may violate the same rule for many node IDs.
+        var serviceFindings = new HashSet<(ushort Index, string Message)>();
+        ServiceValues(0x1005, (value, source) =>
         {
-            var end = options.FdCompatibility && Relative(sync.DefaultValue) ? lastId : firstId;
-            for (var id = firstId; id <= end; id++)
-            {
-                var factory = LogicalValue(sync.DefaultValue, null, id);
-                if (((factory.GetValueOrDefault() | Value(null, sync.ParameterValue).GetValueOrDefault()) & 0x40000000) != 0)
-                {
-                    roles |= CanOpenFdRoles.SyncProducer;
-                    break;
-                }
-            }
-        }
+            if ((value & 0x40000000) != 0)
+                roles |= CanOpenFdRoles.SyncProducer;
+            CheckIdentifier(0x1005, value, source);
+        });
+        ServiceValues(0x1019, (counter, source) =>
+        {
+            if (counter is >= 1 and <= 240)
+                return;
+            bool legacy = counter == 0 && options.FdCompatibility && node == null &&
+                objects.TryGetValue(0x1030, out var versions) && LegacyXddEdition(versions);
+            ServiceIssue(0x1019,
+                source + "SYNC counter overflow must be 1 to 240 (CiA 1301 v1.1.0, Table 169)." +
+                (legacy ? " Historical XDD 51500100h, v1.0.0 rule unverified." : ""),
+                legacy ? ValidationSeverity.Warning : ValidationSeverity.Error);
+        }, CanOpenDataType.Unsigned8);
         Conditional(0x1005, CanOpenFdRoles.SyncProducer | CanOpenFdRoles.SyncConsumer, "SYNC");
         Conditional(0x1006, CanOpenFdRoles.SyncProducer, "SYNC producer");
+        Conditional(0x1007, CanOpenFdRoles.None, "SYNC window");
+        Conditional(0x1019, CanOpenFdRoles.SyncProducer, "SYNC counter", CanOpenDataType.Unsigned8);
         Conditional(0x1012, CanOpenFdRoles.Time, "TIME");
         Conditional(0x1014, CanOpenFdRoles.EmcyProducer, "EMCY producer");
         Conditional(0x1F80, CanOpenFdRoles.NmtManager, "NMT manager");
 
-        void Conditional(ushort index, CanOpenFdRoles mask, string service)
+        void Conditional(ushort index, CanOpenFdRoles mask, string service, ushort type = CanOpenDataType.Unsigned32)
         {
-            if ((roles & mask) == 0)
-                return;
             if (!objects.TryGetValue(index, out var obj))
-                Add(index, null, FdMandatory, "Missing required object for " + service + ".");
-            else if (obj.ObjectType != CanOpenObjectType.Var || obj.DataType != CanOpenDataType.Unsigned32)
-                Add(index, null, FdType, "Expected VAR UNSIGNED32 for " + service + ".");
+            {
+                if ((roles & mask) != 0)
+                    Add(index, null, FdMandatory, "Missing required object for " + service + ".");
+            }
+            else if (obj.ObjectType != CanOpenObjectType.Var || obj.DataType != type)
+                Add(index, null, FdType, "Expected VAR " + (type == 5 ? "UNSIGNED8" : "UNSIGNED32") + " for " + service + ".");
+        }
+
+        void ServiceValues(ushort index, Action<uint, string> check, ushort type = CanOpenDataType.Unsigned32)
+        {
+            if (!objects.TryGetValue(index, out var obj) || obj.DataType.GetValueOrDefault() != type)
+                return;
+            var end = options.FdCompatibility && Relative(obj.DefaultValue) ? lastId : firstId;
+            for (var id = firstId; id <= end; id++)
+                if (LogicalValue(obj.DefaultValue, null, id) is uint factory)
+                    check(factory, "Default value. ");
+            if (Value(null, obj.ParameterValue) is uint actual)
+                check(actual, "Configured value. ");
+        }
+
+        void ServiceIssue(ushort index, string message, ValidationSeverity severity = ValidationSeverity.Error)
+        {
+            if (serviceFindings.Add((index, message)))
+                Add(index, null, ValidationIssueCodes.FdValue, message, severity);
+        }
+
+        void CheckIdentifier(ushort index, uint cob, string source)
+        {
+            var id = cob & 0x1FFFFFFF;
+            if ((cob & 0x20000000) == 0 && id > 0x7FF)
+                ServiceIssue(index, source + "COB-ID exceeds the selected 11-bit frame format.");
+            if (Restricted(id))
+                ServiceIssue(index, source + "Restricted CAN-ID (CiA 1301 Table 51).");
         }
 
         // CiA 1311-1 Tables 10 and 27. The XML template distinguishes
@@ -368,7 +404,7 @@ internal static class CanOpenFdValidator
                     required = UsdoAccess.ReadOnly;
                     variable = index is not (0x1018 or 0x1042) && !(index == 0x1030 && key == 1);
                     break;
-                case 0x1006 or 0x1012:
+                case 0x1006 or 0x1007 or 0x1012:
                     required = UsdoAccess.ReadWrite;
                     variable = true;
                     break;
@@ -378,7 +414,7 @@ internal static class CanOpenFdValidator
                     variable = false;
                     break;
                 case >= 0x1400 and <= 0x1BFF: // Includes mapping entries (Tables 222 and 232).
-                case 0x1005 or 0x1014 or 0x1017 or 0x1F80:
+                case 0x1005 or 0x1014 or 0x1017 or 0x1019 or 0x1F80:
                     required = null;
                     variable = null;
                     break;
@@ -901,20 +937,22 @@ internal static class CanOpenFdValidator
                 Add(index, 6, FdPdoParameter, "TPDO SYNC start must be 0 to 240.");
         }
 
+        static bool Restricted(uint id) =>
+            id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
+                or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
+
         static string? CobProblem(uint cob, bool receive)
         {
             // CiA 1301 Tables 213 and 223 ignore bit 30 for RPDOs and require zero for TPDOs.
             var extended = (cob & 0x20000000) != 0;
             var id = cob & 0x1FFFFFFF;
-            var restricted = id is <= 0x7F or >= 0x101 and <= 0x180 or >= 0x581 and <= 0x5FF
-                or >= 0x601 and <= 0x67F or >= 0x6E0 and <= 0x6FF or >= 0x701 and <= 0x7FF;
             // A disabled PDO uses no identifier, but the frame format still has to be valid.
             string? reason = null;
             if (!receive && (cob & 0x40000000) != 0)
                 reason = "TPDO COB-ID bit 30 is reserved and must be zero (CiA 1301 v1.1.0, Table 223).";
             if (!extended && id > 0x7FF)
                 Append("PDO COB-ID exceeds the selected 11-bit frame format.");
-            if ((cob & 0x80000000) == 0 && restricted)
+            if ((cob & 0x80000000) == 0 && Restricted(id))
                 Append("Restricted CAN-ID for an enabled PDO (CiA 1301 v1.1.0, Table 51).");
             return reason;
 

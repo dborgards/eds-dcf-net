@@ -29,13 +29,16 @@ public class CanOpenFdVendorValidationTests
         var strict = Check(CanOpenValidationOptions.Strict);
         strict.Count(i => i.Code == ValidationIssueCodes.FdValue && i.Path.StartsWith("0x1018:", StringComparison.Ordinal))
             .Should().Be(zeroEntries);
-        errors += zeroEntries;
-        warnings += zeroEntries;
+        var counters = name.StartsWith("NXP-SDK/", StringComparison.Ordinal) ? 1 : 0;
+        strict.Count(i => i.Path == "0x1019" && i.Severity == ValidationSeverity.Error).Should().Be(counters);
+        errors += zeroEntries + counters;
+        warnings += zeroEntries + counters;
         // All eight originals use a legacy internal file name. Keep the
         // earlier semantic counts separate from this additional finding.
         strict.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Error);
         strict.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors + 1 + accessFindings);
         var compatible = Check(new() { FdCompatibility = true });
+        compatible.Count(i => i.Path == "0x1019" && i.Severity == ValidationSeverity.Warning).Should().Be(counters);
         compatible.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors - placeholders - formulas - warnings);
         compatible.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Warning);
         compatible.Count(i => i.Severity == ValidationSeverity.Warning).Should().Be(warnings + 1 + accessFindings + invalidCobIds);

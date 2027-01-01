@@ -10,6 +10,8 @@ public class CanOpenFdAccessRuleTests
     [Theory]
     [InlineData(0x1005, true)]
     [InlineData(0x1006, false)]
+    [InlineData(0x1007, false)]
+    [InlineData(0x1019, true)]
     [InlineData(0x1012, false)]
     [InlineData(0x1014, true)]
     [InlineData(0x1017, true)]
