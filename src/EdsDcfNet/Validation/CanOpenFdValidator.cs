@@ -86,7 +86,9 @@ internal static class CanOpenFdValidator
             .Element(Ns + "NetworkManagement")?.Element(Ns + "CANopenFDGeneralProperties");
         // Table 10 calls vendorID required even though Annex A permits
         // omission. Do not equate omission with an explicitly declared zero.
-        if (info.VendorNumber == 0 && identity?.Element(Ns + "vendorID") == null)
+        // A model without an XML template writes the required field even for zero.
+        var newIdentity = fd.Source == null;
+        if (!newIdentity && info.VendorNumber == 0 && identity?.Element(Ns + "vendorID") == null)
             issues.Add(new("DeviceInfo.VendorNumber", "Missing DeviceIdentity/vendorID.", FdMandatory));
         if (objects.TryGetValue(0x1018, out var record))
         {
@@ -96,7 +98,7 @@ internal static class CanOpenFdValidator
 
             void Identity(byte key, string name, uint expected)
             {
-                if (expected == 0 && identity?.Element(Ns + name) == null)
+                if (expected == 0 && !(newIdentity && key == 1) && identity?.Element(Ns + name) == null)
                     return;
                 if (!record.SubObjects.TryGetValue(key, out var entry))
                     return;
