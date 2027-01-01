@@ -59,7 +59,7 @@ All tests must pass before opening a PR. The checker tests target `net10.0`. The
 
 Open a PR targeting **`develop`**. For feature, fix and chore PRs, use squash or rebase. Write the squash message as a Conventional Commit. The release PR `develop` → `main` uses a regular merge commit. Complete the repository's [public API compatibility checklist](https://github.com/dborgards/eds-dcf-net/blob/main/CONTRIBUTING.md#public-api-compatibility-checklist) when changing public surface area.
 
-The [build workflow](https://github.com/dborgards/eds-dcf-net/blob/main/.github/workflows/build.yml) runs for PRs into `develop` or `main`, pushes to either branch and manual runs. To build a feature branch, open a draft PR or start the workflow manually. Documentation-only PRs into `develop` and documentation-only pushes to `develop` skip restore, build, tests, coverage and API compatibility checks while reporting the required statuses. PRs into `main` run the full checks.
+The [build workflow](https://github.com/dborgards/eds-dcf-net/blob/main/.github/workflows/build.yml) runs for PRs into `develop` or `main`, pushes to either branch and manual runs. To build a feature branch, open a draft PR or start the workflow manually. Documentation-only PRs into `develop` and documentation-only pushes to `develop` skip restore, build, tests, coverage and API compatibility checks while reporting the required statuses. For pull requests from forks, `coverage/threshold` is posted by the Coverage Status Relay workflow after the build finishes. PRs into `main` run the full checks.
 
 ---
 

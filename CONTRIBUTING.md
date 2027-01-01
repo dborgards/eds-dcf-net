@@ -655,8 +655,11 @@ review threads to be resolved, and gate on
 CodeQL results and code quality. Changes reach both branches only through PRs.
 
 `coverage/threshold` is the commit status from the line-coverage gate in
-`build.yml` (relayed onto release commits by `relay-release-status`). It is
-the 95% line total from `tools/enforce-coverage-threshold.sh`, not Codecov's
+`build.yml` (relayed onto release commits by `relay-release-status`). Pull
+requests from forks cannot post the status themselves, so those runs upload
+the result and `coverage-status-relay.yml` posts it after `Build and Test`
+completes. It is the 95% line total from `tools/enforce-coverage-threshold.sh`, not
+Codecov's
 patch check. On `develop`, the ruleset must require `coverage/threshold` from
 GitHub Actions. On `main`, `codecov/patch` is Codecov's own check; leave that
 requirement in place.

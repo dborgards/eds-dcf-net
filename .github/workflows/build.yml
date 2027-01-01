@@ -220,13 +220,21 @@ jobs:
     # empty so a gate failure with no Cobertura reports can post failure
     # (avoids a pending required check).
     # A documentation-only change posts success here instead of running the gate.
+    # Pull requests from forks run with a read-only GITHUB_TOKEN, so the
+    # status call would fail with HTTP 403 there. For those runs the result is
+    # written to a small JSON file instead, uploaded below, and posted by the
+    # Coverage Status Relay workflow (coverage-status-relay.yml), which runs in
+    # the base repository after this workflow completes. Same-repository runs
+    # keep posting directly, and a failed post fails this step.
     - name: Post coverage/threshold status
+      id: coverage_status
       if: always() && (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
-      continue-on-error: true
       shell: bash
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         COMMIT_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
         outcome="${{ steps.coverage_gate.outcome }}"
         if [[ "${{ needs.changes.outputs.docs_only }}" == "true" ]]; then
@@ -244,12 +252,39 @@ jobs:
           exit 0
         fi
 
-        gh api "repos/${{ github.repository }}/statuses/${COMMIT_SHA}" \
+        if [[ "${IS_FORK_PR}" == "true" ]]; then
+          jq -n \
+            --arg state "$state" \
+            --arg description "$description" \
+            --arg head_sha "$COMMIT_SHA" \
+            --arg pr_number "$PR_NUMBER" \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{state: $state, description: $description, head_sha: $head_sha, pr_number: ($pr_number | tonumber), run_id: ($run_id | tonumber), run_attempt: ($run_attempt | tonumber)}' \
+            > "${RUNNER_TEMP}/coverage-threshold-status.json"
+          echo "relay=true" >> "$GITHUB_OUTPUT"
+          echo "Fork pull request: saved coverage/threshold result (${state}) for the relay workflow."
+          exit 0
+        fi
+
+        gh api "repos/${GITHUB_REPOSITORY}/statuses/${COMMIT_SHA}" \
           --method POST \
           -f state="${state}" \
           -f context="coverage/threshold" \
           -f description="${description}" \
-          -f target_url="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          -f target_url="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+    # Only fork pull requests, and only when the step above recorded a result
+    # (nothing is recorded when the gate was skipped after an earlier failure).
+    - name: Upload coverage/threshold result for fork pull requests
+      if: always() && steps.coverage_status.outputs.relay == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: coverage-threshold-status
+        path: ${{ runner.temp }}/coverage-threshold-status.json
+        if-no-files-found: error
+        retention-days: 7
+        overwrite: true
 
   # Guards the lockfile against package.json/package-lock.json drift.
   #
