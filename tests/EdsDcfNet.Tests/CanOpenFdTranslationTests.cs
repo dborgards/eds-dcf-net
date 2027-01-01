@@ -240,6 +240,24 @@ public class CanOpenFdTranslationTests
     }
 
     [Fact]
+    public void PendingVendorName_CanBeReplacedAndExplicitlyRemoved()
+    {
+        const string vendor = "<vendorInfo><label lang='en'>Original</label></vendorInfo>";
+        var xml = Description.Replace("<deviceName>", vendor + "<deviceName>");
+        var model = CanOpenFile.Xdd.ReadString(xml);
+        var info = model.DeviceInfo;
+        SetText(info, Vendor, 0, null);
+        info.VendorName = "Pending";
+        SetText(info, Vendor, 0, new("de", "Ersatz"));
+        info.VendorName.Should().Be("Ersatz");
+        SetText(info, Vendor, 0, null);
+        info.VendorName = "Pending";
+        SetText(info, Vendor, 0, null);
+        info.VendorName.Should().BeEmpty();
+        CanOpenFile.Xdd.UpdateCompatibleString(xml, model).Should().Be(Description);
+    }
+
+    [Fact]
     public void PendingVendorName_AllowsAppendingAnotherLabel()
     {
         var model = CanOpenFile.Xdd.ReadString(Description);
