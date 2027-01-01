@@ -131,12 +131,54 @@ error. Access rules apply only to the selected logical device, shifted by
 | Mapping and source | Base evidence and conditions | Selected file checks and test classes |
 | --- | --- | --- |
 | 401-F 1.0 §8.2 and Annex A | 401-B 1.0 §6.6.24, Tables 188–189. The table caption and object heading disagree. Use the heading and object description for 64A3h. | Inputs ro/t, outputs rw/r, array counts ro/no. Analog input requires 64A3h with values 0 or 1. No access inferred for 64A3h from a different index. `CanOpenFdIoTests`. |
-| 402-6 1.0 §§7, 8.4.2–3 | References 402-2 4.0. Local 402-2 5.0 §9.4.12 supplies the mode mask check. No assertion of full 4.0 equivalence. | When the FD layout is selected check 6102h rw/r and 6103h ro/t if present. Optional axis groups use active entries. No FD access inferred for 6502h from a classic PDO table. `CanOpenFdDriveTests`. |
+| 402-6 1.0 §§7, 8.4.2–6, 8.5 | References 402-2 4.0. Local 402-2 5.0 §9.4.12 supplies the mode mask check. No assertion of full 4.0 equivalence. | Single-axis factory layouts require variable 6102h rw/r, 6103h ro/t and constant 6105h. Servo and stepper also require constant 6104h and 6106h. All five disallow SRDO. Accept ro/no for placeholders per §8.4 and ro/t for their TPDO use per §8.5. Optional axis groups use active entries. No FD access inferred for 6502h from a classic PDO table. `CanOpenFdDriveTests`. |
 | 406-F 1.1 §7.3 and Annex A | Cites 406-B 1.0. Local 406-B 1.1 is the available base. Accept either single declaration for this subset. Reject ambiguous combinations as unsupported. | 6000h rw/no, 6004h and 6008h ro/t, 650Eh ro/no. 406-B 1.1 Table 22 defines 6008h as VAR UNSIGNED64 and 406-F Table A.1 lists only 00h. We tolerate a composite 01h solely because the default in 406-F Table 17 conflicts with both. Capability flags select additional groups. `CanOpenFdSensorTests`. |
-| 408-F 1.1 §§6.2–6.4 and Table A.2 | Both 408-B 1.0 and the mapping must be declared. Modes select optional process families. | 6040h rw/tr and 6041h ro/t. No blanket access rule for mode-dependent records. `CanOpenFdHydraulicTests`. |
-| 410-F 1.1 §6.3 and Table A.1 | 410-B 1.1. Class determines which axes and resolution are required. | 6010h, 6020h, 6110h and 6120h ro/t when present, including optional axes. `CanOpenFdSensorTests`. |
+| 408-F 1.1 §§6.2–6.4 and Table A.2 | Both 408-B 1.0 and the mapping must be declared. Modes select optional process families. | 6040h and 6044h rw/tr, 6041h and 6045h ro/t. Table A.1 constrains count, unit and prefix. Table A.2 governs scalar values and record member 01h even outside the active mode. `CanOpenFdHydraulicTests`. |
+| 410-F 1.1 §6.3 and Table A.1 | 410-B 1.1. Class determines which axes and resolution are required. | Resolution rw/tr or constant ro/tr, slope and temperature ro/t, axis configuration rw/no and device type ro/no. Include optional axes. `CanOpenFdSensorTests`. |
 
-`CanOpenFdProfileAuditTests` varies individual rights, second-slot addresses,
+[FdProfileAccess](https://github.com/dborgards/eds-dcf-net/blob/develop/src/EdsDcfNet/Validation/FdProfileAccess.cs) groups
+application objects by shape and access. Apply these rules to all declared
+objects in a selected slot. Required presence follows the function, class,
+capability and control mode rules above. Only the factory type selects
+predefined drive placeholders. Inactive map entries never select a rule.
+
+* **401** uses 401-B §6 element widths and variable values, constant
+  counts and the 401-F Annex A access pairs. Manufacturer widths at
+  6404h/6414h are open. Entries omitted from the access annex retain
+  their B shape without an inferred access pair, including at sub-index 00h.
+  This includes the 80 optional single-line arrays in 401-B Tables 19–32
+  and 79–92. Groups start at 6080h, 6090h, 60A0h, 60B0h, 60C0h and
+  6280h, 6290h, 62A0h, 62B0h, 62C0h. Each covers eight indices with
+  a constant UNSIGNED8 count and variable UNSIGNED8 elements.
+  For 6431h use UNSIGNED32
+  for both the array and its members per 401-B Tables 175–176. The classic
+  profile retains INTEGER32.
+* **402** checks declared default and configured values of 6104h, 6105h
+  and 6106h against FFh, FFFFh and FFFFFFFFh respectively (402-6 Tables
+  9, 11 and 13), independently of which placeholders are mapped.
+* **406** uses scalar access from Table A.1, including alarms and warnings,
+  and checks the reserved 6200h. Composite rights come from the individual
+  sub-index rows of Table A.1. At sub-index 00h, 6301h, 6302h and the
+  eight CAM arrays in each group 6310h–6360h require rw/no. Accept both
+  modification flags there because 406-B marks those counts constant
+  (e.g. Tables 98 and 101). The 6300h and work area counts remain ro/no.
+  For 650Ch the count and variable INTEGER32
+  channels in 406-B Table 165 and 406-F A.1 take precedence over the VAR
+  heading in B Table 164. For composite 6008h use member 01h to determine
+  signedness on linear encoders. Parameter records 6031h/6041h/6051h use
+  0081h, a byte selector (rw/no) and unsigned 16-bit timing and scaling
+  fields (rw/tr) per 406-B §§6.2–6.3 and 406-F A.1.
+* **408** applies B §5.9 types 0080h–0082h and 0084h–0085h with
+  40h offsets. Tables 36 and 39 of 408-B require modification=true for
+  6042h and 6043h. The single-mode exception in 408-F Table A.2 note a
+  requires ro access without changing that flag. Use the B object code for the location of the A.2 value
+  when the printed sub-index conflicts (e.g. 6502h). Use clause headings
+  for 65D1h and 6605h where B Tables 871 and 910 repeat another index.
+  For 632Ah, 6363h–6364h and 6780h–6781h only the B shape and shared
+  A.1 fields are checked. Do not extrapolate controller feature presence
+  or a single modification flag to every optional process family.
+
+`CanOpenFdAccessMatrixTests` and `CanOpenFdProfileAuditTests` vary individual rights, second-slot addresses,
 factory and configured counts, and conflicting base declarations. Unrecognized
 or conflicting active editions give `FD_PROFILE_UNSUPPORTED`. Inactive
 declarations do not select a rule set. The audit covers the listed objects,

@@ -36,7 +36,7 @@ internal static class Cia401Fd
         if ((flags & 4) != 0)
         {
             var enable = (ushort)(0x64A3 + offset);
-            if (!objects.TryGetValue(enable, out var item) || item.ObjectType != 7 || item.DataType.GetValueOrDefault() != 5)
+            if (!objects.ContainsKey(enable))
                 report(enable, null, "CiA 401-B §6.6.24 requires an UNSIGNED8 analog input global interrupt enable.");
         }
 
@@ -52,23 +52,14 @@ internal static class Cia401Fd
             if ((flags & mask) == 0 && !(axes != 0 && mask == 1 && first))
                 return;
             var address = (ushort)(target + offset);
-            var input = mask is 1 or 4;
-            var type = mask <= 2 ? CanOpenDataType.Unsigned8 : CanOpenDataType.Integer16;
             uint? available = null;
             if (!objects.TryGetValue(address, out var channels))
                 report(address, null, "Missing required CiA 401-B I/O array.");
             else
             {
-                if (channels.ObjectType != CanOpenObjectType.Array || channels.DataType.GetValueOrDefault() != type)
-                    report(address, null, "Unexpected CiA 401-B I/O array type.");
                 var entries = channels.SubObjects;
                 if (entries.TryGetValue(0, out var count))
-                {
-                    if (count.DataType != CanOpenDataType.Unsigned8 ||
-                        count.FdAccess is not { Usdo: UsdoAccess.ReadOnly, Pdo: ProcessDataAccess.None })
-                        report(address, 0, "CiA 401-F requires a read-only UNSIGNED8 count without PDO access.");
                     available = read(count);
-                }
                 if (available is not (>= 1 and <= 254))
                     report(address, 0, "CiA 401-B requires 1 to 254 digital groups or analog channels.");
                 else
@@ -85,14 +76,9 @@ internal static class Cia401Fd
                         if (available.Value < axes)
                             report(address, 0, "CiA 401-B Annex A requires a proportional input for each joystick axis.");
                     }
-                    var usdo = input ? UsdoAccess.ReadOnly : UsdoAccess.ReadWrite;
-                    var pdo = input ? ProcessDataAccess.Transmit : ProcessDataAccess.Receive;
                     for (byte key = 1; key <= available; key++)
-                    {
-                        if (!entries.TryGetValue(key, out var entry) || entry.DataType != type ||
-                            entry.FdAccess?.Usdo != usdo || entry.FdAccess.Pdo != pdo)
-                            report(address, key, "Missing CiA 401-F I/O element or incorrect type or USDO/PDO access.");
-                    }
+                        if (!entries.ContainsKey(key))
+                            report(address, key, "Missing CiA 401-F I/O element.");
                     foreach (var key in entries.Keys)
                         if (key > available && key != 255)
                             report(address, key, "CiA 401-B I/O element exceeds the declared highest sub-index.");
