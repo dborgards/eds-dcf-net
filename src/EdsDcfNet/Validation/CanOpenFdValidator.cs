@@ -100,6 +100,19 @@ internal static class CanOpenFdValidator
                 (legacy ? " Historical XDD 51500100h, v1.0.0 rule unverified." : ""),
                 legacy ? ValidationSeverity.Warning : ValidationSeverity.Error);
         }, CanOpenDataType.Unsigned8);
+        ServiceValues(0x1012, (value, source) =>
+        {
+            if ((value & 0xC0000000) == 0xC0000000)
+                ServiceIssue(0x1012, source + "TIME cannot consume and produce simultaneously (CiA 1301 Table 152).");
+            CheckIdentifier(0x1012, value, source);
+        });
+        ServiceValues(0x1014, (value, source) =>
+        {
+            if ((value & 0x40000000) != 0)
+                ServiceIssue(0x1014, source + "EMCY COB-ID bit 30 is reserved (CiA 1301 Table 157).");
+            CheckIdentifier(0x1014, value, source);
+        });
+
         Conditional(0x1005, CanOpenFdRoles.SyncProducer | CanOpenFdRoles.SyncConsumer, "SYNC");
         Conditional(0x1006, CanOpenFdRoles.SyncProducer, "SYNC producer");
         Conditional(0x1007, CanOpenFdRoles.None, "SYNC window");
@@ -142,8 +155,10 @@ internal static class CanOpenFdValidator
             var id = cob & 0x1FFFFFFF;
             if ((cob & 0x20000000) == 0 && id > 0x7FF)
                 ServiceIssue(index, source + "COB-ID exceeds the selected 11-bit frame format.");
-            // An invalid SYNC object does not use its stored identifier.
-            if ((cob & 0x80000000) == 0 && Restricted(id))
+            // TIME exists only when a consumer or producer is selected (§9.6.15).
+            // For SYNC and EMCY, bit 31 instead marks an invalid identifier.
+            var used = index == 0x1012 ? (cob & 0xC0000000) != 0 : (cob & 0x80000000) == 0;
+            if (used && Restricted(id))
                 ServiceIssue(index, source + "Restricted CAN-ID (CiA 1301 Table 51).");
         }
 
