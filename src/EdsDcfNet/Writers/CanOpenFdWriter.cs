@@ -74,7 +74,7 @@ internal static class CanOpenFdWriter
         device.SetAttributeValue("deviceClass", fd.DeviceClass);
         device.SetAttributeValue("supportedLanguages", fd.SupportedLanguages);
         var identity = Child(device, "DeviceIdentity");
-        IdentityNumber(identity, "vendorID", info.VendorNumber);
+        IdentityNumber(identity, "vendorID", info.VendorNumber, required: fd.Source == null);
         if (info.VendorName.Length != 0 || identity.Element(Ns + "vendorInfo")?.Element(Ns + "label") != null)
             Label(Child(identity, "vendorInfo"), info.VendorName);
         IdentityNumber(identity, "productCode", info.ProductNumber);
@@ -340,9 +340,9 @@ internal static class CanOpenFdWriter
             Child(identity, name).Value = text;
     }
 
-    private static void IdentityNumber(XElement identity, string name, uint number)
+    private static void IdentityNumber(XElement identity, string name, uint number, bool required = false)
     {
-        if (number != 0 || identity.Element(Ns + name) != null)
+        if (required || number != 0 || identity.Element(Ns + name) != null)
             Child(identity, name).Value = "0x" + Code(number, "X8");
     }
 
