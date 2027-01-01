@@ -605,8 +605,12 @@ foreach (var loss in result.Losses)
     Console.WriteLine($"{loss.Path} {loss.Message}");
 ```
 
-The exporter preserves node-relative defaults such as `$NODEID+0x200` and
-does not change PDO mappings. A document can pass Annex A and still require
+The exporter preserves PDO mappings, node-relative defaults such as `$NODEID+0x200`
+and the spelling of values and limits. For example, a REAL32 default of `0`
+is retained. Even with an empty `Losses` list, strict reading rejects it
+because the decimal point is missing. Legacy visible text and unescaped
+spaces in file references can also prevent strict re-import.
+A document can pass Annex A and still require
 a tolerant reader or have communication profile errors. Check the resulting
 `Xml` separately against the local schemas and validate the model.
 
@@ -743,6 +747,9 @@ source types intact. Reader diagnostics are separate from validation results.
 | Recognized node-relative default | Syntax error in model validation | Validate the resolved values |
 | Representable legacy numeric spelling in a value or limit (e.g. REAL32 `1e3` or UNSIGNED16 `0XFF`) | Error | Warning, range checks still apply |
 | Malformed or out-of-range numbers | Error | Error |
+| Non-ASCII VISIBLE_STRING such as `Gerät` or `22 °C` | Error | Warning for XML text without control characters |
+| Otherwise valid OCTET_STRING or DOMAIN file reference with raw spaces, e.g. `file:my file.bin` | Error | Warning |
+| Control characters in visible text, malformed escapes and invalid hex values | Error | Error |
 | Invalid PDO COB-ID | Error for a numeric identifier | Error for a numeric or resolved identifier |
 
 A warning about an unassigned node does not make the file ready for
@@ -823,6 +830,10 @@ point and may have an exponent. VISIBLE_STRING uses printable ISO 646
 characters, while UNICODE_STRING uses hexadecimal words. Binary file
 references are data only. Escape spaces as `%20`. No file is opened.
 An ordinary read keeps representable legacy values for diagnostics and edits.
+With `FdCompatibility` and `AllowWarnings` enabled, a validated write can retain
+the legacy spellings listed in the compatibility table. Actual DOMAIN objects
+still forbid default and actual values. Canonical export preserves value text,
+so check strict readability separately even when no loss is reported.
 Both string and typed `SetParameterValue` overloads reject unrepresentable
 FD visible text and malformed FD file references with an `ArgumentException`
 wrapping a `FormatException`. Raw numeric text and formulas remain editable.
@@ -835,8 +846,17 @@ with the corresponding DeviceIdentity fields, including configured XDC
 values. Table 10 requires the vendor ID even though the XSD
 permits omission. A missing vendor ID produces `FD_MANDATORY`.
 An explicit XML zero participates in comparison. A missing optional
-field imposes no constraint. The channel count must equal the number of
-network variable channel definitions. Declared RPDO and TPDO capacities
+identity field imposes no constraint.
+
+CiA 1311-1 Table 27 and Annex A give `networkVariableChannelNumber` a
+default of zero. Omitting it declares no dynamic channels. A reader can
+accept this XML, but any channel definitions then cause `FD_CHANNEL` in
+both validation modes. When building or editing a model, keep
+`DeviceInfo.DynamicChannelsSupported` equal to `DeviceInfo.Fd.Channels.Count`
+(0–255) before a validated write. Each channel counts once regardless of
+its `maxNumber`.
+
+Declared RPDO and TPDO capacities
 must cover their communication records, including disabled PDOs, and may
 not exceed 512 per direction (CiA 1301 Table 44). An omitted capacity does
 not limit a sparse dictionary.
