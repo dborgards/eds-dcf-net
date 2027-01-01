@@ -3,13 +3,13 @@ namespace EdsDcfNet.Validation;
 internal sealed partial class FdProfilePdo
 {
     // CiA 406-F §7.3. TPDOs remain mandatory with manufacturer mappings.
-    internal void Encoder(uint flags)
+    internal void Encoder(uint flags, bool factory)
     {
         var type = flags & 255;
         for (var ordinal = 0; ordinal < (type == 11 ? 3 : 2); ordinal++)
         {
             var map = 0x1A00 + ordinal;
-            if ((flags & 0x700) != 0)
+            if (!factory || (flags & 0x700) != 0)
             {
                 RequirePair(map, "CiA 406-F");
                 continue;
@@ -26,13 +26,13 @@ internal sealed partial class FdProfilePdo
     private void RequirePair(int map, string profile)
     {
         if (!objects.ContainsKey(Address(map - 0x200)))
-            report(Address(map - 0x200), null, $"Missing {profile} TPDO communication record.");
+            report(Address(map - 0x200), null, $"Missing {profile} PDO communication record.");
         if (!objects.ContainsKey(Address(map)))
-            report(Address(map), null, $"Missing {profile} TPDO mapping record.");
+            report(Address(map), null, $"Missing {profile} PDO mapping record.");
     }
 
     // CiA 410-F §6.3.1 and Tables 14–16, 20.
-    internal void Inclinometer(uint flags, bool factory)
+    internal void Inclinometer(uint flags, bool factory, Action<string> unsupported)
     {
         var type = flags & 255;
         var selection = Cia410Requirements.PdoSelection(flags);
@@ -45,18 +45,23 @@ internal sealed partial class FdProfilePdo
         }
         if (selection != 0 && selection != (wide ? 2u : 1u))
         {
-            report(0x1000, slot, "CiA 410-F special mapping does not match the inclinometer class.");
+            // Tables 15 and 16 specify entries only for the corresponding classes.
+            unsupported("CiA 410-F does not define this special mapping for the declared class.");
+            RequirePair(0x1A00, "CiA 410-F");
             return;
         }
 
-        if (!factory)
-            return;
         uint longitudinal = wide ? 0x61100020u : 0x60100010u;
         var map = 0x1A00;
         // Table 9 prints TPDO 1 for the wide default. Prefer the explicit
         // TPDO 2 layout in Table 20 when both carry the slope.
         if (wide && selection == 0 && (CarriesSlope(0x1A01) || !CarriesSlope(0x1A00) && (Present(0x1A01) || !Present(0x1A00))))
             map++;
+        if (!factory)
+        {
+            RequirePair(map, "CiA 410-F");
+            return;
+        }
         var entries = new List<uint>();
         if (selection == 1)
             entries.Add(0x65110010);
