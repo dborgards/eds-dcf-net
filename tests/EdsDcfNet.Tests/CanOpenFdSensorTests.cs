@@ -48,6 +48,20 @@ public class CanOpenFdSensorTests
             i.Code == FdProfile && i.Path == "0x1A00:01" && i.Message.Contains("Factory"));
     }
 
+    [Theory]
+    [InlineData("Encoder")]
+    [InlineData("Slope")]
+    public void ActualOnlyType_ChecksFactoryTargets(string name)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml(name));
+        var objects = device.ObjectDictionary.Objects;
+        var type = objects[0x1000].SubObjects[1];
+        type.ParameterValue = type.DefaultValue;
+        type.DefaultValue = null;
+        objects[0x1A00].SubObjects[1].DefaultValue = "0x22000010";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00:01");
+    }
+
     [Fact]
     public void Encoder_ChecksHighResolutionMultiSensorAndVendorPairs()
     {
@@ -118,7 +132,13 @@ public class CanOpenFdSensorTests
         type.DefaultValue = "0x0202019A";
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1000:01");
         type.DefaultValue = "0x0702019A";
-        device.ObjectDictionary.Objects.Remove(0x1A00);
+        var objects = device.ObjectDictionary.Objects;
+        objects[0x1A00].SubObjects[1].DefaultValue = "0x60200010";
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        objects.Remove(0x1A00);
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00");
+        objects.Remove(0x1800);
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().BeEquivalentTo("0x1800", "0x1A00");
     }
 }
