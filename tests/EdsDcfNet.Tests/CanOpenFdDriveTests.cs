@@ -209,6 +209,8 @@ public class CanOpenFdDriveTests
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == path);
         objects[index] = new() { ObjectType = 7, DataType = 6 };
         CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == path);
+        objects[index].DataType = null;
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == path);
     }
 
     [Fact]
