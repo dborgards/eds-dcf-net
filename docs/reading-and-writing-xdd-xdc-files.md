@@ -880,7 +880,7 @@ declarations are checked separately.
 | CiA 401-F draft 1.0.0, Table 2 and §8.2 | At least one I/O function, reserved bits and generic mapping requirements. Digital inputs require 1800h/1A00h and 6000h, outputs 1400h/1600h and 6200h. Analog inputs use 1801h/1A01h and 6401h, outputs 1401h/1601h and 6411h. Each further logical device adds 40h to the PDO indices (CiA 1301 Table 44) and 800h to application targets. Active factory entries must map successive subindices at 8 bits for digital or 16 bits for analog I/O. Configured remaps remain possible. Bit 23 selects manufacturer mapping. See the I/O rules below. |
 | CiA 406-F and 410-F 1.1.0 | Encoder capabilities and inclinometer classes, required objects and scalar types. Factory PDO checks are detailed below. |
 | CiA 402-6 1.0.0 | See the drive rules below. The profile number alone does not select a layout. |
-| CiA 408-F 1.1.0 | Hydraulic mappings depend on the 408-B device functions. Generic PDO checks only. |
+| CiA 408-F 1.1.0 | The hydraulic profile checks use both 408-B and 408-F. See the mode and factory mapping rules below. |
 
 The synthetic `Inputs.xdc` and `CanOpenFdIoTests` exercise the digital input
 case, all four directions and invalid or missing declarations. No classic
@@ -894,6 +894,9 @@ active 1030h entries select editions. A missing required edition or a
 conflict produces `FD_PROFILE_UNSUPPORTED` instead of profile errors.
 Generic CiA 1301 checks remain independent. For a slot without a factory
 device type, its actual value is the sole declaration for factory checks.
+In that case a declared factory count or edition in 1030h still takes
+precedence over the configured value during the factory check. Only
+missing declarations use the corresponding actual value.
 
 | Profile and clauses | Selection and application data | Active factory entries | Configured values |
 | --- | --- | --- | --- |

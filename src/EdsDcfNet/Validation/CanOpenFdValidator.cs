@@ -442,12 +442,17 @@ internal static class CanOpenFdValidator
 
         // CiA 1301 Figure 59. Part B and earlier unpartitioned editions are
         // independent declarations. Conflicting editions of part F are ambiguous.
-        bool SupportsVersion(uint profile, bool defaults)
+        bool SupportsVersion(uint profile, bool defaults, bool factoryType)
         {
+            // An actual-only device may also declare its edition only once.
+            // Never let an override displace a declared factory count or edition.
+            uint? Version(CanOpenSubObject entry) => Value(entry.DefaultValue,
+                factoryType || defaults && !string.IsNullOrWhiteSpace(entry.DefaultValue) ? null : entry.ParameterValue);
+
             if (!objects.TryGetValue(0x1030, out var versions) || versions.ObjectType != CanOpenObjectType.Array
                 || versions.DataType != CanOpenDataType.Unsigned32 || !versions.SubObjects.TryGetValue(0, out var count))
                 return false;
-            var highest = Value(count.DefaultValue, defaults ? null : count.ParameterValue);
+            var highest = Version(count);
             if (highest is not (>= 2 and <= 0xFE))
                 return false;
             var found = false;
@@ -456,7 +461,7 @@ internal static class CanOpenFdValidator
             {
                 if (key < 2 || key > highest.Value || entry.DataType != CanOpenDataType.Unsigned32)
                     continue;
-                var value = Value(entry.DefaultValue, defaults ? null : entry.ParameterValue);
+                var value = Version(entry);
                 if (value is not { } word)
                     continue;
                 // 401-F 1.0 names 401-B 1.0 as its normative base. A separate B
@@ -490,7 +495,7 @@ internal static class CanOpenFdValidator
             if (profile == 0)
                 return;
             var supported = profile is 401 or 402 or 406 or 408 or 410;
-            if (!supported || !SupportsVersion(profile, factoryType))
+            if (!supported || !SupportsVersion(profile, defaults, factoryType))
             {
                 // Use a stable message per slot while still checking supported profiles at later IDs.
                 var message = variableProfile
