@@ -54,10 +54,32 @@ internal static class FdValue
             return true;
         }
 
-        return type is CanOpenDataType.OctetString or CanOpenDataType.Domain
-            && text.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
-            && !string.IsNullOrWhiteSpace(text[5..])
-            && IsFileReference(text.Replace(" ", "%20"));
+        if (type is not (CanOpenDataType.OctetString or CanOpenDataType.Domain)
+            || !text.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(text[5..]))
+            return false;
+
+        // Check the original URI grammar with a non-hex placeholder for each
+        // printable character needing escaping. This cannot repair a broken %HH.
+        var syntax = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c <= 0x7F)
+            {
+                syntax.Append(c == ' ' ? '_' : c);
+                continue;
+            }
+
+            var category = CharUnicodeInfo.GetUnicodeCategory(text, i);
+            if (category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.OtherNotAssigned)
+                return false;
+            if (char.IsHighSurrogate(c))
+                i++;
+            syntax.Append('_');
+        }
+        return IsFileReference(syntax.ToString());
     }
 
     private static bool IsFileReference(string text)
