@@ -850,8 +850,9 @@ commissioned node must not monitor itself in the effective configuration.
 
 SYNC, TIME and EMCY check the frame width and restricted CAN-IDs in
 Table 51 for both factory and configured values. Disabled SYNC and EMCY
-objects keep an unused ID but must respect the frame layout. TIME may consume or
-produce, never both. EMCY reserves bit 30, even when disabled. In
+(bit 31 set) and inactive TIME (bits 30 and 31 clear) may keep an unused
+ID but must respect the frame layout. TIME may consume or produce, never
+both. EMCY reserves bit 30, even when disabled. In
 compatibility mode a node-relative default such as `$NODEID+0x80` is
 evaluated for the commissioned node or all legal node IDs.
 

@@ -155,8 +155,10 @@ internal static class CanOpenFdValidator
             var id = cob & 0x1FFFFFFF;
             if ((cob & 0x20000000) == 0 && id > 0x7FF)
                 ServiceIssue(index, source + "COB-ID exceeds the selected 11-bit frame format.");
-            // Bit 31 means consume for TIME, invalid for SYNC and EMCY.
-            if ((index == 0x1012 || (cob & 0x80000000) == 0) && Restricted(id))
+            // TIME exists only when a consumer or producer is selected (§9.6.15).
+            // For SYNC and EMCY, bit 31 instead marks an invalid identifier.
+            var used = index == 0x1012 ? (cob & 0xC0000000) != 0 : (cob & 0x80000000) == 0;
+            if (used && Restricted(id))
                 ServiceIssue(index, source + "Restricted CAN-ID (CiA 1301 Table 51).");
         }
 
