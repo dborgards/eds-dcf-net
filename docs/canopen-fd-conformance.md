@@ -27,7 +27,10 @@ defines exact file names and directory layout. Obtain these resources separately
 | Total | | 8 | 332 | 1017 | 192 | 23 |
 
 Counts use the tolerantly imported models with optional profiles off.
-Compatibility leaves 20 PDO identifier errors and 3 reserved-type errors.
+Compatibility leaves 20 PDO identifier errors in the six XDDs and 3 reserved
+object indices (1003h, 1F50h and 1F51h) in Basic FD.xdc. Enabling profile
+checks adds six coverage warnings for unconfirmed CiA 401-F versions.
+No additional model errors appear.
 The two sample configurations have node ID zero and unknown vendor.
 No matching manufacturer XDC or independent CANopen tool roundtrip was
 available. No redistribution rights are assumed for any of the inputs or the

@@ -33,5 +33,14 @@ public class CanOpenFdVendorValidationTests
             i.Code != ValidationIssueCodes.FdReserved && i.Code != ValidationIssueCodes.FdPdoParameter);
         compatible.Count(i => i.Code == ValidationIssueCodes.FdPdoParameter).Should().Be(invalidCobIds);
         compatible.Should().NotContain(i => i.Message.Contains("Only numeric"));
+
+        var profiled = Check(new() { FdCompatibility = true, CheckFdProfiles = true });
+        profiled.Where(i => i.Severity == ValidationSeverity.Error).Select(i => (i.Path, i.Code))
+            .Should().BeEquivalentTo(compatible.Where(i => i.Severity == ValidationSeverity.Error).Select(i => (i.Path, i.Code)));
+        var expectedWarnings = name is "CANopenMagic/Minimal FD.xdc" or "NXP-SDK/CANopenFDNXPSDK_Mgr.xdd" ? 0 : 1;
+        profiled.Count(i => i.Code == ValidationIssueCodes.FdProfileUnsupported).Should().Be(expectedWarnings);
+        if (name == "CANopenMagic/Basic FD.xdc")
+            profiled.Where(i => i.Code == ValidationIssueCodes.FdReserved && i.Severity == ValidationSeverity.Error)
+                .Select(i => i.Path).Should().BeEquivalentTo("0x1003", "0x1F50", "0x1F51");
     }
 }
