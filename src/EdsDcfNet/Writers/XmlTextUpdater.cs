@@ -35,12 +35,14 @@ internal sealed class XmlTextUpdater
     internal static string UpdateAndVerify(
         string text, string before, string after, string fallback,
         Func<string, string> canonicalize, Func<string, Exception?, WriteException> failure,
-        XDocument? parsedText = null)
+        XDocument? parsedText = null, bool compatibleFd = false)
     {
         if (before == after)
             return text;
 
-        const string message = "Cannot apply the XML changes in place. Use WriteToString to regenerate the document.";
+        var message = compatibleFd
+            ? "Cannot verify the compatible CANopen FD edit. Check the requested changes against the original XML."
+            : "Cannot apply the XML changes in place. Use WriteToString to regenerate the document.";
         try
         {
             var source = parsedText ?? Parse(text);
@@ -233,7 +235,7 @@ internal sealed class XmlTextUpdater
             {
                 // A missing writer default stays absent until it changes.
                 if (changed)
-                    pending.Add(node);
+                    pending.Add(CanOpenFdLegacy.ForInsertion(source, node));
                 continue;
             }
 

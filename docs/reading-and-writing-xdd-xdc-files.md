@@ -537,6 +537,21 @@ The informative Annex B example differs in identity element order, uses
 The tests use synthetic data. The schemas and specifications are excluded from
 the repository pending verification of redistribution rights.
 
+### Editing an older FD file in place
+
+Use `UpdateCompatibleString` on Xdd or Xdc with a model read from the same
+source. It verifies the edited XML by reading it back. Existing nonstandard
+file names, missing creation dates, legacy Dummy0001 declarations and objects
+with all 256 subindices can survive an unrelated edit. Introducing these
+conditions or removing a valid creation date still fails. This operation
+preserves the source dialect and does not certify conformance.
+
+```csharp
+var node = CanOpenFile.Xdc.ReadString(original);
+node.ObjectDictionary.Objects[0x1017].ParameterValue = "500";
+var edited = CanOpenFile.Xdc.UpdateCompatibleString(original, node);
+```
+
 ### Importing older CANopen FD exports
 
 The default XDD and XDC readers accept several conventions used by older FD

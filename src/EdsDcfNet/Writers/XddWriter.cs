@@ -698,7 +698,7 @@ public class XddWriter
 
     // ── Serialization helpers ──────────────────────────────────────────────────
 
-    private static T WriteContext<T>(string sectionName, Func<T> writeAction)
+    internal static T WriteContext<T>(string sectionName, Func<T> writeAction)
     {
         try
         {
@@ -745,7 +745,7 @@ public class XddWriter
     }
 
     /// <summary>String route (<see cref="GenerateString(ElectronicDataSheet)"/>): the declaration follows <see cref="TextFileIo.GetOutputEncoding"/>.</summary>
-    private static string SerializeDocument(XDocument doc)
+    internal static string SerializeDocument(XDocument doc)
     {
         using var sb = new StringBuilderWriter();
         using (var writer = XmlWriter.Create(sb, CreateWriterSettings(async: false)))
