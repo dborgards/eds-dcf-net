@@ -494,9 +494,12 @@ internal static class CanOpenFdValidator
 
             var offset = (slot - 1) * 0x800;
             var flags = word >> 16;
+            // An XDC can declare its only device type as an actual value.
+            // Prefer a distinct factory declaration whenever one exists.
+            var factory = defaults || node == null || string.IsNullOrWhiteSpace(objects[0x1000].SubObjects[slot].DefaultValue);
             if (profile == 401)
             {
-                Cia401Fd.Check(flags, slot, objects, defaults || node == null,
+                Cia401Fd.Check(flags, slot, objects, factory,
                     entry => LogicalValue(entry.DefaultValue, defaults ? null : entry.ParameterValue, id),
                     (index, sub, message) => Report(index, sub, FdProfile, message));
                 return;
@@ -505,7 +508,22 @@ internal static class CanOpenFdValidator
             var pdo = new FdProfilePdo(objects, slot, (index, sub, message) => Report(index, sub, FdProfile, message));
             if (profile == 402)
             {
-                pdo.Drive(flags, Read, defaults || node == null);
+                // 402-6 §7.1 also permits the short 402-3/402-5 layouts on FD.
+                if ((flags & 0x60) != 0x60)
+                {
+                    Report(0x1000, slot, FdProfileUnsupported, "CiA 402-6 PDO mapping is not selected.", ValidationSeverity.Warning);
+                    return;
+                }
+                pdo.Drive(flags, Read, factory, OtherDevice, node == null ? null : ReportOverride);
+
+                bool OtherDevice(byte key) => objects[0x1000].SubObjects.TryGetValue(key, out var other) &&
+                    LogicalValue(other.DefaultValue, defaults ? null : other.ParameterValue, id) != 1;
+
+                void ReportOverride(ushort index, byte key, string message)
+                {
+                    if (reported.Add((index, key, message)))
+                        Add(index, key, FdProfile, message);
+                }
                 return;
             }
 

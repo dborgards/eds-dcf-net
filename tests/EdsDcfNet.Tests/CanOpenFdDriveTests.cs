@@ -87,6 +87,54 @@ public class CanOpenFdDriveTests
         CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile || i.Code == FdMapping);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void KnownAxisModes_AreIndependentOfPdoCounts(bool remove)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Axes"));
+        var objects = device.ObjectDictionary.Objects;
+        foreach (ushort index in new ushort[] { 0x1600, 0x1601, 0x1A00, 0x1A02 })
+        {
+            if (remove)
+                objects.Remove(index);
+            else
+                objects[index].SubObjects[0].DefaultValue = "0";
+        }
+        objects[0x6860] = new() { DataType = 2, DefaultValue = "6", ParameterValue = "5" };
+        objects[0x6D02] = new() { DataType = 7, DefaultValue = "0" };
+        var findings = CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile && i.Path == "0x6860").ToArray();
+        findings.Should().HaveCount(2);
+        findings[0].Message.Should().StartWith("Reserved");
+        findings[1].Message.Should().StartWith("Factory default.");
+        objects[0x1000].SubObjects[2] = new() { DataType = 7, DefaultValue = "0x00010191" };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile && i.Path == "0x6860");
+    }
+
+    [Theory]
+    [InlineData("0x00020192")]
+    [InlineData("0x00220192")]
+    [InlineData("0x00420192")]
+    public void OtherDriveLayouts_AreNotRejected(string selection)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Inverter").Replace("0x00610192", selection));
+        var findings = CanOpenFile.Validate(device, Profiles);
+        findings.Should().NotContain(i => i.Code == FdProfile);
+        findings.Should().ContainSingle(i => i.Code == FdProfileUnsupported && i.Path == "0x1000:01");
+    }
+
+    [Fact]
+    public void ActualOnlyType_StillChecksFixedFactoryEntries()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Inverter"));
+        var objects = device.ObjectDictionary.Objects;
+        var type = objects[0x1000].SubObjects[1];
+        type.ParameterValue = type.DefaultValue;
+        type.DefaultValue = null;
+        objects[0x1A00].SubObjects[3].DefaultValue = "0x60430010";
+        CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile && i.Path == "0x1A00:03");
+    }
+
     [Fact]
     public void Converter_ChecksBothModesAndFixedEntries()
     {
@@ -101,6 +149,8 @@ public class CanOpenFdDriveTests
         var issues = CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).ToList();
         issues.Select(i => i.Path).Should().BeEquivalentTo("0x6060", "0x1A00:00", "0x1A00:03");
         issues.Single(i => i.Path == "0x6060").Message.Should().Contain("Factory");
+        foreach (var issue in issues.Where(i => i.Path.StartsWith("0x1A00", StringComparison.Ordinal)))
+            issue.Message.Should().StartWith("Configured").And.NotContain("Factory default.");
         entries[0].DefaultValue = "5";
         CanOpenFile.Validate(device, Profiles).Should().Contain(i => i.Message.Contains("4 active"));
         objects.Remove(0x1400);
