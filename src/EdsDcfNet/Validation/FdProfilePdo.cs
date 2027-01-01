@@ -25,9 +25,9 @@ internal sealed partial class FdProfilePdo(
             return;
         }
         if (fixedMap && item.SubObjects.TryGetValue(0, out var count) &&
-            !string.IsNullOrWhiteSpace(count.ParameterValue) && CanOpenFdPdoLayout.Number(count.ParameterValue) != expected.Length)
+            !string.IsNullOrWhiteSpace(count.ParameterValue) && CanOpenFdPdoLayout.Number(count.ParameterValue).GetValueOrDefault() != expected.Length)
             report(index, 0, "CiA 402-6 fixed count differs from the required size.");
-        if (Number(item, 0) != expected.Length)
+        if (Number(item, 0).GetValueOrDefault() != expected.Length)
         {
             report(index, 0, FormattableString.Invariant($"Expected {expected.Length} active {profile} factory entries."));
             return;
@@ -116,13 +116,13 @@ internal sealed partial class FdProfilePdo(
                 report(address, null, "Missing CiA 402-6 multi-axis mapping.");
                 return;
             }
-            var count = Number(item, 0);
-            if (count is null or 0 || count % pattern.Length != 0 || count > (9 - slot) * pattern.Length)
+            var count = Number(item, 0).GetValueOrDefault();
+            if (count == 0 || count % pattern.Length != 0 || count > (9 - slot) * pattern.Length)
             {
                 report(address, 0, "Expected complete CiA 402-6 axis groups within the eight application ranges.");
                 return;
             }
-            var entries = new uint[count.Value];
+            var entries = new uint[count];
             for (var i = 0; i < entries.Length; i++)
             {
                 var axis = i / pattern.Length;
