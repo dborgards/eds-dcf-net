@@ -324,7 +324,7 @@ internal static class CanOpenFdValidator
                     var parsed = Utilities.FdValue.Parse(literal, type.Value);
                     var message = numeric ? "Legacy numeric spelling outside CiA 1311-1 Annex C."
                         : type == CanOpenDataType.VisibleString ? "Legacy VISIBLE_STRING contains non-ASCII text."
-                        : "Legacy file reference contains unescaped spaces.";
+                        : "Legacy file reference contains unescaped spaces or non-ASCII characters.";
                     Add(index, key, ValidationIssueCodes.FdValue, message, ValidationSeverity.Warning);
                     return parsed;
                 }

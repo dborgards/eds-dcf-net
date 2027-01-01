@@ -601,8 +601,8 @@ foreach (var loss in result.Losses)
 The exporter preserves PDO mappings, node-relative defaults such as `$NODEID+0x200`
 and the spelling of values and limits. For example, a REAL32 default of `0`
 is retained. Even with an empty `Losses` list, strict reading rejects it
-because the decimal point is missing. Legacy visible text and unescaped
-spaces in file references can also prevent strict re-import.
+because the decimal point is missing. Legacy visible text and file references
+with unescaped spaces or non-ASCII characters can also prevent strict re-import.
 A document can pass Annex A and still require
 a tolerant reader or have communication profile errors. Check the resulting
 `Xml` separately against the local schemas and validate the model.
@@ -741,8 +741,8 @@ source types intact. Reader diagnostics are separate from validation results.
 | Representable legacy numeric spelling in a value or limit (e.g. REAL32 `1e3` or UNSIGNED16 `0XFF`) | Error | Warning, range checks still apply |
 | Malformed or out-of-range numbers | Error | Error |
 | Non-ASCII VISIBLE_STRING such as `Gerät` or `22 °C` | Error | Warning for XML text without control characters |
-| Otherwise valid OCTET_STRING or DOMAIN file reference with raw spaces, e.g. `file:my file.bin` | Error | Warning |
-| Control characters in visible text, malformed escapes and invalid hex values | Error | Error |
+| Otherwise valid OCTET_STRING or DOMAIN file reference with spaces or printable non-ASCII characters, e.g. `file:my file.bin` or `file:Gerät.bin` | Error | Warning |
+| Control characters, malformed escapes, invisible formatting characters in file references and invalid hex values | Error | Error |
 | Invalid PDO COB-ID | Error for a numeric identifier | Error for a numeric or resolved identifier |
 
 A warning about an unassigned node does not make the file ready for
@@ -821,7 +821,10 @@ Decimal integers use ASCII digits and signed types permit a sign. Hexadecimal
 integers use `0x`. Real numbers need digits on both sides of the decimal
 point and may have an exponent. VISIBLE_STRING uses printable ISO 646
 characters, while UNICODE_STRING uses hexadecimal words. Binary file
-references are data only. Escape spaces as `%20`. No file is opened.
+references are data only. For strict input, percent-encode spaces and
+non-ASCII characters using UTF-8, e.g. `file:Ger%C3%A4t%201.bin` for
+`file:Gerät 1.bin`. Compatible reads and writes preserve the original
+spelling and existing escapes. No file is opened.
 An ordinary read keeps representable legacy values for diagnostics and edits.
 With `FdCompatibility` and `AllowWarnings` enabled, a validated write can retain
 the legacy spellings listed in the compatibility table. Actual DOMAIN objects
