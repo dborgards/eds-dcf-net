@@ -172,7 +172,7 @@ an exact unchanged update and a validated roundtrip of the positive file.
 | Strict structure | Probe XDC and derived XDD, remove ProfileSource | Parsing fails at ProfileHeader with missing ProfileSource |
 | XML language | Languages, change en to not_a_language | Built-in structure still passes. XML language datatype rejects the attribute. Full Annex A confirms rejection when installed. |
 | 1301 Table 168 | Probe XDC and derived XDD, delete the only 1018h:01 value | Annex A and strict reading accept. Strict export blocks with FD_MANDATORY at 0x1018:01. |
-| 1301 Annex C.5 and granularity | Probe in both formats, replace 22 with 23 or set granularity to 7 | Annex A accepts. Model and strict export report FD_BITRATE at DeviceInfo.Fd.Bitrates or FD_ATTRIBUTE at DeviceInfo.Granularity. |
+| 1301 Annex C.5 and granularity | Probe in both formats, replace 22 with 23 or set granularity to 9 | Annex A accepts. Model and strict export report FD_BITRATE at DeviceInfo.Fd.Bitrates or FD_ATTRIBUTE at DeviceInfo.Granularity. |
 | 406-F Table A.1 | Encoder, change operating parameters to read-only | Strict export succeeds. Profile check reports FD_PROFILE at 0x6000. |
 | XDC to XDD | Probe, make the vendor ID actual-only | Conversion requires explicit consent to lose 0x1018:01.actualValue. Strict export blocks until the missing default is supplied. |
 | 1301 mapping width | Probe, change 64 bits to 32 | FD_MAPPING at 0x1A00:01, while Annex A accepts this structure |

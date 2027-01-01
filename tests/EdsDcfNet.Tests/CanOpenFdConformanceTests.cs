@@ -103,7 +103,7 @@ public class CanOpenFdConformanceTests
     }
 
     [Theory]
-    [InlineData("granularity=\"0\"", "granularity=\"7\"", FdAttribute, "DeviceInfo.Granularity")]
+    [InlineData("granularity=\"0\"", "granularity=\"9\"", FdAttribute, "DeviceInfo.Granularity")]
     [InlineData("bitratesIndex=\"22\"", "bitratesIndex=\"23\"", FdBitrate, "DeviceInfo.Fd.Bitrates")]
     [InlineData("defaultValue=\"0x1234ABCD\"", "", FdMandatory, "0x1018:01")]
     public void ModelPair_StrictXmlDoesNotGuaranteeStrictExport(string from, string to, string code, string path)
@@ -170,7 +170,7 @@ public class CanOpenFdConformanceTests
         schema.Validate(Description);
         foreach (var original in new[] { Probe, Description })
         {
-            schema.Validate(original.Replace("granularity=\"0\"", "granularity=\"7\""));
+            schema.Validate(original.Replace("granularity=\"0\"", "granularity=\"9\""));
             schema.Validate(original.Replace("bitratesIndex=\"22\"", "bitratesIndex=\"23\""));
             schema.Validate(original.Replace("defaultValue=\"0x1234ABCD\"", ""));
         }

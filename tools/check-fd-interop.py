@@ -128,7 +128,7 @@ def audit_schema_pairs(schema):
         subprocess.run([*command, fixtures / (name + ".xdc")], check=True)
 
     for name, old, new, valid in (
-        ("Probe", 'granularity="0"', 'granularity="7"', True),
+        ("Probe", 'granularity="0"', 'granularity="9"', True),
         ("Probe", 'bitratesIndex="22"', 'bitratesIndex="23"', True),
         ("Probe", 'defaultValue="0x1234ABCD"', '', True),
         ("Encoder", 'accessUSDO="rw" accessPDO="no"', 'accessUSDO="ro" accessPDO="no"', True),
