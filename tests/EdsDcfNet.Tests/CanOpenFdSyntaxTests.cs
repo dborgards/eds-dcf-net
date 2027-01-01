@@ -42,6 +42,93 @@ public class CanOpenFdSyntaxTests
     }
 
     [Theory]
+    [InlineData(9, "Gerät")]
+    [InlineData(9, "22 °C")]
+    [InlineData(10, "file:my file.bin")]
+    [InlineData(15, "file:a b")]
+    [InlineData(8, "0")]
+    public void LegacyLiterals_ValidatedWriteAndExportPreserveSpelling(ushort type, string value)
+    {
+        var xml = AddLiteral(Description, type, "defaultValue", value);
+        var model = CanOpenFile.Xdd.ReadString(xml);
+        var compatible = new CanOpenValidationOptions { FdCompatibility = true };
+        foreach (var options in new[] { CanOpenValidationOptions.Default, CanOpenValidationOptions.Strict, compatible })
+        {
+            var issue = CanOpenFile.Validate(model, options).Should().ContainSingle().Which;
+            issue.Path.Should().Be("0x2005");
+            issue.Code.Should().Be(ValidationIssueCodes.FdValue);
+            issue.Severity.Should().Be(options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error);
+        }
+        Assert.Throws<ModelValidationException>(() => CanOpenFile.Xdd.WriteToString(model, CanOpenWriteOptions.Validated));
+        var written = CanOpenFile.Xdd.WriteToString(model, new()
+        {
+            ValidateBeforeWrite = true, AllowWarnings = true, ValidationOptions = compatible
+        });
+        var export = CanOpenFile.Xdd.ExportCanonicalString(xml, "1234ABCD_Device.xdd");
+        export.Losses.Should().BeEmpty();
+        foreach (var result in new[] { xml, written, export.Xml })
+        {
+            CanOpenFile.Xdd.ReadString(result).ObjectDictionary.Objects[0x2005].DefaultValue.Should().Be(value);
+            Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(result, new() { StrictParsing = true }));
+        }
+    }
+
+    private static string AddLiteral(string source, ushort type, string field, string value)
+    {
+        var doc = XDocument.Parse(source);
+        var ns = doc.Root!.Name.Namespace;
+        var sample = doc.Descendants(ns + "CANopenFDDataObject").Single(e => (string?)e.Attribute("index") == "1017");
+        var obj = new XElement(sample);
+        sample.AddAfterSelf(obj);
+        obj.SetAttributeValue("index", "2005");
+        obj.SetAttributeValue("dataType", type.ToString("X2"));
+        var entry = obj.Element(ns + "CANopenFDDataElement")!;
+        entry.SetAttributeValue("dataType", type.ToString("X2"));
+        entry.SetAttributeValue(field, value);
+        return doc.ToString();
+    }
+
+    [Fact]
+    public void Configuration_LegacyActualTextNeedsBothWriteOptions()
+    {
+        var device = CanOpenFile.Xdc.ReadString(AddLiteral(Probe, 9, "actualValue", "Gerät"));
+        var compatible = new CanOpenValidationOptions { FdCompatibility = true };
+        CanOpenFile.Validate(device, compatible).Should().ContainSingle(i =>
+            i.Path == "0x2005" && i.Code == ValidationIssueCodes.FdValue && i.Severity == ValidationSeverity.Warning);
+        Assert.Throws<ModelValidationException>(() => CanOpenFile.Xdc.WriteToString(device, new()
+        {
+            ValidateBeforeWrite = true, ValidationOptions = compatible
+        }));
+        Assert.Throws<ModelValidationException>(() => CanOpenFile.Xdc.WriteToString(device, new()
+        {
+            ValidateBeforeWrite = true, AllowWarnings = true
+        }));
+        var result = CanOpenFile.Xdc.WriteToString(device, new()
+        {
+            ValidateBeforeWrite = true, AllowWarnings = true, ValidationOptions = compatible
+        });
+        CanOpenFile.Xdc.ReadString(result).ObjectDictionary.Objects[0x2005].ParameterValue.Should().Be("Gerät");
+        Assert.Throws<ArgumentException>(() => device.ObjectDictionary.SetParameterValue(0x2005, "Gerät"));
+    }
+
+    [Theory]
+    [InlineData(9, "Text\t")]
+    [InlineData(9, "A\u007F")]
+    [InlineData(9, "A\uFFFF")]
+    [InlineData(10, "file:")]
+    [InlineData(10, "file:   ")]
+    [InlineData(10, "file:bad %XZ")]
+    [InlineData(10, "GG")]
+    [InlineData(11, "00xy")]
+    public void Compatibility_StillRejectsMalformedTextAndBinaryValues(ushort type, string value)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        model.ObjectDictionary.Objects[0x2005] = new() { DataType = type, ParameterValue = value };
+        CanOpenFile.Validate(model, new() { FdCompatibility = true }).Should().ContainSingle(i =>
+            i.Path == "0x2005" && i.Code == ValidationIssueCodes.FdValue && i.Severity == ValidationSeverity.Error);
+    }
+
+    [Theory]
     [InlineData(9, "ü")]
     [InlineData(10, "file:%")]
     [InlineData(15, "file:a b")]

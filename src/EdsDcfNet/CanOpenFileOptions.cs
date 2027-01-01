@@ -50,6 +50,8 @@ public class CanOpenFileOptions
     /// <item><description>CANopen FD XDD/XDC legacy spellings and structural errors, including
     /// missing profile headers, missing <c>DeviceFunction</c> or supported bitrates, incorrect
     /// <c>DeviceIdentity</c> element order and missing required commissioning attributes.
+    /// Strict FD parsing also checks the <c>fileName</c> of both profile bodies and
+    /// value and limit syntax, including numeric literals, visible text and file references.
     /// For complete Annex A checks, supply <see cref="CanOpenFdReadOptions.Schema"/>.</description></item>
     /// <item><description>Unknown XDD/XDC baud-rate strings on <c>supportedBaudRate</c> and <c>baudRate/@defaultValue</c>; the CiA 311 values <c>100 Kbps</c> and <c>auto-baudRate</c> are known (default: treat as 0 / ignore)</description></item>
     /// <item><description>Unknown boolean tokens in <c>ValueConverter.ParseBoolean</c> (default: treat as <see langword="false"/>).

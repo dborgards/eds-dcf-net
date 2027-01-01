@@ -41,6 +41,25 @@ internal static class FdValue
         return Parse(text, type);
     }
 
+    // Only the compatibility validator calls this after a syntax failure.
+    // Never rewrite the model, resolve the URI or relax typed setters.
+    internal static bool IsLegacyText(string text, ushort type)
+    {
+        if (type == CanOpenDataType.VisibleString)
+        {
+            if (text.Any(char.IsControl))
+                return false;
+            try { System.Xml.XmlConvert.VerifyXmlChars(text); }
+            catch (System.Xml.XmlException) { return false; }
+            return true;
+        }
+
+        return type is CanOpenDataType.OctetString or CanOpenDataType.Domain
+            && text.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(text[5..])
+            && IsFileReference(text.Replace(" ", "%20"));
+    }
+
     private static bool IsFileReference(string text)
     {
         // Annex C allows local relative references such as file:sample.

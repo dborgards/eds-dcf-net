@@ -106,6 +106,8 @@ public class DeviceInfo
     /// <summary>
     /// Facility of dynamic variable generation (Unsigned8).
     /// If the value is unequal to 0, the additional section DynamicChannels exists.
+    /// For FD XML, set this to the number of entries in <see cref="CanOpenFdProfile.Channels"/>.
+    /// An omitted networkVariableChannelNumber defaults to zero (CiA 1311-1 Table 27).
     /// </summary>
     public byte DynamicChannelsSupported { get; set; }
 
