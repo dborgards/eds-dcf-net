@@ -486,7 +486,15 @@ catch (FileNotFoundException ex)
 The FD reader selects the CiA 1311-1 namespace and the two qualified profile types.
 For a new device, set `DeviceInfo.Fd`, its bitrate combinations, the file creation
 date and a file name such as `1234ABCD_Probe.xdd` for vendor 0x1234ABCD.
-Use UTF-8 for byte output. Set `DeviceCommissioning.FdBitrateIndex` for a configured
+Use UTF-8 for byte output. Strict or schema-checked FD file and stream input
+requires UTF-8 with or without a BOM and a matching encoding declaration
+when present. Tolerant import and classic decoding are unchanged.
+`ReadString` accepts decoded text and cannot verify its original bytes.
+On successfully decoded input, `EdsParseException.Code` distinguishes a
+forced non-UTF-8 decoder (`XDD_FD_ENCODING_OVERRIDE`), a conflicting byte
+signature (`XDD_FD_ENCODING_SIGNATURE`) and an incompatible XML declaration
+(`XDD_FD_ENCODING_DECLARATION`). Invalid byte sequences still fail earlier
+with `INVALID_ENCODED_BYTES`. Set `DeviceCommissioning.FdBitrateIndex` for a configured
 node. Code `21` selects the base combination 500/2000 kbit/s. A profile can override it.
 
 To commission an FD XDD, read the description directly into the XDC model.

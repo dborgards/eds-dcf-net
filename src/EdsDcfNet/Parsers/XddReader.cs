@@ -30,8 +30,8 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         // Bounded stream read enforces MaxInputSize while loading (guards TOCTOU
         // if the file grows after the FileInfo.Length pre-check).
         using var stream = SecureXmlParser.OpenFileWithSizeLimit(filePath, "XDD", maxInputSize, useAsync: false);
-        var content = SecureXmlParser.ReadContentFromStreamWithLimit(stream, "XDD", maxInputSize);
-        return ReadString(content, maxInputSize);
+        var content = SecureXmlParser.ReadDocumentFromStreamWithLimit(stream, "XDD", maxInputSize);
+        return ParseXddDocument(content);
     }
 
     /// <summary>
@@ -45,8 +45,8 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         Stream stream,
         long maxInputSize = ReaderDefaults.DefaultMaxInputSize)
     {
-        var content = SecureXmlParser.ReadContentFromStreamWithLimit(stream, "XDD", maxInputSize);
-        return ReadString(content, maxInputSize);
+        var content = SecureXmlParser.ReadDocumentFromStreamWithLimit(stream, "XDD", maxInputSize);
+        return ParseXddDocument(content);
     }
 
     /// <summary>
@@ -83,12 +83,12 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         // Bounded stream read enforces MaxInputSize while loading (guards TOCTOU
         // if the file grows after the FileInfo.Length pre-check).
         using var stream = SecureXmlParser.OpenFileWithSizeLimit(filePath, "XDD", maxInputSize, useAsync: true);
-        var content = await SecureXmlParser.ReadContentFromStreamWithLimitAsync(
+        var content = await SecureXmlParser.ReadDocumentFromStreamWithLimitAsync(
             stream,
             "XDD",
             maxInputSize,
             cancellationToken).ConfigureAwait(false);
-        return ReadString(content, maxInputSize);
+        return ParseXddDocument(content);
     }
 
     /// <summary>
@@ -116,12 +116,12 @@ public class XddReader : IFileReader<ElectronicDataSheet>
         long maxInputSize,
         CancellationToken cancellationToken = default)
     {
-        var content = await SecureXmlParser.ReadContentFromStreamWithLimitAsync(
+        var content = await SecureXmlParser.ReadDocumentFromStreamWithLimitAsync(
             stream,
             "XDD",
             maxInputSize,
             cancellationToken).ConfigureAwait(false);
-        return ReadString(content, maxInputSize);
+        return ParseXddDocument(content);
     }
 
     /// <summary>
@@ -144,6 +144,11 @@ public class XddReader : IFileReader<ElectronicDataSheet>
     internal static ElectronicDataSheet ReadString(string content, long maxInputSize, out XDocument document)
     {
         document = SecureXmlParser.ParseDocument(content, "XDD", "Failed to parse XDD XML content.", maxInputSize);
+        return ParseXddDocument(document);
+    }
+
+    private static ElectronicDataSheet ParseXddDocument(XDocument document)
+    {
         using var classic = ClassicParsingScope(document);
         return ParseDocument(document, includeActualValues: false).Model;
     }
