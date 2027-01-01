@@ -1069,8 +1069,19 @@ missing declarations use the corresponding actual value.
 
 For the draft's inconsistent 1600h count and last 1A01h entry we use
 the listed 64 digital entries and consecutive analog indices. The check
-covers generic functions. It does not infer a physical line count inside
-the final group or test joystick-specific operation.
+does not infer a physical line count inside the final group.
+
+CiA 401-F Annex B selects joystick layouts via the high byte of 1000h.
+Table B.1 allows types 1 and 2 with generic mappings and types 3 and 4
+with specific mappings. Types 5–7 have no defined layout and produce
+`FD_PROFILE_UNSUPPORTED`. The two special layouts put three or two
+16-bit axes first, then two or four descending digital groups. The
+2-D memory byte must leave bit 2 clear (401-B Annex A). Table B.6
+omits type 4 from mandatory TPDO 1 support, so Table B.10 applies
+when that pair is declared. TPDO 2 is required for type 1 (B.13).
+Additional proportional inputs in TPDOs 3–4 have no prescribed order.
+The profile checks active factory entries. Generic PDO checks apply
+to the configured remap. These rules describe files only.
 
 ## Editing translated CANopen FD text
 
