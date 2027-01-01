@@ -12,6 +12,9 @@ using static EdsDcfNet.Parsers.CanOpenFdReader;
 /// <summary>Projects the edited model onto a private copy of its FD document, preserving extensions.</summary>
 internal static class CanOpenFdWriter
 {
+    internal static readonly string[] IdentityOrder =
+        { "vendorID", "vendorInfo", "productCode", "revisionNumber", "deviceName", "deviceType", "versionInfo", "buildDate" };
+
     internal static XDocument Build(ICanOpenFileModel model, DeviceCommissioning? node,
         ICanOpenFileModel? editSource = null)
     {
@@ -72,7 +75,15 @@ internal static class CanOpenFdWriter
         IdentityNumber(identity, "productCode", info.ProductNumber);
         IdentityNumber(identity, "revisionNumber", info.RevisionNumber);
         if (info.ProductName.Length != 0 || identity.Element(Ns + "deviceName") != null)
-            Child(identity, "deviceName").Value = info.ProductName;
+        {
+            var name = Child(identity, "deviceName");
+            if (name.HasElements || name.Value != info.ProductName)
+            {
+                var comments = name.DescendantNodes().OfType<XComment>().ToArray();
+                name.Value = info.ProductName;
+                name.AddFirst(comments);
+            }
+        }
         OptionalIdentity(identity, "deviceType", fd.DeviceType);
         OptionalIdentity(identity, "versionInfo", fd.VersionInfo);
         OptionalIdentity(identity, "buildDate", fd.BuildDate);
@@ -214,7 +225,8 @@ internal static class CanOpenFdWriter
             usage.Add(dummy);
         }
         if (dictionary.DummyUsage.Count == 0 && !usage.HasElements && !usage.HasAttributes)
-            usage.Remove();
+            // The empty container is invalid, but its comments can stay in ApplicationLayers.
+            usage.ReplaceWith(usage.Nodes().OfType<XComment>().ToArray());
         var container = Child(app, "networkVariableChannels");
         var channels = Detach(container, "networkVariableChannel");
         foreach (var c in fd.Channels)
@@ -234,6 +246,10 @@ internal static class CanOpenFdWriter
         if (fd.Channels.Count == 0 && !container.HasElements && !container.HasAttributes)
             container.Remove();
     }
+
+    internal static bool OmitsCommissioning([System.Diagnostics.CodeAnalysis.NotNullWhen(false)] DeviceCommissioning? c)
+        => c == null || (c.FdBitrateIndex == null && c.NodeId == 0 && c.NetNumber == 0 &&
+            c.NodeName.Length == 0 && c.NetworkName.Length == 0 && c.NodeRefd == null && c.NetRefd == null && !c.CANopenManager);
 
     private static void Management(XElement m, DeviceInfo info, DeviceCommissioning? c)
     {
@@ -256,8 +272,7 @@ internal static class CanOpenFdWriter
             Optional(master, "configurationManager", info.ConfigurationManager);
             Optional(master, "layerSettingServiceMaster", info.LayerSettingServiceMaster);
         }
-        if (c == null || (c.FdBitrateIndex == null && c.NodeId == 0 && c.NetNumber == 0 &&
-            c.NodeName.Length == 0 && c.NetworkName.Length == 0 && c.NodeRefd == null && c.NetRefd == null && !c.CANopenManager))
+        if (OmitsCommissioning(c))
         {
             m.Element(Ns + "deviceCommissioning")?.Remove();
             return;
@@ -297,7 +312,7 @@ internal static class CanOpenFdWriter
         {
             "ProfileBody" => new[] { "ApplicationLayers", "TransportLayers", "NetworkManagement" },
             "ApplicationLayers" => new[] { "CANopenFDObjectList", "dummyUsage", "networkVariableChannels" },
-            "DeviceIdentity" => new[] { "vendorID", "vendorInfo", "productCode", "revisionNumber", "deviceName", "deviceType", "versionInfo", "buildDate" },
+            "DeviceIdentity" => IdentityOrder,
             "NetworkManagement" => new[] { "CANopenFDGeneralProperties", "CANopenFDMasterFeatures", "deviceCommissioning" },
             _ => Array.Empty<string>()
         };

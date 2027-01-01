@@ -552,6 +552,32 @@ node.ObjectDictionary.Objects[0x1017].ParameterValue = "500";
 var edited = CanOpenFile.Xdc.UpdateCompatibleString(original, node);
 ```
 
+### Exporting an older FD file
+
+Use `ExportCanonicalString` on Xdd or Xdc with the source XML and a new
+embedded file name. The method reads a private model. It normalizes legacy
+attribute names and identity order and sets the name on both profile bodies.
+Inspect `ImportDiagnostics` for reader repairs and `Losses` for reductions
+before saving. These include flattening device name labels, removing a
+reserved Dummy0001 declaration and dropping the old commissioning hints
+`clockValActual` and `bitratesIndexActualInfo`. When an unset commissioning
+element would be omitted, `Losses` lists `deviceCommissioning` for the whole
+element, including any vendor attributes and children. Device name comments
+survive label reduction. Comments from an empty dummy list move to its parent.
+Mixed device name content
+and additional content on Dummy0001 block export.
+
+```csharp
+var result = CanOpenFile.Xdd.ExportCanonicalString(editedXml, "1234ABCD_Device.xdd");
+foreach (var loss in result.Losses)
+    Console.WriteLine($"{loss.Path} {loss.Message}");
+```
+
+The exporter preserves node-relative defaults such as `$NODEID+0x200` and
+does not change PDO mappings. A document can pass Annex A and still require
+a tolerant reader or have communication profile errors. Check the resulting
+`Xml` separately against the local schemas and validate the model.
+
 ### Importing older CANopen FD exports
 
 The default XDD and XDC readers accept several conventions used by older FD
