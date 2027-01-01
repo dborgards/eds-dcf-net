@@ -155,8 +155,10 @@ internal static class CanOpenFdValidator
             var id = cob & 0x1FFFFFFF;
             if ((cob & 0x20000000) == 0 && id > 0x7FF)
                 ServiceIssue(index, source + "COB-ID exceeds the selected 11-bit frame format.", key);
-            // Bit 31 means consume for TIME, invalid for SYNC and EMCY.
-            if ((index == 0x1012 || (cob & 0x80000000) == 0) && Restricted(id))
+            // TIME exists only when a consumer or producer is selected (§9.6.15).
+            // For SYNC and EMCY, bit 31 instead marks an invalid identifier.
+            var used = index == 0x1012 ? (cob & 0xC0000000) != 0 : (cob & 0x80000000) == 0;
+            if (used && Restricted(id))
                 ServiceIssue(index, source + "Restricted CAN-ID (CiA 1301 Table 51).", key);
         }
 
@@ -167,7 +169,7 @@ internal static class CanOpenFdValidator
             CheckArray(0x1016, consumers, 7, 127);
             var slots = consumers.SubObjects.Where(p => p.Key is >= 1 and <= 127 && p.Value.DataType == 7)
                 .OrderBy(p => p.Key).ToArray();
-            var reported = new HashSet<(byte Key, string Message)>();
+            var reported = new HashSet<(byte Key, bool Configured, string Message)>();
             var end = options.FdCompatibility && slots.Any(p => Relative(p.Value.DefaultValue)) ? lastId : firstId;
             for (var id = firstId; id <= end; id++)
             {
@@ -187,22 +189,29 @@ internal static class CanOpenFdValidator
                 if (value is not uint packed || packed == 0)
                     return;
                 uint producer = packed >> 16;
+                bool actual = effective && node != null && !string.IsNullOrWhiteSpace(consumers.SubObjects[key].ParameterValue);
                 if (producer is < 1 or > 127 || (packed & 0xFFFF) == 0)
                 {
-                    Report("Use zero or a heartbeat with high byte zero, producer 1 to 127 and time 1 to 65535 ms.");
+                    Report("Use zero or a heartbeat with high byte zero, producer 1 to 127 and time 1 to 65535 ms.", actual);
                     return;
                 }
                 if (effective && producer == assignedId)
-                    Report("A commissioned node cannot consume its own heartbeat.");
+                    Report("A commissioned node cannot consume its own heartbeat.", actual);
                 if (producers.TryGetValue(producer, out var previous))
-                    Report(FormattableString.Invariant($"Duplicate heartbeat producer {producer} at sub-index {previous:X2}h."));
+                {
+                    // An override in a different slot can make an inherited value a new duplicate.
+                    var message = FormattableString.Invariant($"Duplicate heartbeat producer {producer} at sub-index {previous:X2}h.");
+                    if (!effective || actual || !reported.Contains((key, false, message)))
+                        Report(message, effective);
+                }
                 else
                     producers.Add(producer, key);
 
-                void Report(string message)
+                void Report(string message, bool configuredValue)
                 {
-                    if (reported.Add((key, message)))
-                        Add(0x1016, key, ValidationIssueCodes.FdValue, message);
+                    if (reported.Add((key, configuredValue, message)))
+                        Add(0x1016, key, ValidationIssueCodes.FdValue,
+                            (configuredValue ? "Configured value. " : "Default value. ") + message);
                 }
             }
         }

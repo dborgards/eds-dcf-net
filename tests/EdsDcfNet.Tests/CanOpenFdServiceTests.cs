@@ -42,6 +42,8 @@ public class CanOpenFdServiceTests
     }
 
     [Theory]
+    [InlineData(0x1012, "0", "0x180", 0)]
+    [InlineData(0x1012, "0x800", "0x20000800", 1)]
     [InlineData(0x1012, "0x80000100", "0x40000100", 0)]
     [InlineData(0x1012, "0x80000180", "0x40000180", 2)]
     [InlineData(0x1014, "0x80000000", "0x80000180", 0)]
@@ -59,6 +61,23 @@ public class CanOpenFdServiceTests
         findings.Should().HaveCount(count).And.NotContain(i => i.Severity != ValidationSeverity.Error);
         if (count > 0)
             findings.Last().Message.Should().StartWith(count == 1 ? "Default" : "Configured");
+    }
+
+    [Fact]
+    public void InactiveTimeSurvivesValidatedExport()
+    {
+        var config = CanOpenFile.Xdc.ReadString(Probe.Replace("<CANopenFDDataObject index=\"1017\"", """
+            <CANopenFDDataObject index="1012" name="TIME" objectType="7" dataType="07">
+              <CANopenFDDataElement subIndex="00" name="COB-ID" dataType="07" modification="true"
+                  accessUSDO="rw" accessPDO="no" defaultValue="0x00000000" actualValue="0x180"/>
+            </CANopenFDDataObject>
+            <CANopenFDDataObject index="1017"
+            """));
+        var xml = CanOpenFile.Xdc.WriteToString(config, CanOpenWriteOptions.Validated);
+        var roundTrip = CanOpenFile.Xdc.ReadString(xml, new CanOpenFdReadOptions { StrictParsing = true });
+        CanOpenFile.Validate(roundTrip, CanOpenValidationOptions.Strict).Should().BeEmpty();
+        roundTrip.ObjectDictionary.Objects[0x1012].DefaultValue.Should().Be("0x00000000");
+        roundTrip.ObjectDictionary.Objects[0x1012].ParameterValue.Should().Be("0x180");
     }
 
     [Theory]
