@@ -122,15 +122,28 @@ def audit_schema_pairs(schema):
     """Separate Annex A acceptance from the model and profile checks in the .NET tests."""
     fixtures = TOOLS.parent / "tests/EdsDcfNet.Tests/Fixtures/CanOpenFd"
     command = ["xmllint", "--nonet", "--noout", "--schema", schema]
-    for name in ("Probe", "Languages", "Encoder", "Slope", "Inputs", "Valve", "HydraulicDrive", "Axes", "Inverter"):
+    names = ("Probe", "Languages", "Encoder", "Slope", "Inputs", "Valve", "HydraulicDrive",
+             "Axes", "Inverter", "Services", "Joystick2D", "Joystick3D")
+    for name in names:
         subprocess.run([*command, fixtures / (name + ".xdc")], check=True)
 
-    for name, old, new, valid in (
+    variants = (
         ("Probe", 'granularity="0"', 'granularity="9"', True),
         ("Probe", 'bitratesIndex="22"', 'bitratesIndex="23"', True),
         ("Probe", 'defaultValue="0x1234ABCD"', '', True),
         ("Languages", 'lang="en">Counter and status', 'lang="not_a_language">Counter and status', False),
-    ):
+        ("Probe", "<vendorID>", '<vendorID readOnly="maybe">', False),
+        ("Services", "0x80000180", "0x00000180", True),
+        ("Services", "0x80000100", "0xC0000100", True),
+        ("Services", "0x87", "0x40000087", True),
+        ("Services", "0x007FFFFF", "0x00070001", True),
+        ("Services", "0x00010001", "0x00010000", True),
+        ("Services", 'name="Module count"', 'name="Module count" actualValue="1"', True),
+        ("Services", 'unit="ms"', 'unit="s"', True),
+        ("Joystick2D", "0x60000408", "0x60000108", True),
+        ("Joystick3D", "0x64010310", "0x64010110", True),
+    )
+    for name, old, new, valid in variants:
         source = (fixtures / (name + ".xdc")).read_text(encoding="utf-8")
         check(source.count(old) == 1, f"Expected exactly one {old} in {name}")
         candidate = source.replace(old, new).encode("utf-8")
@@ -139,13 +152,16 @@ def audit_schema_pairs(schema):
         if valid:
             result.check_returncode()
         else:
-            check(result.returncode == 3 and b"lang" in result.stderr, f"Expected XML language failure: {result.stderr}")
-    encoder = ET.parse(fixtures / "Encoder.xdc").getroot()
-    operating = entries(encoder)[0x6000, 0]
-    check(operating.get("accessUSDO") == "rw", "Unexpected 6000h access")
-    operating.set("accessUSDO", "ro")
-    subprocess.run([*command, "-"], input=ET.tostring(encoder), check=True)
-    print("Annex A: nine fixtures and five targeted mutations checked")
+            field = b"lang" if name == "Languages" else b"readOnly"
+            check(result.returncode == 3 and field in result.stderr, f"Unexpected schema result: {result.stderr}")
+    rights = (("Encoder", 0x6000), ("Valve", 0x6044))
+    for name, index in rights:
+        root = ET.parse(fixtures / (name + ".xdc")).getroot()
+        entry = entries(root)[index, 0]
+        check(entry.get("accessUSDO") == "rw", f"Unexpected {index:04X}h access")
+        entry.set("accessUSDO", "ro")
+        subprocess.run([*command, "-"], input=ET.tostring(root), check=True)
+    print(f"Annex A: {len(names)} fixtures and {len(variants) + len(rights)} targeted mutations checked")
 
 
 def main():

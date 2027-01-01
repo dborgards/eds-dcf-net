@@ -198,9 +198,9 @@ The eight external files include no confirmed gateway or joystick pair.
 | Priority for further file checks | Evidence and applicable parts | Proposed checks and minimum test data |
 | --- | --- | --- |
 | 1. Verify joystick interoperability | 401-B Annex A and 401-F Annex B are covered by `CanOpenFdJoystickTests` and the synthetic Joystick2D and Joystick3D XDCs. These exercise both mapping styles, optional inputs, logical offsets, active counts and configured remaps. | Obtain a matching manufacturer XDD and commissioned XDC (#888). |
-| 2. Add IO-Link gateway support once evidence is available | 463-B 1.0.0 defines application data. 463-F 1.0.0 maps the gateway to FD. 463-C 1.0.0 covers classic CANopen. Neither B nor F text was available locally. This is the first new family to prioritize if gateway users provide samples. | Verify edition selection and base dependencies from the texts first. Then derive port counts, required descriptors, process lengths, USDO rights and PDO directions from the selected port functions. Test minimum and maximum ports, disabled ports, inconsistent lengths and mixed directions. Supply one single-port and one multi-port XDD with corresponding XDCs, including a changed port assignment. |
+| 2. Defer IO-Link gateway implementation (#957) | 463-B 1.0.0 defines application data. 463-F 1.0.0 maps the gateway to FD. 463-C 1.0.0 covers classic CANopen. Local drafts B (2019-06-27) and F (2019-06-26) are available. Representative files are still missing. | Verify edition selection and base dependencies from the texts first. Then derive port counts, required descriptors, process lengths, USDO rights and PDO directions from the selected port functions. Test minimum and maximum ports, disabled ports, inconsistent lengths and mixed directions. Supply one single-port and one multi-port XDD with corresponding XDCs, including a changed port assignment. |
 
-Until those rules are backed by the mapping text, keep the gateway at
+Until FD-46 is implemented and tested, keep the gateway at
 `FD_PROFILE_UNSUPPORTED` when profile checks are enabled. Generic XML,
 communication and PDO validation still applies. Under CiA 1301 Table 191,
 document 463 decimal is 1CFh. The synthetic selector test
@@ -257,10 +257,31 @@ an exact unchanged update and a validated roundtrip of the positive file.
 | 406-F and 410-F | Encoder, substitute resolution. Slope, duplicate longitudinal measurement | FD_PROFILE at 0x1A01:01 and 0x1A00:02 respectively |
 | 408-F | Valve and HydraulicDrive, reverse process direction | FD_PROFILE at 0x1600:02 and 0x1A00:02 respectively |
 
-With `CIA1311_DIR` set, the Annex A test checks the nine positive XDCs,
+### FD-38 through FD-47
+
+`CanOpenFdConformanceTests` checks each stage separately. For service
+objects, strict reading succeeds and each mutation yields exactly one
+model error. A validated export must return the same code and path
+at the Model stage without XML. The positive Services file includes
+an inactive SYNC identifier, disabled TIME, two valid consumer values
+and a zero module count.
+
+| Rule and source | Positive fixture and single change | Stage, severity and location |
+| --- | --- | --- |
+| FD-38, 1301 §9.6.6 and Table 51 | Services, activate SYNC identifier 180h | Model error `FD_VALUE` at 0x1005 |
+| FD-39, 1301 Tables 152 and 157 | Services, enable both TIME roles or set EMCY bit 30 | Model error `FD_VALUE` at 0x1012 or 0x1014 |
+| FD-40, 1301 Tables 162–164 | Services, change configured producer to own node 7 or set factory timeout to zero for producer 1 | Model error `FD_VALUE` at 0x1016:01 |
+| FD-41, 1301 §9.6.31 and Table 184 | Services, configure one module with no entry 01h | Model error `FD_MANDATORY` at 0x1027:01 |
+| FD-42, CiA 1311-1 data element unit | Services, change ms to s | Both files valid. Comparison `CMP021` with impact Review at 0x1017, attribute unit |
+| FD-43, CiA 1311-1 §5.4.2 and Annex A | Probe, edit vendorID readOnly to false and re-import. Substitute maybe in the negative variant | Strict reading succeeds and the model has no findings. GetIdentityReadOnly throws EdsParseException without external schemas. Annex A separately rejects DeviceIdentity/vendorID/@readOnly |
+| FD-44, 401-F Tables B.9–B.10 | Joystick2D, duplicate group 1 instead of group 4. Joystick3D, repeat X instead of Z | Profile error `FD_PROFILE` at 0x1A00:03 for either change |
+| FD-45, 408-F Table A.2 and 406-F Table A.1 | Valve, change 6044h to ro. Encoder, change 6000h to ro | Strict export succeeds. Profile error `FD_PROFILE` at 0x6044 or 0x6000 |
+| FD-46, deferred in #957 | Inputs, select gateway 463 in XDC and derived XDD | Profile warning `FD_PROFILE_UNSUPPORTED` at 0x1000:01. This tests the boundary only |
+
+With `CIA1311_DIR` set, the Annex A test checks the twelve positive XDCs,
 the derived XDD, a schema-valid semantic error and the malformed language.
-The Python driver checks the nine XDCs and five mutations independently
-with libxml2. Only the invalid language should fail at that stage.
+The Python driver checks the twelve XDCs and sixteen mutations independently
+with libxml2. Only the invalid language and readOnly flag should fail at that stage.
 The .NET tests assert that supplying Annex A adds a schema blocker for
 that candidate. Model and profile errors remain separate.
 The licensed schema test is skipped when the schemas are absent. The
