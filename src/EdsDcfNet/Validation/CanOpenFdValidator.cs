@@ -357,17 +357,26 @@ internal static class CanOpenFdValidator
 
             if (access.Usdo is UsdoAccess usdo && (required is UsdoAccess exact
                 ? usdo != exact : usdo is not (UsdoAccess.ReadOnly or UsdoAccess.ReadWrite)))
-                Add(index, key, FdAttribute, "Expected accessUSDO " + (required?.ToString() ?? "ReadOnly or ReadWrite") + ".");
+                Add(index, key, FdAttribute, required switch
+                {
+                    UsdoAccess.ReadOnly => "Expected accessUSDO=ro.",
+                    UsdoAccess.ReadWrite => "Expected accessUSDO=rw.",
+                    _ => "Expected accessUSDO=ro or rw."
+                });
             if (access.Srdo is not (null or ProcessDataAccess.None))
                 Add(index, key, FdAttribute, "Expected accessSRDO=no when specified.");
 
             var legacy = options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error;
             var expected = index == 0x1001 ? ProcessDataAccess.Transmit : ProcessDataAccess.None;
             if (access.Pdo is ProcessDataAccess pdo && pdo != expected)
-                Add(index, key, FdAttribute, "Expected accessPDO " + expected + ".",
+                Add(index, key, FdAttribute, index == 0x1001 ? "Expected accessPDO=t." : "Expected accessPDO=no.",
                     pdo == ProcessDataAccess.None ? legacy : ValidationSeverity.Error);
             if (variable is bool flag && access.Modification is bool actual && actual != flag)
                 Add(index, key, FdAttribute, flag ? "Expected modification=true." : "Expected modification=false.", legacy);
+            // Tables 59 and 60. A variable may change internally despite read-only
+            // access. For entries offering either mode, rw conflicts with constancy.
+            else if (variable == null && access.Modification == false && access.Usdo == UsdoAccess.ReadWrite)
+                Add(index, key, FdAttribute, "Expected modification=true for accessUSDO=rw or accessUSDO=ro for a constant.", legacy);
         }
 
         void CheckValue(ushort index, byte? key, ushort? type, CanOpenFdAccess? access, string? initial, string? actual, string? low, string? high)
