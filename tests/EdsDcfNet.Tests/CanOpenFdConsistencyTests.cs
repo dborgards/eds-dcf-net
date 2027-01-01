@@ -1,12 +1,33 @@
 namespace EdsDcfNet.Tests;
 
 using EdsDcfNet.Exceptions;
+using EdsDcfNet.Models;
 using EdsDcfNet.Validation;
 using static CanOpenFdReaderTests;
 using static EdsDcfNet.Validation.ValidationIssueCodes;
 
 public class CanOpenFdConsistencyTests
 {
+    [Fact]
+    public void Identity_RequiresVendorValueButAcceptsConfiguredOnly()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe);
+        var vendor = device.ObjectDictionary.Objects[0x1018].SubObjects[1];
+        vendor.ParameterValue = vendor.DefaultValue;
+        vendor.DefaultValue = null;
+        CanOpenFile.Validate(device, CanOpenValidationOptions.Strict).Should().BeEmpty();
+
+        vendor.ParameterValue = null;
+        var issue = CanOpenFile.Validate(device, CanOpenValidationOptions.Strict).Should().ContainSingle().Which;
+        issue.Code.Should().Be(FdMandatory);
+        issue.Path.Should().Be("0x1018:01");
+        issue.Severity.Should().Be(ValidationSeverity.Error);
+
+        var eds = CanOpenFile.Xdd.ReadString(Description);
+        eds.ObjectDictionary.Objects[0x1018].SubObjects[1].DefaultValue = " ";
+        CanOpenFile.Validate(eds).Should().Contain(i => i.Code == FdMandatory && i.Path == "0x1018:01");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -107,7 +128,7 @@ public class CanOpenFdConsistencyTests
         CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(xml, strict)).Should().BeEmpty();
         var withChannel = xml.Replace("</ApplicationLayers>", """
             <networkVariableChannels>
-              <networkVariableChannel dataType="05" startIndex="A000" endIndex="A00F" maxNumber="16" addressOffset="0100"/>
+              <networkVariableChannel dataType="05" startIndex="A000" endIndex="A00F" maxNumber="16" addressOffset="0100" accessUSDO="no" accessPDO="t"/>
             </networkVariableChannels></ApplicationLayers>
             """);
         var model = CanOpenFile.Xdd.ReadString(withChannel, strict);
@@ -139,7 +160,7 @@ public class CanOpenFdConsistencyTests
             "DeviceInfo.NrOfTxPdo", "DeviceInfo.NrOfRxPdo", "DeviceInfo.DynamicChannelsSupported");
         info.Fd!.Source = null;
         info.NrOfRxPdo = 512;
-        info.Fd.Channels.Add(new(5, 0xA000, 0xA000, 1, 0, null, new(null, null)));
+        info.Fd.Channels.Add(new(5, 0xA000, 0xA000, 1, 0, null, new(UsdoAccess.None, ProcessDataAccess.Transmit)));
         CanOpenFile.Validate(eds).Should().BeEmpty();
         info.NrOfTxPdo = 1;
         eds.ObjectDictionary.Objects[0x1801] = eds.ObjectDictionary.Objects[0x1800];

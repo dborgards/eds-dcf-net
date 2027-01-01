@@ -835,8 +835,8 @@ Set `CanOpenValidationOptions.FdRoles` to a combination such as
 require 1005h for SYNC, 1006h additionally for producers, 1012h for TIME,
 1014h for EMCY production and 1F80h for NMT managers. Missing objects give
 `FD_MANDATORY`, incorrect shapes give `FD_TYPE`. Bit 30 of a 1005h default
-or configured value declares SYNC production. Explicit `masterCapable` or
-a commissioned manager declares NMT management. The prose and schema
+or configured value declares SYNC production. Explicit `masterCapable`,
+`flyingMaster` or a commissioned manager declares NMT management. The prose and schema
 disagree about the default for master capability, so omission supplies no
 evidence. Startup capability, timestamps and inhibit times alone do not
 establish roles. 1028h is optional. Runtime behaviour is outside this check.
@@ -846,7 +846,8 @@ differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
 The identity, version and active error records require sub-index 01h.
 Declared highest sub-indices must match the last implemented entry for
 1018h (1–4) and 1030h (1–254), ignoring reserved and structure slots.
-1018h:00 needs a value. An XDC may supply only its actual value. The
+1018h:00 and 1018h:01 each need a value (Table 168). An XDC may supply
+only the actual value for either entry. The
 variable count at 1030h:00 may omit both values. CiA 1301 §9.6.21 rejects
 vendor ID zero and reserves zero at 1018h:02–04. Explicit zero values are
 model errors or compatibility warnings. Conflicting identity values remain errors.
@@ -915,7 +916,35 @@ accept this XML, but any channel definitions then cause `FD_CHANNEL` in
 both validation modes. When building or editing a model, keep
 `DeviceInfo.DynamicChannelsSupported` equal to `DeviceInfo.Fd.Channels.Count`
 (0–255) before a validated write. Each channel counts once regardless of
-its `maxNumber`.
+its `maxNumber`. Table 20 requires both USDO and PDO access despite the
+optional schema attributes. Channel ranges must lie within A000h–AFFFh
+and must not overlap. Table 20 describes `maxNumber` as an object count.
+CiA 302-4 §§3.1 and 3.2.6 count variables packed at 01h–FEh instead.
+To accommodate both, the file check accepts a positive count up to 254
+times the inclusive range length. This upper bound does not establish
+how a particular device allocates its variables. Diagnostics use zero-based
+input positions even for unsorted channels.
+
+Zero granularity means fixed mapping. Table 27 specifies one-byte steps
+but leaves the XML unit ambiguous. The validator accepts byte counts 1–8
+and bit counts 8, 16, …, 64, bounded by the maximum mapped object width
+(CiA 1301 Table 219). It preserves the number without converting units.
+For example 1 and 8 both pass, while 9 and 72 fail. Bitrate
+labels contain two hex digits and must be unique per positive base clock.
+For an unprofiled device declaring 1301 v1.1.0 and only 40 MHz, the model
+requires labels 21, 22, 30 and 31 (Table C.3). No such set is inferred
+for other clocks, unknown editions or device-specific profiles.
+
+Flying master, manager commissioning or master capability requires
+1F80h. An omitted master capability leaves the role unspecified. Explicit
+false conflicts with flying master, manager commissioning or startup bit
+0 set. Check reserved manager bits in factory and configured values only
+when bit 0 is set (Tables 233–234). With bit 0 set, Table 233 specifies
+bit 5 as zero and excludes flying manager negotiation from its scope.
+Declaring `flyingMaster` capability does not enable the CiA 302-2 Table 13
+extension here. Thus 21h fails with a bit-specific diagnostic. The Table
+234 detection values 22h and 28h remain valid. These checks cannot establish runtime
+support, memory layout or simultaneous session capacity.
 
 Declared RPDO and TPDO capacities
 must cover their communication records, including disabled PDOs, and may

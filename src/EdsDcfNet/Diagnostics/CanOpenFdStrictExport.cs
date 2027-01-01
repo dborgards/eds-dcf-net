@@ -16,6 +16,11 @@ public enum CanOpenFdExportStage
 }
 
 /// <summary>A blocking diagnostic with the original code and path where available.</summary>
+/// <param name="Stage">Step that failed.</param>
+/// <param name="Message">Description of the failure.</param>
+/// <param name="Path">Optional diagnostic location. This may be an object path or, for malformed
+/// XML, a source location such as <c>line 121, position 9</c>. Treat it as display text.</param>
+/// <param name="Code">Original diagnostic code, if available.</param>
 public sealed record CanOpenFdExportBlocker(CanOpenFdExportStage Stage, string Message,
     string? Path = null, string? Code = null);
 
