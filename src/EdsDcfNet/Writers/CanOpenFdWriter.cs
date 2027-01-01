@@ -81,13 +81,15 @@ internal static class CanOpenFdWriter
         IdentityNumber(identity, "revisionNumber", info.RevisionNumber);
         if (info.ProductName.Length != 0 || identity.Element(Ns + "deviceName") != null)
         {
+            // Keep annotations next to the name. Inside it, indentation would become
+            // part of the text and prevent targeted edits.
             var name = Child(identity, "deviceName");
-            if (name.HasElements || name.Value != info.ProductName)
+            foreach (var note in name.DescendantNodes().Where(n => n is XComment or XProcessingInstruction).ToArray())
             {
-                var comments = name.DescendantNodes().OfType<XComment>().ToArray();
-                name.Value = info.ProductName;
-                name.AddFirst(comments);
+                note.Remove();
+                name.AddBeforeSelf(note);
             }
+            name.Value = info.ProductName;
         }
         OptionalIdentity(identity, "deviceType", fd.DeviceType);
         OptionalIdentity(identity, "versionInfo", fd.VersionInfo);
