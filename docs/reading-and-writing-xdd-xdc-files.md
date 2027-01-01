@@ -808,7 +808,11 @@ Table 193's version example
 differs from CiA 1301 v1.1.0, so no particular 1030h:01 version is required.
 The identity, version and active error records require sub-index 01h.
 Declared highest sub-indices must match the last implemented entry for
-1018h (1–4) and 1030h (1–254), excluding the FFh structure element.
+1018h (1–4) and 1030h (1–254), ignoring reserved and structure slots.
+1018h:00 needs a value. An XDC may supply only its actual value. The
+variable count at 1030h:00 may omit both values. CiA 1301 §9.6.21 rejects
+vendor ID zero and reserves zero at 1018h:02–04. Explicit zero values are
+model errors or compatibility warnings. Conflicting identity values remain errors.
 Both factory and configured values are checked. Error register bit 6 is reserved.
 Communication entries must declare the specified USDO and PDO rights,
 modification flag and, if supplied, no SRDO access. This includes role-specific
