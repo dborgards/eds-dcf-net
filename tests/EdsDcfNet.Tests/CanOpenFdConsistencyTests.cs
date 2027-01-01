@@ -68,6 +68,19 @@ public class CanOpenFdConsistencyTests
     }
 
     [Fact]
+    public void TemplateFreeConfiguration_WritesAndChecksZeroVendor()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Probe.Replace("0x1234ABCD", "0x00000000"));
+        device.DeviceInfo.Fd!.Source = null;
+        CanOpenFile.Validate(device).Should().BeEmpty();
+        var xml = CanOpenFile.Xdc.WriteToString(device, new() { ValidateBeforeWrite = true });
+        xml.Should().Contain("<vendorID>0x00000000</vendorID>");
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(xml)).Should().BeEmpty();
+        device.ObjectDictionary.Objects[0x1018].SubObjects[1].DefaultValue = "42";
+        CanOpenFile.Validate(device).Should().ContainSingle().Which.Path.Should().Be("0x1018:01");
+    }
+
+    [Fact]
     public void MissingManagement_DoesNotDeclareZeroCapacity()
     {
         var doc = System.Xml.Linq.XDocument.Parse(Description);
