@@ -121,6 +121,8 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("Encoder.xdc", "0x60040020", "0x65010020", "0x1A00:01")]
+    [InlineData("Slope.xdc", "0x60200010", "0x60100010", "0x1A00:02")]
     [InlineData("Axes.xdc", "0x68400010", "0x60400010", "0x1600:02")]
     [InlineData("Inverter.xdc", "0x60440010", "0x60430010", "0x1A00:03")]
     public async Task CanOpenFd_ProfileMapping(string file, string original, string wrong, string location)

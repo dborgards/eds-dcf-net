@@ -39,7 +39,7 @@ Use `--profiles` for FD XML. The checker uses 1000h logical devices and
 CiA 402-6 1.0 covers single and multi-axis PDOs and declared mode support.
 CiA 401-F 1.0 covers digital and analog I/O selection, reserved bits and
 I/O array counts, access rights, required PDO pairs and factory mapping values. CiA 406-F and 410-F 1.1 cover device
-types, required objects and scalar types at each logical device offset.
+types, required objects, scalar types and factory TPDO layouts at each logical device offset.
 An unknown, conflicting or missing edition produces a coverage warning.
 
 Use `--fd-strict` to reject incomplete headers and legacy syntax before

@@ -34,6 +34,13 @@ public class CanOpenFdValidationTests
         CanOpenFdIoTests.DeclareProfiles(eds.ObjectDictionary);
         var objects = eds.ObjectDictionary.Objects;
         objects[0x1000].SubObjects[1].DefaultValue = type;
+        var map = type == "0x0003019A" ? 0x1A01 : 0x1A00;
+        objects[(ushort)(map - 512)] = new() { ObjectType = 9, DataType = 32 };
+        var entries = (objects[(ushort)map] = new() { ObjectType = 9, DataType = 33 }).SubObjects;
+        entries[0] = new() { DefaultValue = required.Length == 5 ? "2" : "1" };
+        entries[1] = new() { DefaultValue = slope == 3 ? "0x60100010" : "0x61100020" };
+        if (required.Length == 5)
+            entries[2] = new() { DefaultValue = slope == 3 ? "0x60200010" : "0x61200020" };
         var options = new CanOpenValidationOptions { CheckFdProfiles = true };
         CanOpenFile.Validate(eds, options).Where(i => i.Code == FdProfile).Select(i => i.Path)
             .Should().BeEquivalentTo(required.Select(index => "0x" + index.ToString("X4")));
@@ -63,15 +70,14 @@ public class CanOpenFdValidationTests
     [Fact]
     public void FactoryProfile_UsesFactoryTypeAndCapabilitiesEvenWithConfiguredOverrides()
     {
-        var device = CanOpenFile.Xdc.ReadString(Probe);
-        CanOpenFdIoTests.DeclareProfiles(device.ObjectDictionary);
+        var device = CanOpenFile.Xdc.ReadString(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Encoder.xdc")));
         var objects = device.ObjectDictionary.Objects;
         var slot = objects[0x1000].SubObjects[1];
         slot.DefaultValue = "0x00000196";
         slot.ParameterValue = "0x00010196";
         foreach (var address in new ushort[] { 0x6000, 0x6500 })
             objects[address] = new() { ObjectType = 7, DataType = 6, FdAccess = ReadOnlyAccess };
-        foreach (var address in new ushort[] { 0x6004, 0x6501, 0x6502 })
+        foreach (var address in new ushort[] { 0x6501, 0x6502 })
             objects[address] = new() { ObjectType = 7, DataType = 7, FdAccess = ReadOnlyAccess };
         var options = new CanOpenValidationOptions { CheckFdProfiles = true };
         CanOpenFile.Validate(device).Should().BeEmpty();
