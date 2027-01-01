@@ -9,6 +9,20 @@ public class CanOpenFdConversionTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void UncommissionedXdc_PreservesDefaultsWithoutLoss(bool keepManagement)
+    {
+        var doc = System.Xml.Linq.XDocument.Parse(CanOpenFdReaderTests.Description);
+        if (!keepManagement)
+            doc.Descendants(doc.Root!.Name.Namespace + "NetworkManagement").Single().Remove();
+        var input = CanOpenFile.Xdc.ReadString(doc.ToString().Replace("1234ABCD_Probe.xdd", "Empty.xdc"));
+        CanOpenFdConverter.GetDescriptionLosses(input).Should().BeEmpty();
+        var eds = CanOpenFdConverter.ToDescription(input, "1234ABCD_Device.xdd");
+        eds.ObjectDictionary.Objects[0x1017].DefaultValue.Should().Be("0");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void Commission_PreservesIdentityAndDefaults(bool imported)
     {
         var eds = CanOpenFile.Xdd.ReadString(Description);
