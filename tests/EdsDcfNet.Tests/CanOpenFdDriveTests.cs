@@ -181,6 +181,19 @@ public class CanOpenFdDriveTests
             .Should().BeEquivalentTo("0x1600:02", "0x1600:03");
     }
 
+    [Fact]
+    public void Axes_StopAtTheNextImplementedLogicalDevice()
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Axes"));
+        var types = device.ObjectDictionary.Objects[0x1000].SubObjects;
+        types[0].DefaultValue = "2";
+        types[2] = new() { DataType = 7, DefaultValue = "1" };
+        CanOpenFile.Validate(device, Profiles).Should().NotContain(i => i.Code == FdProfile);
+        types[2].DefaultValue = "0x00010191";
+        CanOpenFile.Validate(device, Profiles).Where(i => i.Code == FdProfile).Select(i => i.Path)
+            .Should().Contain(["0x1600:00", "0x1601:00", "0x1A00:00", "0x1A02:00"]);
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("3")]
