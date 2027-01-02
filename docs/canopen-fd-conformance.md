@@ -128,6 +128,8 @@ the v1.0 rule. Numeric and XDC COB-IDs remain subject to the 1.1.0 checks.
 
 ## Access and base edition audit
 
+See the [object and condition matrix for all six profiles](canopen-fd-profile-audit.md) for FD-56.
+
 Read these checks together with the [conditional objects and PDO matrix](reading-and-writing-xdd-xdc-files.md#fd-profile-rules-by-declaration).
 The access pairs below are USDO/PDO. A present optional scalar is checked
 even if its PDO is inactive. Missing XML attributes remain a generic model

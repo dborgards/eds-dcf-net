@@ -101,4 +101,32 @@ public class CanOpenFdProfileAuditTests
         device.ObjectDictionary.Objects[0x64A3] = new() { ObjectType = 7, DataType = 5, DefaultValue = initial, ParameterValue = actual };
         CanOpenFile.Validate(device, Profiles).Any(i => i.Code == FdProfile && i.Path == "0x64A3").Should().Be(invalid);
     }
+
+    [Theory]
+    [InlineData(0x6000, "1001", "1000")]
+    [InlineData(0x6000, "1", "0")]
+    [InlineData(0x6000, "10", "2")]
+    [InlineData(0x6000, "65535", "100")]
+    [InlineData(0x6011, "4", "0xE3")]
+    [InlineData(0x6021, "0xE3", "8")]
+    [InlineData(0x6111, "16", "3")]
+    [InlineData(0x6121, "0", "0x1C")]
+    public void SlopeValues_CheckBothViewsIncludingOptionalAxes(ushort index, string initial, string actual)
+    {
+        var device = CanOpenFile.Xdc.ReadString(Xml("Slope"));
+        var objects = device.ObjectDictionary.Objects;
+        if (!objects.ContainsKey(index))
+            objects[index] = new() { Index = index, ObjectType = 7, DataType = 5, ParameterName = "Axis",
+                FdAccess = objects[0x6011].FdAccess };
+        var item = objects[index];
+        item.DefaultValue = initial;
+        item.ParameterValue = actual;
+        CanOpenFile.Validate(device).Should().NotContain(i => i.Code == FdProfile);
+        var issue = CanOpenFile.Validate(device, Profiles).Should().ContainSingle(i => i.Code == FdProfile).Which;
+        issue.Path.Should().Be($"0x{index:X4}");
+        issue.Message.Should().Contain("CiA 410-B");
+        item.DefaultValue = index == 0x6000 ? "1" : "0xE3";
+        item.ParameterValue = index == 0x6000 ? "1000" : "3";
+        CanOpenFile.Validate(device, Profiles).Should().BeEmpty();
+    }
 }
