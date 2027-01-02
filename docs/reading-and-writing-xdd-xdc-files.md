@@ -944,6 +944,14 @@ object types and element data types. Reserved codes 000Eh, 0017h,
 001Ch–001Fh, 0022h and 0027h–003Fh produce `FD_RESERVED` even with
 compatibility enabled. Legacy BOOLEAN retains its separate policy.
 
+For ARRAY, RECORD and DEFSTRUCT, 00h must be UNSIGNED8. Compare a
+supplied highest sub-index with the last implemented member, excluding
+optional FFh. Gaps are allowed. ARRAY members must have the declared
+element type. CiA 463-B Table 42 gives the heterogeneous mailbox its own
+ARRAY spelling on a declared gateway at 61n0h with type 0083h (including logical offsets).
+Communication objects retain their dedicated count rules, including
+active PDO mappings, logical devices and the module list.
+
 ### Annex C syntax
 
 Strict reading checks the internal `fileName` in both profile bodies. XDD

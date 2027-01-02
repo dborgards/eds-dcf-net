@@ -58,16 +58,16 @@ internal static class CanOpenFdValidator
               Value(null, errorRegister.ParameterValue).GetValueOrDefault()) & 0x40) != 0)
             Add(0x1001, null, ValidationIssueCodes.FdValue, "Error register bit 6 is reserved and must be zero.");
 
-        void Highest(ushort index, CanOpenObject record, int minimum, int maximum)
+        void Highest(ushort index, CanOpenObject record, int minimum, int maximum, bool generic = false)
         {
             if (!record.SubObjects.TryGetValue(0, out var count))
                 return;
-            var highest = record.SubObjects.Keys.Where(k => k <= maximum && (index < 0x1400 || k != 4)).Max();
+            var highest = record.SubObjects.Keys.Where(k => k <= maximum && (generic || index < 0x1400 || k != 4)).Max();
             bool Invalid(uint? value) => value is uint n &&
                 (n < minimum || n > maximum || n != highest);
             // 1030h:00 is variable. A constant count must be known, including
             // XDCs that supply it only as an actual value.
-            if (index != 0x1030 && string.IsNullOrWhiteSpace(count.DefaultValue) &&
+            if (!generic && index != 0x1030 && string.IsNullOrWhiteSpace(count.DefaultValue) &&
                 (node == null || string.IsNullOrWhiteSpace(count.ParameterValue)))
                 Add(index, 0, FdMandatory, "Missing highest supported sub-index value.");
             else if (Invalid(Value(count.DefaultValue, null)) || Invalid(Value(null, count.ParameterValue)))
@@ -496,9 +496,25 @@ internal static class CanOpenFdValidator
             if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.DefType or CanOpenObjectType.Domain)
                 CheckAttributes(index, null, obj.ObjectType == CanOpenObjectType.Domain, obj.FdAccess, obj.ObjFlags, obj.DefaultValue, obj.ParameterValue,
                     obj.LowLimit ?? obj.HighLimit, obj.Denotation ?? obj.ParamRefd);
+            // CiA 1301 §9.3.2 and Table 55. Communication objects have their
+            // own count semantics and diagnostics (e.g. active PDO entries).
+            var generic = index is < 0x1000 or >= 0x2000;
+            if (generic && CanOpenObjectType.HasSubObjects(obj.ObjectType))
+            {
+                if (!obj.SubObjects.TryGetValue(0, out var count))
+                    Add(index, 0, FdMandatory, "Missing highest supported sub-index.");
+                else if (count.DataType != CanOpenDataType.Unsigned8)
+                    Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
+                else
+                    Highest(index, obj, 0, 254, generic: true);
+            }
             CheckValue(index, null, obj.DataType, obj.FdAccess, obj.DefaultValue, obj.ParameterValue, obj.LowLimit, obj.HighLimit);
             foreach (var (key, sub) in obj.SubObjects)
             {
+                token.ThrowIfCancellationRequested();
+                if (generic && obj.ObjectType == CanOpenObjectType.Array && key is not (0 or 0xFF)
+                    && obj.DataType is ushort type && sub.DataType != type && !FdDictionary.Mailbox(index, type, objects))
+                    Add(index, key, FdType, "ARRAY element must match the declared data type.");
                 CheckAttributes(index, key, false, sub.FdAccess, sub.ObjFlags, sub.DefaultValue, sub.ParameterValue,
                     sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);
