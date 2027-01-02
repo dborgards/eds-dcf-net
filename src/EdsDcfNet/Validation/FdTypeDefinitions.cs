@@ -24,7 +24,7 @@ internal static class FdTypeDefinitions
     };
 
     internal static void Check(ushort index, CanOpenObject obj, Dictionary<ushort, CanOpenObject> objects,
-        Func<string?, Func<uint, bool>, bool> invalidDefault,
+        bool mailbox, bool compatibility, Func<string?, Func<uint, bool>, bool> invalidDefault,
         Action<ushort, byte?, string, string, ValidationSeverity> add,
         CancellationToken token)
     {
@@ -32,14 +32,14 @@ internal static class FdTypeDefinitions
         {
             if (FdDictionary.Simple(index))
             {
-                if (obj.ObjectType != DefType)
+                // Table 63 allows profile bit-field definitions of arbitrary bit width.
+                // Only predefined simple types have fixed widths under §9.5.2.
+                if (obj.ObjectType != DefType || index >= 0x20)
                     return;
-                if (index < 0x20)
-                    Rights(null, obj.FdAccess);
+                Rights(null, obj.FdAccess);
                 var bits = CanOpenDataType.TryGetBitLength(index) ?? 0;
-                CheckValues(null, obj.DefaultValue, obj.ParameterValue, n => index < 0x20 ? n == bits : n % 8 == 0,
-                    index < 0x20 ? FormattableString.Invariant($"Expected DEFTYPE width {bits} bits.") :
-                        "Expected a whole-byte DEFTYPE width in bits.");
+                CheckValues(null, obj.DefaultValue, obj.ParameterValue, n => n == bits,
+                    FormattableString.Invariant($"Expected DEFTYPE width {bits} bits."));
                 return;
             }
 
@@ -73,24 +73,27 @@ internal static class FdTypeDefinitions
                     Error(sub, FdType, "Member must use the declared DEFSTRUCT reference width.");
                 CheckValues(sub, member.DefaultValue, member.ParameterValue,
                     n => layout != null ? n == layout.Types[sub] : ValidReference(n),
-                    "Expected the simple type index of the described member.");
+                    "Expected the simple type index of the described member.",
+                    allowLegacyBoolean: layout == null && compatibility);
             }
             return;
         }
 
-        if (obj.ObjectType == Record && obj.DataType is ushort type && FdDictionary.Complex(type) &&
+        if ((obj.ObjectType == Record || mailbox) && obj.DataType is ushort type && FdDictionary.Complex(type) &&
             objects.TryGetValue(type, out var descriptor) && descriptor.ObjectType == DefStruct)
         {
             foreach (var (sub, member) in obj.SubObjects)
             {
                 token.ThrowIfCancellationRequested();
-                if (sub is 0 or 0xFF)
+                // Invalid mailbox types already have a dictionary diagnostic.
+                if (sub is 0 or 0xFF || mailbox &&
+                    (!FdDictionary.Simple(member.DataType) || FdDictionary.Reserved(member.DataType)))
                     continue;
                 if (!descriptor.SubObjects.TryGetValue(sub, out var field))
-                    Error(sub, FdType, "RECORD member has no matching DEFSTRUCT field.");
+                    Error(sub, FdType, "Member has no matching DEFSTRUCT field.");
                 else if (invalidDefault(field.DefaultValue, n => n == member.DataType) ||
                     CanOpenFdPdoLayout.Number(field.ParameterValue) is uint actual && actual != member.DataType)
-                    Error(sub, FdType, "RECORD member type differs from its DEFSTRUCT field.");
+                    Error(sub, FdType, "Member type differs from its DEFSTRUCT field.");
             }
         }
 
@@ -104,14 +107,29 @@ internal static class FdTypeDefinitions
                 Error(sub, FdAttribute, "Predefined type descriptions require constant ro/no/no access.");
         }
 
-        void CheckValues(byte? sub, string? initial, string? actual, Func<uint, bool> valid, string message)
+        void CheckValues(byte? sub, string? initial, string? actual, Func<uint, bool> valid, string message,
+            bool allowLegacyBoolean = false)
         {
             if (index < 0x60 && string.IsNullOrWhiteSpace(initial) && string.IsNullOrWhiteSpace(actual))
                 Error(sub, FdMandatory, "Missing type description value.");
             if (invalidDefault(initial, valid))
-                Error(sub, FdValue, "Factory default. " + message);
+            {
+                // A relative default may also resolve to other reserved types.
+                var booleanOnly = allowLegacyBoolean &&
+                    !invalidDefault(initial, n => n == CanOpenDataType.Boolean || valid(n));
+                Report("Factory default. ", booleanOnly);
+            }
             if (CanOpenFdPdoLayout.Number(actual) is uint configured && !valid(configured))
-                Error(sub, FdValue, "Configured value. " + message);
+                Report("Configured value. ", allowLegacyBoolean && configured == CanOpenDataType.Boolean);
+
+            void Report(string source, bool legacyBoolean)
+            {
+                if (legacyBoolean)
+                    add(index, sub, FdValue, source + "Legacy BOOLEAN type reference 0001h. Use UNSIGNED8.",
+                        ValidationSeverity.Warning);
+                else
+                    Error(sub, FdValue, source + message);
+            }
         }
     }
 

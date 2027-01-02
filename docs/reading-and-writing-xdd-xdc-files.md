@@ -969,13 +969,16 @@ data type and the low byte gives the object code. Factory and configured
 words are checked independently. The element and its literals are optional.
 
 Type descriptions are optional (CiA 1301 §9.5). Predefined DEFTYPEs
-give the bit width as UNSIGNED32, with zero for unknown length. Predefined
+give the bit width as UNSIGNED32, with zero for unknown length. Profile
+DEFTYPEs can describe bit fields of non-byte widths (Table 63). Predefined
 DEFSTRUCTs use UNSIGNED16 references to simple types. The validator checks
 required fields, reserved slots and the type of each supplied field.
 Manufacturer structures and profile types can define their own layouts.
 A profile can use UNSIGNED32 references, as in CiA 463-B. When a matching
-descriptor exists, RECORD members must agree with it. Both factory and
-configured values are checked. The empty dummy VARs observed at 0002h–0007h
+descriptor exists, RECORD and gateway mailbox members must agree with it.
+Both factory and configured values are checked. Compatibility warns about
+a legacy BOOLEAN reference in a custom DEFSTRUCT. Predefined layouts and
+member mismatches remain errors. The empty dummy VARs observed at 0002h–0007h
 in legacy XDDs are a compatibility exception only for self-typed variables
 with consistent 51500100h evidence.
 

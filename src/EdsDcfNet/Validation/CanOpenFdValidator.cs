@@ -561,7 +561,7 @@ internal static class CanOpenFdValidator
                     sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);
             }
-            FdTypeDefinitions.Check(index, obj, objects, InvalidDefault, Add, token);
+            FdTypeDefinitions.Check(index, obj, objects, mailbox, options.FdCompatibility, InvalidDefault, Add, token);
             CheckOptional(index, obj);
             if (index == 0x1000)
             {
