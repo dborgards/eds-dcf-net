@@ -710,16 +710,32 @@ a tolerant reader or have communication profile errors. Check the resulting
 Use `ExportStrictString` on Xdd or Xdc to check the canonical candidate before
 saving. The operation imports into a private model and returns XML only if
 strict re-import, model validation and the optional offline schema check pass.
-The schema parameter is optional. Profile rules and extra communication roles
-remain separate. No reference is opened or node-relative value substituted.
+The two- and three-argument calls keep profile checks and extra roles
+disabled. To add them, pass a fourth argument of type
+`CanOpenValidationOptions`. Pass null for the schema if it is unavailable.
+No reference is opened or node-relative value substituted.
 
 ```csharp
-var result = CanOpenFile.Xdc.ExportStrictString(editedXml, "Device.xdc", schema);
+var checks = new CanOpenValidationOptions
+{
+    CheckFdProfiles = true,
+    FdRoles = CanOpenFdRoles.Time | CanOpenFdRoles.EmcyProducer
+};
+var result = CanOpenFile.Xdc.ExportStrictString(editedXml, "Device.xdc", schema, checks);
+foreach (var warning in result.ModelWarnings)
+    Console.WriteLine($"{warning.Code} {warning.Path} {warning.Message}");
 foreach (var blocker in result.Blockers)
     Console.WriteLine($"{blocker.Stage} {blocker.Code} {blocker.Path} {blocker.Message}");
 if (result.Xml is string xml && result.Losses.Count == 0)
     File.WriteAllText("Device.xdc", xml, new UTF8Encoding(false));
 ```
+
+Select roles only if the device implements those services. A nonzero
+`FdProfileOverride` also enables profile checks. Unknown or missing editions
+produce non-blocking `FD_PROFILE_UNSUPPORTED` findings in `ModelWarnings`.
+Profile and role errors block export at the Model stage with the original
+code and path. Strict export rejects `FdCompatibility`, unknown role bits
+and zero profile overrides. Classic validation switches have no effect.
 
 A failure at import or canonicalization stops the operation. For malformed XML,
 the import blocker includes the XML parser's reason and the line and position

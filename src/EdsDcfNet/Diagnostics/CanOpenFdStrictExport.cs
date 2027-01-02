@@ -25,7 +25,11 @@ public sealed record CanOpenFdExportBlocker(CanOpenFdExportStage Stage, string M
     string? Path = null, string? Code = null);
 
 /// <summary>Strict FD export result. Xml is null if any step failed. Review losses even on success.</summary>
-/// <remarks>Schema validity is checked only when a schema was supplied. Optional device profile
-/// checks and external reference resolution are outside this operation.</remarks>
+/// <remarks>Schema validity is checked only when a schema was supplied. Device profile and role
+/// checks are opt-in. External references are never resolved.</remarks>
 public sealed record CanOpenFdStrictExport(string? Xml, IReadOnlyList<ParseDiagnostic> ImportDiagnostics,
-    IReadOnlyList<WriteDiagnostic> Losses, IReadOnlyList<CanOpenFdExportBlocker> Blockers);
+    IReadOnlyList<WriteDiagnostic> Losses, IReadOnlyList<CanOpenFdExportBlocker> Blockers)
+{
+    /// <summary>Non-blocking findings from validation of the exported model, including unsupported profile editions.</summary>
+    public IReadOnlyList<Validation.ValidationIssue> ModelWarnings { get; internal init; } = Array.Empty<Validation.ValidationIssue>();
+}

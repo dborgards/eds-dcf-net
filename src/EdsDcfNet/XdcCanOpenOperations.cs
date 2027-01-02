@@ -189,8 +189,20 @@ public sealed class XdcCanOpenOperations : FormatCanOpenOperations<DeviceConfigu
     /// <param name="fileName">The embedded file name without a directory.</param>
     /// <param name="schema">Optional offline CiA 1311-1 Annex A schema.</param>
     public CanOpenFdStrictExport ExportStrictString(string originalText, string fileName, CanOpenFdSchema? schema = null)
+        => ExportStrictString(originalText, fileName, schema, CanOpenValidationOptions.Strict);
+
+    /// <summary>Performs strict FD export with extra device profile and service-role checks.
+    /// Errors block XML output. Inspect <see cref="CanOpenFdStrictExport.ModelWarnings"/> for incomplete profile coverage.</summary>
+    /// <param name="originalText">Source FD XML, including supported legacy conventions.</param>
+    /// <param name="fileName">The embedded file name without a directory.</param>
+    /// <param name="schema">Optional offline CiA 1311-1 Annex A schema, or null.</param>
+    /// <param name="validationOptions">Select CheckFdProfiles, FdProfileOverride and FdRoles.
+    /// Classic validation switches have no effect on FD XML.</param>
+    /// <exception cref="ArgumentException">Compatibility mode, a zero profile override or undefined roles were requested.</exception>
+    public CanOpenFdStrictExport ExportStrictString(string originalText, string fileName,
+        CanOpenFdSchema? schema, CanOpenValidationOptions validationOptions)
         => CanOpenFdExportWriter.ExportStrict(() => ReadStringWithDiagnostics(originalText),
-            input => Canonicalize(input, fileName), ReadString, CanOpenFile.Validate, schema);
+            input => Canonicalize(input, fileName), ReadString, CanOpenFile.Validate, schema, validationOptions);
 
     private CanOpenFdExport Canonicalize(CanOpenReadResult<DeviceConfigurationFile> input, string fileName)
         => CanOpenFdExportWriter.Export(input, fileName,
