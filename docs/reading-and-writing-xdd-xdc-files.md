@@ -525,6 +525,20 @@ Full writes retain the original profile as a template. Use `UpdateString` for ta
 changes that should also retain formatting. Switching protocols in an update or
 writing a configured value to an FD XDD raises a write exception.
 
+### FD profile identity
+
+Strict parsing, validated output and strict export check both profile
+headers and both body declarations (CiA 1311-1 Tables 7–8). An explicit
+`formatName` must be `CANopen FD`. The ProfileTechnology element accepts
+`CANopen FD` and the Annex B spelling `CANopenFD`. The device header uses
+`Device`. The network header accepts `CommunicationNetwork` and the
+`Device` variant found in Annex B and all eight pinned originals.
+The qualified body type determines which profile is being read.
+ISO15745Part and ISO15745Edition must be positive integers. Annex A does
+not fix either to the example value 1. These checks do not certify a
+particular ISO edition. Tolerant reads and compatible edits preserve the
+imported header text.
+
 ### FD metadata round-trip matrix
 
 CiA 1311-1 §§5.2–5.5 and Annex A define the XML slots below. Full writes

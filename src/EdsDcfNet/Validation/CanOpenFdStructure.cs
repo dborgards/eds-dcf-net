@@ -14,12 +14,9 @@ internal static class CanOpenFdStructure
             var body = Required(profile, "ProfileBody");
             if (header.IsAfter(body))
                 throw Error(profile, "ProfileHeader must precede ProfileBody");
-            foreach (var field in new[] { "ProfileIdentification", "ProfileRevision", "ProfileName", "ProfileSource", "ProfileClassID" })
+            foreach (var field in new[] { "ProfileIdentification", "ProfileRevision", "ProfileName", "ProfileSource" })
                 Required(header, field);
-            var reference = Required(header, "ISO15745Reference");
-            Required(reference, "ISO15745Part");
-            Required(reference, "ISO15745Edition");
-            Required(reference, "ProfileTechnology");
+            CheckProfile(header, body);
             Attr(body, "fileName");
             Attr(body, "fileCreator");
             Attr(body, "fileCreationDate");
@@ -67,6 +64,28 @@ internal static class CanOpenFdStructure
                 foreach (var field in new[] { "nodeID", "nodeName", "actualBitrates", "networkID", "networkName", "master" })
                     Attr(node, field);
         }
+    }
+
+    private static void CheckProfile(XElement header, XElement body)
+    {
+        if (body.Attribute("formatName") is { Value: not "CANopen FD" })
+            throw Error(body, "invalid formatName");
+
+        // Annex B uses Device on both profiles and spells the technology without a space.
+        var kind = Required(header, "ProfileClassID").Value;
+        if (kind != "Device" && !(kind == "CommunicationNetwork" && IsType(body, Network)))
+            throw Error(header, "ProfileClassID does not match " + (IsType(body, Device) ? "device body" : "network body"));
+
+        var reference = Required(header, "ISO15745Reference");
+        foreach (var field in new[] { "ISO15745Part", "ISO15745Edition" })
+        {
+            var value = Required(reference, field).Value.Trim(' ', '\t', '\r', '\n');
+            // Annex A uses positiveInteger, without a maximum or a fixed edition.
+            if (!System.Text.RegularExpressions.Regex.IsMatch(value, @"\A\+?0*[1-9][0-9]*\z"))
+                throw Error(reference, "invalid " + field);
+        }
+        if (Required(reference, "ProfileTechnology").Value is not ("CANopen FD" or "CANopenFD"))
+            throw Error(reference, "invalid ProfileTechnology");
     }
 
     private static IEnumerable<XElement> Children(XElement parent, string name)
