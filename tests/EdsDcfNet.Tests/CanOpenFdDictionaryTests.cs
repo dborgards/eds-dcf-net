@@ -1,6 +1,5 @@
 namespace EdsDcfNet.Tests;
 
-using EdsDcfNet.Models;
 using EdsDcfNet.Validation;
 using static CanOpenFdReaderTests;
 using static EdsDcfNet.Validation.ValidationIssueCodes;
@@ -11,12 +10,12 @@ public class CanOpenFdDictionaryTests
     {
         var initial = value == null ? "" : $" defaultValue='{value}'";
         var configured = actual == null ? "" : $" actualValue='{actual}'";
-        return $"<CANopenFDDataElement subIndex='{sub:X2}' name='Entry' dataType='{type:X2}' " +
+        return $"<CANopenFDDataElement subIndex='{sub:X2}' name='Entry' dataType='{type:X4}' " +
             $"modification='false' accessUSDO='ro' accessPDO='no'{initial}{configured}/>";
     }
 
     private static string Item(byte code, ushort type, string entries, ushort index = 0x2002) =>
-        $"<CANopenFDDataObject index='{index:X4}' name='Extra' objectType='{code}' dataType='{type:X2}'>" +
+        $"<CANopenFDDataObject index='{index:X4}' name='Extra' objectType='{code}' dataType='{type:X4}'>" +
         entries + "</CANopenFDDataObject>";
 
     private static string Insert(string source, string extra) =>
@@ -163,6 +162,28 @@ public class CanOpenFdDictionaryTests
         CanOpenFile.Validate(sheet, options).Should().NotContain(i => i.Code == FdType);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0x20)]
+    [InlineData(0x40)]
+    [InlineData(0x83)]
+    [InlineData(0x260)]
+    [InlineData(0xFFFF)]
+    public void HeterogeneousMailbox_StillRequiresSimpleMembers(ushort type)
+    {
+        var gateway = CanOpenFile.Xdc.ReadString(File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Gateway.xdc")));
+        var field = gateway.ObjectDictionary.Objects[0x6100].SubObjects[1];
+        field.DataType = type;
+        foreach (var compatible in new[] { false, true })
+        {
+            CanOpenFile.Validate(gateway, new() { FdCompatibility = compatible }).Should()
+                .ContainSingle(i => i.Path == "0x6100:01" && i.Code == FdType && i.Severity == ValidationSeverity.Error);
+        }
+        field.DataType = 0x0E;
+        CanOpenFile.Validate(gateway).Should().ContainSingle(i => i.Path == "0x6100:01").Which.Code.Should().Be(FdReserved);
+    }
+
     [Fact]
     public void MailboxException_RequiresBothSlotAddressAndType()
     {
@@ -180,5 +201,64 @@ public class CanOpenFdDictionaryTests
         Reject(Item(8, 0x83, fields, 0x69F0), FdType, "0x69F0:01");
         Reject(Item(8, 0x83, fields, 0x61F1), FdType, "0x61F1:01");
         Reject(Item(8, 0x83, fields, 0xA100), FdType, "0xA100:01");
+    }
+
+    [Theory]
+    [InlineData(0, 5)]
+    [InlineData(2, 5)]
+    [InlineData(5, 6)]
+    [InlineData(6, 5)]
+    [InlineData(7, 0)]
+    [InlineData(7, 0x20)]
+    [InlineData(7, 0x40)]
+    [InlineData(7, 0x80)]
+    [InlineData(7, 0x25F)]
+    [InlineData(7, 0x260)]
+    [InlineData(8, 0x23)]
+    [InlineData(9, 0x7F)]
+    [InlineData(9, 0xFFFF)]
+    public void CodeMustMatchType(byte code, ushort type)
+    {
+        var entries = Element(0, code is 2 or 5 or 7 ? type : (ushort)5);
+        Reject(Item(code, type, entries), FdType, "0x2002");
+    }
+
+    [Theory]
+    [InlineData(0x20)]
+    [InlineData(0x80)]
+    [InlineData(0x25F)]
+    [InlineData(0x260)]
+    [InlineData(0)]
+    public void RecordMembers_CannotNestCompositeOrInvalidTypes(ushort type)
+        => Reject(Item(9, 0x40, Element(0, 5, "1") + Element(1, type)), FdType, "0x2002:01");
+
+    [Fact]
+    public void ProfileTypes_RespectTheLastLogicalSlot()
+    {
+        Accept(Item(9, 0x25F, Element(0, 5, "1") + Element(1, 0x23F)));
+        Accept(Item(7, 0xA0, Element(0, 0xA0)));
+        Accept(Item(9, 0x40, Element(0, 5, "1") + Element(1, 15)));
+    }
+
+    [Fact]
+    public void AnonymousManufacturerRecord_RequiresHistoricalXddForCompatibility()
+    {
+        var extra = Item(9, 0, Element(0, 5, "1") + Element(1, 6));
+        Reject(extra, FdType, "0x2002");
+        var options = new CanOpenValidationOptions { FdCompatibility = true };
+        var xml = Insert(Description, extra);
+        var legacy = xml.Replace("0x51500110", "0x51500100");
+        var missing = CanOpenFile.Xdd.ReadString(legacy);
+        missing.ObjectDictionary.Objects.Remove(0x1030);
+        CanOpenFile.Validate(missing, options).Should().Contain(i => i.Code == FdType && i.Path == "0x2002" &&
+            i.Severity == ValidationSeverity.Error);
+        Reject(Item(9, 0, Element(0, 5, "1") + Element(1, 6), 0x6000), FdType, "0x6000");
+        Reject(Item(9, 0, Element(0, 5, "1") + Element(1, 6), 0x40), FdType, "0x0040");
+        CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(legacy), options).Should()
+            .ContainSingle(i => i.Code == FdType && i.Path == "0x2002" && i.Severity == ValidationSeverity.Warning);
+        CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(xml), options).Should()
+            .ContainSingle(i => i.Code == FdType && i.Severity == ValidationSeverity.Error);
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(Insert(Probe, extra)), options).Should()
+            .ContainSingle(i => i.Code == FdType && i.Severity == ValidationSeverity.Error);
     }
 }

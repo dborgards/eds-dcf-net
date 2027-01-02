@@ -484,7 +484,7 @@ internal static class CanOpenFdValidator
         foreach (var (index, obj) in objects)
         {
             token.ThrowIfCancellationRequested();
-            if (!CanOpenObjectType.IsValid(obj.ObjectType))
+            if (obj.ObjectType == CanOpenObjectType.Null || !CanOpenObjectType.IsValid(obj.ObjectType))
                 Add(index, null, FdType, "Invalid CANopen object code.");
             if (FdDictionary.Reserved(index) || index is 0 or 1 or >= 0x0260 and <= 0x0FFF or >= 0x1003 and <= 0x1004
                 or >= 0x100B and <= 0x100F or >= 0x101A and <= 0x101F or 0x1021 or 0x1022
@@ -499,6 +499,18 @@ internal static class CanOpenFdValidator
             // CiA 1301 §9.3.2 and Table 55. Communication objects have their
             // own count semantics and diagnostics (e.g. active PDO entries).
             var generic = index is < 0x1000 or >= 0x2000;
+            var mailbox = obj.ObjectType == CanOpenObjectType.Array &&
+                FdDictionary.Mailbox(index, obj.DataType.GetValueOrDefault(), IsGateway);
+            if (generic && obj.DataType is ushort declared && !FdDictionary.Reserved(declared) &&
+                !FdDictionary.Matches(obj.ObjectType, declared, mailbox))
+            {
+                // Older PEAK XDDs describe structured manufacturer data without a type ID.
+                var anonymous = declared == 0 && obj.ObjectType == CanOpenObjectType.Record &&
+                    index is >= 0x2000 and <= 0x5FFF && options.FdCompatibility && node == null &&
+                    objects.TryGetValue(0x1030, out var versions) && LegacyXddEdition(versions);
+                Add(index, null, FdType, "FD object code and data type do not match.",
+                    anonymous ? ValidationSeverity.Warning : ValidationSeverity.Error);
+            }
             if (generic && CanOpenObjectType.HasSubObjects(obj.ObjectType))
             {
                 if (!obj.SubObjects.TryGetValue(0, out var count))
@@ -513,8 +525,11 @@ internal static class CanOpenFdValidator
             {
                 token.ThrowIfCancellationRequested();
                 if (generic && obj.ObjectType == CanOpenObjectType.Array && key is not (0 or 0xFF)
-                    && obj.DataType is ushort type && sub.DataType != type && !FdDictionary.Mailbox(index, type, IsGateway))
+                    && obj.DataType is ushort type && sub.DataType != type && !mailbox)
                     Add(index, key, FdType, "ARRAY element must match the declared data type.");
+                if (generic && (obj.ObjectType == CanOpenObjectType.Record || mailbox) && key is not (0 or 0xFF) &&
+                    !FdDictionary.Reserved(sub.DataType) && !FdDictionary.Simple(sub.DataType))
+                    Add(index, key, FdType, "RECORD and mailbox members require a simple data type.");
                 CheckAttributes(index, key, false, sub.FdAccess, sub.ObjFlags, sub.DefaultValue, sub.ParameterValue,
                     sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);

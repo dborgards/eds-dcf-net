@@ -16,4 +16,23 @@ internal static class FdDictionary
         var slot = (index - 0x6000) / 0x800;
         return type == 0x83 + slot * 0x40 && isGateway((byte)(slot + 1));
     }
+
+    // Table 53 allocates 20h simple and then 20h complex types per logical device.
+    internal static bool Simple(ushort type) =>
+        type is > 0 and < 0x20 || type is >= 0x60 and <= 0x25F && ((type - 0x60) & 0x20) == 0;
+
+    internal static bool Complex(ushort type) =>
+        type is >= 0x20 and <= 0x25F && !Simple(type);
+
+    internal static bool Matches(byte code, ushort type, bool mailbox)
+        => code switch
+        {
+            CanOpenObjectType.Domain => type == CanOpenDataType.Domain,
+            CanOpenObjectType.Var => Simple(type),
+            CanOpenObjectType.Array => Simple(type) || mailbox,
+            CanOpenObjectType.Record => Complex(type),
+            CanOpenObjectType.DefType => type == CanOpenDataType.Unsigned32,
+            CanOpenObjectType.DefStruct => type is CanOpenDataType.Unsigned16 or CanOpenDataType.Unsigned32,
+            _ => true // Invalid object codes already have a separate diagnostic.
+        };
 }
