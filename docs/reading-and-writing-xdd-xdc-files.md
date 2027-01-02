@@ -535,7 +535,8 @@ requires a clean structural and model check and any supplied schema.
 
 | XML fields | Model and editing | Write, compatible update and export |
 |---|---|---|
-| Both ProfileHeaders, including ProfileIdentification, ProfileRevision, ProfileName, ProfileSource, ProfileClassID, ProfileDate, AdditionalInformation, ISO15745Reference (part, edition and technology), IASInterfaceType and nested references | Preserved in the imported template only | Retained independently, including namespace bindings. New documents synthesize both headers |
+| ProfileIdentification, ProfileRevision, ProfileName and ProfileSource in each ProfileHeader | CanOpenFdMetadata.GetHeaderText and SetHeaderText on an imported document | Independent by body type, including empty strings. No propagation to FileInfo, product names or the other header |
+| ProfileClassID, ProfileDate, AdditionalInformation, ISO15745Reference (part, edition and technology), IASInterfaceType and nested references | Preserved in the imported template only | Retained independently, including namespace bindings. New documents synthesize both headers |
 | ProfileBody type, formatName, formatVersion | FD reader selects the protocol. FormatVersion is fixed | Original declarations retained, including omitted defaults |
 | fileName, fileCreator, fileModifiedBy, fileVersion | FileInfo.FileName, CreatedBy, ModifiedBy, FileVersion and FileVersionText | Deliberate edits reach both bodies. Compatible no-op keeps legacy names. Canonical export replaces both names |
 | fileCreationDate, fileCreationTime, fileModificationDate, fileModificationTime | Corresponding FileInfo date and time properties | Keep independent network spellings until edited. Invalid replacement dates or times fail |
@@ -547,7 +548,24 @@ requires a clean structural and model check and any supplied schema.
 | networkVariableChannelNumber and networkVariableChannels | DeviceInfo.DynamicChannelsSupported and DeviceInfo.Fd.Channels | Count is independent. Channel identity follows startIndex, including on reorder. Removing or rekeying an annotated channel fails. Removing the last channel moves container comments and processing instructions to ApplicationLayers. Other container extensions block removal |
 | dataType, startIndex, endIndex, maxNumber, addressOffset, byteAlignment, accessUSDO, accessPDO, accessSRDO | CanOpenFdChannel and Access | Values and omitted alignment survive round trips. Element-only attributes and Boolean hints fail on channels |
 
-See [metadata edit and loss tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdMetadataAuditTests.cs).
+For example, edit only the network revision (CiA 1311-1 Table 8).
+
+```csharp
+var model = CanOpenFile.Xdc.ReadString(xml);
+CanOpenFdMetadata.SetHeaderText(model.DeviceInfo,
+    CanOpenFdProfileKind.CommunicationNetwork, "ProfileRevision", "2");
+var edited = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+```
+
+The header API selects the profile by its qualified body type. It requires
+one header with one existing simple field in the FD namespace. It rejects
+ambiguous or nested content before changing the template. Comments, processing
+instructions, local namespace bindings and unrelated foreign extensions survive.
+A compatible no-op returns the original text. Full writes and canonical exports
+may reformat XML. Neither a header edit nor retaining a foreign extension counts
+as a loss. Schema checks may still reject extensions. Only canonical export
+returns a list of known losses, such as a reduced legacy device name.
+See `CanOpenFdHeaderTests` and the [metadata edit and loss tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdMetadataAuditTests.cs).
 
 ### Structural and schema checks
 
