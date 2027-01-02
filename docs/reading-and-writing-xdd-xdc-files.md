@@ -1027,6 +1027,27 @@ Both string and typed `SetParameterValue` overloads reject unrepresentable
 FD visible text and malformed FD file references with an `ArgumentException`
 wrapping a `FormatException`. Raw numeric text and formulas remain editable.
 
+#### Literal coverage and time values
+
+| Type or context | XML interpretation and bounds | Basis |
+| --- | --- | --- |
+| Signed and unsigned integer | Decimal or hexadecimal within the declared width. Leading zeros stay decimal. Node-ID expressions have separate rules. | CiA 1311-1 C.1.1, Table C.1 |
+| REAL32 and REAL64 | Decimal fraction with optional signed exponent, finite within type range | Table C.1 |
+| Boolean | XML flags and their schema defaults are separate from dictionary values. Use UNSIGNED8 for logical 0 and 1. Type 0001h is reserved. | Table C.1, CiA 1301 Table 63 |
+| OCTET_STRING and DOMAIN | Hexadecimal byte pairs or file URI where a value attribute is permitted. A DOMAIN object's attribute restrictions still apply. | C.1.2 |
+| VISIBLE_STRING and UNICODE_STRING | Printable text or groups of four hexadecimal digits respectively | C.1.3–4 |
+| TIME_OF_DAY and TIME_DIFFERENCE | Preserve the XML attribute text, including leading zeros and spaces. No numeric limits. | CiA 1301 §§4.6.5–6, CiA 1310-1 §6.4.2 |
+
+The 48-bit time layout (milliseconds, four unused bits and days) describes
+binary data. The day count is relative to 1984-01-01 for TIME_OF_DAY and
+represents a duration for TIME_DIFFERENCE. C.1.1 refers generally to IEC
+61131-3 but gives no dedicated time production. Strict export does not
+certify a time spelling, calendar range or conversion to the binary layout.
+Use the string overload of `SetParameterValue`. Nonempty object reads
+return text and comparison uses that text after XML attribute normalization.
+Typed time conversion is unsupported. See `CanOpenFdTimeTests` for both
+configured and default values.
+
 ### Identity and capacity checks
 
 CiA 1311-1 Tables 10 and 27 link XML metadata to dictionary entries.
