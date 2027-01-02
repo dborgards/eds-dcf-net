@@ -103,20 +103,60 @@ public class CanOpenFdGatewayTests
         Finding(model, "0x64F0").Should().Contain("Missing");
     }
 
-    [Fact]
-    public void SecondLogicalDevice_ShiftsTypesAndApplicationsIndependently()
+    private static DeviceConfigurationFile TwoLogicalGateways()
     {
         var model = Read();
         var objects = model.ObjectDictionary.Objects;
-        objects[0x1000].SubObjects[2] = new() { DataType = 7, DefaultValue = "463" };
+        var second = Read().ObjectDictionary.Objects;
+        var device = second[0x1000].SubObjects[1];
+        device.SubIndex = 2;
+        objects[0x1000].SubObjects[2] = device;
         objects[0x1000].SubObjects[0].DefaultValue = "2";
-        foreach (var obj in Read().ObjectDictionary.Objects.Values.Where(o => o.Index < 0x1000 || o.Index >= 0x6000))
+        foreach (var obj in second.Values.Where(o => o.Index < 0x1000 || o.Index >= 0x6000))
         {
             obj.Index += (ushort)(obj.Index < 0x1000 ? 0x40 : 0x800);
             if (obj.DataType is ushort type && type >= 0x60)
                 obj.DataType = (ushort)(type + 0x40);
             objects.Add(obj.Index, obj);
         }
+        return model;
+    }
+
+    [Fact]
+    public void SecondLogicalDevice_MailboxUsesItsOwnDescriptorWithoutProfileChecks()
+    {
+        var model = TwoLogicalGateways();
+        var xml = CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated);
+        var copy = CanOpenFile.Xdc.ReadString(xml, Strict);
+        var objects = copy.ObjectDictionary.Objects;
+        objects[0x6100].DataType.Should().Be(0x0083);
+        objects[0x6900].DataType.Should().Be(0x00C3);
+        CanOpenFile.Validate(copy).Should().BeEmpty();
+
+        void ExpectSecondMailboxOnly()
+        {
+            var issue = CanOpenFile.Validate(copy).Should().ContainSingle().Which;
+            issue.Path.Should().Be("0x6900:01");
+            issue.Code.Should().Be(FdType);
+            issue.Severity.Should().Be(ValidationSeverity.Error);
+            issue.Message.Should().Contain("DEFSTRUCT");
+        }
+
+        // Change just the second descriptor. The first mailbox still matches 0083h.
+        var field = objects[0x00C3].SubObjects[1];
+        field.DefaultValue = "6";
+        ExpectSecondMailboxOnly();
+        objects[0x6900].SubObjects[1].DataType = CanOpenDataType.Unsigned16;
+        CanOpenFile.Validate(copy).Should().BeEmpty();
+        field.ParameterValue = "10";
+        ExpectSecondMailboxOnly();
+    }
+
+    [Fact]
+    public void SecondLogicalDevice_ShiftsTypesAndApplicationsIndependently()
+    {
+        var model = TwoLogicalGateways();
+        var objects = model.ObjectDictionary.Objects;
         CanOpenFile.Validate(model, Profiles).Should().NotContain(i => i.Code == FdProfile);
         objects[0x6804].DataType = 0x60;
         Finding(model, "0x6804").Should().Contain("data type");
