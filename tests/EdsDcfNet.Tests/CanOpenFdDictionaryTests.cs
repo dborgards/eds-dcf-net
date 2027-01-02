@@ -104,6 +104,48 @@ public class CanOpenFdDictionaryTests
             .ContainSingle(i => i.Code == FdValue && i.Path == "0x2002:00");
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("0x191")]
+    public void MailboxException_UsesTheSelectedProfileForImplementedSlots(string declaration)
+    {
+        var xml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Gateway.xdc"))
+            .Replace("0x000001CF", declaration);
+        var gateway = CanOpenFile.Xdc.ReadString(xml);
+        var options = new CanOpenValidationOptions { FdProfileOverride = 463 };
+        CanOpenFile.Validate(gateway).Should().Contain(i => i.Code == FdType && i.Path == "0x6100:01");
+        CanOpenFile.Validate(gateway, options).Should().BeEmpty();
+
+        var device = gateway.ObjectDictionary.Objects[0x1000].SubObjects[1];
+        device.DefaultValue = null;
+        device.ParameterValue = declaration;
+        CanOpenFile.Validate(gateway, options).Should().NotContain(i => i.Code == FdType);
+        device.DefaultValue = "463";
+        device.ParameterValue = null;
+        CanOpenFile.Validate(gateway, new() { FdProfileOverride = 401 }).Should()
+            .Contain(i => i.Code == FdType && i.Path == "0x6100:01");
+    }
+
+    [Fact]
+    public void MailboxException_OverrideCannotCreateASlot()
+    {
+        var xml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Gateway.xdc"));
+        var second = Item(8, 0xC3, Element(0, 5, "1") + Element(1, 10), 0x6900);
+        var gateway = CanOpenFile.Xdc.ReadString(Insert(xml, second));
+        var options = new CanOpenValidationOptions { FdProfileOverride = 463 };
+        var slots = gateway.ObjectDictionary.Objects[0x1000].SubObjects;
+        void ExpectOrdinaryArray() => CanOpenFile.Validate(gateway, options).Should()
+            .Contain(i => i.Code == FdType && i.Path == "0x6900:01");
+        ExpectOrdinaryArray();
+        slots[2] = new() { SubIndex = 2, DataType = 7, DefaultValue = "1" };
+        ExpectOrdinaryArray();
+        slots[2].DefaultValue = null;
+        ExpectOrdinaryArray();
+        slots[2].ParameterValue = "0x191";
+        slots[0].ParameterValue = "2";
+        CanOpenFile.Validate(gateway, options).Should().NotContain(i => i.Code == FdType && i.Path == "0x6900:01");
+    }
+
     [Fact]
     public void MailboxException_ResolvesRelativeGatewayTypesForApplicableIds()
     {

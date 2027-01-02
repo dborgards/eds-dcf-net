@@ -1042,6 +1042,8 @@ not limit a sparse dictionary.
 Enable `CheckFdProfiles`, checker `--profiles` or MCP `profiles`. For each
 implemented slot of 1000h, match the profile number to 1030h:02h–FEh
 (CiA 1301 Figure 59). A profile override changes the number only.
+The same selection controls the 463-B mailbox exception. An override
+cannot turn an absent slot or a gap (device type 1) into a gateway.
 Part F requires part 4, subpart 0. The class nibble is independent of the
 edition. Missing, unsupported and conflicting versions produce a single
 `FD_PROFILE_UNSUPPORTED` warning per selection. For example, 19100300h

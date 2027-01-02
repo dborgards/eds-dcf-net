@@ -837,19 +837,22 @@ internal static class CanOpenFdValidator
 
         static bool Relative(string? value) => value != null && Utilities.FdValue.NodeIdOffset(value).HasValue;
 
+        // A profile override changes the profile number, never the gap marker.
+        uint ProfileNumber(uint word) => word == 1 ? 0u : options.FdProfileOverride ?? (word & 0xFFF);
+
         bool IsGateway(byte slot)
         {
             if (!objects.TryGetValue(0x1000, out var devices) || !devices.SubObjects.TryGetValue(slot, out var device))
                 return false;
             // Accept the mailbox spelling when a factory or configured declaration
             // selects 463 for an applicable node ID. XDDs can have relative defaults.
-            if (Value(null, device.ParameterValue) is uint actual && (actual & 0xFFF) == 463)
+            if (Value(null, device.ParameterValue) is uint actual && ProfileNumber(actual) == 463)
                 return true;
             var end = options.FdCompatibility && Relative(device.DefaultValue) ? lastId : firstId;
             for (var id = firstId; id <= end; id++)
             {
                 token.ThrowIfCancellationRequested();
-                if (LogicalValue(device.DefaultValue, null, id) is uint word && (word & 0xFFF) == 463)
+                if (LogicalValue(device.DefaultValue, null, id) is uint word && ProfileNumber(word) == 463)
                     return true;
             }
             return false;
@@ -951,9 +954,9 @@ internal static class CanOpenFdValidator
         void Profile(byte slot, uint? declaration, bool defaults, bool factoryType, byte id, bool variableProfile,
             HashSet<(ushort Index, byte? Sub, string Message)> reported)
         {
-            if (declaration is not { } word || word == 1)
+            if (declaration is not { } word)
                 return;
-            var profile = options.FdProfileOverride ?? (word & 0xFFF);
+            var profile = ProfileNumber(word);
             if (profile == 0)
                 return;
             var supported = profile is 401 or 402 or 406 or 408 or 410 or 463;
