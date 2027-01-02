@@ -100,11 +100,15 @@ public static class CanOpenFdMetadata
                 return;
             if (field == null)
             {
-                // Keep a new date ahead of both fields even in a misordered legacy header.
-                var next = Required(header, "ISO15745Reference");
-                if (element == "ProfileDate" && OptionalField(header, "AdditionalInformation") is { } link && link.IsBefore(next))
-                    next = link;
-                next.AddBeforeSelf(new XElement(Ns + element, value));
+                // Legacy headers may omit, repeat or reorder the reference. Keep existing siblings intact.
+                var next = header.Elements().FirstOrDefault(e =>
+                    e.Name == Ns + "ISO15745Reference" || e.Name == Ns + "IASInterfaceType" ||
+                    element == "ProfileDate" && e.Name == Ns + "AdditionalInformation");
+                var added = new XElement(Ns + element, value);
+                if (next == null)
+                    header.Add(added);
+                else
+                    next.AddBeforeSelf(added);
             }
             else
                 SetFieldText(field, value);

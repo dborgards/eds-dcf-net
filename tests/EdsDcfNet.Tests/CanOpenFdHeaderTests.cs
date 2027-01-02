@@ -232,6 +232,30 @@ public class CanOpenFdHeaderTests
         edit.Should().Contain(content);
     }
 
+    [Theory]
+    [InlineData("<AdditionalInformation>manual.xml</AdditionalInformation>")]
+    [InlineData("<AdditionalInformation>manual.xml</AdditionalInformation><ISO15745Reference xmlns=''/>")]
+    [InlineData("<AdditionalInformation>manual.xml</AdditionalInformation><ISO15745Reference/><ISO15745Reference/>")]
+    [InlineData("<IASInterfaceType>CANopen</IASInterfaceType>")]
+    [InlineData("")]
+    public void OptionalHeaderText_LegacyDateInsertionDoesNotRequireUniqueReference(string suffix)
+    {
+        const string end = "</ISO15745Reference>";
+        var start = Probe.IndexOf("<ISO15745Reference>", StringComparison.Ordinal);
+        var after = Probe.IndexOf(end, StringComparison.Ordinal) + end.Length;
+        var input = Probe[..start] + suffix + Probe[after..];
+        var model = CanOpenFile.Xdc.ReadString(input);
+        SetOptionalHeaderText(model.DeviceInfo, Device, "ProfileDate", "2024-01-02");
+        var edit = CanOpenFile.Xdc.UpdateCompatibleString(input, model);
+        var doc = XDocument.Parse(edit);
+        var ns = doc.Root!.Name.Namespace;
+        var date = doc.Descendants(ns + "ProfileClassID").First().ElementsAfterSelf().First();
+        date.Name.Should().Be(ns + "ProfileDate");
+        date.Value.Should().Be("2024-01-02");
+        if (suffix.Length != 0)
+            edit.Should().Contain(suffix);
+    }
+
     [Fact]
     public void OptionalHeaderText_InsertBeforeReferenceEvenWhenLegacyLinkFollowsIt()
     {
