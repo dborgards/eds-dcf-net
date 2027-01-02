@@ -49,6 +49,9 @@ public class CanOpenFdTranslationTests
         SetText(info, Vendor, 2, new("fr", "Exemple"));
         SetText(info, Vendor, 0, null);
         info.VendorName.Should().Be("Beispiel");
+        Assert.Throws<XdcWriteException>(() => CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated))
+            .ToString().Should().Contain("lang fr");
+        info.Fd!.SupportedLanguages = "en de fr";
         var edited = CanOpenFile.Xdc.UpdateString(Xml, model);
         var normal = CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated);
         foreach (var output in new[] { normal, edited })

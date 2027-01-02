@@ -25,6 +25,7 @@ internal static class CanOpenFdStructure
 
         var device = Body(doc, Device);
         var identity = Required(device, "DeviceIdentity");
+        CheckLanguages(device, identity);
         var previous = -1;
         foreach (var field in identity.Elements().Where(e => e.Name.Namespace == Ns))
         {
@@ -66,6 +67,36 @@ internal static class CanOpenFdStructure
         }
     }
 
+    private static readonly char[] XmlWhitespace = { ' ', '\t', '\r', '\n' };
+
+    // CiA 1311-1 §§5.2.3–5 restrict the broader XML language syntax.
+    private static void CheckLanguages(XElement device, XElement identity)
+    {
+        var supported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (device.Attribute("supportedLanguages") is { } list)
+        {
+            foreach (var tag in list.Value.Split(XmlWhitespace, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!Valid(tag))
+                    throw Error(device, "invalid supportedLanguages");
+                supported.Add(tag);
+            }
+        }
+
+        var groups = identity.Elements(Ns + "vendorInfo")
+            .Concat(device.Elements(Ns + "DeviceFunction").Elements(Ns + "capabilities"));
+        foreach (var text in groups.Elements().Where(e => e.Name == Ns + "label" || e.Name == Ns + "description"))
+        {
+            var tag = Attr(text, "lang");
+            if (!Valid(tag))
+                throw Error(text, "invalid lang");
+            if (supported.Count != 0 && !supported.Contains(tag) && !supported.Contains(tag[..2]))
+                throw Error(text, "lang " + tag + " is missing from supportedLanguages");
+        }
+
+        static bool Valid(string tag) => System.Text.RegularExpressions.Regex.IsMatch(tag, @"\A[A-Za-z]{2}(-[A-Za-z]{2})?\z");
+    }
+
     private static void CheckProfile(XElement header, XElement body)
     {
         if (body.Attribute("formatName") is { Value: not "CANopen FD" })
@@ -79,7 +110,7 @@ internal static class CanOpenFdStructure
         var reference = Required(header, "ISO15745Reference");
         foreach (var field in new[] { "ISO15745Part", "ISO15745Edition" })
         {
-            var value = Required(reference, field).Value.Trim(' ', '\t', '\r', '\n');
+            var value = Required(reference, field).Value.Trim(XmlWhitespace);
             // Annex A uses positiveInteger, without a maximum or a fixed edition.
             if (!System.Text.RegularExpressions.Regex.IsMatch(value, @"\A\+?0*[1-9][0-9]*\z"))
                 throw Error(reference, "invalid " + field);

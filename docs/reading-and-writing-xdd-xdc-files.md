@@ -539,6 +539,21 @@ not fix either to the example value 1. These checks do not certify a
 particular ISO edition. Tolerant reads and compatible edits preserve the
 imported header text.
 
+### FD language tags
+
+CiA 1311-1 §§5.2.3–5 restrict the XML language syntax. Strict reads,
+validated writes and strict export require two ASCII letters and an optional
+two-letter country suffix separated by a hyphen, such as `de-AT`. The
+check covers both labels and descriptions in vendor information and
+capability groups. It checks syntax without consulting an ISO registry.
+
+The device's optional `supportedLanguages` list uses the same grammar.
+When supplied, it must cover the text languages. Matching ignores case.
+A neutral declaration such as `en` covers `en-GB`. A regional declaration
+covers that region only. Extra declarations are allowed. Update the list
+when adding translations. Tolerant import and compatible edits preserve
+legacy tags without rewriting the list.
+
 ### FD metadata round-trip matrix
 
 CiA 1311-1 §§5.2–5.5 and Annex A define the XML slots below. Full writes
@@ -1217,8 +1232,8 @@ var result = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
 ```
 
 Replace an existing entry at its index or remove it with a null value.
-Read the snapshot again after removal. Language tags follow XML
-`language`. Only descriptions can have a URI. The last capability text,
+Read the snapshot again after removal. The editor accepts XML
+`language` syntax. Strict checks additionally apply the [FD language rules](#fd-language-tags). Only descriptions can have a URI. The last capability text,
 the last legacy name, and removal of annotated entries are protected.
 A pending vendor name appears as an English label if no label exists yet.
 Adding a description at that position inserts it before the pending label.

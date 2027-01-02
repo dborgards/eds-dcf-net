@@ -65,4 +65,41 @@ public class CanOpenFdXmlRulesTests
         CanOpenFile.Xdc.UpdateCompatibleString(xml, CanOpenFile.Xdc.ReadString(xml, Strict)).Should().Be(xml);
         CanOpenFile.Xdc.ExportStrictString(xml, "Probe.xdc").Blockers.Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData("label", "eng")]
+    [InlineData("description", "garbage")]
+    [InlineData("label", "en-123")]
+    [InlineData("description", "en-US-extra")]
+    [InlineData("label", "")]
+    [InlineData("description", null)]
+    public void Language_RequiresAlphaTwoTags(string field, string? language)
+        => Reject(doc => doc.Descendants(doc.Root!.Name.Namespace + field).First()
+            .SetAttributeValue("lang", language), "lang");
+
+    [Theory]
+    [InlineData("123 456")]
+    [InlineData("en de-1")]
+    [InlineData("de")]
+    [InlineData("en-US")]
+    public void Language_InvalidOrIncompleteDeviceList(string list)
+        => Reject(doc => doc.Descendants(doc.Root!.Name.Namespace + "ProfileBody").First()
+            .SetAttributeValue("supportedLanguages", list), "supportedLanguages");
+
+    [Fact]
+    public void Language_ValidatesVendorLabelsDuringEditsAndKeepsForeignContent()
+    {
+        var input = Description.Replace("</DeviceIdentity>",
+            "<v:label xmlns:v='urn:vendor' lang='legacy'/></DeviceIdentity>");
+        var model = CanOpenFile.Xdd.ReadString(input);
+        model.DeviceInfo.Fd!.SupportedLanguages = "EN  de-at";
+        CanOpenFdMetadata.SetText(model.DeviceInfo, CanOpenFdTextGroup.Vendor, 0, new("de-AT", "Firma"));
+        CanOpenFdMetadata.SetText(model.DeviceInfo, CanOpenFdTextGroup.Capabilities, 0, new("en-GB", "Name"));
+        var xml = CanOpenFile.Xdd.UpdateCompatibleString(input, model);
+        CanOpenFile.Xdd.ReadString(xml, Strict).DeviceInfo.VendorName.Should().Be("Firma");
+        CanOpenFile.Xdd.ExportStrictString(xml, "1234ABCD_Probe.xdd").Blockers.Should().BeEmpty();
+        model.DeviceInfo.Fd.SupportedLanguages = "en de-DE";
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.WriteToString(model, CanOpenWriteOptions.Validated))
+            .ToString().Should().Contain("de-AT");
+    }
 }
