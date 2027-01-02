@@ -12,8 +12,23 @@ internal static class CanOpenFdExportWriter
 {
     internal static CanOpenFdStrictExport ExportStrict<T>(Func<CanOpenReadResult<T>> import,
         Func<CanOpenReadResult<T>, CanOpenFdExport> canonicalize, Func<string, CanOpenFileOptions?, T> read,
-        Func<T, CanOpenValidationOptions, IReadOnlyList<ValidationIssue>> validate, CanOpenFdSchema? schema)
+        Func<T, CanOpenValidationOptions, IReadOnlyList<ValidationIssue>> validate, CanOpenFdSchema? schema,
+        CanOpenValidationOptions validationOptions)
     {
+#if NETSTANDARD2_0
+        if (validationOptions == null)
+            throw new ArgumentNullException(nameof(validationOptions));
+#else
+        ArgumentNullException.ThrowIfNull(validationOptions);
+#endif
+        if (validationOptions.FdCompatibility)
+            throw new ArgumentException("Strict export does not allow FD compatibility mode.", nameof(validationOptions));
+        const CanOpenFdRoles supported = CanOpenFdRoles.SyncConsumer | CanOpenFdRoles.SyncProducer |
+            CanOpenFdRoles.Time | CanOpenFdRoles.EmcyProducer | CanOpenFdRoles.NmtManager;
+        if ((validationOptions.FdRoles & ~supported) != 0 || validationOptions.FdProfileOverride == 0)
+            throw new ArgumentOutOfRangeException(nameof(validationOptions), "Expected known FD roles and a nonzero profile override.");
+
+        var warnings = new List<ValidationIssue>();
         var blockers = new List<CanOpenFdExportBlocker>();
         CanOpenReadResult<T> input;
         try { input = import(); }
@@ -45,13 +60,16 @@ internal static class CanOpenFdExportWriter
             catch (EdsParseException) { return Result(); }
         }
 
-        foreach (var issue in validate(model, CanOpenValidationOptions.Strict))
+        foreach (var issue in validate(model, validationOptions))
             if (issue.Severity == ValidationSeverity.Error)
                 blockers.Add(new(CanOpenFdExportStage.Model, issue.Message, issue.Path, issue.Code));
+            else
+                warnings.Add(issue);
         return Result();
 
         CanOpenFdStrictExport Result() => new(blockers.Count == 0 ? candidate.Xml : null,
-            candidate.ImportDiagnostics, candidate.Losses, blockers.AsReadOnly());
+            candidate.ImportDiagnostics, candidate.Losses, blockers.AsReadOnly())
+            { ModelWarnings = warnings.AsReadOnly() };
 
         void Report(CanOpenFdExportStage stage, EdsParseException error)
         {
