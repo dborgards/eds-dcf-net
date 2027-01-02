@@ -11,7 +11,7 @@ Schema validity, strict parsing and model validation are separate results.
 | Canonical export | All eight exports pass Annex A. Review the loss list for label choices, reserved dummy entries and legacy clock metadata. Strict parsing can still reject retained node-relative defaults and legacy literals such as REAL32 `0`, non-ASCII visible text or file references with unescaped spaces or non-ASCII characters, even with no export losses. | [Roundtrip tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdVendorRoundTripTests.cs) |
 | Strict export | Both synthetic formats re-import strictly. All eight real inputs and their edited versions produce model blockers and no output, even though their canonical XML passes Annex A. | [Strict export tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdStrictExportTests.cs) and the roundtrip tests above |
 | Semantic validation | Strict and compatibility rules, declared roles and PDO checks. Legacy exceptions require explicit opt-in. | [Validation](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdVendorValidationTests.cs) and [clause coverage](reading-and-writing-xdd-xdc-files.md#file-level-conformance-and-communication-roles) |
-| Profiles | Opt-in checks for 401-F 1.0, 402-6 1.0, 406-F 1.1, 408-B 1.0 with 408-F 1.1 and 410-F 1.1. | [Scope](reading-and-writing-xdd-xdc-files.md#versioned-xml-profile-checks) and [I/O tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdIoTests.cs) |
+| Profiles | Opt-in checks for 401-F 1.0, 402-6 1.0, 406-F 1.1, 408-B 1.0 with 408-F 1.1, 410-F 1.1 and 463-F 1.0. | [Scope](reading-and-writing-xdd-xdc-files.md#versioned-xml-profile-checks) and [I/O tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdIoTests.cs) |
 | XDD ↔ XDC | Explicit commissioning, identity preservation, loss review before dropping actual values | [Conversion tests](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdConversionTests.cs) |
 | EDS/DCF | CiA 306 remains available for classic devices. FD models cannot be written to classic INI. | [Format guards](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/CanOpenFdModelTests.cs) |
 
@@ -135,6 +135,7 @@ error. Access rules apply only to the selected logical device, shifted by
 | 406-F 1.1 §7.3 and Annex A | Cites 406-B 1.0. Local 406-B 1.1 is the available base. Accept either single declaration for this subset. Reject ambiguous combinations as unsupported. | 6000h rw/no, 6004h and 6008h ro/t, 650Eh ro/no. 406-B 1.1 Table 22 defines 6008h as VAR UNSIGNED64 and 406-F Table A.1 lists only 00h. We tolerate a composite 01h solely because the default in 406-F Table 17 conflicts with both. Capability flags select additional groups. `CanOpenFdSensorTests`. |
 | 408-F 1.1 §§6.2–6.4 and Table A.2 | Both 408-B 1.0 and the mapping must be declared. Modes select optional process families. | 6040h and 6044h rw/tr, 6041h and 6045h ro/t. Table A.1 constrains count, unit and prefix. Table A.2 governs scalar values and record member 01h even outside the active mode. `CanOpenFdHydraulicTests`. |
 | 410-F 1.1 §6.3 and Table A.1 | 410-B 1.1. Class determines which axes and resolution are required. | Resolution rw/tr or constant ro/tr, slope and temperature ro/t, axis configuration rw/no and device type ro/no. Include optional axes. `CanOpenFdSensorTests`. |
+| 463-F 1.0 Tables 1–13 | 463-B 1.0 §§7–8. Select ports by their addresses. | [Gateway rules and draft differences](#additional-canopen-fd-profile-mappings). `CanOpenFdGatewayTests`. |
 
 [FdProfileAccess](https://github.com/dborgards/eds-dcf-net/blob/develop/src/EdsDcfNet/Validation/FdProfileAccess.cs) groups
 application objects by shape and access. Apply these rules to all declared
@@ -186,31 +187,59 @@ not the full application dictionaries, behavior or hardware capabilities.
 
 ## Additional CANopen FD profile mappings
 
-The [CiA technical document catalogue](https://www.can-cia.org/cia-groups/technical-documents)
-lists FD mappings for the five families in the audit above and one
-additional device family found in this review, the
-[CiA 463 IO-Link gateway](https://www.can-cia.org/can-knowledge/cia-463-canopen-device-profile-for-io-link-gateway).
-The inventory covers published device mappings identifiable in that
-catalogue. Neither a classic part C nor use of CAN FD hardware alone
-establishes an FD profile. No customer deployment or demand is assumed.
-The eight external files include no confirmed gateway or joystick pair.
+The [CiA 463 IO-Link gateway](https://www.can-cia.org/can-knowledge/cia-463-canopen-device-profile-for-io-link-gateway)
+checks cover the B and F 1.0.0 drafts dated 2019-06-27 and 2019-06-26.
+Part F §2 names 463-B. The 464-B references in §8 are read as references
+to 463-B because the object numbers, names and tables match that part.
 
-| Priority for further file checks | Evidence and applicable parts | Proposed checks and minimum test data |
-| --- | --- | --- |
-| 1. Verify joystick interoperability | 401-B Annex A and 401-F Annex B are covered by `CanOpenFdJoystickTests` and the synthetic Joystick2D and Joystick3D XDCs. These exercise both mapping styles, optional inputs, logical offsets, active counts and configured remaps. | Obtain a matching manufacturer XDD and commissioned XDC (#888). |
-| 2. Defer IO-Link gateway implementation (#957) | 463-B 1.0.0 defines application data. 463-F 1.0.0 maps the gateway to FD. 463-C 1.0.0 covers classic CANopen. Local drafts B (2019-06-27) and F (2019-06-26) are available. Representative files are still missing. | Verify edition selection and base dependencies from the texts first. Then derive port counts, required descriptors, process lengths, USDO rights and PDO directions from the selected port functions. Test minimum and maximum ports, disabled ports, inconsistent lengths and mixed directions. Supply one single-port and one multi-port XDD with corresponding XDCs, including a changed port assignment. |
+* **Selection.** Use 463 decimal (1CFh) from the logical device type and
+  an active 1CF40100h mapping in 1030h. The class nibble is independent.
+  An explicit B must agree with 1CF20100h. A missing F, 463-C alone,
+  another edition or conflicting active versions give `FD_PROFILE_UNSUPPORTED`.
+  Adding a logical device shifts the type definitions by 40h and the
+  application by 800h (CiA 1301 Tables 53–54).
+* **Ports.** B Tables 11–13 assign n = 0h…Fh in 60n0h–60n5h, 61n0h
+  and 64n0h. Discover ports from these addresses. At least one must
+  exist. There is no separate port count or assumption of consecutive
+  numbers. Check information, diagnostics, mailbox, settings and both
+  block objects on each declared port. Command or status 3 selects
+  IO-Link for the byte-array checks (B §§8.3.2.2–3). An inactive port
+  can omit the byte arrays. Check them whenever present. A command in
+  a file cannot establish whether a physical device is connected.
+* **Lengths and access.** F Tables 1–13 supply USDO, PDO and optional
+  SRDO directions. Inputs use ro/t/tx and outputs wo/r/rx. Allow omitted
+  SRDO access or explicit `no` for devices without safety mapping. An
+  enabled SRDO must follow the listed direction (1301 Table 62). B §7.1.1
+  defines 48 bytes for 0060h, including up to 32 data octets. Byte arrays
+  have a qualifier and 32 slots, even for shorter data. Check declared
+  lengths at 60n2h:0A/0B against 0–32, reserved qualifier bits, mode,
+  validation and storage commands, and 8–64 diagnostic slots. Check
+  declared type codes in 0080h–0083h and require the matching member
+  for optional offsets or additional diagnostic slots. XML default
+  values are optional. No fixed PDO order or 384-bit single mapping
+  entry is inferred. Active mappings use the existing CiA 1301 checks.
+* **Diagnostics.** B Table 6 specifies constant at 0081h:06 and variable
+  from 0Dh onward. It omits 07h–0Ch, so either `modification` value is
+  accepted there. Type and access checks still apply. At 60n3h:05 the
+  profile flags bits 6–15 as reserved (B Table 25) in both factory and
+  configured values. Status fields 60n3h:02–04 and 61n0h:02 have no
+  specified default. Their runtime status ranges are outside this check.
+* **Draft differences.** F requires 0060h and 60n4h/60n5h even though B
+  marks them optional. For 64n0h:00 use rw/no from F Table 12 and a
+  constant count from B Table 38. Accept the mailbox ARRAY spelling
+  in B Table 42 and RECORD for the heterogeneous fields in Table 43
+  (CiA 1301 Table 55). Use four entries as specified in B Tables 10
+  and 43 despite the inconsistent default of nine in Table 10.
 
-Until FD-46 is implemented and tested, keep the gateway at
-`FD_PROFILE_UNSUPPORTED` when profile checks are enabled. Generic XML,
-communication and PDO validation still applies. Under CiA 1301 Table 191,
-document 463 decimal is 1CFh. The synthetic selector test
-`GatewaySelection_RemainsExplicitlyUnsupportedInBothFormats` exercises
-1CF40100h, an unknown edition and 1CF30100h (classic). It checks the
-warning at 1000h:01 after XDC import and XDD conversion. These mutations
-provide no evidence about actual gateway object numbers or PDO layouts.
-For either extension, keep redistributable positive and single-defect
-fixtures separate from checksum-pinned manufacturer inputs. Record factory
-and configured outcomes separately and retain #888 for independent exchange.
+`Gateway.xdc` and `GatewayDual.xdc` are original synthetic examples.
+`CanOpenFdGatewayTests` derives XDDs with the factory assignments and
+tests switching the active port and both mappings in the two-port XDC.
+ElementTree independently checks both assignments and libxml2 checks
+the XML grammar. The eight checksum-pinned external files contain no
+confirmed gateway or joystick pair. Independent manufacturer examples
+and application exchange remain open under [#888](https://github.com/dborgards/eds-dcf-net/issues/888).
+`CanOpenFdJoystickTests` covers the separate 401-B Annex A and
+401-F Annex B examples with Joystick2D and Joystick3D.
 
 ## Profile rule matrix
 
@@ -276,11 +305,11 @@ and a zero module count.
 | FD-43, CiA 1311-1 §5.4.2 and Annex A | Probe, edit vendorID readOnly to false and re-import. Substitute maybe in the negative variant | Strict reading succeeds and the model has no findings. GetIdentityReadOnly throws EdsParseException without external schemas. Annex A separately rejects DeviceIdentity/vendorID/@readOnly |
 | FD-44, 401-F Tables B.9–B.10 | Joystick2D, duplicate group 1 instead of group 4. Joystick3D, repeat X instead of Z | Profile error `FD_PROFILE` at 0x1A00:03 for either change |
 | FD-45, 408-F Table A.2 and 406-F Table A.1 | Valve, change 6044h to ro. Encoder, change 6000h to ro | Strict export succeeds. Profile error `FD_PROFILE` at 0x6044 or 0x6000 |
-| FD-46, deferred in #957 | Inputs, select gateway 463 in XDC and derived XDD | Profile warning `FD_PROFILE_UNSUPPORTED` at 0x1000:01. This tests the boundary only |
+| FD-46, 463-B §7.1.1 and 463-F Tables 6–7 | Gateway, change 384 to 385 bits. GatewayDual, assign an input to the configured RPDO | `FD_PROFILE` at 0x0060 and `FD_MAPPING` at 0x1600:01 respectively |
 
-With `CIA1311_DIR` set, the Annex A test checks the twelve positive XDCs,
+With `CIA1311_DIR` set, the Annex A test checks the fourteen positive XDCs,
 the derived XDD, a schema-valid semantic error and the malformed language.
-The Python driver checks the twelve XDCs and sixteen mutations independently
+The Python driver checks the fourteen XDCs and eighteen mutations independently
 with libxml2. Only the invalid language and readOnly flag should fail at that stage.
 The .NET tests assert that supplying Annex A adds a schema blocker for
 that candidate. Model and profile errors remain separate.

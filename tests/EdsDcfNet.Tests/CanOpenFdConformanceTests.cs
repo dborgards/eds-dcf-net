@@ -23,6 +23,8 @@ public class CanOpenFdConformanceTests
     [InlineData("Probe", "0x187", "0x40000187", FdPdoParameter, "0x1800:01")]
     [InlineData("Joystick2D", "0x60000408", "0x60000108", FdProfile, "0x1A00:03")]
     [InlineData("Joystick3D", "0x64010310", "0x64010110", FdProfile, "0x1A00:03")]
+    [InlineData("Gateway", "0x00000180", "0x00000181", FdProfile, "0x0060")]
+    [InlineData("GatewayDual", "0x60110208", "0x60100208", FdMapping, "0x1600:01")]
     [InlineData("Inputs", "0x60000108", "0x60000208", FdProfile, "0x1A00:01")]
     [InlineData("Inverter", "0x60440010", "0x60430010", FdProfile, "0x1A00:03")]
     [InlineData("Axes", "0x687A0020", "0x607A0020", FdProfile, "0x1601:04")]
@@ -242,10 +244,9 @@ public class CanOpenFdConformanceTests
     }
 
     [Theory]
-    [InlineData("0x1CF40100")]
     [InlineData("0x1CF40200")]
     [InlineData("0x1CF30100")]
-    public void GatewaySelection_RemainsExplicitlyUnsupportedInBothFormats(string edition)
+    public void UnknownOrClassicGatewayEdition_IsUnsupportedInBothFormats(string edition)
     {
         // A synthetic selector only. Inputs.xdc is not an IO-Link gateway example.
         var text = Fixture("Inputs").Replace("0x00010191", "0x000001CF").Replace("0x19140100", edition);
@@ -268,7 +269,7 @@ public class CanOpenFdConformanceTests
         var directory = Environment.GetEnvironmentVariable("CIA1311_DIR");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(directory), "Supply the Annex A schemas for this integration test.");
         var schema = CanOpenFdSchema.Load(directory!);
-        foreach (var name in new[] { "Probe", "Inputs", "Inverter", "Axes", "Encoder", "Slope", "Valve", "HydraulicDrive", "Languages", "Services", "Joystick2D", "Joystick3D" })
+        foreach (var name in new[] { "Probe", "Inputs", "Inverter", "Axes", "Encoder", "Slope", "Valve", "HydraulicDrive", "Languages", "Services", "Joystick2D", "Joystick3D", "Gateway", "GatewayDual" })
             schema.Validate(Fixture(name));
         schema.Validate(Description);
         schema.Validate(Probe.Replace("<vendorID>", "<vendorID readOnly=\"false\">"));

@@ -49,7 +49,7 @@ public static class Program
           --fd-schema <directory>      Validate against local CiA 1311-1 schemas (implies --fd-strict).
           --fd-roles <list>            Comma-separated sync-producer, sync-consumer, time, emcy-producer, nmt-manager.
           --fd-compatibility           Accept legacy CANopen FD XDD/XDC conventions during validation.
-          --profiles                   Check supported device profiles (CiA 401, 402, 404, 406, 408, 410 and 450).
+          --profiles                   Check supported device profiles, including CiA 463-F for FD XML.
           --profile <number>           Override profile number (1..65535); enables --profiles.
           --eds <file>                 Check every DCF against this EDS.
           --last-eds                   Check every DCF against the EDS its LastEDS names, in its folder.
