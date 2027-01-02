@@ -105,6 +105,23 @@ public class CanOpenFdDictionaryTests
     }
 
     [Fact]
+    public void MailboxException_ResolvesRelativeGatewayTypesForApplicableIds()
+    {
+        var xml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Gateway.xdc"))
+            .Replace("0x000001CF", "$NODEID+0x1CE");
+        var gateway = CanOpenFile.Xdc.ReadString(xml);
+        var options = new CanOpenValidationOptions { FdCompatibility = true };
+        gateway.DeviceCommissioning.NodeId = 1;
+        CanOpenFile.Validate(gateway, options).Should().NotContain(i => i.Code == FdType);
+        CanOpenFile.Validate(gateway).Should().Contain(i => i.Code == FdType && i.Path == "0x6100:01");
+        gateway.DeviceCommissioning.NodeId = 2;
+        CanOpenFile.Validate(gateway, options).Should().Contain(i => i.Code == FdType && i.Path == "0x6100:01");
+        gateway.ObjectDictionary.Objects[0x1000].SubObjects[1].DefaultValue = "$NODEID+0x150";
+        var sheet = CanOpenFdConverter.ToDescription(gateway, "1234ABCD_Gateway.xdd", discardConfiguration: true);
+        CanOpenFile.Validate(sheet, options).Should().NotContain(i => i.Code == FdType);
+    }
+
+    [Fact]
     public void MailboxException_RequiresBothSlotAddressAndType()
     {
         var fields = Element(0, 5, "1") + Element(1, 10);

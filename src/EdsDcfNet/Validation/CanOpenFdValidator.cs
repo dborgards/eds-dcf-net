@@ -513,7 +513,7 @@ internal static class CanOpenFdValidator
             {
                 token.ThrowIfCancellationRequested();
                 if (generic && obj.ObjectType == CanOpenObjectType.Array && key is not (0 or 0xFF)
-                    && obj.DataType is ushort type && sub.DataType != type && !FdDictionary.Mailbox(index, type, objects))
+                    && obj.DataType is ushort type && sub.DataType != type && !FdDictionary.Mailbox(index, type, IsGateway))
                     Add(index, key, FdType, "ARRAY element must match the declared data type.");
                 CheckAttributes(index, key, false, sub.FdAccess, sub.ObjFlags, sub.DefaultValue, sub.ParameterValue,
                     sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
@@ -836,6 +836,24 @@ internal static class CanOpenFdValidator
         }
 
         static bool Relative(string? value) => value != null && Utilities.FdValue.NodeIdOffset(value).HasValue;
+
+        bool IsGateway(byte slot)
+        {
+            if (!objects.TryGetValue(0x1000, out var devices) || !devices.SubObjects.TryGetValue(slot, out var device))
+                return false;
+            // Accept the mailbox spelling when a factory or configured declaration
+            // selects 463 for an applicable node ID. XDDs can have relative defaults.
+            if (Value(null, device.ParameterValue) is uint actual && (actual & 0xFFF) == 463)
+                return true;
+            var end = options.FdCompatibility && Relative(device.DefaultValue) ? lastId : firstId;
+            for (var id = firstId; id <= end; id++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (LogicalValue(device.DefaultValue, null, id) is uint word && (word & 0xFFF) == 463)
+                    return true;
+            }
+            return false;
+        }
 
         uint? LogicalValue(string? initial, string? actual, byte id)
         {

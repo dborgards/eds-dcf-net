@@ -9,16 +9,11 @@ internal static class FdDictionary
 
     // 463-B Tables 42–43 use ARRAY for a heterogeneous mailbox. Only the
     // matching per-slot address and mailbox type have this exception.
-    internal static bool Mailbox(ushort index, ushort type, Dictionary<ushort, Models.CanOpenObject> objects)
+    internal static bool Mailbox(ushort index, ushort type, Func<byte, bool> isGateway)
     {
         if (index is < 0x6000 or >= 0xA000 || (index & 0x070F) != 0x0100)
             return false;
         var slot = (index - 0x6000) / 0x800;
-        if (type != 0x83 + slot * 0x40 || !objects.TryGetValue(0x1000, out var devices) ||
-            !devices.SubObjects.TryGetValue((byte)(slot + 1), out var device))
-            return false;
-        return Gateway(device.DefaultValue) || Gateway(device.ParameterValue);
-
-        static bool Gateway(string? value) => PdoTesting.CanOpenFdPdoLayout.Number(value) is uint word && (word & 0xFFF) == 463;
+        return type == 0x83 + slot * 0x40 && isGateway((byte)(slot + 1));
     }
 }
