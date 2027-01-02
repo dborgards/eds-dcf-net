@@ -1,0 +1,71 @@
+namespace EdsDcfNet.Tests;
+
+using EdsDcfNet.Models;
+using EdsDcfNet.Validation;
+using static CanOpenFdReaderTests;
+using static EdsDcfNet.Validation.ValidationIssueCodes;
+
+public class CanOpenFdDictionaryTests
+{
+    private static string Element(byte sub, ushort type, string? value = null, string? actual = null)
+    {
+        var initial = value == null ? "" : $" defaultValue='{value}'";
+        var configured = actual == null ? "" : $" actualValue='{actual}'";
+        return $"<CANopenFDDataElement subIndex='{sub:X2}' name='Entry' dataType='{type:X2}' " +
+            $"modification='false' accessUSDO='ro' accessPDO='no'{initial}{configured}/>";
+    }
+
+    private static string Item(byte code, ushort type, string entries, ushort index = 0x2002) =>
+        $"<CANopenFDDataObject index='{index:X4}' name='Extra' objectType='{code}' dataType='{type:X2}'>" +
+        entries + "</CANopenFDDataObject>";
+
+    private static string Insert(string source, string extra) =>
+        source.Replace("</CANopenFDObjectList>", extra + "</CANopenFDObjectList>");
+
+    private static void Reject(string extra, string code, string path)
+    {
+        var xdc = Insert(Probe, extra);
+        var xdd = Insert(Description, extra);
+        var model = CanOpenFile.Xdc.ReadString(xdc);
+        CanOpenFile.Validate(model).Should().ContainSingle(i =>
+            i.Code == code && i.Path == path && i.Severity == ValidationSeverity.Error);
+        foreach (var result in new[] { CanOpenFile.Xdc.ExportStrictString(xdc, "Probe.xdc"),
+                     CanOpenFile.Xdd.ExportStrictString(xdd, "1234ABCD_Probe.xdd") })
+        {
+            result.Xml.Should().BeNull();
+            result.Blockers.Should().ContainSingle(b => b.Code == code && b.Path == path);
+        }
+    }
+
+    private static void Accept(string extra)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Insert(Probe, extra));
+        CanOpenFile.Validate(model).Should().BeEmpty();
+        var xml = CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated);
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(xml, new() { StrictParsing = true })).Should().BeEmpty();
+        CanOpenFile.Xdd.ExportStrictString(Insert(Description, extra), "1234ABCD_Probe.xdd").Blockers.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0x0E)]
+    [InlineData(0x17)]
+    [InlineData(0x1C)]
+    [InlineData(0x1F)]
+    [InlineData(0x22)]
+    [InlineData(0x27)]
+    [InlineData(0x3F)]
+    public void ReservedCodes_AreInvalidAsIndicesAndTypes(ushort code)
+    {
+        Reject(Item(5, 7, Element(0, 7), code), FdReserved, $"0x{code:X4}");
+        Reject(Item(7, code, Element(0, code)), FdReserved, "0x2002");
+        Reject(Item(9, 0x40, Element(0, 5, "1") + Element(1, code)), FdReserved, "0x2002:01");
+    }
+
+    [Fact]
+    public void NeighbouringSimpleAndImplementationTypes_RemainAvailable()
+    {
+        foreach (var type in new ushort[] { 0x0D, 0x10, 0x16, 0x18, 0x1B, 0x60 })
+            Accept(Item(7, type, Element(0, type)));
+        Accept(Item(9, 0x40, Element(0, 5, "1") + Element(1, 7)));
+    }
+}
