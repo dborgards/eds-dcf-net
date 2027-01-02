@@ -291,4 +291,51 @@ public class CanOpenFdConformanceTests
         Assert.Throws<EdsParseException>(() => schema.Validate(invalidLanguage))
             .Message.Should().Contain("lang");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DictionaryPairs_DistinguishSyntaxModelAndProfileChecks(bool xdc)
+    {
+        var name = FdDictionaryMatrix.Name(xdc);
+        var good = FdDictionaryMatrix.Positive(xdc);
+        CanOpenFdStrictExport Export(string text) => xdc
+            ? CanOpenFile.Xdc.ExportStrictString(text, name) : CanOpenFile.Xdd.ExportStrictString(text, name);
+        IReadOnlyList<ValidationIssue> Validate(string text) => xdc
+            ? CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(text, Strict), Profiles)
+            : CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(text, Strict), Profiles);
+
+        Validate(good).Should().BeEmpty();
+        Export(good).Blockers.Should().BeEmpty();
+        foreach (var (id, xml, code, path) in FdDictionaryMatrix.Mutations(good))
+        {
+            var result = Export(xml);
+            if (id == 55)
+            {
+                Assert.Throws<EdsParseException>(() => Validate(xml)).Message.Should().Contain("ProfileName");
+                result.Xml.Should().BeNull();
+                var syntax = result.Blockers.Should().ContainSingle().Which;
+                syntax.Stage.Should().Be(CanOpenFdExportStage.Syntax);
+                syntax.Message.Should().Contain("ProfileName");
+                continue;
+            }
+
+            var failure = Validate(xml).Should().ContainSingle("FD-{0}", id).Which;
+            failure.Code.Should().Be(code);
+            failure.Severity.Should().Be(ValidationSeverity.Error);
+            failure.Path.Should().Be(path);
+            if (id == 56)
+            {
+                // Strict export does not opt in to profile validation.
+                result.Blockers.Should().BeEmpty();
+                result.Xml.Should().NotBeNull();
+                continue;
+            }
+            result.Xml.Should().BeNull();
+            var blocker = result.Blockers.Should().ContainSingle("FD-{0}", id).Which;
+            blocker.Stage.Should().Be(CanOpenFdExportStage.Model);
+            blocker.Code.Should().Be(code);
+            blocker.Path.Should().Be(path);
+        }
+    }
 }

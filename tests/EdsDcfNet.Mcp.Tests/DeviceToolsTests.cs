@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Mcp.Tests;
 
 using AwesomeAssertions;
+using EdsDcfNet.Tests;
 using EdsDcfNet.Validation;
 using ModelContextProtocol;
 using Xunit;
@@ -640,5 +641,27 @@ public sealed class DeviceToolsTests : IDisposable
         var act = () => DeviceTools.ExplainPdoMapping(_files.Write("pdo.eds", TestFiles.PdoEds), direction, nodeId);
 
         act.Should().Throw<McpException>().WithMessage(message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ValidateFile_DictionaryMatrix(bool xdc)
+    {
+        var name = FdDictionaryMatrix.Name(xdc);
+        var good = FdDictionaryMatrix.Positive(xdc);
+        DeviceTools.ValidateFileWithXmlOptions(_files.Write(name, good), profiles: true, fdStrict: true)
+            .Findings.Should().BeEmpty();
+        foreach (var (id, xml, code, path) in FdDictionaryMatrix.Mutations(good))
+        {
+            var result = DeviceTools.ValidateFileWithXmlOptions(_files.Write(name, xml), profiles: true, fdStrict: true);
+            result.Valid.Should().BeFalse();
+            var finding = result.Findings.Should().ContainSingle("FD-{0}", id).Which;
+            finding.Severity.Should().Be("error");
+            finding.Code.Should().Be(code);
+            finding.Section.Should().Be(path);
+            if (id == 55)
+                finding.Message.Should().Contain("ProfileName");
+        }
     }
 }
