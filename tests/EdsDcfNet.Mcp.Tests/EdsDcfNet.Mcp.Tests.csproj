@@ -34,6 +34,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\EdsDcfNet.Tests\FdDictionaryMatrix.cs" Link="FdDictionaryMatrix.cs" />
     <None Include="..\EdsDcfNet.Tests\Fixtures\CanOpenFd\*" Link="Fixtures\CanOpenFd\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\src\EdsDcfNet.Mcp\EdsDcfNet.Mcp.csproj" />
   </ItemGroup>

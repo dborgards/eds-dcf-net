@@ -1,6 +1,7 @@
 namespace EdsDcfNet.Checker.Tests;
 
 using AwesomeAssertions;
+using EdsDcfNet.Tests;
 using EdsDcfNet.Checker;
 using Xunit;
 
@@ -366,4 +367,20 @@ public sealed class ProgramTests : IDisposable
     }
 
     private static (int ExitCode, string Stdout, string Stderr) Run(params string[] args) => Cli.Run(args);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CanOpenFd_DictionaryMatrix(bool xdc)
+    {
+        var name = FdDictionaryMatrix.Name(xdc);
+        var good = FdDictionaryMatrix.Positive(xdc);
+        Run("--fd-strict", "--profiles", Write(name, good)).ExitCode.Should().Be(0);
+        foreach (var (id, xml, code, path) in FdDictionaryMatrix.Mutations(good))
+        {
+            var result = Run("--fd-strict", "--profiles", Write(name, xml));
+            result.ExitCode.Should().Be(1, "FD-{0}", id);
+            result.Stdout.Should().Contain("error " + code).And.Contain(id == 55 ? "ProfileName" : "[" + path + "]");
+        }
+    }
 }

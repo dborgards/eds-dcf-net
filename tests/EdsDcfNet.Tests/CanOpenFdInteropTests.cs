@@ -10,6 +10,15 @@ public class CanOpenFdInteropTests
     {
         var work = Environment.GetEnvironmentVariable("EDS_DCF_FD_EXCHANGE");
         Assert.SkipWhen(string.IsNullOrEmpty(work), "Run tools/check-fd-interop.py to prepare an independent XDC.");
+        foreach (var xdc in new[] { true, false })
+        {
+            var name = FdDictionaryMatrix.Name(xdc);
+            var good = FdDictionaryMatrix.Positive(xdc);
+            Save(name, good);
+            foreach (var item in FdDictionaryMatrix.Mutations(good))
+                Save($"FD-{item.Id}-{name}", item.Xml);
+        }
+
         var root = Environment.GetEnvironmentVariable("EDS_DCF_FD_SAMPLES")!;
         var schema = CanOpenFdSchema.Load(Environment.GetEnvironmentVariable("CIA1311_DIR")!);
         // Canonical XML can still contain legacy node-relative defaults.

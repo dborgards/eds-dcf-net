@@ -324,6 +324,42 @@ that candidate. Model and profile errors remain separate.
 The licensed schema test is skipped when the schemas are absent. The
 synthetic language assertion alone does not establish Annex A compliance.
 
+### FD-48 through FD-56
+
+[FdDictionaryMatrix](https://github.com/dborgards/eds-dcf-net/blob/develop/tests/EdsDcfNet.Tests/FdDictionaryMatrix.cs)
+derives two synthetic positives from Slope.xdc. For the XDD it removes
+commissioning and actual values and changes both internal names. Each
+case changes exactly one field in each positive. Both positives pass
+strict export, strict reading, profile validation and local Annex A.
+
+| Rule and source | Positive → single defect in both XDD and XDC | Error code | Path | Strict export |
+| --- | --- | --- | --- | --- |
+| FD-48 · 1301 Table 63 | RECORD member type 05 → reserved 0E | FD_RESERVED | `0x2002:01` | Model blocker |
+| FD-49 · 1301 §9.3.2 | Highest member 1 → count 2 | FD_VALUE | `0x2002:00` | Model blocker |
+| FD-50 · 1301 Tables 52–55, §9.4.2 | RECORD member type 05 → complex 40 | FD_TYPE | `0x2002:01` | Model blocker |
+| FD-51 · 1301 Figure 44 | VAR structure word 00000507h → 00000509h | FD_VALUE | `0x2003:FF` | Model blocker |
+| FD-52 · 1301 §9.5.2 | INTEGER8 DEFTYPE width 8 → 9 | FD_VALUE | `0x0002` | Model blocker |
+| FD-53 · 1301 §§9.4.2–3 | Sample → Bad_Name | FD_ATTRIBUTE | `0x2003` | Model blocker, compatibility warns |
+| FD-54 · 1301 §4.6.5, 1310-1 §6.4.2, 1311-1 C.1 | TIME_OF_DAY text 000123 without limits → add lowLimit 0 | FD_VALUE | `0x2004` | Model blocker |
+| FD-55 · 1311-1 Table 8 | Network ProfileName present → absent | LIB002 in tools | File, message names ProfileName | Syntax blocker |
+| FD-56 · 410-B Table 3, 410-F A.1 | Resolution 1 → 1001 | FD_PROFILE | `0x6000` | Allowed, profile checks are opt-in |
+
+Each row has error severity with checker `--fd-strict --profiles` and MCP
+`validate_file` with `fdStrict` and `profiles`. For FD-55 the library throws
+a parse exception. The tools assign LIB002 and MCP uses the section File.
+The other rows have one model finding each when profiles are enabled.
+`CanOpenFdConformanceTests`, `ProgramTests` and `DeviceToolsTests` consume
+the same generated cases. The [profile audit](canopen-fd-profile-audit.md)
+details the other profiles and evidence boundaries.
+
+The offline exchange writes these inputs to a temporary directory.
+ElementTree independently reconstructs each expected change and checks
+the whole XML tree. libxml2 accepts both positives and all sixteen semantic
+defects. Only the two missing names violate Annex A. This distinguishes
+XML structure from application constraints. See the [external corpus](#external-corpus)
+for the separate checksum-pinned originals and the limitations of their
+canonical exports. No external XML or licensed schema is part of these cases.
+
 ## Evidence still needed
 
 | Evidence | What it establishes | Status |

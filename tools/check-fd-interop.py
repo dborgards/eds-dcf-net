@@ -181,6 +181,42 @@ def audit_schema_pairs(schema):
     print(f"Annex A: {len(names)} fixtures and {len(variants) + len(rights)} targeted mutations checked")
 
 
+def audit_dictionary_pairs(work, schema):
+    """Check the exact inputs used by the library, checker and MCP against Annex A."""
+    changes = {
+        48: ("2002", "01", "dataType", "05", "0E"),
+        49: ("2002", "00", "defaultValue", "1", "2"),
+        50: ("2002", "01", "dataType", "05", "40"),
+        51: ("2003", "FF", "defaultValue", "0x00000507", "0x00000509"),
+        52: ("0002", "00", "defaultValue", "8", "9"),
+        53: ("2003", None, "name", "Sample", "Bad_Name"),
+        54: ("2004", "00", "lowLimit", None, "0"),
+        56: ("6000", "00", "defaultValue", "1", "1001"),
+    }
+    command = ["xmllint", "--nonet", "--noout", "--schema", schema]
+    for name in ("Slope.xdc", "1234ABCD_Slope.xdd"):
+        subprocess.run([*command, work / name], check=True)
+        for case in range(48, 57):
+            path = work / f"FD-{case}-{name}"
+            expected = ET.parse(work / name).getroot()
+            if case == 55:
+                header = expected.findall(f".//{NS}ProfileHeader")[1]
+                header.remove(header.find(NS + "ProfileName"))
+            else:
+                index, sub, field, old, new = changes[case]
+                obj = expected.find(f".//{NS}CANopenFDDataObject[@index='{index}']")
+                target = obj if sub is None else obj.find(f"{NS}CANopenFDDataElement[@subIndex='{sub}']")
+                check(target.get(field) == old, f"Unexpected positive field for {path.name}")
+                target.set(field, new)
+            check(ET.tostring(expected) == ET.tostring(ET.parse(path).getroot()), f"Unexpected delta in {path.name}")
+            result = subprocess.run([*command, path], capture_output=True, text=True)
+            if case == 55:
+                check(result.returncode == 3 and "ProfileName" in result.stderr, result.stderr)
+            else:
+                check(result.returncode == 0, result.stderr)
+    print("Annex A: 2 dictionary positives and 18 single-field mutations checked")
+
+
 def main():
     # Unprefixed xsi:type values depend on preserving the default namespace.
     ET.register_namespace("", NS[1:-1])
@@ -206,6 +242,7 @@ def main():
                         "FullyQualifiedName~CanOpenFdInteropTests"], check=True,
                        env=dict(os.environ, EDS_DCF_FD_EXCHANGE=folder,
                                 EDS_DCF_FD_SAMPLES=str(samples), CIA1311_DIR=str(schema.parent)))
+        audit_dictionary_pairs(work, schema)
         for name, path in files.items():
             verify(path, work / name, schema)
         verify(files[PEAK], work / "Commissioned.xdc", schema, "501")
