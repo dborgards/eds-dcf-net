@@ -950,6 +950,8 @@ supplied highest sub-index with the last implemented member, excluding
 optional FFh. Gaps are allowed. ARRAY members must have the declared
 element type. CiA 463-B Table 42 gives the heterogeneous mailbox its own
 ARRAY spelling on a declared gateway at 61n0h with type 0083h (including logical offsets).
+Mailbox members can differ in type, but each must still have a simple
+type even when profile validation is disabled.
 Communication objects retain their dedicated count rules, including
 active PDO mappings, logical devices and the module list.
 

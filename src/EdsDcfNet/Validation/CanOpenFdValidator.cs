@@ -499,8 +499,10 @@ internal static class CanOpenFdValidator
             // CiA 1301 §9.3.2 and Table 55. Communication objects have their
             // own count semantics and diagnostics (e.g. active PDO entries).
             var generic = index is < 0x1000 or >= 0x2000;
+            var mailbox = obj.ObjectType == CanOpenObjectType.Array &&
+                FdDictionary.Mailbox(index, obj.DataType.GetValueOrDefault(), IsGateway);
             if (generic && obj.DataType is ushort declared && !FdDictionary.Reserved(declared) &&
-                !FdDictionary.Matches(index, obj.ObjectType, declared, IsGateway))
+                !FdDictionary.Matches(obj.ObjectType, declared, mailbox))
             {
                 // Older PEAK XDDs describe structured manufacturer data without a type ID.
                 var anonymous = declared == 0 && obj.ObjectType == CanOpenObjectType.Record &&
@@ -523,11 +525,11 @@ internal static class CanOpenFdValidator
             {
                 token.ThrowIfCancellationRequested();
                 if (generic && obj.ObjectType == CanOpenObjectType.Array && key is not (0 or 0xFF)
-                    && obj.DataType is ushort type && sub.DataType != type && !FdDictionary.Mailbox(index, type, IsGateway))
+                    && obj.DataType is ushort type && sub.DataType != type && !mailbox)
                     Add(index, key, FdType, "ARRAY element must match the declared data type.");
-                if (generic && obj.ObjectType == CanOpenObjectType.Record && key is not (0 or 0xFF) &&
+                if (generic && (obj.ObjectType == CanOpenObjectType.Record || mailbox) && key is not (0 or 0xFF) &&
                     !FdDictionary.Reserved(sub.DataType) && !FdDictionary.Simple(sub.DataType))
-                    Add(index, key, FdType, "RECORD members require a simple data type.");
+                    Add(index, key, FdType, "RECORD and mailbox members require a simple data type.");
                 CheckAttributes(index, key, false, sub.FdAccess, sub.ObjFlags, sub.DefaultValue, sub.ParameterValue,
                     sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);

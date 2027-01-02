@@ -162,6 +162,28 @@ public class CanOpenFdDictionaryTests
         CanOpenFile.Validate(sheet, options).Should().NotContain(i => i.Code == FdType);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0x20)]
+    [InlineData(0x40)]
+    [InlineData(0x83)]
+    [InlineData(0x260)]
+    [InlineData(0xFFFF)]
+    public void HeterogeneousMailbox_StillRequiresSimpleMembers(ushort type)
+    {
+        var gateway = CanOpenFile.Xdc.ReadString(File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Gateway.xdc")));
+        var field = gateway.ObjectDictionary.Objects[0x6100].SubObjects[1];
+        field.DataType = type;
+        foreach (var compatible in new[] { false, true })
+        {
+            CanOpenFile.Validate(gateway, new() { FdCompatibility = compatible }).Should()
+                .ContainSingle(i => i.Path == "0x6100:01" && i.Code == FdType && i.Severity == ValidationSeverity.Error);
+        }
+        field.DataType = 0x0E;
+        CanOpenFile.Validate(gateway).Should().ContainSingle(i => i.Path == "0x6100:01").Which.Code.Should().Be(FdReserved);
+    }
+
     [Fact]
     public void MailboxException_RequiresBothSlotAddressAndType()
     {

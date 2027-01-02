@@ -24,12 +24,12 @@ internal static class FdDictionary
     internal static bool Complex(ushort type) =>
         type is >= 0x20 and <= 0x25F && !Simple(type);
 
-    internal static bool Matches(ushort index, byte code, ushort type, Func<byte, bool> isGateway)
+    internal static bool Matches(byte code, ushort type, bool mailbox)
         => code switch
         {
             CanOpenObjectType.Domain => type == CanOpenDataType.Domain,
             CanOpenObjectType.Var => Simple(type),
-            CanOpenObjectType.Array => Simple(type) || Mailbox(index, type, isGateway),
+            CanOpenObjectType.Array => Simple(type) || mailbox,
             CanOpenObjectType.Record => Complex(type),
             CanOpenObjectType.DefType => type == CanOpenDataType.Unsigned32,
             CanOpenObjectType.DefStruct => type is CanOpenDataType.Unsigned16 or CanOpenDataType.Unsigned32,
