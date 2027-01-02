@@ -20,9 +20,67 @@ public enum CanOpenFdTextGroup
 /// <summary>One label or description. Only descriptions can carry an optional URI.</summary>
 public sealed record CanOpenFdText(string Language, string Text, bool IsDescription = false, string? Uri = null);
 
-/// <summary>Edits translations in an imported FD document without exposing its XML template.</summary>
+/// <summary>Identifies a profile by its CANopen FD body type, independent of document order.</summary>
+public enum CanOpenFdProfileKind
+{
+    /// <summary>The device profile.</summary>
+    Device,
+    /// <summary>The communication network profile.</summary>
+    CommunicationNetwork
+}
+
+/// <summary>Edits metadata in an imported FD document without exposing its XML template.</summary>
 public static class CanOpenFdMetadata
 {
+    /// <summary>Reads ProfileIdentification, ProfileRevision, ProfileName or ProfileSource
+    /// by XML local name from the selected profile header (CiA 1311-1 Table 8).</summary>
+    public static string GetHeaderText(DeviceInfo device, CanOpenFdProfileKind profile, string element)
+        => HeaderField(Template(device), profile, element).Value;
+
+    /// <summary>Replaces one existing header string supported by <see cref="GetHeaderText"/>.
+    /// Preserves the other profile, attributes, comments and processing instructions.
+    /// Missing, ambiguous or nested fields cannot be edited.</summary>
+    public static void SetHeaderText(DeviceInfo device, CanOpenFdProfileKind profile, string element, string value)
+    {
+#if NETSTANDARD2_0
+        if (value == null)
+            throw new ArgumentNullException(nameof(value));
+#else
+        ArgumentNullException.ThrowIfNull(value);
+#endif
+        XmlConvert.VerifyXmlChars(value);
+        var copy = new XDocument(Template(device));
+        var field = HeaderField(copy, profile, element);
+        if (field.Value == value)
+            return;
+
+        var parts = field.Nodes().OfType<XText>().ToList();
+        if (parts.Count == 0)
+            field.Add(new XText(value));
+        else
+        {
+            parts[0].ReplaceWith(new XText(value));
+            parts.Skip(1).Remove();
+        }
+        device.Fd!.Source = copy;
+    }
+
+    private static XElement HeaderField(XDocument doc, CanOpenFdProfileKind profile, string element)
+    {
+        var type = profile switch
+        {
+            CanOpenFdProfileKind.Device => Device,
+            CanOpenFdProfileKind.CommunicationNetwork => Network,
+            _ => throw new ArgumentOutOfRangeException(nameof(profile))
+        };
+        if (element is not ("ProfileIdentification" or "ProfileRevision" or "ProfileName" or "ProfileSource"))
+            throw new ArgumentException("Expected a text field from CiA 1311-1 Table 8.", nameof(element));
+        var headers = Body(doc, type).Parent!.Elements(Ns + "ProfileHeader").ToList();
+        var fields = headers.Elements(Ns + element).ToList();
+        if (headers.Count != 1 || fields.Count != 1 || fields[0].HasElements)
+            throw new InvalidOperationException("Expected one simple " + element + " in one ProfileHeader.");
+        return fields[0];
+    }
     /// <summary>Reads the explicit readOnly attribute on an existing DeviceIdentity child
     /// by XML local name. Omission returns null and means true in Annex A.</summary>
     public static bool? GetIdentityReadOnly(DeviceInfo device, string element)
