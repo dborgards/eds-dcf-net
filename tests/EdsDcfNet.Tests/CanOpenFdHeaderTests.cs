@@ -133,4 +133,87 @@ public class CanOpenFdHeaderTests
         var full = CanOpenFile.Xdc.WriteToString(model);
         GetHeaderText(CanOpenFile.Xdc.ReadString(full).DeviceInfo, Device, "ProfileIdentification").Should().Be(value);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OptionalHeaderText_IndependentInsertEditAndRemove(bool configured)
+    {
+        var input = configured ? Probe : Description;
+        var name = configured ? "Probe.xdc" : "1234ABCD_Probe.xdd";
+        var xdc = configured ? CanOpenFile.Xdc.ReadString(input) : null;
+        var xdd = configured ? null : CanOpenFile.Xdd.ReadString(input);
+        var info = configured ? xdc!.DeviceInfo : xdd!.DeviceInfo;
+        string Update() => configured ? CanOpenFile.Xdc.UpdateCompatibleString(input, xdc!)
+            : CanOpenFile.Xdd.UpdateCompatibleString(input, xdd!);
+        GetOptionalHeaderText(info, Device, "ProfileDate").Should().BeNull();
+        SetOptionalHeaderText(info, CommunicationNetwork, "AdditionalInformation", null);
+        Update().Should().Be(input);
+
+        const string link = "manual.xml?x=1&y=2";
+        SetOptionalHeaderText(info, Device, "AdditionalInformation", link);
+        SetOptionalHeaderText(info, Device, "ProfileDate", "2024-02-29Z");
+        SetOptionalHeaderText(info, CommunicationNetwork, "ProfileDate", "2024-01-02+01:00");
+        SetOptionalHeaderText(info, CommunicationNetwork, "AdditionalInformation", "");
+        var edit = Update();
+        var full = configured ? CanOpenFile.Xdc.WriteToString(xdc!, CanOpenWriteOptions.Validated)
+            : CanOpenFile.Xdd.WriteToString(xdd!, CanOpenWriteOptions.Validated);
+        var schema = Environment.GetEnvironmentVariable("CIA1311_DIR") is { Length: > 0 } dir
+            ? Validation.CanOpenFdSchema.Load(dir) : null;
+        var strict = configured ? CanOpenFile.Xdc.ExportStrictString(edit, name, schema)
+            : CanOpenFile.Xdd.ExportStrictString(edit, name, schema);
+        strict.Blockers.Should().BeEmpty();
+        strict.Losses.Should().BeEmpty();
+        foreach (var xml in new[] { edit, full, strict.Xml! })
+        {
+            var copy = configured ? CanOpenFile.Xdc.ReadString(xml).DeviceInfo : CanOpenFile.Xdd.ReadString(xml).DeviceInfo;
+            GetOptionalHeaderText(copy, Device, "ProfileDate").Should().Be("2024-02-29Z");
+            GetOptionalHeaderText(copy, Device, "AdditionalInformation").Should().Be(link);
+            GetOptionalHeaderText(copy, CommunicationNetwork, "ProfileDate").Should().Be("2024-01-02+01:00");
+            GetOptionalHeaderText(copy, CommunicationNetwork, "AdditionalInformation").Should().BeEmpty();
+        }
+
+        input = edit;
+        SetOptionalHeaderText(info, Device, "AdditionalInformation", null);
+        SetOptionalHeaderText(info, CommunicationNetwork, "ProfileDate", null);
+        SetOptionalHeaderText(info, Device, "ProfileDate", "2026-03-01");
+        Update().Should().NotContain("manual.xml").And.NotContain("2024-01-02").And.Contain("2026-03-01");
+    }
+
+    [Fact]
+    public void OptionalHeaderText_ProtectsAnnotationsAndValidatesBeforeChangingEitherHeader()
+    {
+        var xml = Probe.Replace("<ISO15745Reference>", """
+            <AdditionalInformation xmlns:v="urn:vendor" v:hint="v:item"><!--keep--><![CDATA[old]]></AdditionalInformation>
+            <ISO15745Reference>
+            """);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        var info = model.DeviceInfo;
+        Assert.Throws<ArgumentException>(() => SetOptionalHeaderText(info, Device, "ProfileDate", "2025-02-29"));
+        Assert.Throws<ArgumentException>(() => SetOptionalHeaderText(info, Device, "ProfileClassID", null));
+        Assert.Throws<InvalidOperationException>(() => SetOptionalHeaderText(info, Device, "AdditionalInformation", null));
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml);
+        SetOptionalHeaderText(info, Device, "AdditionalInformation", "old");
+        CanOpenFile.Xdc.UpdateCompatibleString(xml, model).Should().Be(xml);
+        SetOptionalHeaderText(info, Device, "AdditionalInformation", "info.html");
+        var edit = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
+        edit.Should().Contain("<!--keep--><![CDATA[info.html]]>").And.Contain("v:hint=\"v:item\"");
+        var canonical = CanOpenFile.Xdc.ExportCanonicalString(edit, "Probe.xdc");
+        canonical.Losses.Should().BeEmpty();
+        GetOptionalHeaderText(CanOpenFile.Xdc.ReadString(canonical.Xml).DeviceInfo, Device, "AdditionalInformation")
+            .Should().Be("info.html");
+    }
+
+    [Theory]
+    [InlineData("<AdditionalInformation>old<!--keep--></AdditionalInformation>")]
+    [InlineData("<AdditionalInformation><ext/></AdditionalInformation>")]
+    [InlineData("<AdditionalInformation/><AdditionalInformation/>")]
+    public void OptionalHeaderText_RefusesLossyRemoval(string fields)
+    {
+        var input = Probe.Replace("<ISO15745Reference>", fields + "<ISO15745Reference>");
+        var model = CanOpenFile.Xdc.ReadString(input);
+        Assert.Throws<InvalidOperationException>(() =>
+            SetOptionalHeaderText(model.DeviceInfo, Device, "AdditionalInformation", null));
+        CanOpenFile.Xdc.UpdateCompatibleString(input, model).Should().Be(input);
+    }
 }
