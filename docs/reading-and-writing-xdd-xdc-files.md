@@ -812,6 +812,7 @@ source types intact. Reader diagnostics are separate from validation results.
 | Control characters, malformed escapes, invisible formatting characters in file references and invalid hex values | Error | Error |
 | Invalid PDO COB-ID | Error for a numeric identifier | Error except for [observed v1.0 TPDO templates](canopen-fd-conformance.md#audit-of-the-23-legacy-communication-findings), which warn |
 | Communication modification flag mismatch or missing direction declared as accessPDO=no | Error | Warning |
+| Manufacturer RECORD with type 00h in a consistent 51500100h XDD | Error | Warning |
 | Zero 1019h or complete type 00h history at 1031h in a consistent 51500100h XDD | Error | Warning |
 | Incorrect USDO permissions such as read-only 1011h:01 or 1015h | Error | Error |
 
@@ -951,6 +952,13 @@ element type. CiA 463-B Table 42 gives the heterogeneous mailbox its own
 ARRAY spelling on a declared gateway at 61n0h with type 0083h (including logical offsets).
 Communication objects retain their dedicated count rules, including
 active PDO mappings, logical devices and the module list.
+
+VAR and ARRAY use simple types. RECORD uses a complex type and its
+members must be simple (CiA 1301 Tables 52–55 and §9.4.2). DOMAIN uses
+000Fh. Type ranges repeat per logical device, with 20h simple then 20h
+complex types. A manufacturer RECORD with type 00h in a historical
+51500100h XDD produces a compatibility warning. Its count and members
+are still checked. The rule does not assign a type to the record.
 
 ### Annex C syntax
 

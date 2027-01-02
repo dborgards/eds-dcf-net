@@ -42,8 +42,10 @@ public class CanOpenFdVendorValidationTests
             _ => 4
         };
         accessFindings += optionalAccess;
-        errors += zeroEntries + counters + history;
-        warnings += zeroEntries + counters + history;
+        var anonymous = name.StartsWith("PEAK/", StringComparison.Ordinal) ? 1 : 0;
+        strict.Count(i => i.Code == ValidationIssueCodes.FdType && i.Path == "0x2020").Should().Be(anonymous);
+        errors += zeroEntries + counters + history + anonymous;
+        warnings += zeroEntries + counters + history + anonymous;
         // All eight originals use a legacy internal file name. Keep the
         // earlier semantic counts separate from this additional finding.
         strict.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Error);
