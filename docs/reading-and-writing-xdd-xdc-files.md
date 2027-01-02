@@ -569,7 +569,8 @@ requires a clean structural and model check and any supplied schema.
 | XML fields | Model and editing | Write, compatible update and export |
 |---|---|---|
 | ProfileIdentification, ProfileRevision, ProfileName and ProfileSource in each ProfileHeader | CanOpenFdMetadata.GetHeaderText and SetHeaderText on an imported document | Independent by body type, including empty strings. No propagation to FileInfo, product names or the other header |
-| ProfileClassID, ProfileDate, AdditionalInformation, ISO15745Reference (part, edition and technology), IASInterfaceType and nested references | Preserved in the imported template only | Retained independently, including namespace bindings. New documents synthesize both headers |
+| ProfileDate, AdditionalInformation | CanOpenFdMetadata.GetOptionalHeaderText and SetOptionalHeaderText | Independent XML date and anyURI, inserted in Table 8 order before the reference. Null removes an unannotated field |
+| ProfileClassID, ISO15745Reference (ISO15745Part, ISO15745Edition, ProfileTechnology) and IASInterfaceType | Preserved in the imported template only | Retained independently, including namespace bindings. New documents synthesize both headers |
 | ProfileBody type, formatName, formatVersion | FD reader selects the protocol. FormatVersion is fixed | Original declarations retained, including omitted defaults |
 | fileName, fileCreator, fileModifiedBy, fileVersion | FileInfo.FileName, CreatedBy, ModifiedBy, FileVersion and FileVersionText | Deliberate edits reach both bodies. Compatible no-op keeps legacy names. Canonical export replaces both names |
 | fileCreationDate, fileCreationTime, fileModificationDate, fileModificationTime | Corresponding FileInfo date and time properties | Keep independent network spellings until edited. Invalid replacement dates or times fail |
@@ -580,18 +581,50 @@ requires a clean structural and model check and any supplied schema.
 | readOnly on vendorID, vendorInfo, productCode, revisionNumber, deviceName, deviceType and versionInfo | CanOpenFdMetadata.GetIdentityReadOnly and SetIdentityReadOnly on existing XML fields | Explicit true or false is editable. Null removes the attribute and restores the schema default true. This is a downstream UI hint. Annex A provides no such slot for buildDate or capabilities, nor a serialNumber element |
 | networkVariableChannelNumber and networkVariableChannels | DeviceInfo.DynamicChannelsSupported and DeviceInfo.Fd.Channels | Count is independent. Channel identity follows startIndex, including on reorder. Removing or rekeying an annotated channel fails. Removing the last channel moves container comments and processing instructions to ApplicationLayers. Other container extensions block removal |
 | dataType, startIndex, endIndex, maxNumber, addressOffset, byteAlignment, accessUSDO, accessPDO, accessSRDO | CanOpenFdChannel and Access | Values and omitted alignment survive round trips. Element-only attributes and Boolean hints fail on channels |
+| CANopenFDObjectList, CANopenFDDataObject (index, objectType, dataType, name) | ObjectDictionary.Objects, ObjectType, DataType and ParameterName | Objects matched by index. Changing the index changes identity |
+| CANopenFDDataElement (subIndex, name, dataType, accessUSDO, accessPDO, accessSRDO, modification, unit) | SubObjects, ParameterName, DataType and FdAccess. For a scalar, FdAccess.ElementName retains the separate 00h name | Sub-index selects the member. Scalar 00h projects onto the parent. FFh remains separate |
+| lowLimit, highLimit, defaultValue, actualValue, denotation, paramRefd, objFlags | LowLimit, HighLimit, DefaultValue, ParameterValue, Denotation, ParamRefd and ObjFlags | XDC-only actual values, denotations and references are reported by GetDescriptionLosses before conversion to XDD |
+| dummyUsage and dummy entry | ObjectDictionary.DummyUsage | Compatible edits retain legacy Dummy0001. Canonical export reports its omission |
+| TransportLayers, PhysicalLayer, Bitrates, supportedBitrates (bitratesIndex, baseClock, bitratesIndexInfo) | DeviceInfo.Fd.Bitrates with Index, BaseClock and Info | Pair identity is index plus base clock. Keep advertised pairs separate from commissioning |
+| CANopenFDGeneralProperties (granularity, nrOfRxPDO, nrOfTxPDO, maxParallelSessionsUSDO) | DeviceInfo.Granularity, NrOfRxPdo, NrOfTxPdo and Fd.MaxParallelSessionsUsdo | Full writes project these counts independently of the object list |
+| startUpSlave, groupMessaging, layerSettingServiceSlave | DeviceInfo.SimpleBootUpSlave, GroupMessaging and LssSupported | Omitted flags remain implicit until set |
+| CANopenFDMasterFeatures (masterCapable, masterStartUpCapable, flyingMaster, configurationManager, layerSettingServiceMaster) | DeviceInfo.Fd.MasterCapable, DeviceInfo.SimpleBootUpMaster, FlyingMaster, ConfigurationManager and LayerSettingServiceMaster | The template can retain an existing master group with explicit false values |
+| deviceCommissioning (nodeID, nodeName, nodeRefd, networkID, networkName, networkRefd, actualBitrates, master) | DeviceCommissioning.NodeId, NodeName, NodeRefd, NetNumber, NetworkName, NetRefd, FdBitrateIndex and CANopenManager | XDC only. Canonical export reports omitted legacy clock and bitrate annotations and a removed unset commissioning group |
 
-For example, edit only the network revision (CiA 1311-1 Table 8).
+The container and profile wrappers, body types, class identifiers, reference
+part, edition and technology select or describe the format. They remain
+structural metadata. The repeated IASInterfaceType list is preserved in
+document order without a typed collection editor. ProfileHandle is a schema
+type with no insertion point in these two headers. Namespace declarations,
+comments, processing instructions and unmodelled vendor content are carried
+by the template. There is no general XML fragment editor. Compatible
+updates are the way to preserve unrelated source spelling.
+
+Use `GetOptionalHeaderText` and `SetOptionalHeaderText` for `ProfileDate`
+and `AdditionalInformation`. The latter accepts relative references and
+never retrieves the resource. Omission returns null. Pass null to remove
+an unannotated field. Empty URI text is a present value. Duplicate or
+nested fields are ambiguous. Removing an annotated field throws before
+the model changes. Namespace declarations alone do not prevent removal.
+Updating text keeps attached comments and CDATA. In a legacy header,
+insertion uses the first following field in Table 8 order or appends
+when none exists. It leaves missing or repeated references for strict
+validation to report.
+Edits use XML text semantics, including line-ending normalization.
+
+For example, edit the network revision and the device date independently (CiA 1311-1 Table 8).
 
 ```csharp
 var model = CanOpenFile.Xdc.ReadString(xml);
 CanOpenFdMetadata.SetHeaderText(model.DeviceInfo,
     CanOpenFdProfileKind.CommunicationNetwork, "ProfileRevision", "2");
+CanOpenFdMetadata.SetOptionalHeaderText(model.DeviceInfo,
+    CanOpenFdProfileKind.Device, "ProfileDate", "2024-02-29Z");
 var edited = CanOpenFile.Xdc.UpdateCompatibleString(xml, model);
 ```
 
 The header API selects the profile by its qualified body type. It requires
-one header with one existing simple field in the FD namespace. It rejects
+one header. Required text fields must already exist in the FD namespace. It rejects
 ambiguous or nested content before changing the template. Comments, processing
 instructions, local namespace bindings and unrelated foreign extensions survive.
 A compatible no-op returns the original text. Full writes and canonical exports

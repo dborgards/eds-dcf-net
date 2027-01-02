@@ -125,7 +125,8 @@ internal static class CanOpenFdWriter
         var headers = doc.Root!.Elements(Ns + "ISO15745Profile").Elements(Ns + "ProfileHeader");
         foreach (var text in device.Descendants().Where(e => e.Name == Ns + "label" || e.Name == Ns + "description")
             .Concat(identity.Elements().Where(e => e.Name.Namespace == Ns && e.Name.LocalName != "vendorInfo"))
-            .Concat(headers.Elements().Where(e => e.Name.Namespace == Ns && CanOpenFdMetadata.IsHeaderText(e.Name.LocalName))))
+            .Concat(headers.Elements().Where(e => e.Name.Namespace == Ns &&
+                (CanOpenFdMetadata.IsHeaderText(e.Name.LocalName) || e.Name.LocalName is "ProfileDate" or "AdditionalInformation"))))
             if (text.FirstNode is XElement or XComment or XProcessingInstruction)
                 text.AddFirst(new XText(string.Empty));
 

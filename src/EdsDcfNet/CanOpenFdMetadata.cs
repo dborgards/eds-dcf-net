@@ -54,6 +54,12 @@ public static class CanOpenFdMetadata
         if (field.Value == value)
             return;
 
+        SetFieldText(field, value);
+        device.Fd!.Source = copy;
+    }
+
+    private static void SetFieldText(XElement field, string value)
+    {
         var parts = field.Nodes().OfType<XText>().ToList();
         if (parts.Count == 0)
             field.Add(new XText(value));
@@ -63,13 +69,67 @@ public static class CanOpenFdMetadata
             parts[0].Value = value;
             parts.Skip(1).Remove();
         }
+    }
+
+    /// <summary>Reads ProfileDate or AdditionalInformation from the selected FD profile header.
+    /// Returns null when absent. An empty URI is distinct from an absent field.</summary>
+    public static string? GetOptionalHeaderText(DeviceInfo device, CanOpenFdProfileKind profile, string element)
+        => OptionalField(Header(Template(device), profile), element)?.Value;
+
+    /// <summary>Inserts or edits ProfileDate (XML date) or AdditionalInformation (XML anyURI).
+    /// Passing null removes an unannotated field. URI references are never opened.</summary>
+    public static void SetOptionalHeaderText(DeviceInfo device, CanOpenFdProfileKind profile, string element, string? value)
+    {
+        var copy = new XDocument(Template(device));
+        var header = Header(copy, profile);
+        var field = OptionalField(header, element);
+        if (value == null)
+        {
+            if (field == null)
+                return;
+            if (field.Attributes().Any(a => !a.IsNamespaceDeclaration) || field.Nodes().Any(n => n is not XText))
+                throw new InvalidOperationException("Removing " + element + " would discard annotations.");
+            field.Remove();
+        }
+        else
+        {
+            XmlConvert.VerifyXmlChars(value);
+            if (!CanOpenFdProfile.ValidXmlValue(value, element == "ProfileDate" ? "date" : "anyURI"))
+                throw new ArgumentException("Invalid " + element + " value.", nameof(value));
+            if (field?.Value == value)
+                return;
+            if (field == null)
+            {
+                // Legacy headers may omit, repeat or reorder the reference. Keep existing siblings intact.
+                var next = header.Elements().FirstOrDefault(e =>
+                    e.Name == Ns + "ISO15745Reference" || e.Name == Ns + "IASInterfaceType" ||
+                    element == "ProfileDate" && e.Name == Ns + "AdditionalInformation");
+                var added = new XElement(Ns + element, value);
+                if (next == null)
+                    header.Add(added);
+                else
+                    next.AddBeforeSelf(added);
+            }
+            else
+                SetFieldText(field, value);
+        }
         device.Fd!.Source = copy;
+    }
+
+    private static XElement? OptionalField(XElement header, string element)
+    {
+        if (element is not ("ProfileDate" or "AdditionalInformation"))
+            throw new ArgumentException("Expected ProfileDate or AdditionalInformation.", nameof(element));
+        var fields = header.Elements(Ns + element).Take(2).ToList();
+        if (fields.Count > 1 || fields.Count == 1 && fields[0].HasElements)
+            throw new InvalidOperationException("Expected at most one simple " + element + ".");
+        return fields.FirstOrDefault();
     }
 
     internal static bool IsHeaderText(string element)
         => element is "ProfileIdentification" or "ProfileRevision" or "ProfileName" or "ProfileSource";
 
-    private static XElement HeaderField(XDocument doc, CanOpenFdProfileKind profile, string element)
+    private static XElement Header(XDocument doc, CanOpenFdProfileKind profile)
     {
         var type = profile switch
         {
@@ -77,11 +137,18 @@ public static class CanOpenFdMetadata
             CanOpenFdProfileKind.CommunicationNetwork => Network,
             _ => throw new ArgumentOutOfRangeException(nameof(profile))
         };
+        var headers = Body(doc, type).Parent!.Elements(Ns + "ProfileHeader").Take(2).ToList();
+        if (headers.Count != 1)
+            throw new InvalidOperationException("Expected exactly one ProfileHeader.");
+        return headers[0];
+    }
+
+    private static XElement HeaderField(XDocument doc, CanOpenFdProfileKind profile, string element)
+    {
         if (!IsHeaderText(element))
             throw new ArgumentException("Expected a text field from CiA 1311-1 Table 8.", nameof(element));
-        var headers = Body(doc, type).Parent!.Elements(Ns + "ProfileHeader").ToList();
-        var fields = headers.Elements(Ns + element).ToList();
-        if (headers.Count != 1 || fields.Count != 1 || fields[0].HasElements)
+        var fields = Header(doc, profile).Elements(Ns + element).Take(2).ToList();
+        if (fields.Count != 1 || fields[0].HasElements)
             throw new InvalidOperationException("Expected one simple " + element + " in one ProfileHeader.");
         return fields[0];
     }

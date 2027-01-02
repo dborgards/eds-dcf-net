@@ -125,6 +125,21 @@ public class CanOpenFdVendorRoundTripTests
         Read(edited).ObjectDictionary.Should().BeEquivalentTo(source.ObjectDictionary);
         CheckExport(edited);
 
+        CanOpenFdMetadata.SetOptionalHeaderText(source.DeviceInfo, CanOpenFdProfileKind.Device,
+            "ProfileDate", "2024-02-29Z");
+        CanOpenFdMetadata.SetOptionalHeaderText(source.DeviceInfo, CanOpenFdProfileKind.CommunicationNetwork,
+            "AdditionalInformation", "manual.xml?ref=1&lang=en");
+        var metadata = Update();
+        CheckExport(metadata);
+        foreach (var text in new[] { metadata, Export(metadata).Xml })
+        {
+            var info = Read(text).DeviceInfo;
+            CanOpenFdMetadata.GetOptionalHeaderText(info, CanOpenFdProfileKind.Device,
+                "ProfileDate").Should().Be("2024-02-29Z");
+            CanOpenFdMetadata.GetOptionalHeaderText(info, CanOpenFdProfileKind.CommunicationNetwork,
+                "AdditionalInformation").Should().Be("manual.xml?ref=1&lang=en");
+        }
+
         void CheckExport(string text)
         {
             var export = Export(text);
