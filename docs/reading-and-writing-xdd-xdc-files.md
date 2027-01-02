@@ -554,6 +554,10 @@ covers that region only. Extra declarations are allowed. Update the list
 when adding translations. Tolerant import and compatible edits preserve
 legacy tags without rewriting the list.
 
+Generated vendor and capability labels use the first declared language,
+including its region if given. Without a declaration they default to `en`.
+Existing language tags stay unchanged.
+
 ### FD metadata round-trip matrix
 
 CiA 1311-1 §§5.2–5.5 and Annex A define the XML slots below. Full writes
@@ -1235,7 +1239,7 @@ Replace an existing entry at its index or remove it with a null value.
 Read the snapshot again after removal. The editor accepts XML
 `language` syntax. Strict checks additionally apply the [FD language rules](#fd-language-tags). Only descriptions can have a URI. The last capability text,
 the last legacy name, and removal of annotated entries are protected.
-A pending vendor name appears as an English label if no label exists yet.
+A pending vendor name uses the same [language as a generated label](#fd-language-tags).
 Adding a description at that position inserts it before the pending label.
 The first vendor and device name labels track `VendorName` and
 `ProductName`. `Fd.Capabilities` lists capability labels only.

@@ -120,7 +120,7 @@ public static class CanOpenFdMetadata
         if (group != CanOpenFdTextGroup.Capabilities && first >= 0)
             texts[first] = texts[first] with { Text = group == CanOpenFdTextGroup.Vendor ? device.VendorName : device.ProductName };
         if (group == CanOpenFdTextGroup.Vendor && first < 0 && device.VendorName.Length != 0)
-            return texts.Concat(new[] { new CanOpenFdText("en", device.VendorName) }).ToArray();
+            return texts.Concat(new[] { new CanOpenFdText(device.Fd!.DefaultLabelLanguage, device.VendorName) }).ToArray();
         return texts;
     }
 
@@ -145,9 +145,9 @@ public static class CanOpenFdMetadata
 
         if (group == CanOpenFdTextGroup.Vendor && parent.Element(Ns + "label") == null && device.VendorName.Length != 0)
         {
-            // The scalar alias already represents a pending English label. A
+            // The scalar alias already represents a pending label. A
             // description at that position goes before it, never over it.
-            var pending = new XElement(Ns + "label", new XAttribute("lang", "en"), device.VendorName);
+            var pending = new XElement(Ns + "label", new XAttribute("lang", device.Fd.DefaultLabelLanguage), device.VendorName);
             parent.Add(pending);
             var pendingSlot = next++;
             if (index == entries.Count && value?.IsDescription == true)

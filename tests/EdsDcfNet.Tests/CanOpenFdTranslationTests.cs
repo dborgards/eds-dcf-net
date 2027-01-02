@@ -264,13 +264,16 @@ public class CanOpenFdTranslationTests
             saved.Replace("lang=\"en\">Acme", "lang=\"de\">Acme"));
     }
 
-    [Fact]
-    public void PendingVendorName_IsMaterializedBeforeAddingDescriptions()
+    [Theory]
+    [InlineData(null, "en")]
+    [InlineData("fr-CA en", "fr-CA")]
+    public void PendingVendorName_IsMaterializedBeforeAddingDescriptions(string? languages, string expected)
     {
         var model = CanOpenFile.Xdd.ReadString(Description);
         var info = model.DeviceInfo;
+        info.Fd!.SupportedLanguages = languages;
         info.VendorName = "Acme";
-        GetTexts(info, Vendor).Should().Equal(new CanOpenFdText("en", "Acme"));
+        GetTexts(info, Vendor).Should().Equal(new CanOpenFdText(expected, "Acme"));
         SetText(info, Vendor, 0, new("en", "Info", IsDescription: true));
         info.VendorName.Should().Be("Acme");
         var output = CanOpenFile.Xdd.UpdateCompatibleString(Description, model);
@@ -278,7 +281,7 @@ public class CanOpenFdTranslationTests
         {
             var copy = CanOpenFile.Xdd.ReadString(xml).DeviceInfo;
             copy.VendorName.Should().Be("Acme");
-            GetTexts(copy, Vendor).Should().Equal(new CanOpenFdText("en", "Info", true), new CanOpenFdText("en", "Acme"));
+            GetTexts(copy, Vendor).Should().Equal(new CanOpenFdText("en", "Info", true), new CanOpenFdText(expected, "Acme"));
         }
     }
 

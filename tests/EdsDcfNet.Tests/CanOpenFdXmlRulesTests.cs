@@ -86,6 +86,38 @@ public class CanOpenFdXmlRulesTests
         => Reject(doc => doc.Descendants(doc.Root!.Name.Namespace + "ProfileBody").First()
             .SetAttributeValue("supportedLanguages", list), "supportedLanguages");
 
+    [Theory]
+    [InlineData(null, "en")]
+    [InlineData("de", "de")]
+    [InlineData(" \tde-AT\r\n fr en ", "de-AT")]
+    public void Language_NewDocumentUsesFirstDeclaredLanguageForBothLabels(string? languages, string expected)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var info = model.DeviceInfo;
+        info.Fd!.Source = null;
+        info.Fd.SupportedLanguages = languages;
+        info.VendorName = "Firma";
+        var xml = CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated);
+        var copy = CanOpenFile.Xdc.ReadString(xml, Strict).DeviceInfo;
+        CanOpenFdMetadata.GetTexts(copy, CanOpenFdTextGroup.Vendor).Should().Equal(new CanOpenFdText(expected, "Firma"));
+        CanOpenFdMetadata.GetTexts(copy, CanOpenFdTextGroup.Capabilities).Should().Equal(new CanOpenFdText(expected, info.ProductName));
+    }
+
+    [Theory]
+    [InlineData("de", "de")]
+    [InlineData("fr-CA de", "fr-CA")]
+    public void Language_NewVendorLabelPreservesExistingCapabilityLanguage(string languages, string expected)
+    {
+        var input = Probe.Replace("lang=\"en\"", "lang=\"de\"")
+            .Replace("ProfileBody_Device_CANopenFD\"", "ProfileBody_Device_CANopenFD\" supportedLanguages=\"" + languages + "\"");
+        var model = CanOpenFile.Xdc.ReadString(input, Strict);
+        model.DeviceInfo.VendorName = "Firma";
+        var xml = CanOpenFile.Xdc.UpdateString(input, model, CanOpenWriteOptions.Validated);
+        var copy = CanOpenFile.Xdc.ReadString(xml, Strict).DeviceInfo;
+        CanOpenFdMetadata.GetTexts(copy, CanOpenFdTextGroup.Vendor).Should().Equal(new CanOpenFdText(expected, "Firma"));
+        CanOpenFdMetadata.GetTexts(copy, CanOpenFdTextGroup.Capabilities).Should().OnlyContain(t => t.Language == "de");
+    }
+
     [Fact]
     public void Language_ValidatesVendorLabelsDuringEditsAndKeepsForeignContent()
     {

@@ -75,7 +75,7 @@ internal static class CanOpenFdStructure
         var supported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (device.Attribute("supportedLanguages") is { } list)
         {
-            foreach (var tag in list.Value.Split(XmlWhitespace, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var tag in Models.CanOpenFdProfile.SplitLanguages(list.Value))
             {
                 if (!Valid(tag))
                     throw Error(device, "invalid supportedLanguages");
