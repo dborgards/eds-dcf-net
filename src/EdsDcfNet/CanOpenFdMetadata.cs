@@ -65,6 +65,9 @@ public static class CanOpenFdMetadata
         device.Fd!.Source = copy;
     }
 
+    internal static bool IsHeaderText(string element)
+        => element is "ProfileIdentification" or "ProfileRevision" or "ProfileName" or "ProfileSource";
+
     private static XElement HeaderField(XDocument doc, CanOpenFdProfileKind profile, string element)
     {
         var type = profile switch
@@ -73,7 +76,7 @@ public static class CanOpenFdMetadata
             CanOpenFdProfileKind.CommunicationNetwork => Network,
             _ => throw new ArgumentOutOfRangeException(nameof(profile))
         };
-        if (element is not ("ProfileIdentification" or "ProfileRevision" or "ProfileName" or "ProfileSource"))
+        if (!IsHeaderText(element))
             throw new ArgumentException("Expected a text field from CiA 1311-1 Table 8.", nameof(element));
         var headers = Body(doc, type).Parent!.Elements(Ns + "ProfileHeader").ToList();
         var fields = headers.Elements(Ns + element).ToList();

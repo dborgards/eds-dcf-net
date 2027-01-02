@@ -97,4 +97,23 @@ public class CanOpenFdHeaderTests
         Assert.Throws<InvalidOperationException>(() => SetHeaderText(model.DeviceInfo, Device, "ProfileName", "Name"));
         CanOpenFile.Xdc.UpdateCompatibleString(input, model).Should().Be(input);
     }
+
+    [Theory]
+    [InlineData("<!--keep-->")]
+    [InlineData("<?vendor keep?>old")]
+    public void HeaderText_LeadingAnnotationDoesNotIntroduceWhitespace(string content)
+    {
+        var input = Probe.Replace("<ProfileName>Counter", $"<ProfileName>{content}");
+        var model = CanOpenFile.Xdc.ReadString(input);
+        SetHeaderText(model.DeviceInfo, CommunicationNetwork, "ProfileName", "Name");
+        var full = CanOpenFile.Xdc.WriteToString(model);
+        GetHeaderText(CanOpenFile.Xdc.ReadString(full).DeviceInfo, CommunicationNetwork, "ProfileName").Should().Be("Name");
+        var edit = CanOpenFile.Xdc.UpdateCompatibleString(input, model);
+        var canonical = CanOpenFile.Xdc.ExportCanonicalString(edit, "Probe.xdc").Xml;
+        foreach (var xml in new[] { full, edit, canonical })
+        {
+            xml.Should().Contain($"<ProfileName>{content}</ProfileName>");
+            xml.Should().Contain($"<ProfileName>{content.Replace("old", "")}Name</ProfileName>");
+        }
+    }
 }
