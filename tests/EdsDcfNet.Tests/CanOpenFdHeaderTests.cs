@@ -116,4 +116,21 @@ public class CanOpenFdHeaderTests
             xml.Should().Contain($"<ProfileName>{content.Replace("old", "")}Name</ProfileName>");
         }
     }
+
+    [Theory]
+    [InlineData("New & <value>")]
+    [InlineData("After ]]> end")]
+    [InlineData("")]
+    public void HeaderText_UpdatesCDataWithoutLosingAnnotations(string value)
+    {
+        var input = Probe.Replace("Probe device", "<![CDATA[Probe]]><!--keep--> device");
+        var model = CanOpenFile.Xdc.ReadString(input);
+        SetHeaderText(model.DeviceInfo, Device, "ProfileIdentification", value);
+        var expected = input.Replace("<![CDATA[Probe]]><!--keep--> device",
+            "<![CDATA[" + value.Replace("]]>", "]]]]><![CDATA[>") + "]]><!--keep-->");
+        CanOpenFile.Xdc.UpdateCompatibleString(input, model).Should().Be(expected);
+        CanOpenFile.Xdc.UpdateString(input, model).Should().Be(expected);
+        var full = CanOpenFile.Xdc.WriteToString(model);
+        GetHeaderText(CanOpenFile.Xdc.ReadString(full).DeviceInfo, Device, "ProfileIdentification").Should().Be(value);
+    }
 }

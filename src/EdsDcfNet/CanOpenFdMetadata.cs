@@ -59,7 +59,8 @@ public static class CanOpenFdMetadata
             field.Add(new XText(value));
         else
         {
-            parts[0].ReplaceWith(new XText(value));
+            // Keep the first node's CDATA form in sync with XmlTextUpdater.
+            parts[0].Value = value;
             parts.Skip(1).Remove();
         }
         device.Fd!.Source = copy;
