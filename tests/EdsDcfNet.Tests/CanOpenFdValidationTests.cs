@@ -312,7 +312,8 @@ public class CanOpenFdValidationTests
         var device = CanOpenFile.Xdc.ReadString(WithStructure);
         var objects = device.ObjectDictionary.Objects;
         foreach (var obj in objects.Values)
-            obj.SubObjects[0xFF] = new() { SubIndex = 0xFF, DataType = 7, FdAccess = ReadOnlyAccess, DefaultValue = "7" };
+            obj.SubObjects[0xFF] = new() { SubIndex = 0xFF, DataType = 7, FdAccess = ReadOnlyAccess,
+                DefaultValue = FormattableString.Invariant($"0x{obj.DataType:X4}{obj.ObjectType:X2}") };
         objects[0x1800].SubObjects[1].ParameterValue = "0x80000000";
         objects[0x1800].SubObjects[2].ParameterValue = " ";
         CanOpenFile.Validate(device).Should().BeEmpty();

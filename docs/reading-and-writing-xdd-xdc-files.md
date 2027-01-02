@@ -962,6 +962,11 @@ complex types. A manufacturer RECORD with type 00h in a historical
 51500100h XDD produces a compatibility warning. Its count and members
 are still checked. The rule does not assign a type to the record.
 
+When FFh is present it has type UNSIGNED32 and describes its parent
+(CiA 1301 Figure 44). The high byte is zero, bits 23–8 encode the full
+data type and the low byte gives the object code. Factory and configured
+words are checked independently. The element and its literals are optional.
+
 ### Annex C syntax
 
 Strict reading checks the internal `fileName` in both profile bodies. XDD
