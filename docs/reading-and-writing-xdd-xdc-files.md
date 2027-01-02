@@ -605,7 +605,7 @@ and `AdditionalInformation`. The latter accepts relative references and
 never retrieves the resource. Omission returns null. Pass null to remove
 an unannotated field. Empty URI text is a present value. Duplicate or
 nested fields are ambiguous. Removing an annotated field throws before
-the model changes. Updating text keeps attached comments and CDATA.
+the model changes. Namespace declarations alone do not prevent removal. Updating text keeps attached comments and CDATA.
 Edits use XML text semantics, including line-ending normalization.
 
 For example, edit the network revision and the device date independently (CiA 1311-1 Table 8).

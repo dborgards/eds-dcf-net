@@ -216,4 +216,35 @@ public class CanOpenFdHeaderTests
             SetOptionalHeaderText(model.DeviceInfo, Device, "AdditionalInformation", null));
         CanOpenFile.Xdc.UpdateCompatibleString(input, model).Should().Be(input);
     }
+
+    [Theory]
+    [InlineData("<ProfileDate xmlns='http://www.canopenfd.org/xml/1.0'>2024-01-02</ProfileDate>", "ProfileDate")]
+    [InlineData("<fd:AdditionalInformation xmlns:fd='http://www.canopenfd.org/xml/1.0'>manual.xml</fd:AdditionalInformation>", "AdditionalInformation")]
+    public void OptionalHeaderText_LocalNamespaceDeclarationsDoNotBlockRemoval(string content, string field)
+    {
+        var input = Probe.Replace("<ISO15745Reference>", content + "<ISO15745Reference>");
+        var model = CanOpenFile.Xdc.ReadString(input);
+        SetOptionalHeaderText(model.DeviceInfo, Device, field, null);
+        var edit = CanOpenFile.Xdc.UpdateCompatibleString(input, model);
+        var copy = CanOpenFile.Xdc.ReadString(edit, new() { StrictParsing = true });
+        GetOptionalHeaderText(copy.DeviceInfo, Device, field).Should().BeNull();
+        GetOptionalHeaderText(copy.DeviceInfo, CommunicationNetwork, field).Should().NotBeNull();
+        edit.Should().Contain(content);
+    }
+
+    [Fact]
+    public void OptionalHeaderText_InsertBeforeReferenceEvenWhenLegacyLinkFollowsIt()
+    {
+        const string reference = "</ISO15745Reference>";
+        const string legacy = reference + "<AdditionalInformation>manual.xml</AdditionalInformation>";
+        var input = Description.Replace(reference, legacy);
+        var model = CanOpenFile.Xdd.ReadString(input);
+        SetOptionalHeaderText(model.DeviceInfo, Device, "ProfileDate", "2024-01-02");
+        var edit = CanOpenFile.Xdd.UpdateCompatibleString(input, model);
+        edit.Should().Contain(legacy);
+        var doc = XDocument.Parse(edit);
+        var ns = doc.Root!.Name.Namespace;
+        var header = doc.Descendants(ns + "ProfileHeader").First();
+        header.Element(ns + "ProfileDate")!.IsBefore(header.Element(ns + "ISO15745Reference")!).Should().BeTrue();
+    }
 }

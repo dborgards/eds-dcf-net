@@ -87,7 +87,7 @@ public static class CanOpenFdMetadata
         {
             if (field == null)
                 return;
-            if (field.HasAttributes || field.Nodes().Any(n => n is not XText))
+            if (field.Attributes().Any(a => !a.IsNamespaceDeclaration) || field.Nodes().Any(n => n is not XText))
                 throw new InvalidOperationException("Removing " + element + " would discard annotations.");
             field.Remove();
         }
@@ -100,9 +100,10 @@ public static class CanOpenFdMetadata
                 return;
             if (field == null)
             {
-                // In Table 8 both optional fields precede the required reference.
-                var next = element == "ProfileDate" ? OptionalField(header, "AdditionalInformation") : null;
-                next ??= Required(header, "ISO15745Reference");
+                // Keep a new date ahead of both fields even in a misordered legacy header.
+                var next = Required(header, "ISO15745Reference");
+                if (element == "ProfileDate" && OptionalField(header, "AdditionalInformation") is { } link && link.IsBefore(next))
+                    next = link;
                 next.AddBeforeSelf(new XElement(Ns + element, value));
             }
             else
