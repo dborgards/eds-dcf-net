@@ -127,24 +127,24 @@ public sealed class CanOpenFdProfile
     {
         if (DeviceClass?.Trim() is not (null or "compact" or "modular" or "configurable"))
             return "deviceClass";
-        if (SupportedLanguages != null && !Valid(SupportedLanguages, "NMTOKENS"))
+        if (SupportedLanguages != null && !ValidXmlValue(SupportedLanguages, "NMTOKENS"))
             return "supportedLanguages";
-        if (BuildDate != null && !Valid(BuildDate, "date"))
+        if (BuildDate != null && !ValidXmlValue(BuildDate, "date"))
             return "buildDate";
         return null;
+    }
 
-        static bool Valid(string text, string type)
+    internal static bool ValidXmlValue(string text, string type)
+    {
+        var schemaType = XmlSchemaType.GetBuiltInSimpleType(new XmlQualifiedName(type, XmlSchema.Namespace));
+        try
         {
-            var schemaType = XmlSchemaType.GetBuiltInSimpleType(new XmlQualifiedName(type, XmlSchema.Namespace));
-            try
-            {
-                schemaType!.Datatype!.ParseValue(text, new NameTable(), null);
-                return true;
-            }
-            catch (XmlSchemaException)
-            {
-                return false;
-            }
+            schemaType!.Datatype!.ParseValue(text, new NameTable(), null);
+            return true;
+        }
+        catch (XmlSchemaException)
+        {
+            return false;
         }
     }
 

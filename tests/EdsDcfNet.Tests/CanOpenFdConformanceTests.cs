@@ -194,9 +194,9 @@ public class CanOpenFdConformanceTests
         CanOpenFdMetadata.GetIdentityReadOnly(CanOpenFile.Xdc.ReadString(exported.Xml!, Strict).DeviceInfo, "vendorID")
             .Should().BeFalse();
 
-        // Strict structural reading does not interpret this optional UI hint.
-        // Its typed accessor must still reject an invalid flag without Annex A.
-        var invalid = CanOpenFile.Xdc.ReadString(InvalidIdentityFlag(), Strict);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(InvalidIdentityFlag(), Strict))
+            .Message.Should().Contain("readOnly");
+        var invalid = CanOpenFile.Xdc.ReadString(InvalidIdentityFlag());
         CanOpenFile.Validate(invalid).Should().BeEmpty();
         Assert.Throws<EdsParseException>(() => CanOpenFdMetadata.GetIdentityReadOnly(invalid.DeviceInfo, "vendorID"));
     }
