@@ -41,7 +41,19 @@ public class CanOpenFdVendorValidationTests
             "NXP-SDK/CANopenFD_NXP_SDK_CiA401-BF.xdd" => 6,
             _ => 4
         };
-        accessFindings += optionalAccess;
+        var names = name switch
+        {
+            "PEAK/Digital1_DR_CiA401.xdd" => 25,
+            "PEAK/PCAN-MicroMod-FD-Analog1_CiA401.xdd" => 39,
+            "PEAK/PCAN-MicroMod-FD-Digital1-2_CiA401.xdd" => 45,
+            "PEAK/PCAN-MicroMod-FD-Evaluation-Board_CiA401.xdd" => 42,
+            "NXP-SDK/CANopenFDNXPSDK_Mgr.xdd" => 26,
+            "NXP-SDK/CANopenFD_NXP_SDK_CiA401-BF.xdd" => 18,
+            _ => 0
+        };
+        strict.Count(i => i.Code == ValidationIssueCodes.FdAttribute &&
+            i.Message.StartsWith("Dictionary name", StringComparison.Ordinal)).Should().Be(names);
+        accessFindings += optionalAccess + names;
         var anonymous = name.StartsWith("PEAK/", StringComparison.Ordinal) ? 1 : 0;
         strict.Count(i => i.Code == ValidationIssueCodes.FdType && i.Path == "0x2020").Should().Be(anonymous);
         var dummies = Enumerable.Range(2, 6 * history).Select(i => $"0x{i:X4}").ToArray();

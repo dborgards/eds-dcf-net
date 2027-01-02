@@ -804,6 +804,7 @@ source types intact. Reader diagnostics are separate from validation results.
 | Zero identity entry (1018h:01–04) | Error | Warning unless identity fields disagree |
 | Node ID above 127 | Error | Error |
 | Reserved object index | Error | Error |
+| Object or element name outside the CiA 1301 alphabet | Error | Warning |
 | Recognized node-relative default | Syntax error in model validation | Validate the resolved values |
 | Representable legacy numeric spelling in a value or limit (e.g. REAL32 `1e3` or UNSIGNED16 `0XFF`) | Error | Warning, range checks still apply |
 | Malformed or out-of-range numbers | Error | Error |
@@ -940,6 +941,18 @@ The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
 
 ### Generic FD object dictionary rules
+
+CiA 1301 §§9.4.2–3 allow Latin letters, decimal digits, whitespace, plus
+and minus in object and element names. The validator uses ASCII digits
+and Latin letters in Basic Latin, Latin-1, Extended A/B and Additional.
+The rule concerns characters only. XML parsing preserves names, including
+the scalar element at 00h. Model validation and validated export report
+`FD_ATTRIBUTE` at the object or element. Compatibility warns instead.
+The narrower alphabet also excludes spellings used in the specifications,
+such as TIME_OF_DAY (Table 63), IO_LINK_DATA at 0060h and the slash in
+the data storage entry (CiA 463-B). These examples do not expand the
+alphabet in §§9.4.2–3. Identity
+labels, units and denotations are outside this rule.
 
 The model validator applies CiA 1301 Table 63 to dictionary indices,
 object types and element data types. Reserved codes 000Eh, 0017h,

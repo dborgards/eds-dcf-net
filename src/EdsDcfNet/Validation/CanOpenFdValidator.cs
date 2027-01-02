@@ -482,6 +482,22 @@ internal static class CanOpenFdValidator
         static uint ReservedManagerBits(uint? value) =>
             value is uint bits && (bits & 1) != 0 ? bits & ~0x0Bu : 0;
 
+        // CiA 1301 §§9.4.2–3 constrain dictionary names, not identity labels.
+        void CheckName(ushort index, byte? sub, string? name)
+        {
+            foreach (var c in name ?? "")
+            {
+                token.ThrowIfCancellationRequested();
+                if (c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '+' or '-' ||
+                    char.IsWhiteSpace(c) ||
+                    c is >= '\u00C0' and <= '\u024F' or >= '\u1E00' and <= '\u1EFF' && char.IsLetter(c))
+                    continue;
+                Add(index, sub, FdAttribute, "Dictionary name permits Latin letters, digits, whitespace, + and - only.",
+                    options.FdCompatibility ? ValidationSeverity.Warning : ValidationSeverity.Error);
+                break;
+            }
+        }
+
         bool InvalidDefault(string? text, Func<uint, bool> valid)
         {
             var end = options.FdCompatibility && Relative(text) ? lastId : firstId;
@@ -496,6 +512,9 @@ internal static class CanOpenFdValidator
         foreach (var (index, obj) in objects)
         {
             token.ThrowIfCancellationRequested();
+            CheckName(index, null, obj.ParameterName);
+            if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.Domain or CanOpenObjectType.DefType)
+                CheckName(index, 0, obj.FdAccess?.ElementName);
             if (obj.ObjectType == CanOpenObjectType.Null || !CanOpenObjectType.IsValid(obj.ObjectType))
                 Add(index, null, FdType, "Invalid CANopen object code.");
             if (FdDictionary.Reserved(index) || index is 0 or 1 or >= 0x0260 and <= 0x0FFF or >= 0x1003 and <= 0x1004
@@ -538,6 +557,7 @@ internal static class CanOpenFdValidator
             foreach (var (key, sub) in obj.SubObjects)
             {
                 token.ThrowIfCancellationRequested();
+                CheckName(index, key, sub.ParameterName);
                 if (generic && obj.ObjectType == CanOpenObjectType.Array && key is not (0 or 0xFF)
                     && obj.DataType is ushort type && sub.DataType != type && !mailbox)
                     Add(index, key, FdType, "ARRAY element must match the declared data type.");
