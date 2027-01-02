@@ -69,7 +69,7 @@ public class CanOpenFdPdoConstraintTests
         var model = CanOpenFile.Xdc.ReadString(Probe);
         var entries = model.ObjectDictionary.Objects[0x1A00].SubObjects;
         entries[64] = entries[2];
-        entries[0xFF] = entries[2];
+        entries[0xFF] = new() { SubIndex = 0xFF, DataType = 7, DefaultValue = "0x2109", FdAccess = entries[2].FdAccess };
         CanOpenFile.Validate(model).Should().BeEmpty();
         entries[65] = entries[2];
         entries[1].DefaultValue = "0x2000FF40";

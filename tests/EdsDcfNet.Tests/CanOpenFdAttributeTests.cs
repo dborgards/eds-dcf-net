@@ -94,7 +94,7 @@ public class CanOpenFdAttributeTests
         var structure = domain.SubObjects[0xFF] = new()
         {
             SubIndex = 0xFF, ParameterName = "Structure", DataType = CanOpenDataType.Unsigned32,
-            DefaultValue = "7", FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: false)
+            DefaultValue = "0x00000F02", FdAccess = new(UsdoAccess.ReadOnly, ProcessDataAccess.None, Modification: false)
         };
         CanOpenFile.Validate(model).Should().BeEmpty();
         var xml = CanOpenFile.Xdc.WriteToString(model, new() { ValidateBeforeWrite = true });

@@ -530,6 +530,19 @@ internal static class CanOpenFdValidator
                 if (generic && (obj.ObjectType == CanOpenObjectType.Record || mailbox) && key is not (0 or 0xFF) &&
                     !FdDictionary.Reserved(sub.DataType) && !FdDictionary.Simple(sub.DataType))
                     Add(index, key, FdType, "RECORD and mailbox members require a simple data type.");
+                if (key == 0xFF && sub.DataType == CanOpenDataType.Unsigned32 && obj.DataType is ushort parent)
+                {
+                    // CiA 1301 Figure 44. Checking both ends also covers a linear
+                    // node-relative legacy default for an uncommissioned device.
+                    var word = ((uint)parent << 8) | obj.ObjectType;
+                    if (LogicalValue(sub.DefaultValue, null, firstId) is uint initial &&
+                        (initial != word || LogicalValue(sub.DefaultValue, null, lastId) != word))
+                        Add(index, key, ValidationIssueCodes.FdValue, FormattableString.Invariant(
+                            $"Factory default. Expected structure word 0x{word:X8}."));
+                    if (Value(null, sub.ParameterValue) is uint actual && actual != word)
+                        Add(index, key, ValidationIssueCodes.FdValue, FormattableString.Invariant(
+                            $"Configured value. Expected structure word 0x{word:X8}."));
+                }
                 CheckAttributes(index, key, false, sub.FdAccess, sub.ObjFlags, sub.DefaultValue, sub.ParameterValue,
                     sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);

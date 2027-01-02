@@ -261,4 +261,45 @@ public class CanOpenFdDictionaryTests
         CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(Insert(Probe, extra)), options).Should()
             .ContainSingle(i => i.Code == FdType && i.Severity == ValidationSeverity.Error);
     }
+
+    [Theory]
+    [InlineData("0x01000507")]
+    [InlineData("0x80000507")]
+    [InlineData("0x00000607")]
+    [InlineData("0x00000509")]
+    [InlineData("0x00010507")]
+    public void StructureWord_ValidatesAllFields(string word)
+        => Reject(Item(7, 5, Element(0, 5) + Element(255, 7, word)), FdValue, "0x2002:FF");
+
+    [Fact]
+    public void StructureWord_UsesFullTypeAndIsOptional()
+    {
+        Accept(Item(7, 0x23F, Element(0, 0x23F) + Element(255, 7, "0x00023F07")));
+        Accept(Item(9, 0x40, Element(0, 5, "0") + Element(255, 7)));
+        Reject(Item(7, 5, Element(0, 5) + Element(255, 6, "0x507")), FdType, "0x2002:FF");
+    }
+
+    [Theory]
+    [InlineData("0x507", "0x607", "Configured")]
+    [InlineData("0x607", "0x507", "Factory")]
+    public void StructureWord_ChecksBothValues(string initial, string actual, string source)
+    {
+        var extra = Item(7, 5, Element(0, 5) + Element(255, 7, initial, actual));
+        var model = CanOpenFile.Xdc.ReadString(Insert(Probe, extra));
+        CanOpenFile.Validate(model).Should().ContainSingle(i => i.Code == FdValue && i.Path == "0x2002:FF")
+            .Which.Message.Should().Contain(source);
+        var obj = model.ObjectDictionary.Objects[0x2002];
+        obj.DataType = null;
+        CanOpenFile.Validate(model).Should().NotContain(i => i.Code == FdValue && i.Path == "0x2002:FF");
+    }
+
+    [Fact]
+    public void StructureWord_NodeRelativeDefaultMustMatchForEveryApplicableNode()
+    {
+        var extra = Item(7, 5, Element(0, 5) + Element(255, 7, "$NODEID+0x500"));
+        var options = new CanOpenValidationOptions { FdCompatibility = true };
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(Insert(Probe, extra)), options).Should().BeEmpty();
+        CanOpenFile.Validate(CanOpenFile.Xdd.ReadString(Insert(Description, extra)), options)
+            .Should().ContainSingle(i => i.Code == FdValue && i.Path == "0x2002:FF");
+    }
 }
