@@ -134,4 +134,115 @@ public class CanOpenFdXmlRulesTests
         Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.WriteToString(model, CanOpenWriteOptions.Validated))
             .ToString().Should().Contain("de-AT");
     }
+
+    [Theory]
+    [InlineData("vendorID", "readOnly", "maybe")]
+    [InlineData("ProfileBody", "fileModificationDate", "2025-02-29")]
+    [InlineData("ProfileBody", "fileModificationTime", "25:00:00")]
+    [InlineData("ProfileName", "lang", "de")]
+    [InlineData("label", "URI", "urn:link")]
+    [InlineData("ProfileHeader", "extra", "true")]
+    public void Layout_InvalidAttributesInTheTemplate(string element, string field, string text)
+        => Reject(doc => doc.Descendants(doc.Root!.Name.Namespace + element).Last()
+            .SetAttributeValue(field, text), field);
+
+    [Fact]
+    public void Layout_RejectsStrayElementsOrderAndDuplicates()
+    {
+        Reject(doc => Header(doc).Add(new XElement(doc.Root!.Name.Namespace + "Typo")), "Typo");
+        Reject(doc => Header(doc).Add(new XElement("ProfileName")), "ProfileName");
+        Reject(doc => Header(doc).Add("unexpected"), "text");
+        Reject(doc => Header(doc).SetAttributeValue(doc.Root!.Name.Namespace + "unexpected", "1"), "unexpected");
+        Reject(doc => Header(doc).AddFirst(new XElement(doc.Root!.Name.Namespace + "AdditionalInformation")), "order");
+        Reject(doc => Header(doc).Element(doc.Root!.Name.Namespace + "ProfileClassID")!
+            .AddAfterSelf(new XElement(doc.Root.Name.Namespace + "ProfileDate", "2025-02-29")), "ProfileDate");
+        Reject(doc => Header(doc).Element(doc.Root!.Name.Namespace + "ProfileClassID")!.AddAfterSelf(
+            new XElement(doc.Root.Name.Namespace + "ProfileDate", "2024-02-29"),
+            new XElement(doc.Root.Name.Namespace + "ProfileDate", "2024-02-29")), "duplicate");
+
+        static XElement Header(XDocument doc) => doc.Descendants(doc.Root!.Name.Namespace + "ProfileHeader").Last();
+    }
+
+    [Theory]
+    [InlineData("DeviceIdentity", "vendorInfo", "vendorID")]
+    [InlineData("ApplicationLayers", "dummyUsage", "CANopenFDObjectList")]
+    [InlineData("ApplicationLayers", "networkVariableChannels", "CANopenFDObjectList")]
+    public void Layout_RejectsEmptyOptionalContainers(string parent, string container, string preceding)
+    {
+        var doc = XDocument.Parse(Description);
+        var ns = doc.Root!.Name.Namespace;
+        doc.Descendants(ns + parent).Single().Element(ns + preceding)!.AddAfterSelf(new XElement(ns + container));
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(doc.ToString(), Strict)).Message.Should().Contain(container);
+    }
+
+    [Fact]
+    public void Layout_RejectsUnknownBodyAndMisorderedNetwork()
+    {
+        var doc = XDocument.Parse(Probe);
+        var ns = doc.Root!.Name.Namespace;
+        var extra = new XElement(doc.Root.Elements().First());
+        extra.Element(ns + "ProfileBody")!.SetAttributeValue(XNamespace.Get("http://www.w3.org/2001/XMLSchema-instance") + "type", "Other");
+        doc.Root.Add(extra);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(doc.ToString(), Strict))
+            .Message.Should().Contain("body type");
+        extra.Remove();
+        var body = doc.Descendants(ns + "ProfileBody").Last();
+        var transport = body.Element(ns + "TransportLayers")!;
+        transport.Remove();
+        body.AddFirst(transport);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdc.ReadString(doc.ToString(), Strict))
+            .Message.Should().Contain("ApplicationLayers");
+    }
+
+    [Fact]
+    public void Layout_EnforcesAnnexACountOnlyForStrictInput()
+    {
+        var doc = XDocument.Parse(Description);
+        var ns = doc.Root!.Name.Namespace;
+        var obj = doc.Descendants(ns + "CANopenFDDataObject").First();
+        var member = obj.Elements().Last();
+        for (var i = 2; i <= 254; i++)
+        {
+            var next = new XElement(member);
+            next.SetAttributeValue("subIndex", $"{i:X2}");
+            obj.Add(next);
+        }
+        CanOpenFile.Xdd.ReadString(doc.ToString(), Strict).ObjectDictionary.Objects[0x1000].SubObjects.Should().HaveCount(255);
+        var last = new XElement(member);
+        last.SetAttributeValue("subIndex", "FF");
+        obj.Add(last);
+        var input = doc.ToString();
+        CanOpenFile.Xdd.ReadString(input).ObjectDictionary.Objects[0x1000].SubObjects.Should().HaveCount(256);
+        Assert.Throws<EdsParseException>(() => CanOpenFile.Xdd.ReadString(input, Strict)).Message.Should().Contain("255");
+    }
+
+    [Fact]
+    public void Layout_PreservesOpaqueExtensionsAndRepeatedOptionalInterfaceTypes()
+    {
+        var xml = Probe.Replace("</ProfileHeader>", """
+            <IASInterfaceType>API</IASInterfaceType><IASInterfaceType>CSI</IASInterfaceType>
+            <v:extra xmlns:v="urn:vendor"><Unknown/></v:extra></ProfileHeader>
+            """);
+        var model = CanOpenFile.Xdc.ReadString(xml, Strict);
+        CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated).Should().Contain("Unknown");
+    }
+
+    [Fact]
+    public void Layout_AnnexAAlsoRejectsMisorderedHeadersAndStrayAttributes()
+    {
+        var dir = Environment.GetEnvironmentVariable("CIA1311_DIR");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(dir), "Provide local Annex A for an independent grammar check.");
+        var schema = Validation.CanOpenFdSchema.Load(dir!);
+        foreach (var original in new[] { Probe, Description })
+        {
+            schema.Validate(original);
+            foreach (var xml in new[]
+            {
+                original.Replace("<ProfileHeader>", "<ProfileHeader typo='1'>"),
+                original.Replace("<ProfileHeader>", "<ProfileHeader><ProfileDate>2024-02-29</ProfileDate>"),
+                original.Replace("<vendorID>", "<vendorID readOnly='maybe'>")
+            })
+                Assert.Throws<EdsParseException>(() => schema.Validate(xml));
+        }
+    }
 }

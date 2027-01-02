@@ -605,8 +605,16 @@ See `CanOpenFdHeaderTests` and the [metadata edit and loss tests](https://github
 `StrictParsing` checks mandatory FD profile headers, device functions, rates and
 commissioning attributes before model defaults can hide missing fields.
 `CanOpenWriteOptions.Validated` also checks the output structure, including the
-actual text returned by `UpdateString`. These built-in checks cover common
-structural errors. For full XSD validation supply the five local Annex A files.
+actual text returned by `UpdateString`. The built-in checks cover FD element
+order and cardinality, unexpected fields and attributes, misplaced text,
+calendar fields, identity `readOnly` flags and the 255-element limit per
+object. A tolerant read can still retain all 256 addresses.
+
+The checks leave extensions in foreign namespaces opaque. The local
+schemas remain necessary for full Annex A validation, including foreign
+extensions, XML Schema instance attributes and simple type restrictions
+such as the permitted IAS interface identifiers. Strict export checks
+the canonical candidate. Strict reading checks the original input.
 
 ```csharp
 var schema = EdsDcfNet.Validation.CanOpenFdSchema.Load(schemaDirectory);

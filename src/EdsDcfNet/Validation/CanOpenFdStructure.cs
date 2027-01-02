@@ -26,15 +26,6 @@ internal static class CanOpenFdStructure
         var device = Body(doc, Device);
         var identity = Required(device, "DeviceIdentity");
         CheckLanguages(device, identity);
-        var previous = -1;
-        foreach (var field in identity.Elements().Where(e => e.Name.Namespace == Ns))
-        {
-            var position = Array.IndexOf(Writers.CanOpenFdWriter.IdentityOrder, field.Name.LocalName);
-            if (position <= previous)
-                throw Error(field, "unexpected DeviceIdentity element or order");
-            previous = position;
-        }
-
         foreach (var function in Children(device, "DeviceFunction"))
         {
             foreach (var capabilities in Children(function, "capabilities"))
@@ -65,6 +56,7 @@ internal static class CanOpenFdStructure
                 foreach (var field in new[] { "nodeID", "nodeName", "actualBitrates", "networkID", "networkName", "master" })
                     Attr(node, field);
         }
+        FdXmlLayout.Check(doc.Root);
     }
 
     private static readonly char[] XmlWhitespace = { ' ', '\t', '\r', '\n' };
