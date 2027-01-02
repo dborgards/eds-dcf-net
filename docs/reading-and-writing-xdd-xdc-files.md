@@ -812,6 +812,7 @@ source types intact. Reader diagnostics are separate from validation results.
 | Control characters, malformed escapes, invisible formatting characters in file references and invalid hex values | Error | Error |
 | Invalid PDO COB-ID | Error for a numeric identifier | Error except for [observed v1.0 TPDO templates](canopen-fd-conformance.md#audit-of-the-23-legacy-communication-findings), which warn |
 | Communication modification flag mismatch or missing direction declared as accessPDO=no | Error | Warning |
+| Empty self-typed VAR at 0002h–0007h in a consistent 51500100h XDD | Error | Warning |
 | Manufacturer RECORD with type 00h in a consistent 51500100h XDD | Error | Warning |
 | Zero 1019h or complete type 00h history at 1031h in a consistent 51500100h XDD | Error | Warning |
 | Incorrect USDO permissions such as read-only 1011h:01 or 1015h | Error | Error |
@@ -966,6 +967,20 @@ When FFh is present it has type UNSIGNED32 and describes its parent
 (CiA 1301 Figure 44). The high byte is zero, bits 23–8 encode the full
 data type and the low byte gives the object code. Factory and configured
 words are checked independently. The element and its literals are optional.
+
+Type descriptions are optional (CiA 1301 §9.5). Predefined DEFTYPEs
+give the bit width as UNSIGNED32, with zero for unknown length. Profile
+DEFTYPEs can describe bit fields of non-byte widths (Table 63). Predefined
+DEFSTRUCTs use UNSIGNED16 references to simple types. The validator checks
+required fields, reserved slots and the type of each supplied field.
+Manufacturer structures and profile types can define their own layouts.
+A profile can use UNSIGNED32 references, as in CiA 463-B. When a matching
+descriptor exists, RECORD and gateway mailbox members must agree with it.
+Both factory and configured values are checked. Compatibility warns about
+a legacy BOOLEAN reference in a custom DEFSTRUCT. Predefined layouts and
+member mismatches remain errors. The empty dummy VARs observed at 0002h–0007h
+in legacy XDDs are a compatibility exception only for self-typed variables
+with consistent 51500100h evidence.
 
 ### Annex C syntax
 

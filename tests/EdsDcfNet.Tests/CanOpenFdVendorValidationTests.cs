@@ -44,13 +44,21 @@ public class CanOpenFdVendorValidationTests
         accessFindings += optionalAccess;
         var anonymous = name.StartsWith("PEAK/", StringComparison.Ordinal) ? 1 : 0;
         strict.Count(i => i.Code == ValidationIssueCodes.FdType && i.Path == "0x2020").Should().Be(anonymous);
-        errors += zeroEntries + counters + history + anonymous;
-        warnings += zeroEntries + counters + history + anonymous;
+        var dummies = Enumerable.Range(2, 6 * history).Select(i => $"0x{i:X4}").ToArray();
+        errors += zeroEntries + counters + history + anonymous + dummies.Length;
+        warnings += zeroEntries + counters + history + anonymous + dummies.Length;
         // All eight originals use a legacy internal file name. Keep the
         // earlier semantic counts separate from this additional finding.
         strict.Should().ContainSingle(i => i.Path == "FileInfo.FileName" && i.Severity == ValidationSeverity.Error);
         strict.Count(i => i.Severity == ValidationSeverity.Error).Should().Be(errors + 1 + accessFindings);
         var compatible = Check(new() { FdCompatibility = true });
+        foreach (var path in dummies)
+        {
+            strict.Should().ContainSingle(i => i.Path == path && i.Code == ValidationIssueCodes.FdType &&
+                i.Severity == ValidationSeverity.Error);
+            compatible.Should().ContainSingle(i => i.Path == path && i.Code == ValidationIssueCodes.FdType &&
+                i.Severity == ValidationSeverity.Warning);
+        }
         compatible.Count(i => i.Path == "0x1019" && i.Severity == ValidationSeverity.Warning).Should().Be(counters);
         compatible.Count(i => i.Code == ValidationIssueCodes.FdType && i.Path == "0x1031" && i.Severity == ValidationSeverity.Warning)
             .Should().Be(history);

@@ -3,6 +3,9 @@ namespace EdsDcfNet.Validation;
 /// <summary>Generic object dictionary rules for CiA 1301, independent of the selected device profile.</summary>
 internal static class FdDictionary
 {
+    // Communication objects have dedicated member and count rules.
+    internal static bool UsesGenericRules(ushort index) => index is < 0x1000 or >= 0x2000;
+
     // Table 63. BOOLEAN has its own diagnostic and compatibility policy.
     internal static bool Reserved(ushort type) =>
         type is 0x0E or 0x17 or >= 0x1C and <= 0x1F or 0x22 or >= 0x27 and <= 0x3F;
@@ -24,15 +27,20 @@ internal static class FdDictionary
     internal static bool Complex(ushort type) =>
         type is >= 0x20 and <= 0x25F && !Simple(type);
 
-    internal static bool Matches(byte code, ushort type, bool mailbox)
-        => code switch
+    internal static bool Matches(ushort index, byte code, ushort type, bool mailbox)
+    {
+        if (index is >= 2 and <= 0x25F && !Reserved(index) &&
+            code != (Simple(index) ? CanOpenObjectType.DefType : CanOpenObjectType.DefStruct))
+            return false;
+        return code switch
         {
             CanOpenObjectType.Domain => type == CanOpenDataType.Domain,
             CanOpenObjectType.Var => Simple(type),
             CanOpenObjectType.Array => Simple(type) || mailbox,
             CanOpenObjectType.Record => Complex(type),
-            CanOpenObjectType.DefType => type == CanOpenDataType.Unsigned32,
-            CanOpenObjectType.DefStruct => type is CanOpenDataType.Unsigned16 or CanOpenDataType.Unsigned32,
+            CanOpenObjectType.DefType => type == CanOpenDataType.Unsigned32 && index < 0x260,
+            CanOpenObjectType.DefStruct => type is CanOpenDataType.Unsigned16 or CanOpenDataType.Unsigned32 && index < 0x260,
             _ => true // Invalid object codes already have a separate diagnostic.
         };
+    }
 }

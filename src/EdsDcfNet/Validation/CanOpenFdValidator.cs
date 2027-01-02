@@ -67,7 +67,8 @@ internal static class CanOpenFdValidator
                 (n < minimum || n > maximum || n != highest);
             // 1030h:00 is variable. A constant count must be known, including
             // XDCs that supply it only as an actual value.
-            if (!generic && index != 0x1030 && string.IsNullOrWhiteSpace(count.DefaultValue) &&
+            if ((!generic || index < 0x40 && record.ObjectType == CanOpenObjectType.DefStruct) &&
+                index != 0x1030 && string.IsNullOrWhiteSpace(count.DefaultValue) &&
                 (node == null || string.IsNullOrWhiteSpace(count.ParameterValue)))
                 Add(index, 0, FdMandatory, "Missing highest supported sub-index value.");
             else if (Invalid(Value(count.DefaultValue, null)) || Invalid(Value(null, count.ParameterValue)))
@@ -481,6 +482,17 @@ internal static class CanOpenFdValidator
         static uint ReservedManagerBits(uint? value) =>
             value is uint bits && (bits & 1) != 0 ? bits & ~0x0Bu : 0;
 
+        bool InvalidDefault(string? text, Func<uint, bool> valid)
+        {
+            var end = options.FdCompatibility && Relative(text) ? lastId : firstId;
+            for (var id = firstId; id <= end; id++)
+                if (LogicalValue(text, null, id) is uint number && !valid(number))
+                    return true;
+            return false;
+        }
+
+        var legacyTypes = options.FdCompatibility && node == null &&
+            objects.TryGetValue(0x1030, out var typeVersions) && LegacyXddEdition(typeVersions);
         foreach (var (index, obj) in objects)
         {
             token.ThrowIfCancellationRequested();
@@ -498,18 +510,20 @@ internal static class CanOpenFdValidator
                     obj.LowLimit ?? obj.HighLimit, obj.Denotation ?? obj.ParamRefd);
             // CiA 1301 §9.3.2 and Table 55. Communication objects have their
             // own count semantics and diagnostics (e.g. active PDO entries).
-            var generic = index is < 0x1000 or >= 0x2000;
+            var generic = FdDictionary.UsesGenericRules(index);
             var mailbox = obj.ObjectType == CanOpenObjectType.Array &&
                 FdDictionary.Mailbox(index, obj.DataType.GetValueOrDefault(), IsGateway);
             if (generic && obj.DataType is ushort declared && !FdDictionary.Reserved(declared) &&
-                !FdDictionary.Matches(obj.ObjectType, declared, mailbox))
+                !FdDictionary.Matches(index, obj.ObjectType, declared, mailbox))
             {
                 // Older PEAK XDDs describe structured manufacturer data without a type ID.
                 var anonymous = declared == 0 && obj.ObjectType == CanOpenObjectType.Record &&
-                    index is >= 0x2000 and <= 0x5FFF && options.FdCompatibility && node == null &&
-                    objects.TryGetValue(0x1030, out var versions) && LegacyXddEdition(versions);
-                Add(index, null, FdType, "FD object code and data type do not match.",
-                    anonymous ? ValidationSeverity.Warning : ValidationSeverity.Error);
+                    index is >= 0x2000 and <= 0x5FFF && legacyTypes;
+                // Early XDDs spell out RPDO dummies as empty, self-typed variables.
+                var dummy = legacyTypes && index is >= 2 and <= 7 && obj.ObjectType == CanOpenObjectType.Var &&
+                    declared == index && string.IsNullOrWhiteSpace(obj.DefaultValue) && string.IsNullOrWhiteSpace(obj.ParameterValue);
+                Add(index, null, FdType, "FD object index, object code and data type do not match.",
+                    anonymous || dummy ? ValidationSeverity.Warning : ValidationSeverity.Error);
             }
             if (generic && CanOpenObjectType.HasSubObjects(obj.ObjectType))
             {
@@ -547,6 +561,7 @@ internal static class CanOpenFdValidator
                     sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);
             }
+            FdTypeDefinitions.Check(index, obj, objects, mailbox, options.FdCompatibility, InvalidDefault, Add, token);
             CheckOptional(index, obj);
             if (index == 0x1000)
             {
