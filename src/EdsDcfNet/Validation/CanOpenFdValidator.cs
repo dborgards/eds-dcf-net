@@ -510,7 +510,7 @@ internal static class CanOpenFdValidator
                     obj.LowLimit ?? obj.HighLimit, obj.Denotation ?? obj.ParamRefd);
             // CiA 1301 §9.3.2 and Table 55. Communication objects have their
             // own count semantics and diagnostics (e.g. active PDO entries).
-            var generic = index is < 0x1000 or >= 0x2000;
+            var generic = FdDictionary.UsesGenericRules(index);
             var mailbox = obj.ObjectType == CanOpenObjectType.Array &&
                 FdDictionary.Mailbox(index, obj.DataType.GetValueOrDefault(), IsGateway);
             if (generic && obj.DataType is ushort declared && !FdDictionary.Reserved(declared) &&

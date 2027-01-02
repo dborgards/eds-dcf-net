@@ -353,6 +353,32 @@ public class CanOpenFdDictionaryTests
     public void DefStruct_RequiresSimpleTypeReference(string reference)
         => Reject(Item(6, 6, Element(0, 5, "1") + Element(1, 6, reference), 0x40), FdValue, "0x0040:01");
 
+    [Theory]
+    [InlineData(0, FdType)]
+    [InlineData(0x20, FdType)]
+    [InlineData(0x0E, FdReserved)]
+    [InlineData(0x22, FdReserved)]
+    [InlineData(1, FdReserved)]
+    [InlineData(6, FdType)]
+    public void Record_InvalidMemberProducesOneDiagnosticEvenWithDescriptor(ushort type, string code)
+    {
+        var descriptor = Item(6, 6, Element(0, 5, "1") + Element(1, 6, "5"), 0x40);
+        var record = Item(9, 0x40, Element(0, 5, "1") + Element(1, type));
+        var xml = Insert(Probe, descriptor + record);
+        var model = CanOpenFile.Xdc.ReadString(xml);
+        var issue = CanOpenFile.Validate(model).Should().ContainSingle().Which;
+        issue.Path.Should().Be("0x2002:01");
+        issue.Code.Should().Be(code);
+        issue.Severity.Should().Be(ValidationSeverity.Error);
+        CanOpenFile.Xdc.ExportStrictString(xml, "Probe.xdc").Blockers.Should()
+            .ContainSingle(b => b.Path == "0x2002:01").Which.Code.Should().Be(code);
+
+        // A legacy BOOLEAN warning must not mask a real conflict with UNSIGNED8.
+        if (type == 1)
+            CanOpenFile.Validate(model, new() { FdCompatibility = true }).Should().ContainSingle(i =>
+                i.Code == FdType && i.Path == "0x2002:01" && i.Severity == ValidationSeverity.Error);
+    }
+
     [Fact]
     public void Record_UsesDescriptorOnlyIfDeclared()
     {

@@ -85,9 +85,11 @@ internal static class FdTypeDefinitions
             foreach (var (sub, member) in obj.SubObjects)
             {
                 token.ThrowIfCancellationRequested();
-                // Invalid mailbox types already have a dictionary diagnostic.
-                if (sub is 0 or 0xFF || mailbox &&
-                    (!FdDictionary.Simple(member.DataType) || FdDictionary.Reserved(member.DataType)))
+                // Skip types already rejected by the dictionary. A compatibility
+                // warning for BOOLEAN still permits a descriptor comparison.
+                if (sub is 0 or 0xFF || FdDictionary.Reserved(member.DataType) ||
+                    member.DataType == CanOpenDataType.Boolean && !compatibility ||
+                    FdDictionary.UsesGenericRules(index) && !FdDictionary.Simple(member.DataType))
                     continue;
                 if (!descriptor.SubObjects.TryGetValue(sub, out var field))
                     Error(sub, FdType, "Member has no matching DEFSTRUCT field.");
