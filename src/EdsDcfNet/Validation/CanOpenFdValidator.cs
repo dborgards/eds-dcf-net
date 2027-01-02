@@ -1153,6 +1153,10 @@ internal static class CanOpenFdValidator
                 else
                     pdo.Inclinometer(flags, factory, message =>
                         Report(0x1000, slot, FdProfileUnsupported, message, ValidationSeverity.Warning));
+                // CiA 410-B Tables 3, 8, 19, 30 and 41 also apply to optional axes.
+                foreach (var index in new[] { 0x6000, 0x6011, 0x6021, 0x6111, 0x6121 })
+                    if (Read(index) is { } number && Cia410Profile.Problem(index, number) is { } issue)
+                        Report((ushort)(index + offset), null, FdProfile, "CiA 410-B " + issue.Message);
                 foreach (var required in Cia410Requirements.RequiredObjects(flags, true, Has))
                 {
                     var address = (ushort)(required + offset);

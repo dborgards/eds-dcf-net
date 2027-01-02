@@ -165,6 +165,7 @@ nav:
       - Working with CPJ files: working-with-cpj-files.md
       - Reading and writing XDD/XDC files: reading-and-writing-xdd-xdc-files.md
       - CANopen FD conformance matrix: canopen-fd-conformance.md
+      - CANopen FD profile audit: canopen-fd-profile-audit.md
       - EDS to DCF conversion: eds-to-dcf-conversion.md
       - Object dictionary: object-dictionary.md
       - Options: options.md
