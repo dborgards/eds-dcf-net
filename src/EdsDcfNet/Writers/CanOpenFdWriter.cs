@@ -95,7 +95,7 @@ internal static class CanOpenFdWriter
         var identity = Child(device, "DeviceIdentity");
         IdentityNumber(identity, "vendorID", info.VendorNumber, required: fd.Source == null);
         if (info.VendorName.Length != 0 || identity.Element(Ns + "vendorInfo")?.Element(Ns + "label") != null)
-            Label(Child(identity, "vendorInfo"), info.VendorName);
+            Label(Child(identity, "vendorInfo"), info.VendorName, fd);
         IdentityNumber(identity, "productCode", info.ProductNumber);
         IdentityNumber(identity, "revisionNumber", info.RevisionNumber);
         if (editSource != null && identity.Element(Ns + "deviceName")?.Element(Ns + "label") is { } primary)
@@ -118,7 +118,7 @@ internal static class CanOpenFdWriter
         OptionalIdentity(identity, "versionInfo", fd.VersionInfo);
         OptionalIdentity(identity, "buildDate", fd.BuildDate);
         if (fd.Source == null)
-            Label(Child(Child(device, "DeviceFunction"), "capabilities"), info.ProductName);
+            Label(Child(Child(device, "DeviceFunction"), "capabilities"), info.ProductName, fd);
 
         // Put the indented XML writer into mixed-content mode before a leading
         // annotation or extension. Otherwise it inserts whitespace into the text value.
@@ -409,11 +409,11 @@ internal static class CanOpenFdWriter
             SetLabelText(Child(identity, name), "0x" + Code(number, "X8"));
     }
 
-    private static void Label(XElement parent, string text)
+    private static void Label(XElement parent, string text, CanOpenFdProfile fd)
     {
         var label = Child(parent, "label");
         if (label.Attribute("lang") == null)
-            label.SetAttributeValue("lang", "en");
+            label.SetAttributeValue("lang", fd.DefaultLabelLanguage);
         SetLabelText(label, text);
     }
 

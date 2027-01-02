@@ -65,4 +65,73 @@ public class CanOpenFdXmlRulesTests
         CanOpenFile.Xdc.UpdateCompatibleString(xml, CanOpenFile.Xdc.ReadString(xml, Strict)).Should().Be(xml);
         CanOpenFile.Xdc.ExportStrictString(xml, "Probe.xdc").Blockers.Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData("label", "eng")]
+    [InlineData("description", "garbage")]
+    [InlineData("label", "en-123")]
+    [InlineData("description", "en-US-extra")]
+    [InlineData("label", "")]
+    [InlineData("description", null)]
+    public void Language_RequiresAlphaTwoTags(string field, string? language)
+        => Reject(doc => doc.Descendants(doc.Root!.Name.Namespace + field).First()
+            .SetAttributeValue("lang", language), "lang");
+
+    [Theory]
+    [InlineData("123 456")]
+    [InlineData("en de-1")]
+    [InlineData("de")]
+    [InlineData("en-US")]
+    public void Language_InvalidOrIncompleteDeviceList(string list)
+        => Reject(doc => doc.Descendants(doc.Root!.Name.Namespace + "ProfileBody").First()
+            .SetAttributeValue("supportedLanguages", list), "supportedLanguages");
+
+    [Theory]
+    [InlineData(null, "en")]
+    [InlineData("de", "de")]
+    [InlineData(" \tde-AT\r\n fr en ", "de-AT")]
+    public void Language_NewDocumentUsesFirstDeclaredLanguageForBothLabels(string? languages, string expected)
+    {
+        var model = CanOpenFile.Xdc.ReadString(Probe);
+        var info = model.DeviceInfo;
+        info.Fd!.Source = null;
+        info.Fd.SupportedLanguages = languages;
+        info.VendorName = "Firma";
+        var xml = CanOpenFile.Xdc.WriteToString(model, CanOpenWriteOptions.Validated);
+        var copy = CanOpenFile.Xdc.ReadString(xml, Strict).DeviceInfo;
+        CanOpenFdMetadata.GetTexts(copy, CanOpenFdTextGroup.Vendor).Should().Equal(new CanOpenFdText(expected, "Firma"));
+        CanOpenFdMetadata.GetTexts(copy, CanOpenFdTextGroup.Capabilities).Should().Equal(new CanOpenFdText(expected, info.ProductName));
+    }
+
+    [Theory]
+    [InlineData("de", "de")]
+    [InlineData("fr-CA de", "fr-CA")]
+    public void Language_NewVendorLabelPreservesExistingCapabilityLanguage(string languages, string expected)
+    {
+        var input = Probe.Replace("lang=\"en\"", "lang=\"de\"")
+            .Replace("ProfileBody_Device_CANopenFD\"", "ProfileBody_Device_CANopenFD\" supportedLanguages=\"" + languages + "\"");
+        var model = CanOpenFile.Xdc.ReadString(input, Strict);
+        model.DeviceInfo.VendorName = "Firma";
+        var xml = CanOpenFile.Xdc.UpdateString(input, model, CanOpenWriteOptions.Validated);
+        var copy = CanOpenFile.Xdc.ReadString(xml, Strict).DeviceInfo;
+        CanOpenFdMetadata.GetTexts(copy, CanOpenFdTextGroup.Vendor).Should().Equal(new CanOpenFdText(expected, "Firma"));
+        CanOpenFdMetadata.GetTexts(copy, CanOpenFdTextGroup.Capabilities).Should().OnlyContain(t => t.Language == "de");
+    }
+
+    [Fact]
+    public void Language_ValidatesVendorLabelsDuringEditsAndKeepsForeignContent()
+    {
+        var input = Description.Replace("</DeviceIdentity>",
+            "<v:label xmlns:v='urn:vendor' lang='legacy'/></DeviceIdentity>");
+        var model = CanOpenFile.Xdd.ReadString(input);
+        model.DeviceInfo.Fd!.SupportedLanguages = "EN  de-at";
+        CanOpenFdMetadata.SetText(model.DeviceInfo, CanOpenFdTextGroup.Vendor, 0, new("de-AT", "Firma"));
+        CanOpenFdMetadata.SetText(model.DeviceInfo, CanOpenFdTextGroup.Capabilities, 0, new("en-GB", "Name"));
+        var xml = CanOpenFile.Xdd.UpdateCompatibleString(input, model);
+        CanOpenFile.Xdd.ReadString(xml, Strict).DeviceInfo.VendorName.Should().Be("Firma");
+        CanOpenFile.Xdd.ExportStrictString(xml, "1234ABCD_Probe.xdd").Blockers.Should().BeEmpty();
+        model.DeviceInfo.Fd.SupportedLanguages = "en de-DE";
+        Assert.Throws<XddWriteException>(() => CanOpenFile.Xdd.WriteToString(model, CanOpenWriteOptions.Validated))
+            .ToString().Should().Contain("de-AT");
+    }
 }

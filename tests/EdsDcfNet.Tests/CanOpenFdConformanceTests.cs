@@ -107,7 +107,9 @@ public class CanOpenFdConformanceTests
         }
         var text = Fixture("Languages");
         language.ParseValue(Read(text), new NameTable(), null).Should().Be("en");
-        var invalid = Read(InvalidLanguage());
+        Assert.Throws<EdsParseException>(() => Read(InvalidLanguage())).Message.Should().Contain("lang");
+        var tolerant = CanOpenFile.Xdc.ReadString(InvalidLanguage());
+        var invalid = CanOpenFdMetadata.GetTexts(tolerant.DeviceInfo, CanOpenFdTextGroup.Capabilities)[0].Language;
         Assert.Throws<XmlSchemaException>(() => language.ParseValue(invalid, new NameTable(), null));
     }
 
@@ -283,7 +285,8 @@ public class CanOpenFdConformanceTests
             schema.Validate(original.Replace("defaultValue=\"0x1234ABCD\"", ""));
         }
         var invalidLanguage = InvalidLanguage();
-        CanOpenFile.Xdc.ExportStrictString(invalidLanguage, "Languages.xdc").Blockers.Should().BeEmpty();
+        CanOpenFile.Xdc.ExportStrictString(invalidLanguage, "Languages.xdc").Blockers.Should()
+            .ContainSingle(b => b.Stage == CanOpenFdExportStage.Syntax);
         var blocked = CanOpenFile.Xdc.ExportStrictString(invalidLanguage, "Languages.xdc", schema);
         blocked.Xml.Should().BeNull();
         blocked.Blockers.Should().ContainSingle(b => b.Stage == CanOpenFdExportStage.Schema);

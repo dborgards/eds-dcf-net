@@ -87,6 +87,13 @@ public sealed class CanOpenFdProfile
     /// <summary>Optional XML list of language tokens, in declaration order.</summary>
     public string? SupportedLanguages { get; set; }
 
+    private static readonly char[] XmlWhitespace = { ' ', '\t', '\r', '\n' };
+
+    internal static string[] SplitLanguages(string list)
+        => list.Split(XmlWhitespace, StringSplitOptions.RemoveEmptyEntries);
+
+    internal string DefaultLabelLanguage => SplitLanguages(SupportedLanguages ?? "").FirstOrDefault() ?? "en";
+
     /// <summary>Optional device type text from DeviceIdentity.</summary>
     public string? DeviceType { get; set; }
 
