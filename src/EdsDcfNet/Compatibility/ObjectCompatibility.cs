@@ -584,9 +584,10 @@ internal sealed class ObjectCompatibility
 
     private static string Clean(string? text) => text?.Trim() ?? string.Empty;
 
-    // Spaces around a string belong to it.
+    // Preserve spaces in strings and in FD time literals with no defined XML normalization.
     internal static string CleanValue(string? text, ushort? dataType, CanOpenFdAccess? fd)
         => dataType is CanOpenDataType.VisibleString or CanOpenDataType.UnicodeString
+            || (fd != null && dataType is CanOpenDataType.TimeOfDay or CanOpenDataType.TimeDifference)
             ? text ?? string.Empty : CleanNumber(text, dataType, fd);
 
     // FD integers use decimal even with leading zeros. Preserve hexadecimal, formulas and non-numeric text.
