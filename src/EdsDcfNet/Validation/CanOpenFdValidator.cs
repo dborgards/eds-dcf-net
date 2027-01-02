@@ -58,16 +58,16 @@ internal static class CanOpenFdValidator
               Value(null, errorRegister.ParameterValue).GetValueOrDefault()) & 0x40) != 0)
             Add(0x1001, null, ValidationIssueCodes.FdValue, "Error register bit 6 is reserved and must be zero.");
 
-        void Highest(ushort index, CanOpenObject record, int minimum, int maximum)
+        void Highest(ushort index, CanOpenObject record, int minimum, int maximum, bool generic = false)
         {
             if (!record.SubObjects.TryGetValue(0, out var count))
                 return;
-            var highest = record.SubObjects.Keys.Where(k => k <= maximum && (index < 0x1400 || k != 4)).Max();
+            var highest = record.SubObjects.Keys.Where(k => k <= maximum && (generic || index < 0x1400 || k != 4)).Max();
             bool Invalid(uint? value) => value is uint n &&
                 (n < minimum || n > maximum || n != highest);
             // 1030h:00 is variable. A constant count must be known, including
             // XDCs that supply it only as an actual value.
-            if (index != 0x1030 && string.IsNullOrWhiteSpace(count.DefaultValue) &&
+            if (!generic && index != 0x1030 && string.IsNullOrWhiteSpace(count.DefaultValue) &&
                 (node == null || string.IsNullOrWhiteSpace(count.ParameterValue)))
                 Add(index, 0, FdMandatory, "Missing highest supported sub-index value.");
             else if (Invalid(Value(count.DefaultValue, null)) || Invalid(Value(null, count.ParameterValue)))
@@ -496,9 +496,25 @@ internal static class CanOpenFdValidator
             if (obj.ObjectType is CanOpenObjectType.Var or CanOpenObjectType.DefType or CanOpenObjectType.Domain)
                 CheckAttributes(index, null, obj.ObjectType == CanOpenObjectType.Domain, obj.FdAccess, obj.ObjFlags, obj.DefaultValue, obj.ParameterValue,
                     obj.LowLimit ?? obj.HighLimit, obj.Denotation ?? obj.ParamRefd);
+            // CiA 1301 §9.3.2 and Table 55. Communication objects have their
+            // own count semantics and diagnostics (e.g. active PDO entries).
+            var generic = index is < 0x1000 or >= 0x2000;
+            if (generic && CanOpenObjectType.HasSubObjects(obj.ObjectType))
+            {
+                if (!obj.SubObjects.TryGetValue(0, out var count))
+                    Add(index, 0, FdMandatory, "Missing highest supported sub-index.");
+                else if (count.DataType != CanOpenDataType.Unsigned8)
+                    Add(index, 0, FdType, "Expected an UNSIGNED8 count.");
+                else
+                    Highest(index, obj, 0, 254, generic: true);
+            }
             CheckValue(index, null, obj.DataType, obj.FdAccess, obj.DefaultValue, obj.ParameterValue, obj.LowLimit, obj.HighLimit);
             foreach (var (key, sub) in obj.SubObjects)
             {
+                token.ThrowIfCancellationRequested();
+                if (generic && obj.ObjectType == CanOpenObjectType.Array && key is not (0 or 0xFF)
+                    && obj.DataType is ushort type && sub.DataType != type && !FdDictionary.Mailbox(index, type, IsGateway))
+                    Add(index, key, FdType, "ARRAY element must match the declared data type.");
                 CheckAttributes(index, key, false, sub.FdAccess, sub.ObjFlags, sub.DefaultValue, sub.ParameterValue,
                     sub.LowLimit ?? sub.HighLimit, sub.Denotation ?? sub.ParamRefd);
                 CheckValue(index, key, sub.DataType, sub.FdAccess, sub.DefaultValue, sub.ParameterValue, sub.LowLimit, sub.HighLimit);
@@ -821,6 +837,27 @@ internal static class CanOpenFdValidator
 
         static bool Relative(string? value) => value != null && Utilities.FdValue.NodeIdOffset(value).HasValue;
 
+        // A profile override changes the profile number, never the gap marker.
+        uint ProfileNumber(uint word) => word == 1 ? 0u : options.FdProfileOverride ?? (word & 0xFFF);
+
+        bool IsGateway(byte slot)
+        {
+            if (!objects.TryGetValue(0x1000, out var devices) || !devices.SubObjects.TryGetValue(slot, out var device))
+                return false;
+            // Accept the mailbox spelling when a factory or configured declaration
+            // selects 463 for an applicable node ID. XDDs can have relative defaults.
+            if (Value(null, device.ParameterValue) is uint actual && ProfileNumber(actual) == 463)
+                return true;
+            var end = options.FdCompatibility && Relative(device.DefaultValue) ? lastId : firstId;
+            for (var id = firstId; id <= end; id++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (LogicalValue(device.DefaultValue, null, id) is uint word && ProfileNumber(word) == 463)
+                    return true;
+            }
+            return false;
+        }
+
         uint? LogicalValue(string? initial, string? actual, byte id)
         {
             if (options.FdCompatibility && (node == null || string.IsNullOrWhiteSpace(actual))
@@ -917,9 +954,9 @@ internal static class CanOpenFdValidator
         void Profile(byte slot, uint? declaration, bool defaults, bool factoryType, byte id, bool variableProfile,
             HashSet<(ushort Index, byte? Sub, string Message)> reported)
         {
-            if (declaration is not { } word || word == 1)
+            if (declaration is not { } word)
                 return;
-            var profile = options.FdProfileOverride ?? (word & 0xFFF);
+            var profile = ProfileNumber(word);
             if (profile == 0)
                 return;
             var supported = profile is 401 or 402 or 406 or 408 or 410 or 463;

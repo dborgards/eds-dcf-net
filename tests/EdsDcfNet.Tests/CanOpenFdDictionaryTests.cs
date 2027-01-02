@@ -68,4 +68,117 @@ public class CanOpenFdDictionaryTests
             Accept(Item(7, type, Element(0, type)));
         Accept(Item(9, 0x40, Element(0, 5, "1") + Element(1, 7)));
     }
+
+    [Theory]
+    [InlineData(6, 6)]
+    [InlineData(8, 5)]
+    [InlineData(9, 0x40)]
+    public void Composites_RequireUnsigned8CountAndHighestImplementedMember(byte code, ushort type)
+    {
+        var member = Element(4, code == 6 ? (ushort)6 : (ushort)5, "5");
+        ushort address = code == 6 ? (ushort)0x0040 : (ushort)0x2002;
+        var path = $"0x{address:X4}:00";
+        Reject(Item(code, type, member, address), FdMandatory, path);
+        Reject(Item(code, type, Element(0, 6, "4") + member, address), FdType, path);
+        Reject(Item(code, type, Element(0, 5, "3") + member, address), FdValue, path);
+        Reject(Item(code, type, Element(0, 5, "5") + member, address), FdValue, path);
+    }
+
+    [Fact]
+    public void GenericArray_UsesDeclaredMemberTypeAndIgnoresStructureWord()
+    {
+        Reject(Item(8, 5, Element(0, 5, "1") + Element(1, 6)), FdType, "0x2002:01");
+        Accept(Item(8, 5, Element(0, 5, "254") + Element(254, 5) + Element(255, 7, "0x508")));
+        Accept(Item(9, 0x40, Element(0, 5, "4") + Element(1, 5) + Element(4, 6)));
+        Accept(Item(8, 5, Element(0, 5, "0")));
+        Accept(Item(8, 5, Element(0, 5) + Element(1, 5)));
+    }
+
+    [Theory]
+    [InlineData("2", "1")]
+    [InlineData("1", "2")]
+    public void GenericArray_ChecksFactoryAndConfiguredHighest(string initial, string actual)
+    {
+        var xml = Insert(Probe, Item(8, 5, Element(0, 5, initial, actual) + Element(1, 5)));
+        CanOpenFile.Validate(CanOpenFile.Xdc.ReadString(xml)).Should()
+            .ContainSingle(i => i.Code == FdValue && i.Path == "0x2002:00");
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("0x191")]
+    public void MailboxException_UsesTheSelectedProfileForImplementedSlots(string declaration)
+    {
+        var xml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Gateway.xdc"))
+            .Replace("0x000001CF", declaration);
+        var gateway = CanOpenFile.Xdc.ReadString(xml);
+        var options = new CanOpenValidationOptions { FdProfileOverride = 463 };
+        CanOpenFile.Validate(gateway).Should().Contain(i => i.Code == FdType && i.Path == "0x6100:01");
+        CanOpenFile.Validate(gateway, options).Should().BeEmpty();
+
+        var device = gateway.ObjectDictionary.Objects[0x1000].SubObjects[1];
+        device.DefaultValue = null;
+        device.ParameterValue = declaration;
+        CanOpenFile.Validate(gateway, options).Should().NotContain(i => i.Code == FdType);
+        device.DefaultValue = "463";
+        device.ParameterValue = null;
+        CanOpenFile.Validate(gateway, new() { FdProfileOverride = 401 }).Should()
+            .Contain(i => i.Code == FdType && i.Path == "0x6100:01");
+    }
+
+    [Fact]
+    public void MailboxException_OverrideCannotCreateASlot()
+    {
+        var xml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Gateway.xdc"));
+        var second = Item(8, 0xC3, Element(0, 5, "1") + Element(1, 10), 0x6900);
+        var gateway = CanOpenFile.Xdc.ReadString(Insert(xml, second));
+        var options = new CanOpenValidationOptions { FdProfileOverride = 463 };
+        var slots = gateway.ObjectDictionary.Objects[0x1000].SubObjects;
+        void ExpectOrdinaryArray() => CanOpenFile.Validate(gateway, options).Should()
+            .Contain(i => i.Code == FdType && i.Path == "0x6900:01");
+        ExpectOrdinaryArray();
+        slots[2] = new() { SubIndex = 2, DataType = 7, DefaultValue = "1" };
+        ExpectOrdinaryArray();
+        slots[2].DefaultValue = null;
+        ExpectOrdinaryArray();
+        slots[2].ParameterValue = "0x191";
+        slots[0].ParameterValue = "2";
+        CanOpenFile.Validate(gateway, options).Should().NotContain(i => i.Code == FdType && i.Path == "0x6900:01");
+    }
+
+    [Fact]
+    public void MailboxException_ResolvesRelativeGatewayTypesForApplicableIds()
+    {
+        var xml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Gateway.xdc"))
+            .Replace("0x000001CF", "$NODEID+0x1CE");
+        var gateway = CanOpenFile.Xdc.ReadString(xml);
+        var options = new CanOpenValidationOptions { FdCompatibility = true };
+        gateway.DeviceCommissioning.NodeId = 1;
+        CanOpenFile.Validate(gateway, options).Should().NotContain(i => i.Code == FdType);
+        CanOpenFile.Validate(gateway).Should().Contain(i => i.Code == FdType && i.Path == "0x6100:01");
+        gateway.DeviceCommissioning.NodeId = 2;
+        CanOpenFile.Validate(gateway, options).Should().Contain(i => i.Code == FdType && i.Path == "0x6100:01");
+        gateway.ObjectDictionary.Objects[0x1000].SubObjects[1].DefaultValue = "$NODEID+0x150";
+        var sheet = CanOpenFdConverter.ToDescription(gateway, "1234ABCD_Gateway.xdd", discardConfiguration: true);
+        CanOpenFile.Validate(sheet, options).Should().NotContain(i => i.Code == FdType);
+    }
+
+    [Fact]
+    public void MailboxException_RequiresBothSlotAddressAndType()
+    {
+        var fields = Element(0, 5, "1") + Element(1, 10);
+        var gateway = CanOpenFile.Xdc.ReadString(File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Gateway.xdc")));
+        CanOpenFile.Validate(gateway).Should().BeEmpty();
+        Reject(Item(8, 0x83, fields, 0x61F0), FdType, "0x61F0:01");
+        Reject(Item(8, 0xC3, fields, 0x69F0), FdType, "0x69F0:01");
+        gateway.ObjectDictionary.Objects[0x1000].SubObjects[1].DefaultValue = null;
+        gateway.ObjectDictionary.Objects[0x1000].SubObjects[1].ParameterValue = "463";
+        CanOpenFile.Validate(gateway).Should().BeEmpty();
+        gateway.ObjectDictionary.Objects.Remove(0x1000);
+        CanOpenFile.Validate(gateway).Should().Contain(i => i.Code == FdType && i.Path == "0x6100:01");
+        Reject(Item(8, 0x83, fields, 0x69F0), FdType, "0x69F0:01");
+        Reject(Item(8, 0x83, fields, 0x61F1), FdType, "0x61F1:01");
+        Reject(Item(8, 0x83, fields, 0xA100), FdType, "0xA100:01");
+    }
 }
