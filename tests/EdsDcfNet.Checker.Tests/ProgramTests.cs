@@ -91,6 +91,14 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
+    public void CanOpenFd_ReservedDictionaryType()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Probe.xdc");
+        var xml = File.ReadAllText(path).Replace("dataType=\"1B\"", "dataType='17'");
+        Run("--fd-strict", Write("reserved.xdc", xml)).Stdout.Should().Contain("error FD_RESERVED").And.Contain("0x2000");
+    }
+
+    [Fact]
     public void CanOpenFd_IoProfile()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CanOpenFd", "Inputs.xdc");

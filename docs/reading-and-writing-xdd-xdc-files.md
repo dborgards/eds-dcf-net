@@ -937,6 +937,13 @@ may still be read-only. Other rights conflicts remain errors.
 The prose and table for 1032h:00 differ on active errors versus highest
 subindex. Its value is independent of the static subobject count.
 
+### Generic FD object dictionary rules
+
+The model validator applies CiA 1301 Table 63 to dictionary indices,
+object types and element data types. Reserved codes 000Eh, 0017h,
+001Ch–001Fh, 0022h and 0027h–003Fh produce `FD_RESERVED` even with
+compatibility enabled. Legacy BOOLEAN retains its separate policy.
+
 ### Annex C syntax
 
 Strict reading checks the internal `fileName` in both profile bodies. XDD

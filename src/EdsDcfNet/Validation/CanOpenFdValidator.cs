@@ -486,7 +486,7 @@ internal static class CanOpenFdValidator
             token.ThrowIfCancellationRequested();
             if (!CanOpenObjectType.IsValid(obj.ObjectType))
                 Add(index, null, FdType, "Invalid CANopen object code.");
-            if (index is 0 or 1 or >= 0x0260 and <= 0x0FFF or >= 0x1003 and <= 0x1004
+            if (FdDictionary.Reserved(index) || index is 0 or 1 or >= 0x0260 and <= 0x0FFF or >= 0x1003 and <= 0x1004
                 or >= 0x100B and <= 0x100F or >= 0x101A and <= 0x101F or 0x1021 or 0x1022
                 or >= 0x102A and <= 0x102F or >= 0x1033 and <= 0x103F or >= 0x1043 and <= 0x13FF
                 or >= 0x1C00 and <= 0x1F7F or >= 0x1F81 and <= 0x1FFF or >= 0xC000)
@@ -682,6 +682,8 @@ internal static class CanOpenFdValidator
                 Add(index, key, ValidationIssueCodes.FdValue, "A Boolean requires UNSIGNED8.");
             if (type == null)
                 return;
+            if (FdDictionary.Reserved(type.Value))
+                Add(index, key, FdReserved, FormattableString.Invariant($"Reserved CANopen FD data type {type.Value:X4}h (CiA 1301 Table 63)."));
             var numeric = CanOpenDataType.IsSigned(type.Value) || CanOpenDataType.IsUnsigned(type.Value)
                 || type is CanOpenDataType.Real32 or CanOpenDataType.Real64;
             // CiA 1310-1 6.4.2 restricts lowLimit and highLimit to numeric types.
